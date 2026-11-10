@@ -83,7 +83,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
         className="text-xs font-mono mb-8 uppercase tracking-widest"
         style={{ color: currentTheme.textSecondary }}
       >
-        {session.modeName} Control Session
+        {session.modeName}
       </p>
 
       {/* Clean Liquid Glass Stat Card */}
@@ -100,7 +100,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
             Control Time
           </span>
           <span className="text-lg font-bold text-sky-500">
-            {session.actualWorkMinutes} MINUTES CONTROLLED
+            {session.actualWorkMinutes} min
           </span>
         </div>
 
@@ -118,7 +118,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
                 Task Completion
               </span>
               <span className="text-sm font-bold text-emerald-500">
-                {completedTasks} / {totalTasks} TASKS COMPLETED
+                {completedTasks} / {totalTasks}
               </span>
             </div>
 
@@ -133,7 +133,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
                 className="text-xs font-semibold"
                 style={{ color: currentTheme.textPrimary }}
               >
-                {remainingTasks} {remainingTasks === 1 ? 'TASK' : 'TASKS'}
+                {remainingTasks}
               </span>
             </div>
           </>
@@ -146,7 +146,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
               className="text-[11px] font-mono uppercase block mb-1.5 font-semibold"
               style={{ color: currentTheme.textSecondary }}
             >
-              Completed Tasks:
+              Completed
             </span>
             <div className="space-y-1">
               {session.completedTaskTitles.map((t, idx) => (
@@ -186,7 +186,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
           style={{ color: currentTheme.textPrimary }}
         >
           <ListTodo className="w-3.5 h-3.5" />
-          <span>Tasks Hub</span>
+          <span>Tasks</span>
         </button>
 
         <button

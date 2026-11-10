@@ -1,5 +1,5 @@
-import { ScheduleBlock, StudyMode } from '../types';
-import { extractVariables, isBreakTitle, parseFrontmatter } from './scheduleTemplates';
+import { ScheduleBlock, ScheduleBlockKind, StudyMode } from '../types';
+import { extractVariables, isBreakTitle, parseBool, parseFrontmatter } from './scheduleTemplates';
 
 /**
  * Flexible Markdown templates ("absolute-time" format).
@@ -17,6 +17,9 @@ import { extractVariables, isBreakTitle, parseFrontmatter } from './scheduleTemp
  *   ## Blocking                  <- Blocking subsection (case-insensitive)
  *   Mode: {Quick}                <- mode reference (braces optional)
  *
+ *   ## Task | Event | Reminder   <- optional explicit Day Planner entry kind
+ *   Create: true                 <- optional; false omits the entry
+ *
  *   ## Anything else             <- notes, preserved verbatim
  *
  * Anything outside these rules (paragraphs, other lists, extra headings) is
@@ -30,6 +33,10 @@ import { extractVariables, isBreakTitle, parseFrontmatter } from './scheduleTemp
 export interface FlexTask {
   order: number;
   title: string;
+  /** Day Planner entry kind. Missing kind sections retain legacy inference. */
+  kind: ScheduleBlockKind;
+  /** Whether kind came from an explicit ## Task / ## Event / ## Reminder section. */
+  kindExplicit: boolean;
   start: string | null; // HH:mm
   end: string | null; // HH:mm
   /** Mode name as written, braces stripped. Null when no Mode line. */
@@ -65,7 +72,9 @@ const TIME_VALUE_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const START_LINE_RE = /^start\s*:\s*(.+)$/i;
 const END_LINE_RE = /^end\s*:\s*(.+)$/i;
 const MODE_LINE_RE = /^mode\s*:\s*(.+)$/i;
+const CREATE_LINE_RE = /^create\s*:\s*(.+)$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const KIND_SECTION_NAMES: ScheduleBlockKind[] = ['task', 'event', 'reminder'];
 
 function err(
   template: string,
@@ -128,10 +137,12 @@ export function parseFlexTemplate(
   const hasDatePlaceholder = /\{\{\s*date\s*\}\}/.test(fullText);
   const variables = extractVariables(fullText);
 
-  const tasks: FlexTask[] = rawTasks.map((rt, order) => {
+  const parsedTasks: Array<FlexTask & { create: boolean }> = rawTasks.map((rt, order) => {
     const task: FlexTask = {
       order,
       title: rt.title,
+      kind: isBreakTitle(rt.title) ? 'event' : 'task',
+      kindExplicit: false,
       start: null,
       end: null,
       modeRef: null,
@@ -139,8 +150,8 @@ export function parseFlexTemplate(
       notes: [],
     };
     if (!rt.title) {
-      errors.push(err(name, null, null, `Task #${order + 1} has an empty heading.`));
-      return task;
+      errors.push(err(name, null, null, `Entry #${order + 1} has an empty heading.`));
+      return { ...task, create: true };
     }
     // Group lines by ## subsection (case-insensitive name).
     const sections = new Map<string, string[]>();
@@ -160,11 +171,60 @@ export function parseFlexTemplate(
       else if (line.trim()) task.notes.push(line.trim());
     }
 
+    // Explicit planner kind. The section name is the declaration; Create is
+    // optional so concise templates can use an empty `## Event` section.
+    const kindSections = KIND_SECTION_NAMES.filter((kind) => sections.has(kind));
+    let create = true;
+    if (kindSections.length > 1) {
+      task.kind = kindSections[0];
+      task.kindExplicit = true;
+      errors.push(
+        err(
+          name,
+          rt.title,
+          'Kind',
+          `Entry "${rt.title}" declares more than one entry kind (${kindSections.join(', ')}); keep exactly one of ## Task, ## Event, or ## Reminder.`
+        )
+      );
+    } else if (kindSections.length === 1) {
+      task.kind = kindSections[0];
+      task.kindExplicit = true;
+      const kindLines = sections.get(kindSections[0]) || [];
+      for (const line of kindLines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const cm = trimmed.match(CREATE_LINE_RE);
+        if (cm) {
+          const parsed = parseBool(cm[1].replace(/\\\s*$/, ''));
+          if (parsed === null) {
+            errors.push(
+              err(
+                name,
+                rt.title,
+                'Create',
+                `Entry "${rt.title}" has invalid Create value "${cm[1].trim()}" (use true or false).`
+              )
+            );
+          } else {
+            create = parsed;
+          }
+        } else {
+          // Kind-section metadata that Control does not model yet remains
+          // visible in the generated entry description instead of vanishing.
+          task.notes.push(trimmed);
+        }
+      }
+    }
+
+    // Disabled entries are intentionally inert. They may be kept as partial
+    // drafts without requiring a time or mode until re-enabled.
+    if (!create) return { ...task, create };
+
     // Time subsection.
     const timeLines = (sections.get('time') || []).map((l) => l.trim()).filter(Boolean);
     if (timeLines.length === 0) {
       errors.push(
-        err(name, rt.title, 'Time', `Task "${rt.title}" has no Time section (add "## Time" with e.g. "13:30-15:45").`)
+        err(name, rt.title, 'Time', `Entry "${rt.title}" has no Time section (add "## Time" with e.g. "13:30-15:45").`)
       );
     } else {
       let start: string | null = null;
@@ -194,7 +254,7 @@ export function parseFlexTemplate(
             name,
             rt.title,
             'Time',
-            `Task "${rt.title}" has malformed time "${task.rawTimeText}" (expected "HH:mm-HH:mm" or Start:/End: lines).`
+            `Entry "${rt.title}" has malformed time "${task.rawTimeText}" (expected "HH:mm-HH:mm" or Start:/End: lines).`
           )
         );
       } else if (end <= start) {
@@ -203,7 +263,7 @@ export function parseFlexTemplate(
             name,
             rt.title,
             'Time',
-            `Task "${rt.title}" ends at ${end}, not after ${start}: cross-midnight ranges are not supported — split it into two tasks.`
+            `Entry "${rt.title}" ends at ${end}, not after ${start}: cross-midnight ranges are not supported — split it into two entries.`
           )
         );
       } else {
@@ -221,16 +281,16 @@ export function parseFlexTemplate(
         modeFound = true;
         const ref = stripModeBraces(mm[1]);
         if (!ref) {
-          errors.push(err(name, rt.title, 'Mode', `Task "${rt.title}" has an empty Mode reference.`));
+          errors.push(err(name, rt.title, 'Mode', `Entry "${rt.title}" has an empty Mode reference.`));
         } else {
           task.modeRef = ref;
         }
       }
     }
     if (blockingLines.length > 0 && !modeFound) {
-      warnings.push(`Task "${rt.title}" has a Blocking section without a "Mode:" line.`);
+      warnings.push(`Entry "${rt.title}" has a Blocking section without a "Mode:" line.`);
     }
-    if (!task.modeRef) {
+    if (!task.modeRef && task.kind === 'task') {
       errors.push(
         err(name, rt.title, 'Mode', `Task "${rt.title}" names no mode (add "Mode: {Mode Name}" under "## Blocking").`)
       );
@@ -238,17 +298,26 @@ export function parseFlexTemplate(
 
     // All other subsections are preserved notes.
     for (const sname of sectionOrder) {
-      if (sname === 'time' || sname === 'blocking') continue;
+      if (sname === 'time' || sname === 'blocking' || KIND_SECTION_NAMES.includes(sname as ScheduleBlockKind)) continue;
       const content = (sections.get(sname) || []).join('\n').trim();
       if (content) task.notes.push(content);
     }
-    return task;
+    return { ...task, create };
   });
+
+  // Create:false is a useful way to keep an optional entry in a reusable
+  // template. Re-number enabled entries so order stays a safe array key in
+  // the preview/apply UI.
+  const tasks: FlexTask[] = parsedTasks
+    .filter((task) => task.create)
+    .map(({ create: _create, ...task }, order) => ({ ...task, order }));
 
   if (rawTasks.length === 0) {
     errors.push(
-      err(name, null, null, 'No tasks found (add "# Task title" headings with Time and Blocking sections).')
+      err(name, null, null, 'No entries found (add "# Entry title" headings with a Time section and an entry kind).')
     );
+  } else if (tasks.length === 0) {
+    errors.push(err(name, null, 'Create', 'No entries are enabled (every entry has Create: false).'));
   }
 
   return {
@@ -279,6 +348,7 @@ export function resolveFlexTaskModes(
 ): FlexModeResolution[] {
   return template.tasks.map((t) => {
     if (!t.modeRef) {
+      if (t.kind !== 'task') return { order: t.order, modeId: null, error: null };
       return { order: t.order, modeId: null, error: `Task "${t.title}" names no mode.` };
     }
     const found = modes.find((m) => m.name.toLowerCase() === t.modeRef!.toLowerCase());
@@ -287,7 +357,7 @@ export function resolveFlexTaskModes(
       return {
         order: t.order,
         modeId: null,
-        error: `Task "${t.title}" references unknown mode "${t.modeRef}". Available: ${known}.`,
+        error: `Entry "${t.title}" references unknown mode "${t.modeRef}". Available: ${known}.`,
       };
     }
     return { order: t.order, modeId: found.id, error: null };
@@ -359,7 +429,7 @@ export function applyFlexTemplate(
     return fail([`Invalid target date "${config.date}" (expected YYYY-MM-DD).`]);
   }
   if (template.tasks.length === 0) {
-    return fail([`Template "${template.name}" defines no tasks.`]);
+    return fail([`Template "${template.name}" defines no entries.`]);
   }
   const resolutions = resolveFlexTaskModes(template, ctx.modes);
   const problems: string[] = [];
@@ -375,13 +445,13 @@ export function applyFlexTemplate(
       const pe = rawEnd ? normTime(rawEnd) : null;
       if (ps === null || pe === null) {
         problems.push(
-          `Task "${t.title || `#${t.order + 1}`}" has an invalid overridden time (expected HH:mm).`
+          `Entry "${t.title || `#${t.order + 1}`}" has an invalid overridden time (expected HH:mm).`
         );
         continue;
       }
       if (pe <= ps) {
         problems.push(
-          `Task "${t.title || `#${t.order + 1}`}" override ends at ${pe}, not after ${ps}.`
+          `Entry "${t.title || `#${t.order + 1}`}" override ends at ${pe}, not after ${ps}.`
         );
         continue;
       }
@@ -389,19 +459,23 @@ export function applyFlexTemplate(
       end = pe;
     }
     if (!start || !end) {
-      problems.push(`Task "${t.title || `#${t.order + 1}`}" has no usable time range.`);
+      problems.push(`Entry "${t.title || `#${t.order + 1}`}" has no usable time range.`);
       continue;
     }
     effectiveTimes.set(t.order, { start, end });
     const override = config.modeOverrides?.[t.order];
     const res = resolutions[t.order];
     const modeId = override || res.modeId;
-    if (!modeId) {
+    if (!override && t.modeRef && res.error) {
+      problems.push(res.error);
+      continue;
+    }
+    if (!modeId && t.kind === 'task') {
       problems.push(res.error || `Task "${t.title}" has no resolvable mode.`);
       continue;
     }
-    if (!ctx.modes.some((m) => m.id === modeId)) {
-      problems.push(`Task "${t.title}" override selects an unknown mode.`);
+    if (modeId && !ctx.modes.some((m) => m.id === modeId)) {
+      problems.push(`Entry "${t.title}" override selects an unknown mode.`);
     }
   }
   if (problems.length > 0) return fail(problems);
@@ -413,31 +487,33 @@ export function applyFlexTemplate(
 
   const blocks = template.tasks.map((t, i) => {
     const override = config.modeOverrides?.[t.order];
-    const modeId = override || resolutions[i].modeId!;
-    const mode = ctx.modes.find((m) => m.id === modeId)!;
-    const title = substitute(t.title, config.date, variables).trim() || mode.name;
+    const modeId = override || resolutions[i].modeId || '';
+    const mode = ctx.modes.find((m) => m.id === modeId);
+    const title = substitute(t.title, config.date, variables).trim() || mode?.name ||
+      (t.kind === 'reminder' ? 'Reminder' : t.kind === 'event' ? 'Event' : 'Planned task');
     const times = effectiveTimes.get(t.order)!;
     const duration = toMinutes(times.end) - toMinutes(times.start);
     const detail = t.notes.map((n) => substitute(n, config.date, variables)).filter((n) => n.trim());
-    // B-09/B-16: a break-titled event is rest, never control work — matches
-    // "Break", "Break: wind down" and "Long Break", but not a leading
-    // verb like "Break down 50 problems".
-    const isBreak = isBreakTitle(title);
+    const isCalendarOnly = t.kind !== 'task';
+    // Preserve the legacy break-duration shape only for inferred breaks.
+    // Explicit Event/Reminder entries mirror hand-created planner entries.
+    const isInferredBreak = !t.kindExplicit && t.kind === 'event' && isBreakTitle(title);
     return {
       id: `block-${nowMs.toString(36)}-${salt()}`,
       date: config.date,
+      kind: t.kind,
       startTime: times.start,
       endTime: times.end,
-      modeId: mode.id,
+      modeId: mode?.id || '',
       modeName: title,
-      modeIcon: mode.icon,
-      modeColor: mode.color,
-      workDuration: isBreak ? 0 : duration,
-      breakDuration: isBreak ? duration : 0,
+      modeIcon: mode?.icon || '',
+      modeColor: mode?.color || '',
+      workDuration: isCalendarOnly ? 0 : duration,
+      breakDuration: isInferredBreak ? duration : 0,
       cycles: 1,
       status: 'approved' as const,
       ...(detail.length > 0 ? { description: detail.join(' · ') } : {}),
-      timerEnabled: isBreak ? false : true,
+      timerEnabled: isCalendarOnly ? false : true,
       originTemplate: template.name,
       originTemplateAppliedAt: appliedAt,
       source: 'control' as const,

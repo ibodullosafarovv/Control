@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   clearClientConfig,
   isValidClientId,
+  plainCipher,
   resolveClientConfig,
   saveClientConfig,
+  TokenStore,
 } from '../electron/google/credentials';
 
 const tmpDirs: string[] = [];
@@ -37,6 +39,35 @@ describe('isValidClientId', () => {
     expect(isValidClientId('')).toBe(false);
     expect(isValidClientId('not-a-client-id')).toBe(false);
     expect(isValidClientId('12345')).toBe(false);
+  });
+});
+
+describe('TokenStore', () => {
+  it('rejects malformed, future-version and non-canonical credential envelopes', () => {
+    const file = path.join(tmpDir(), 'tokens.json');
+    for (const value of [
+      null,
+      { v: 2, data: '' },
+      { v: 1, data: '%%%not-base64%%%' },
+      { v: 1, data: '', unexpected: true },
+    ]) {
+      fs.writeFileSync(file, JSON.stringify(value), 'utf8');
+      expect(new TokenStore(file, plainCipher).load()).toBeNull();
+    }
+  });
+
+  it('round-trips validated tokens and refuses invalid runtime values', () => {
+    const file = path.join(tmpDir(), 'tokens.json');
+    const store = new TokenStore(file, plainCipher);
+    const tokens = {
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      expiresAt: 42,
+      obtainedAt: '2026-11-04T00:00:00.000Z',
+    };
+    expect(store.save(tokens)).toBe(true);
+    expect(new TokenStore(file, plainCipher).load()).toEqual(tokens);
+    expect(store.save({ ...tokens, accessToken: 'bad\ntoken' })).toBe(false);
   });
 });
 

@@ -1,3 +1,4 @@
+import { bindRenderer } from '../electron/validatedIpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -121,11 +122,15 @@ interface Harness {
 function setup(blocks: ScheduleBlock[], enabled = true): Harness {
   const dir = tmpDir();
   const data = { current: makeData(blocks, enabled) };
+  const frame = { url: 'file:///control/index.html' };
   const webContents = {
+    mainFrame: frame, setWindowOpenHandler: vi.fn(), on: vi.fn(),
     send: vi.fn((channel: string, payload: unknown) => {
       sentMessages.push({ channel, payload });
     }),
   };
+  bindRenderer(webContents, frame.url);
+  const event = { sender: webContents, senderFrame: frame };
   const service = new AutoExecService({
     dataDir: dir,
     getData: () => data.current,
@@ -149,7 +154,7 @@ function setup(blocks: ScheduleBlock[], enabled = true): Harness {
       expect(payload).toBeDefined();
       const fn = ipcHandlers.get('control:autoExec:startResult');
       expect(fn).toBeDefined();
-      await fn!(undefined, { success: true, started, ...(reason ? { reason } : {}) }, payload!.requestId);
+      await fn!(event, { success: true, started, ...(reason ? { reason } : {}) }, payload!.requestId);
       await vi.advanceTimersByTimeAsync(0);
     },
     ackEnd: async (ended = true) => {
@@ -157,7 +162,7 @@ function setup(blocks: ScheduleBlock[], enabled = true): Harness {
       expect(payload).toBeDefined();
       const fn = ipcHandlers.get('control:autoExec:endResult');
       expect(fn).toBeDefined();
-      await fn!(undefined, { success: true, ended }, payload!.requestId);
+      await fn!(event, { success: true, ended }, payload!.requestId);
       await vi.advanceTimersByTimeAsync(0);
     },
     records: () => {
@@ -181,6 +186,22 @@ afterEach(() => {
 });
 
 describe('AutoExecService scheduling', () => {
+  it('ends a scheduled block before starting the next one at the same boundary', async () => {
+    vi.setSystemTime(atToday(13, 59));
+    const h = setup([makeBlock('first', '14:00', '14:10'), makeBlock('second', '14:10', '14:20')]);
+    await vi.advanceTimersByTimeAsync(60_000 + 4_000);
+    await h.ackStart();
+    await vi.advanceTimersByTimeAsync(9 * 60_000 + 56_000);
+    expect(sentMessages.filter((m) => m.channel === 'control:autoExec:end')).toHaveLength(1);
+    expect(sentMessages.filter((m) => m.channel === 'control:autoExec:start')).toHaveLength(1);
+    await h.ackEnd();
+    const starts = sentMessages.filter((m) => m.channel === 'control:autoExec:start');
+    expect(starts).toHaveLength(2);
+    expect((starts[1].payload as { blockId: string }).blockId).toBe('second');
+    await h.ackStart();
+    h.service.stop();
+  });
+
   it('notifies once at lead time and starts at the scheduled time', async () => {
     vi.setSystemTime(atToday(13, 0));
     const h = setup([makeBlock('b1', '14:00', '15:00')]);

@@ -109,7 +109,6 @@ export interface GenerationResult {
 const VARIABLE_RE = /\{\{\s*([\w-]+)\s*\}\}/g;
 const CHECKBOX_RE = /^\s*[-*]\s+\[[ xX]\]\s*(.*)$/;
 const BULLET_RE = /^\s*[-*]\s+(.*)$/;
-const SESSION_HEADING_RE = /^##\s+(.*)$/;
 const ANY_HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const TIME_RE = /^([01]?\d|2[0-4]):([0-5]\d)$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -629,12 +628,14 @@ export function generateSchedule(
     blocks.push({
       id: makeBlockId(nowMs, salt()),
       date: config.date,
+      // Breaks are calendar-only rest; everything else is a task/control block.
+      kind: isBreak ? 'event' : 'task',
       startTime,
       endTime,
       modeId: mode.id,
       modeName: title,
-      modeIcon: mode.icon,
-      modeColor: mode.color,
+      modeIcon: mode.icon || 'Shield',
+      modeColor: mode.color || '#38bdf8',
       workDuration: isBreak ? 0 : durationMinutes,
       breakDuration: isBreak ? durationMinutes : 0,
       cycles: 1,
@@ -780,21 +781,24 @@ function eventMinutesOf(startTime: string, endTime: string): number | null {
  * chance to fix, never silent stretching.
  */
 export function validateSingleBlockDurations(
-  blocks: Array<{ startTime: string; endTime: string; modeId: string; modeName: string }>,
+  blocks: Array<{ startTime: string; endTime: string; modeId: string; modeName: string; kind?: ScheduleBlock['kind'] }>,
   modes: StudyMode[]
 ): DurationMismatch[] {
   const out: DurationMismatch[] = [];
   blocks.forEach((b, index) => {
+    if (b.kind === 'event' || b.kind === 'reminder') return;
     const mode = modes.find((m) => m.id === b.modeId);
     if (!mode || mode.isChillMode || (mode.cycles ?? 1) > 1) return;
+    const controlMinutes = mode.workDuration;
+    if (!controlMinutes) return; // timing lives on the task now; no mode check
     const eventMinutes = eventMinutesOf(b.startTime, b.endTime);
     if (eventMinutes === null) return; // malformed times are reported elsewhere
-    if (eventMinutes !== mode.workDuration) {
+    if (eventMinutes !== controlMinutes) {
       out.push({
         index,
         title: b.modeName,
         eventMinutes,
-        controlMinutes: mode.workDuration,
+        controlMinutes,
         modeName: mode.name,
         modeId: mode.id,
       });

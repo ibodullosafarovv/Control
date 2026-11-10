@@ -1,3 +1,5 @@
+import { bounded, calendarId, safeKey } from '../validation';
+import { readText, atomicText } from '../safeFiles';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -29,14 +31,14 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 /** Migrate older state files forward, preserving whatever data exists. */
 export function migrateState(raw: unknown): SyncState {
   const base = emptySyncState();
-  if (!isRecord(raw)) return base;
+  if (!isRecord(raw) || !bounded(raw)) return base;
 
   const version = typeof raw.version === 'number' ? raw.version : 1;
   const state: SyncState = {
     ...base,
     version: SYNC_STATE_VERSION,
     targetCalendarId:
-      typeof raw.targetCalendarId === 'string' && raw.targetCalendarId.trim()
+      calendarId(raw.targetCalendarId)
         ? raw.targetCalendarId
         : base.targetCalendarId,
     cursors: {},
@@ -69,11 +71,11 @@ export function migrateState(raw: unknown): SyncState {
   if (isRecord(raw.mappings)) {
     for (const [localId, m] of Object.entries(raw.mappings)) {
       if (!isRecord(m)) continue;
-      if (typeof m.googleEventId !== 'string') continue;
+      if (!calendarId(m.googleEventId) || !safeKey(localId)) continue;
       const mapping: EventMapping = {
         localId,
         googleEventId: m.googleEventId,
-        calendarId: typeof m.calendarId === 'string' && m.calendarId ? m.calendarId : state.targetCalendarId,
+        calendarId: calendarId(m.calendarId) && m.calendarId ? m.calendarId : state.targetCalendarId,
         contentHash: typeof m.contentHash === 'string' ? m.contentHash : null,
       };
       if (typeof m.etag === 'string') mapping.etag = m.etag;
@@ -87,7 +89,9 @@ export function migrateState(raw: unknown): SyncState {
   if (Array.isArray(raw.ops)) {
     for (const op of raw.ops) {
       if (!isRecord(op)) continue;
-      if (typeof op.id !== 'string' || typeof op.localId !== 'string') continue;
+      if (typeof op.id !== 'string' || typeof op.localId !== 'string' || !safeKey(op.localId) ||
+          (op.googleEventId !== undefined && !calendarId(op.googleEventId)) ||
+          (op.calendarId !== undefined && !calendarId(op.calendarId))) continue;
       if (op.kind !== 'create' && op.kind !== 'update' && op.kind !== 'delete') continue;
       const migrated: SyncOp = {
         id: op.id,
@@ -148,7 +152,7 @@ export class SyncStateStore implements SyncStateStorePort {
     if (this.cache) return this.cache;
     try {
       if (fs.existsSync(this.filePath)) {
-        const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf-8'));
+        const raw = JSON.parse(readText(this.filePath, 32 * 1024 * 1024));
         this.cache = migrateState(raw);
         return this.cache;
       }
@@ -164,9 +168,7 @@ export class SyncStateStore implements SyncStateStorePort {
     try {
       const dir = path.dirname(this.filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      const tmp = `${this.filePath}.tmp.${this.now()}`;
-      fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf-8');
-      fs.renameSync(tmp, this.filePath);
+      atomicText(this.filePath, JSON.stringify(state));
     } catch (err) {
       console.error('[gcal] Failed to persist sync state:', err instanceof Error ? err.message : err);
     }

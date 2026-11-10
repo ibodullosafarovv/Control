@@ -24,6 +24,23 @@ export interface OAuthFlowOptions {
   /** Fixed loopback port; 0 (default) picks an ephemeral one. */
   port?: number;
   now?: () => number;
+  /**
+   * Creates the short-lived OAuth callback endpoint. Production uses a
+   * loopback HTTP server; tests can supply an in-memory endpoint instead.
+   */
+  createCallbackListener?: (expectedState: string) => Promise<OAuthCallbackListener>;
+}
+
+export interface OAuthCallback {
+  code?: string;
+  state?: string;
+  error?: string;
+}
+
+export interface OAuthCallbackListener {
+  redirectUri: string;
+  wait: Promise<OAuthCallback>;
+  close(): void;
 }
 
 export type OAuthErrorCode = 'auth_failed' | 'auth_denied' | 'auth_timeout' | 'not_configured' | 'connection_in_progress';
@@ -70,6 +87,63 @@ h1{font-size:1rem;margin:0 0 .5rem}p{font-size:.85rem;color:#9ca3af;margin:.5rem
 <body><div class="card"><h1>${title}</h1><p>${detail}</p></div></body></html>`;
 }
 
+async function createLoopbackCallbackListener(expectedState: string, port = 0): Promise<OAuthCallbackListener> {
+  let resolveCallback: (callback: OAuthCallback) => void = () => undefined;
+  const wait = new Promise<OAuthCallback>((resolve) => {
+    resolveCallback = resolve;
+  });
+  const server = http.createServer((req, res) => {
+    if (req.method !== 'GET' || !req.url?.startsWith('/callback?') || req.url.length > 8192) {
+      res.writeHead(400).end();
+      return;
+    }
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname !== '/callback') {
+      res.writeHead(404, { 'Content-Type': 'text/html' });
+      res.end(errorPage('Not found', 'Unexpected request on the sign-in port.'));
+      return;
+    }
+    const callback = {
+      code: url.searchParams.get('code') || undefined,
+      state: url.searchParams.get('state') || undefined,
+      error: url.searchParams.get('error') || undefined,
+    };
+    const valid = !!callback.code && callback.state === expectedState && !callback.error;
+    res.writeHead(valid || callback.error ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      valid ? CALLBACK_PAGE : errorPage(
+        callback.error ? 'Sign-in was not completed' : 'Invalid sign-in response',
+        callback.error ? 'You can close this tab and return to Control.' : 'State mismatch — please retry the sign-in.'
+      )
+    );
+    if (callback.state === expectedState && url.searchParams.getAll('state').length === 1 &&
+        url.searchParams.getAll('code').length <= 1 && (valid || callback.error)) resolveCallback(callback);
+  });
+
+  const listeningPort = await new Promise<number>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve((server.address() as AddressInfo).port);
+    });
+  });
+  return {
+    redirectUri: `http://127.0.0.1:${listeningPort}/callback`,
+    wait,
+    close: () => server.close(),
+  };
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new OAuthError('auth_timeout', 'Google sign-in timed out. Please try again.')),
+      timeoutMs
+    );
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 export class OAuthFlow {
   private pending: Promise<OAuthFlowResult> | null = null;
 
@@ -112,100 +186,12 @@ export class OAuthFlow {
     const codeChallenge = sha256Base64Url(codeVerifier);
     const state = randomToken(32);
 
-    // Held in an object so the async cleanup below sees the assigned values
-    // (assignments made inside the executor closure are not tracked by CFA).
-    const ctx: {
-      server: http.Server | null;
-      timer: ReturnType<typeof setTimeout> | null;
-    } = { server: null, timer: null };
-
-    const redirectUriPromise = new Promise<{ redirectUri: string; wait: Promise<{ code: string; state: string }> }>(
-      (resolve, reject) => {
-        let settled = false;
-        let resolveCb: (v: { code: string; state: string }) => void;
-        let rejectCb: (e: Error) => void;
-        const wait = new Promise<{ code: string; state: string }>((res, rej) => {
-          resolveCb = res;
-          rejectCb = rej;
-        });
-
-        const srv = http.createServer((req, res) => {
-          const url = new URL(req.url || '/', `http://127.0.0.1`);
-          if (url.pathname !== '/callback') {
-            res.writeHead(404, { 'Content-Type': 'text/html' });
-            res.end(errorPage('Not found', 'Unexpected request on the sign-in port.'));
-            return;
-          }
-          const err = url.searchParams.get('error');
-          const code = url.searchParams.get('code');
-          const gotState = url.searchParams.get('state');
-          if (err) {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(errorPage('Sign-in was not completed', 'You can close this tab and return to Control.'));
-            if (!settled) {
-              settled = true;
-              rejectCb(
-                new OAuthError(
-                  err === 'access_denied' ? 'auth_denied' : 'auth_failed',
-                  err === 'access_denied'
-                    ? 'Google sign-in was cancelled or denied.'
-                    : `Google returned an error: ${err}`
-                )
-              );
-            }
-            return;
-          }
-          if (!code || !gotState || gotState !== state) {
-            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(errorPage('Invalid sign-in response', 'State mismatch — please retry the sign-in.'));
-            if (!settled) {
-              settled = true;
-              rejectCb(new OAuthError('auth_failed', 'OAuth callback failed state validation.'));
-            }
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(CALLBACK_PAGE);
-          if (!settled) {
-            settled = true;
-            resolveCb({ code, state: gotState });
-          }
-        });
-
-        ctx.server = srv;
-
-        srv.on('error', (e) => {
-          if (!settled) {
-            settled = true;
-            reject(e);
-          }
-        });
-
-        srv.listen(this.opts.port ?? 0, '127.0.0.1', () => {
-          const addr = srv.address() as AddressInfo;
-          const redirectUri = `http://127.0.0.1:${addr.port}/callback`;
-          resolve({ redirectUri, wait });
-        });
-
-        // Rejections from the request handler must surface on the wait promise.
-        wait.catch(() => undefined);
-
-        ctx.timer = setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            rejectCb(new OAuthError('auth_timeout', 'Google sign-in timed out. Please try again.'));
-          }
-          try {
-            srv.close();
-          } catch {
-            /* ignore */
-          }
-        }, timeoutMs);
-      }
-    );
+    const listener = await (this.opts.createCallbackListener
+      ? this.opts.createCallbackListener(state)
+      : createLoopbackCallbackListener(state, this.opts.port));
 
     try {
-      const { redirectUri, wait } = await redirectUriPromise;
+      const { redirectUri } = listener;
 
       const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       authUrl.searchParams.set('client_id', client.clientId);
@@ -222,7 +208,19 @@ export class OAuthFlow {
 
       await this.opts.openUrl(authUrl.toString());
 
-      const { code } = await wait;
+      const callback = await withTimeout(listener.wait, timeoutMs);
+      if (callback.error) {
+        throw new OAuthError(
+          callback.error === 'access_denied' ? 'auth_denied' : 'auth_failed',
+          callback.error === 'access_denied'
+            ? 'Google sign-in was cancelled or denied.'
+            : `Google returned an error: ${callback.error}`
+        );
+      }
+      if (!callback.code || callback.state !== state) {
+        throw new OAuthError('auth_failed', 'OAuth callback failed state validation.');
+      }
+      const { code } = callback;
 
       const body = new URLSearchParams({
         code,
@@ -277,14 +275,7 @@ export class OAuthFlow {
 
       return { tokens, email };
     } finally {
-      if (ctx.timer) clearTimeout(ctx.timer);
-      if (ctx.server) {
-        try {
-          ctx.server.close();
-        } catch {
-          /* ignore */
-        }
-      }
+      listener.close();
     }
   }
 

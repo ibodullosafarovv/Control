@@ -1,12 +1,7 @@
-import React from 'react';
-import {
-  CheckSquare, Timer, Shield, Calendar, Sliders, BarChart3, Settings,
-  Moon, Sun, Power, Search, StickyNote
-} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckSquare, Timer, Calendar, Sliders, Settings, Palette, Search, ChevronDown } from 'lucide-react';
 import { ThemeId, ActiveSessionState } from '../types';
-import { THEMES } from '../styles/themes';
-import appIconLight from '../assets/icon-light.png';
-import appIconDark from '../assets/icon-dark.png';
+import { IS_MAC, shortcutLabel } from '../services/platform';
 
 export type NavTab = 'tasks' | 'launcher' | 'timer' | 'modes' | 'planner' | 'blocker' | 'history' | 'settings' | 'notes';
 
@@ -15,266 +10,77 @@ interface HeaderProps {
   onSelectTab: (tab: NavTab) => void;
   activeSession: ActiveSessionState | null;
   theme: ThemeId;
-  onToggleTheme: () => void;
-  onRequestLeave: () => void;
+  userName?: string;
+  onOpenPreferences: (section: 'settings' | 'themes' | 'obsidian') => void;
   onOpenCommandPalette: () => void;
 }
 
+const ObsidianIcon = ({ size = 17 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.355 18.538a68.967 68.959 0 0 0 1.858-2.954.81.81 0 0 0-.062-.9c-.516-.685-1.504-2.075-2.042-3.362-.553-1.321-.636-3.375-.64-4.377a1.707 1.707 0 0 0-.358-1.05l-3.198-4.064a3.744 3.744 0 0 1-.076.543c-.106.503-.307 1.004-.536 1.5-.134.29-.29.6-.446.914l-.31.626c-.516 1.068-.997 2.227-1.132 3.59-.124 1.26.046 2.73.815 4.481.128.011.257.025.386.044a6.363 6.363 0 0 1 3.326 1.505c.916.79 1.744 1.922 2.415 3.5zM8.199 22.569c.073.012.146.02.22.02.78.024 2.095.092 3.16.29.87.16 2.593.64 4.01 1.055 1.083.316 2.198-.548 2.355-1.664.114-.814.33-1.735.725-2.58l-.01.005c-.67-1.87-1.522-3.078-2.416-3.849a5.295 5.295 0 0 0-2.778-1.257c-1.54-.216-2.952.19-3.84.45.532 2.218.368 4.829-1.425 7.531zM5.533 9.938c-.023.1-.056.197-.098.29L2.82 16.059a1.602 1.602 0 0 0 .313 1.772l4.116 4.24c2.103-3.101 1.796-6.02.836-8.3-.728-1.73-1.832-3.081-2.55-3.831zM9.32 14.01c.615-.183 1.606-.465 2.745-.534-.683-1.725-.848-3.233-.716-4.577.154-1.552.7-2.847 1.235-3.95.113-.235.223-.454.328-.664.149-.297.288-.577.419-.86.217-.47.379-.885.46-1.27.08-.38.08-.72-.014-1.043-.095-.325-.297-.675-.68-1.06a1.6 1.6 0 0 0-1.475.36l-4.95 4.452a1.602 1.602 0 0 0-.513.952l-.427 2.83c.672.59 2.328 2.316 3.335 4.711.09.21.175.43.253.653z" /></svg>
+);
+
+const navigation = [
+  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+  { id: 'timer', label: 'Timer', icon: Timer },
+  { id: 'planner', label: 'Planner', icon: Calendar },
+  { id: 'modes', label: 'Modes', icon: Sliders },
+] as const;
+
 export const Header: React.FC<HeaderProps> = ({
-  activeTab,
-  onSelectTab,
-  activeSession,
-  theme,
-  onToggleTheme,
-  onRequestLeave,
-  onOpenCommandPalette,
+  activeTab, onSelectTab, activeSession, userName, onOpenPreferences, onOpenCommandPalette,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
-  const isDark = currentTheme.isDark;
-  const appIcon = isDark ? appIconDark : appIconLight;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dismiss = (event: MouseEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMenuOpen(false); } };
+    document.addEventListener('mousedown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('mousedown', dismiss); document.removeEventListener('keydown', escape); };
+  }, [menuOpen]);
+  const initial = (userName || 'You').trim().slice(0, 1).toUpperCase();
 
   return (
-    <header
-      className="relative z-40 w-full flex items-center justify-between px-6 pt-3 pb-2 select-none"
-      style={{
-        WebkitAppRegion: 'drag',
-      } as React.CSSProperties}
-    >
-      {/* Left: Window Traffic Lights Spacer + Brand Monogram + Command Palette Search Pill */}
-      <div
-        className="flex items-center space-x-2.5"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {/* macOS traffic light spacer */}
-        <div className="w-16" />
-
-        <button
-          onClick={() => onSelectTab('tasks')}
-          className="flex items-center space-x-2.5 px-3 py-1.5 rounded-full liquid-glass border transition-all active:scale-95 cursor-pointer group"
-          title="Control Studio"
-        >
-          <img
-            src={appIcon}
-            alt="Control"
-            className="w-4 h-4 rounded-[4px] object-cover group-hover:scale-110 transition-transform shadow-sm"
-          />
-          <span 
-            className="font-mono text-xs font-bold tracking-widest uppercase transition-colors"
-            style={{ color: currentTheme.textPrimary }}
-          >
-            CONTROL
-          </span>
+    <header className="control-header window-drag-region relative z-40 shrink-0">
+      {IS_MAC && <div className="w-16 shrink-0" />}
+      <div className="control-account" ref={menuRef}>
+        <button className="control-account-trigger" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Open profile menu">
+          <span className="control-avatar">{initial}</span><ChevronDown size={13} aria-hidden="true" />
         </button>
-
-        {/* Omni Spotlight / Command Palette Button (Cmd+K) */}
-        <button
-          onClick={onOpenCommandPalette}
-          className="flex items-center space-x-2 px-3 py-1.5 rounded-full liquid-glass border transition-all hover:scale-[1.02] active:scale-95 cursor-pointer shadow-sm"
-          style={{ color: currentTheme.textSecondary }}
-          title="Open Command Palette (⌘K)"
-        >
-          <Search className="w-3.5 h-3.5 text-sky-500" />
-          <span className="text-xs font-semibold hidden md:inline">Command Search</span>
-          <kbd 
-            className="text-[10px] font-mono px-1.5 py-0.2 rounded-md font-bold"
-            style={{ 
-              backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
-              color: currentTheme.textPrimary 
-            }}
-          >
-            ⌘K
-          </kbd>
-        </button>
-
-        {/* Live Active Session Chip in Island */}
-        {activeSession && (
-          <button
-            onClick={() => onSelectTab('timer')}
-            className="flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all hover:scale-105 bg-sky-500/15 border border-sky-400/40 text-sky-400 hover:bg-sky-500/25 cursor-pointer shadow-[0_0_15px_rgba(56,189,248,0.25)] group"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-400"></span>
-            </span>
-            <span className="truncate max-w-[120px]">{activeSession.modeName}</span>
-            <span className="text-[10px] font-mono opacity-80 px-1 py-0.2 bg-sky-400/20 rounded">LIVE</span>
-          </button>
-        )}
+        {menuOpen && <div className="control-account-menu">
+          {([['settings', 'Settings', Settings], ['themes', 'Themes', Palette], ['obsidian', 'Obsidian sync', ObsidianIcon]] as const).map(([section, label, Icon]) => <button className="control-account-item" key={section} onClick={() => { setMenuOpen(false); onOpenPreferences(section); }}><Icon size={17} /><span>{label}</span></button>)}
+        </div>}
       </div>
 
-      {/* Center: Floating Liquid Frosted Glass Dynamic Navigation Dock */}
-      <nav
-        className="flex items-center p-1 rounded-full liquid-glass-dock shadow-2xl space-x-1"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {/* Tab 1: Tasks & Studio (Primary) */}
-        <button
-          onClick={() => onSelectTab('tasks')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'tasks' || activeTab === 'launcher'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Tasks & Control Hub [1]"
-        >
-          <CheckSquare className="w-3.5 h-3.5 text-sky-500" />
-          <span>Tasks</span>
-        </button>
-
-        {/* Tab 2: Timer */}
-        <button
-          onClick={() => onSelectTab('timer')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'timer'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Control Timer [2]"
-        >
-          <Timer className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Timer</span>
-        </button>
-
-        {/* Tab 3: Distraction Shield */}
-        <button
-          onClick={() => onSelectTab('blocker')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'blocker'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Distraction Shield [3]"
-        >
-          <Shield className="w-3.5 h-3.5 text-amber-500" />
-          <span>Shield</span>
-        </button>
-
-        {/* Tab 4: Day Planner */}
-        <button
-          onClick={() => onSelectTab('planner')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'planner'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Day Planner [4]"
-        >
-          <Calendar className="w-3.5 h-3.5 text-violet-500" />
-          <span>Planner</span>
-        </button>
-
-        {/* Tab 5: Custom Modes */}
-        <button
-          onClick={() => onSelectTab('modes')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'modes'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Custom Study Modes [5]"
-        >
-          <Sliders className="w-3.5 h-3.5 text-pink-500" />
-          <span>Modes</span>
-        </button>
-
-        {/* Tab 6: History & Stats */}
-        <button
-          onClick={() => onSelectTab('history')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'history'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Control Analytics [6]"
-        >
-          <BarChart3 className="w-3.5 h-3.5 text-cyan-500" />
-          <span>Stats</span>
-        </button>
-
-        {/* Tab: Notes */}
-        <button
-          onClick={() => onSelectTab('notes')}
-          className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-            activeTab === 'notes'
-              ? isDark
-                ? 'bg-white/15 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.3)] border border-white/15'
-                : 'bg-white text-zinc-900 shadow-md border border-black/8 font-bold'
-              : isDark
-              ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-black/5 border border-transparent'
-          }`}
-          title="Notes [7]"
-        >
-          <StickyNote className="w-3.5 h-3.5 text-amber-500" />
-          <span>Notes</span>
-        </button>
+      <nav className="control-nav" aria-label="Control navigation">
+        {navigation.map(({ id, label, icon: Icon }) => {
+          const selected = activeTab === id || (id === 'tasks' && activeTab === 'launcher');
+          return (
+            <button key={id} onClick={() => onSelectTab(id)} aria-current={selected ? 'page' : undefined}>
+              <Icon size={16} aria-hidden="true" />
+              {label}
+              {id === 'timer' && activeSession && (
+                <span
+                  className="control-session-dot"
+                  role="img"
+                  aria-label={activeSession.isPaused ? 'Session paused' : 'Session in progress'}
+                  data-paused={activeSession.isPaused}
+                />
+              )}
+            </button>
+          );
+        })}
       </nav>
 
-      {/* Right: Theme Toggle, Settings & Exit */}
-      <div
-        className="flex items-center space-x-2"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {/* Theme Toggle (Light / Dark) with Smooth Spin */}
-        <button
-          onClick={onToggleTheme}
-          className="p-2 rounded-full liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer group"
-          style={{ color: currentTheme.textSecondary }}
-          title={isDark ? 'Switch to Modern Light Theme' : 'Switch to Obsidian Dark Theme'}
-        >
-          {isDark ? (
-            <Sun className="w-3.5 h-3.5 text-amber-400 group-hover:rotate-45 transition-transform duration-300" />
-          ) : (
-            <Moon className="w-3.5 h-3.5 text-indigo-500 group-hover:-rotate-12 transition-transform duration-300" />
-          )}
+      <div className="control-header-actions">
+        <button onClick={onOpenCommandPalette} className="control-search" aria-label="Search">
+          <Search size={16} aria-hidden="true" />
+          <span className="hidden lg:inline">Search</span>
+          <kbd>{shortcutLabel('K')}</kbd>
         </button>
 
-        {/* Settings */}
-        <button
-          onClick={() => onSelectTab('settings')}
-          className="p-2 rounded-full liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
-          style={{
-            color: activeTab === 'settings' ? currentTheme.accent : currentTheme.textSecondary,
-            backgroundColor: activeTab === 'settings' ? (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)') : undefined,
-          }}
-          title="Settings [8]"
-        >
-          <Settings className="w-3.5 h-3.5 hover:rotate-90 transition-transform duration-500" />
-        </button>
-
-        {/* Exit App Button */}
-        <button
-          onClick={onRequestLeave}
-          className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-500 hover:bg-rose-500/20 hover:border-rose-500/40 text-xs font-semibold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-sm"
-          title="Exit Control"
-        >
-          <Power className="w-3.5 h-3.5" />
-          <span>Exit</span>
-        </button>
       </div>
     </header>
   );

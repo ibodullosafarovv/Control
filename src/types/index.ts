@@ -1,3 +1,5 @@
+export type IpcActionResult = { success: true } | { success: false; error: string };
+
 export type ThemeId =
   | 'moder'
   | 'soft_paper'
@@ -14,6 +16,8 @@ export type ThemeId =
   | 'mocha';
 
 export type BlockingStrategy = 'dynamic_hosts' | 'selfcontrol' | 'none';
+/** Whether a mode denies selected items or permits only selected items. */
+export type RestrictionMode = 'blocklist' | 'allowlist';
 
 /** A user-created group for organizing study modes. */
 export interface ModeFolder {
@@ -53,31 +57,46 @@ export interface NoteFolder {
 export interface StudyMode {
   id: string;
   name: string;
-  description: string;
-  icon: string;
-  color: string;
-  workDuration: number; // in minutes
-  breakDuration: number; // in minutes
-  /**
-   * @deprecated Cycle counts are chosen per task at creation time
-   * (`TaskItem.cycles`) instead. Kept as a silent fallback for sessions
-   * started without tasks and for data created before per-task cycles.
-   */
-  cycles: number;
-  longBreakDuration: number; // in minutes
-  longBreakInterval: number; // every N cycles
+  /** URLs and app process names this mode blocks. */
   blocklist: string[];
   blockedApps: string[];
+  /** Sites permitted when websiteRestrictionMode is `allowlist`. */
   allowlist: string[];
-  allowBreakWebsites: boolean; // default true
-  countTowardStats: boolean;
-  isChillMode: boolean; // relax/free time mode
+  /** Apps permitted when appRestrictionMode is `allowlist`. */
+  allowedApps?: string[];
+  websiteRestrictionMode?: RestrictionMode;
+  appRestrictionMode?: RestrictionMode;
   blockingStrategy: BlockingStrategy;
+  /** Optional group this mode is organized under. Undefined = ungrouped. */
+  folderId?: string;
   isDefault?: boolean;
   order: number;
   createdAt: string;
-  /** Optional folder this mode is organized under. Undefined = ungrouped. */
-  folderId?: string;
+
+  // Presentation only — modes are no longer configured with these.
+  icon?: string;
+  color?: string;
+
+  // Legacy fields from older stores. Timing now lives on tasks, but these are
+  // read as fallbacks so existing data keeps working after migration.
+  /** @deprecated */
+  description?: string;
+  /** @deprecated */
+  workDuration?: number;
+  /** @deprecated */
+  breakDuration?: number;
+  /** @deprecated */
+  cycles?: number;
+  /** @deprecated */
+  longBreakDuration?: number;
+  /** @deprecated */
+  longBreakInterval?: number;
+  /** @deprecated */
+  allowBreakWebsites?: boolean;
+  /** @deprecated */
+  countTowardStats?: boolean;
+  /** @deprecated */
+  isChillMode?: boolean;
 }
 
 export type SessionPhase = 'work' | 'short_break' | 'long_break' | 'chill' | 'idle' | 'completed';
@@ -105,6 +124,10 @@ export interface TaskItem {
   cyclesCompleted?: number;
   /** Planned effort in minutes, set by the user. */
   estimateMinutes?: number;
+  /** Focus length for each control block, chosen when the task is written. */
+  workMinutes?: number;
+  /** Break length between this task's control blocks. */
+  breakMinutes?: number;
   /** Accumulated controlled minutes attributed from finished sessions. */
   controlMinutes?: number;
   /** Optional question/item target (e.g. 50 questions). Metadata + progress. */
@@ -186,6 +209,10 @@ export interface ActiveSessionState {
   // Restriction & session metadata:
   blocklist: string[];
   blockedApps: string[];
+  allowlist?: string[];
+  allowedApps?: string[];
+  websiteRestrictionMode?: RestrictionMode;
+  appRestrictionMode?: RestrictionMode;
   blockingStrategy: BlockingStrategy;
   /**
    * Per-session Control override (e.g. from a schedule template block).
@@ -264,11 +291,28 @@ export interface ControlSession {
   skipReason?: string;
 }
 
+/**
+ * What a day-planner entry represents.
+ *
+ * - `task` (default/legacy): a task backed by planned time. It appears in the
+ *   Tasks queue and, when a mode is attached, can run the Control timer.
+ * - `event`: calendar-only entry (meetings, appointments, time blocks). No
+ *   task is created and no timer/blocking/notification runs.
+ * - `reminder`: calendar-only entry that sends a native notification; no task
+ *   is created and no timer/blocking runs.
+ */
+export type ScheduleBlockKind = 'task' | 'event' | 'reminder';
+
 export interface ScheduleBlock {
   id: string;
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string; // HH:mm
+  /**
+   * What this entry is. Missing means legacy data: treated as `task` so
+   * existing plans keep mirroring into the task queue.
+   */
+  kind?: ScheduleBlockKind;
   /**
    * Mode this block is planned under. Empty string means "no mode" — a
    * free-form plan entry that starts no timer and blocks nothing (it still
@@ -514,6 +558,7 @@ export interface TasksMdReadResult {
 }
 
 export interface UserSettings {
+  todayPriority?: { date: string; taskId: string };
   userName?: string;
   /** false on fresh installs until the first-run setup wizard completes. */
   setupCompleted?: boolean;
@@ -528,7 +573,7 @@ export interface UserSettings {
   blockingStrategy: BlockingStrategy;
   /** Daily control target in minutes. Powers the goal ring and goal-based streak. */
   dailyGoalMinutes: number;
-  /** Optional frontmost-app activity tracking (off by default). */
+  /** Legacy tracking preference retained for existing data and backups. */
   activityTracking?: { enabled: boolean };
   googleCalendar: GoogleCalendarConfig;
   obsidian?: ObsidianConfig;
@@ -565,6 +610,8 @@ export interface AutoExecOccurrence {
   startTime: string;
   endTime: string;
   modeId: string;
+  /** Reminders notify only; events never appear here. */
+  kind?: ScheduleBlockKind;
   state: AutoExecOccState;
   notifiedAt?: string;
   startedAt?: string;
@@ -642,12 +689,65 @@ export interface BlockerStatus {
   lastError?: string;
   selfControlAvailable: boolean;
   hostsManageable: boolean;
+  /** /etc/hosts was read back and a DNS probe resolved to loopback. */
+  verified?: boolean;
+  lastVerifiedAt?: number;
+  /** The optional one-time privileged helper is installed on disk. */
+  helperInstalled?: boolean;
+  /** The helper is installed AND allowed by sudoers without a prompt. */
+  helperReady?: boolean;
 }
 
 export interface AppBlockerStatus {
   isActive: boolean;
   blockedApps: string[];
   blockedCount: number;
+  restrictionMode?: RestrictionMode;
+  allowedApps?: string[];
+  /** Safari hostnames permitted while an app allowlist is active. */
+  allowedSafariDomains?: string[];
+}
+
+/** Status of the optional one-time `/etc/hosts` privilege helper. */
+export interface BlockerHelperStatus {
+  installed: boolean;
+  ready: boolean;
+  path: string;
+}
+
+/**
+ * Full declarative session-blocking state. The main process owns the policy
+ * decision and only performs a privileged write when this state actually
+ * changes; renderer remounts/tab switches can safely re-send it.
+ */
+export interface SessionBlockingRequest {
+  active: boolean;
+  sessionId?: string;
+  globalBlockingEnabled: boolean;
+  blockingOverride?: boolean;
+  isChillMode: boolean;
+  phase: SessionPhase;
+  allowBreakWebsites?: boolean;
+  blocklist: string[];
+  blockedApps: string[];
+  allowlist?: string[];
+  allowedApps?: string[];
+  websiteRestrictionMode?: RestrictionMode;
+  appRestrictionMode?: RestrictionMode;
+  strategy: BlockingStrategy;
+  /** SelfControl cannot be stopped early, so give it the full run length. */
+  durationMinutes?: number;
+}
+
+export interface SessionBlockingResult {
+  success: boolean;
+  /** At least one requested enforcement layer is actually active. */
+  active: boolean;
+  /** The main process changed the underlying blocking state for this call. */
+  changed: boolean;
+  error?: string;
+  blocker: BlockerStatus;
+  appBlocker: AppBlockerStatus;
 }
 
 // A local hand-off written by Purpose. The mode ID is deliberately the only
@@ -680,6 +780,8 @@ export interface InstalledAppInfo {
   name: string;
   path: string;
   bundleId?: string;
+  /** CFBundleExecutable — used to match processes when the display name differs. */
+  executable?: string;
   icon?: string;
 }
 
@@ -763,7 +865,9 @@ export interface PlannerFileChangeEvent {
 declare global {
   interface Window {
     controlAPI?: {
-      getData: () => Promise<ControlAppData>;
+      /** Electron `process.platform` of the host OS. */
+      platform: string;
+      getData: () => Promise<ControlAppData | null>;
       saveData: (data: ControlAppData) => Promise<boolean>;
       startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
       stopBlocking: () => Promise<{ success: boolean; error?: string }>;
@@ -771,12 +875,17 @@ declare global {
       startAppBlocking: (apps: string[]) => Promise<{ success: boolean; error?: string }>;
       stopAppBlocking: () => Promise<{ success: boolean; error?: string }>;
       getAppBlockerStatus: () => Promise<AppBlockerStatus>;
+      syncSessionBlocking: (request: SessionBlockingRequest) => Promise<SessionBlockingResult>;
+      stopSessionBlocking: () => Promise<SessionBlockingResult>;
+      getBlockerHelperStatus: () => Promise<BlockerHelperStatus>;
+      installBlockerHelper: () => Promise<{ success: boolean; error?: string }>;
+      removeBlockerHelper: () => Promise<{ success: boolean; error?: string }>;
       searchInstalledApps: (query: string) => Promise<InstalledAppInfo[]>;
-      updateTraySession: (info: TraySessionInfo) => Promise<void>;
-      updateTray: (text: string, title?: string, tooltip?: string) => Promise<void>;
-      sendNotification: (title: string, body: string) => Promise<void>;
-      setMinimalWindow: (isMinimal: boolean) => Promise<void>;
-      setDockIconAppearance: (isDark: boolean) => Promise<void>;
+      updateTraySession: (info: TraySessionInfo) => Promise<IpcActionResult>;
+      updateTray: (text: string, title?: string, tooltip?: string) => Promise<IpcActionResult>;
+      sendNotification: (title: string, body: string) => Promise<IpcActionResult>;
+      setMinimalWindow: (isMinimal: boolean) => Promise<IpcActionResult>;
+      setDockIconAppearance: (isDark: boolean) => Promise<IpcActionResult>;
       syncToGoogleCalendar: (blocks: ScheduleBlock[], config: GoogleCalendarConfig) => Promise<{ success: boolean; syncedCount: number; error?: string }>;
       exportToIcs: (blocks: ScheduleBlock[]) => Promise<{ success: boolean; filePath?: string; error?: string }>;
       selectDirectory: () => Promise<{ canceled: boolean; filePaths: string[] }>;
@@ -786,9 +895,9 @@ declare global {
       openPath: (targetPath: string) => Promise<{ success: boolean; error?: string }>;
       setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
       openSelfControl: (blocklist: string[], minutes: number) => Promise<{ success: boolean; error?: string }>;
-      confirmQuit: () => Promise<void>;
-      requestQuit: () => Promise<void>;
-      minimizeToTray: () => Promise<void>;
+      confirmQuit: () => Promise<IpcActionResult>;
+      requestQuit: () => Promise<IpcActionResult>;
+      minimizeToTray: () => Promise<IpcActionResult>;
       setActivityTrackingEnabled: (enabled: boolean) => Promise<{ success: boolean; running?: boolean; error?: string }>;
       onActivitySample: (callback: (sample: ActivitySample) => void) => () => void;
       onDistractionBlocked: (callback: (event: DistractionEvent) => void) => () => void;
@@ -803,6 +912,7 @@ declare global {
       acknowledgePurposeSessionRequest: (id: string) => Promise<boolean>;
       onPurposeSessionRequested: (callback: () => void) => () => void;
       onTriggerLeaveModal: (callback: () => void) => () => void;
+      onViewIntroduction: (callback: () => void) => () => void;
       onTrayAction: (callback: (action: string) => void) => () => void;
       plannerMdStatus: (vaultPath: string) => Promise<PlannerMdStatus>;
       plannerMdListTemplates: (vaultPath: string) => Promise<PlannerTemplate[]>;
@@ -883,9 +993,9 @@ declare global {
         listCalendars: () => Promise<GoogleListCalendarsResult>;
         selectCalendar: (calendarId: string) => Promise<{ success: boolean; error?: string }>;
         syncNow: (options?: { full?: boolean }) => Promise<GoogleSyncNowResult>;
-        applyChanges: (result: GoogleApplyResult, requestId: string) => Promise<void>;
+        applyChanges: (result: GoogleApplyResult, requestId: string) => Promise<boolean>;
         /** Tell the sync engine the renderer regained network connectivity. */
-        notifyOnline: () => Promise<void>;
+        notifyOnline: () => Promise<boolean>;
         onStatus: (callback: (status: GoogleSyncStatus) => void) => () => void;
         onApplyChanges: (
           callback: (mutations: GoogleApplyMutations) => Promise<GoogleApplyResult>

@@ -1,3 +1,4 @@
+import { id as validId } from '../validation';
 import {
   GoogleEventResource,
   ManagedBlockFields,
@@ -179,21 +180,11 @@ export function managedPatchBody(block: ScheduleBlock, opts: BlockToEventOptions
   return body;
 }
 
-export function modePrivateProps(modeId: string, cycles: number, work: number, brk: number): Record<string, string> {
-  return {
-    controlSync: '1',
-    controlModeId: modeId,
-    controlCycles: String(cycles),
-    controlWork: String(work),
-    controlBreak: String(brk),
-  };
-}
-
 export function controlBlockIdOf(event: GoogleEventResource): string | undefined {
   const p = event.extendedProperties?.private;
   if (!p) return undefined;
   const id = p.controlBlockId;
-  return typeof id === 'string' && id ? id : undefined;
+  return validId(id) ? id : undefined;
 }
 
 /**
@@ -324,6 +315,9 @@ export function googleEventToBlock(event: GoogleEventResource, opts: GoogleToBlo
   const block: ScheduleBlock = {
     id: existing?.id || controlBlockIdOf(event) || `gcal-${event.id}`,
     date,
+    // Preserve an explicit local kind. Brand-new imports are calendar events
+    // (not tasks); previously pushed Control sessions carry controlModeId.
+    kind: existing?.kind ?? (privateProps.controlModeId ? 'task' : 'event'),
     startTime,
     endTime,
     modeId,

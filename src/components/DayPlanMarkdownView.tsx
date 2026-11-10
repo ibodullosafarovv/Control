@@ -341,8 +341,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
             Obsidian Vault Not Connected
           </h2>
           <p className="text-xs font-medium" style={{ color: currentTheme.textSecondary }}>
-            Day plans and templates live as plain Markdown inside your Obsidian vault.
-            Connect your vault to start planning with reusable templates.
+            Day plans live as Markdown in your Obsidian vault. Connect one to use templates.
           </p>
           {onOpenSettings && (
             <button
@@ -362,7 +361,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       {/* Header toolbar */}
       <div
-        className="px-6 py-3 border-b flex items-center justify-between shrink-0"
+        className="window-drag-region px-6 py-3 border-b flex items-center justify-between shrink-0"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)' }}
       >
         <div className="flex items-center space-x-3 min-w-0">

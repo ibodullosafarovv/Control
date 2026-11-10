@@ -1,4 +1,6 @@
-import { BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
+import { pathToFileURL } from 'url';
+import { validatedHandle, bindRenderer } from './validatedIpc';
+import { BrowserWindow, globalShortcut, screen } from 'electron';
 import type { ControlAppData, Note } from '../src/types';
 
 export interface CaptureTarget {
@@ -63,7 +65,7 @@ export function openQuickNote(target: CaptureTarget, theme?: string): void {
       preload: target.preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
   captureWindow.on('closed', () => {
@@ -80,10 +82,12 @@ export function openQuickNote(target: CaptureTarget, theme?: string): void {
     // Fall back to the default position.
   }
   if (target.devUrl) {
+    bindRenderer(captureWindow.webContents, target.devUrl, true);
     const sep = target.devUrl.includes('?') ? '&' : '?';
     const themeQuery = theme ? `&theme=${encodeURIComponent(theme)}` : '';
     void captureWindow.loadURL(`${target.devUrl}${sep}capture=1${themeQuery}`);
   } else if (target.filePath) {
+    bindRenderer(captureWindow.webContents, pathToFileURL(target.filePath).href, true);
     void captureWindow.loadFile(target.filePath, {
       query: theme ? { capture: '1', theme } : { capture: '1' },
     });
@@ -124,7 +128,7 @@ export interface QuickNoteIpcDeps {
 }
 
 export function registerQuickNoteIpc(deps: QuickNoteIpcDeps): void {
-  ipcMain.handle('control:openQuickNote', async () => {
+  validatedHandle('control:openQuickNote', async () => {
     try {
       openQuickNote(deps.target());
       return { success: true };
@@ -133,12 +137,14 @@ export function registerQuickNoteIpc(deps: QuickNoteIpcDeps): void {
     }
   });
 
-  ipcMain.handle('control:saveQuickNote', async (_, content: string) => {
+  validatedHandle('control:saveQuickNote', async (content: string) => {
     try {
       const note = buildQuickNote(deps.store, typeof content === 'string' ? content : '');
       if (!note) return { success: false, error: 'Empty note.' };
       const data = deps.store.get();
-      deps.store.save({ ...data, notes: [...(data.notes || []), note].slice(-MAX_NOTES) });
+      if (!deps.store.save({ ...data, notes: [...(data.notes || []), note].slice(-MAX_NOTES) })) {
+        return { success: false, error: 'The note could not be saved.' };
+      }
       deps.notifyNotesChanged([note]);
       closeQuickNote();
       return { success: true, note };

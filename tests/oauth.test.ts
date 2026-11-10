@@ -1,5 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { OAuthError, OAuthFlow, refreshTokens, revokeToken } from '../electron/google/oauth';
+import { OAuthCallback, OAuthError, OAuthFlow, OAuthFlowOptions, refreshTokens, revokeToken } from '../electron/google/oauth';
+
+function inMemoryCallback() {
+  let resolve: (callback: OAuthCallback) => void = () => undefined;
+  const wait = new Promise<OAuthCallback>((nextResolve) => { resolve = nextResolve; });
+  return {
+    options: {
+      createCallbackListener: async () => ({
+        redirectUri: 'http://control.test/callback',
+        wait,
+        close: () => undefined,
+      }),
+    } satisfies Pick<OAuthFlowOptions, 'createCallbackListener'>,
+    respond: (callback: OAuthCallback) => resolve(callback),
+  };
+}
 
 function b64url(obj: unknown): string {
   return Buffer.from(JSON.stringify(obj)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -20,10 +35,12 @@ describe('OAuthFlow', () => {
   });
 
   it('rejects a second authorize while one is in progress', async () => {
+    const callback = inMemoryCallback();
     const flow = new OAuthFlow({
       getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
       openUrl: () => undefined, // never completes the callback
       timeoutMs: 250,
+      ...callback.options,
     });
     const first = flow.authorize();
     expect(flow.inProgress).toBe(true);
@@ -33,6 +50,7 @@ describe('OAuthFlow', () => {
   });
 
   it('completes the loopback flow with PKCE and returns tokens + email', async () => {
+    const callback = inMemoryCallback();
     let authUrl = '';
     const tokenCalls: string[] = [];
     const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
@@ -57,6 +75,7 @@ describe('OAuthFlow', () => {
         authUrl = url;
       },
       now: () => 1_000_000,
+      ...callback.options,
     });
 
     const pending = flow.authorize();
@@ -73,14 +92,11 @@ describe('OAuthFlow', () => {
     expect(u.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]+$/);
 
     const redirectUri = new URL(u.searchParams.get('redirect_uri')!);
-    expect(redirectUri.hostname).toBe('127.0.0.1');
+    expect(redirectUri.hostname).toBe('control.test');
     expect(redirectUri.pathname).toBe('/callback');
 
-    // Simulate the user approving in the browser.
-    const cb = await fetch(
-      `${redirectUri.origin}/callback?code=authcode123&state=${u.searchParams.get('state')}`
-    );
-    expect(cb.status).toBe(200);
+    // Simulate the system browser redirect without opening a real socket.
+    callback.respond({ code: 'authcode123', state: u.searchParams.get('state')! });
 
     const result = await pending;
     expect(result.tokens.accessToken).toBe('access-1');
@@ -93,6 +109,7 @@ describe('OAuthFlow', () => {
   });
 
   it('rejects callbacks with a mismatched state', async () => {
+    const callback = inMemoryCallback();
     let authUrl = '';
     const flow = new OAuthFlow({
       getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
@@ -100,6 +117,7 @@ describe('OAuthFlow', () => {
       openUrl: async (url: string) => {
         authUrl = url;
       },
+      ...callback.options,
     });
     const pending = flow.authorize();
     // Attach the settlement handler synchronously so the rejection can never
@@ -110,9 +128,7 @@ describe('OAuthFlow', () => {
     );
     await vi.waitFor(() => expect(authUrl).not.toBe(''));
     const u = new URL(authUrl);
-    const redirectUri = new URL(u.searchParams.get('redirect_uri')!);
-    const cb = await fetch(`${redirectUri.origin}/callback?code=abc&state=tampered`);
-    expect(cb.status).toBe(400);
+    callback.respond({ code: 'abc', state: 'tampered' });
     const outcome = await settled;
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
@@ -122,6 +138,7 @@ describe('OAuthFlow', () => {
   });
 
   it('explains invalid_client as a missing client secret', async () => {
+    const callback = inMemoryCallback();
     let authUrl = '';
     const flow = new OAuthFlow({
       getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
@@ -133,6 +150,7 @@ describe('OAuthFlow', () => {
       openUrl: async (url: string) => {
         authUrl = url;
       },
+      ...callback.options,
     });
     const pending = flow.authorize();
     const settled = pending.then(
@@ -141,8 +159,7 @@ describe('OAuthFlow', () => {
     );
     await vi.waitFor(() => expect(authUrl).not.toBe(''));
     const u = new URL(authUrl);
-    const redirectUri = new URL(u.searchParams.get('redirect_uri')!);
-    await fetch(`${redirectUri.origin}/callback?code=abc&state=${u.searchParams.get('state')}`);
+    callback.respond({ code: 'abc', state: u.searchParams.get('state')! });
     const outcome = await settled;
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
@@ -153,12 +170,14 @@ describe('OAuthFlow', () => {
   });
 
   it('maps access_denied to auth_denied', async () => {    let authUrl = '';
+    const callback = inMemoryCallback();
     const flow = new OAuthFlow({
       getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
       fetchFn: (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
       openUrl: async (url: string) => {
         authUrl = url;
       },
+      ...callback.options,
     });
     const pending = flow.authorize();
     const settled = pending.then(
@@ -166,8 +185,7 @@ describe('OAuthFlow', () => {
       (err: unknown) => ({ ok: false as const, err })
     );
     await vi.waitFor(() => expect(authUrl).not.toBe(''));
-    const redirectUri = new URL(new URL(authUrl).searchParams.get('redirect_uri')!);
-    await fetch(`${redirectUri.origin}/callback?error=access_denied`);
+    callback.respond({ error: 'access_denied' });
     const outcome = await settled;
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect((outcome.err as OAuthError).code).toBe('auth_denied');

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  Volume2, Moon, Power, ArrowLeft, Download, Upload, Sun, Sparkles, Check,
+  Moon, Power, ArrowLeft, Download, Upload, Sun, Sparkles, Check,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
   Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell
 } from 'lucide-react';
@@ -10,10 +10,10 @@ import {
   AutoExecOccurrence,
 } from '../types';
 import { THEMES } from '../styles/themes';
-import { sound } from '../services/sound';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
 import { useGoogleSyncStatus } from '../services/googleSync';
+import { dataFileLabel, IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 
 interface SettingsViewProps {
   settings: UserSettings;
@@ -25,6 +25,7 @@ interface SettingsViewProps {
   onBackToTasks: () => void;
   theme: ThemeId;
   onChangeTheme: (themeId: ThemeId) => void;
+  section?: 'settings' | 'themes' | 'obsidian';
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -37,7 +38,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onBackToTasks,
   theme,
   onChangeTheme,
+  section = 'settings',
 }) => {
+  const [settingsTab, setSettingsTab] = useState<'general' | 'calendar' | 'automation'>('general');
   const currentTheme = THEMES[theme] || THEMES.serika;
   const isDark = currentTheme.isDark;
 
@@ -444,7 +447,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         style={{ color: currentTheme.textPrimary }}
       />
       <p className="text-[10px] opacity-70" style={{ color: currentTheme.textSecondary }}>
-        Stored locally in ~/.control-app/google-oauth.json (never leaves this Mac).
+        Stored locally in {dataFileLabel('google-oauth.json')} (never leaves this device).
         A missing secret is the usual cause of “client_secret is missing” at sign-in — but
         Desktop-type OAuth clients don't need one at all.
       </p>
@@ -479,7 +482,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
       {/* Header */}
       <div 
-        className="flex items-center justify-between pb-6 border-b"
+        className="window-drag-region flex items-center justify-between pb-6 border-b"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
       >
         <div className="flex items-center space-x-3">
@@ -496,19 +499,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="text-2xl font-bold tracking-tight"
               style={{ color: currentTheme.textPrimary }}
             >
-              Preferences & Themes
+              {section === 'themes' ? 'Themes' : section === 'obsidian' ? 'Obsidian sync' : 'Settings'}
             </h1>
-            <p 
-              className="text-xs font-medium mt-0.5"
-              style={{ color: currentTheme.textSecondary }}
-            >
-              Customize liquid glass themes, audio cues, macOS login startup, and data backup
-            </p>
           </div>
         </div>
       </div>
 
-      <div className="space-y-6">
+      {section === 'settings' && (
+        <nav className="control-preferences-tabs" aria-label="Settings sections">
+          {([['general', 'General'], ['calendar', 'Calendar'], ['automation', 'Automation']] as const).map(([id, label]) => (
+            <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}>{label}</button>
+          ))}
+        </nav>
+      )}
+      <div key={section === 'settings' ? settingsTab : section} className="space-y-6 control-preferences-content">
+        {section === 'themes' && <>
         {/* Section 1: Visual Themes (Light & Dark Suites) */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-6">
           <div className="flex items-center justify-between">
@@ -518,7 +523,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="font-bold text-sm"
                 style={{ color: currentTheme.textPrimary }}
               >
-                Liquid Glass Theme Gallery ({Object.keys(THEMES).length} Themes)
+                Themes ({Object.keys(THEMES).length})
               </span>
             </div>
           </div>
@@ -527,7 +532,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center space-x-1.5 text-xs font-mono font-bold uppercase tracking-wider text-amber-500">
               <Sun className="w-3.5 h-3.5" />
-              <span>Light & Frosted Glass Themes</span>
+              <span>Light</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -578,7 +583,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center space-x-1.5 text-xs font-mono font-bold uppercase tracking-wider text-sky-400">
               <Moon className="w-3.5 h-3.5" />
-              <span>Dark & Obsidian Cyber Themes</span>
+              <span>Dark</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-3">
@@ -626,65 +631,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Section 2b: Personalization & Greeting */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
-          <span 
-            className="font-bold text-sm"
-            style={{ color: currentTheme.textPrimary }}
-          >
-            User Profile
-          </span>
-
+        </>}
+        {section === 'settings' && settingsTab === 'general' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+          <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
           <div className="space-y-3">
-            <div>
-              <label 
-                className="block text-xs font-mono mb-1.5"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Your Name
-              </label>
-              <input
-                type="text"
-                value={settings.userName || ''}
-                onChange={(e) => handleUpdate({ userName: e.target.value })}
-                placeholder="Ibodullo"
-                className="w-full max-w-sm px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none"
-                style={{ color: currentTheme.textPrimary }}
-              />
-            </div>
-
-            <div>
-              <label
-                className="block text-xs font-mono mb-1.5"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Daily Control Goal (minutes)
-              </label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  min="15"
-                  max="720"
-                  step="15"
-                  value={settings.dailyGoalMinutes || 120}
-                  onChange={(e) => {
-                    const v = parseInt(e.target.value, 10);
-                    if (Number.isFinite(v)) {
-                      handleUpdate({ dailyGoalMinutes: Math.min(720, Math.max(15, v)) });
-                    }
-                  }}
-                  className="w-28 px-4 py-2.5 rounded-2xl liquid-glass-input text-sm font-mono outline-none"
-                  style={{ color: currentTheme.textPrimary }}
-                />
-                <span
-                  className="text-[11px]"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  Powers the goal ring in Tasks and the goal-based streak
-                </span>
-              </div>
-            </div>
-
             <div
               className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
               onClick={() => handleUpdate({ reducedMotion: !settings.reducedMotion })}
@@ -739,70 +689,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Section 3: macOS Startup Integration */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
-          <div className="flex items-center space-x-2">
-            <Power className="w-4 h-4 text-emerald-500" />
-            <span 
-              className="font-bold text-sm"
-              style={{ color: currentTheme.textPrimary }}
-            >
-              macOS System Startup
-            </span>
-          </div>
-
-          <div
-            className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
-            onClick={() => {
-              const newVal = !settings.launchAtLogin;
-              handleUpdate({ launchAtLogin: newVal });
-              if (window.controlAPI) {
-                window.controlAPI.setLaunchAtLogin(newVal);
-              }
-            }}
-          >
-            <div>
-              <span 
-                className="font-bold text-xs block"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                Launch Control Automatically at macOS Login
-              </span>
-              <span 
-                className="text-[11px]"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Ready to organize your day as soon as you open your Mac
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings.launchAtLogin}
-              onChange={() => {}}
-              className="accent-sky-500 w-4 h-4 cursor-pointer"
-            />
-          </div>
-
-          <div className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between">
-            <div>
-              <span 
-                className="font-bold text-xs block text-emerald-500"
-              >
-                Instant Exit & Window Management (Zero Lockout Delay)
-              </span>
-              <span 
-                className="text-[11px]"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                No waiting periods or forced timers when closing. Exit immediately or minimize to macOS menu bar tray.
-              </span>
-            </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold">
-              Active
-            </span>
-          </div>
-        </div>
-
+        }
+        {section === 'obsidian' && <>
         {/* Section 4: Obsidian Markdown Tasks Sync */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-5">
           <div className="flex items-center justify-between">
@@ -826,7 +714,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Create and sync markdown (.md) notes directly in your Obsidian vault or chosen folder
+                  Create and sync Markdown notes in your Obsidian vault
                 </p>
               </div>
             </div>
@@ -861,10 +749,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={handleRevealObsidianFolder}
                         className="px-2.5 py-1 rounded-lg liquid-glass border text-[11px] font-medium flex items-center space-x-1 hover:bg-white/10 cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
-                        title="Reveal in macOS Finder"
+                        title={IS_WINDOWS ? 'Reveal in File Explorer' : 'Reveal in Finder'}
                       >
                         <ExternalLink className="w-3 h-3" />
-                        <span>Reveal in Finder</span>
+                        <span>{IS_WINDOWS ? 'Reveal in Explorer' : 'Reveal in Finder'}</span>
                       </button>
                     )}
                     <button
@@ -1074,175 +962,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        {/* Section 5: Audio & Acoustic Feedback */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
-          <div className="flex items-center space-x-2">
-            <Volume2 className="w-4 h-4 text-amber-500" />
-            <span 
-              className="font-bold text-sm"
-              style={{ color: currentTheme.textPrimary }}
-            >
-              Audio & Acoustic Feedback
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            <div
-              className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
-              onClick={() => handleUpdate({ soundEnabled: !settings.soundEnabled })}
-            >
-              <div>
-                <span 
-                  className="font-bold text-xs block"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  Enable Calm Ambient Bells
-                </span>
-                <span 
-                  className="text-[11px]"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  Synthesized harmonic Tibetan bowl on control and break transitions
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.soundEnabled}
-                onChange={(e) => {
-                  e.stopPropagation();
-                  handleUpdate({ soundEnabled: e.target.checked });
-                }}
-                className="accent-sky-500 w-4 h-4 cursor-pointer"
-              />
-            </div>
-
-            {settings.soundEnabled && (
-              <div className="p-4 rounded-2xl liquid-glass-card border space-y-3">
-                <div className="flex justify-between text-xs font-semibold">
-                  <span style={{ color: currentTheme.textSecondary }}>Audio Volume</span>
-                  <span className="font-bold" style={{ color: currentTheme.accent }}>
-                    {Math.round(settings.soundVolume * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.1"
-                  max="1.0"
-                  step="0.05"
-                  value={settings.soundVolume}
-                  onChange={(e) => handleUpdate({ soundVolume: Number(e.target.value) })}
-                  className="w-full accent-sky-500 cursor-pointer"
-                />
-
-                <div className="flex items-center space-x-2 pt-1">
-                  <span className="text-xs font-medium" style={{ color: currentTheme.textSecondary }}>Test cues:</span>
-                  <button
-                    onClick={() => sound.playChime(settings.soundVolume)}
-                    className="px-3 py-1 rounded-xl liquid-glass border text-xs font-semibold hover:opacity-80 cursor-pointer"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    Chime
-                  </button>
-                  <button
-                    onClick={() => sound.playBowl(settings.soundVolume)}
-                    className="px-3 py-1 rounded-xl liquid-glass border text-xs font-semibold hover:opacity-80 cursor-pointer"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    Tibetan Bowl
-                  </button>
-                  <button
-                    onClick={() => sound.playComplete(settings.soundVolume)}
-                    className="px-3 py-1 rounded-xl liquid-glass border text-xs font-semibold hover:opacity-80 cursor-pointer"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    Fanfare
-                  </button>
-                  <button
-                    onClick={() => sound.playTick(settings.soundVolume)}
-                    className="px-3 py-1 rounded-xl liquid-glass border text-xs font-semibold hover:opacity-80 cursor-pointer"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    Click
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Section: Activity Tracking & Automations */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
-          <span
-            className="font-bold text-sm"
-            style={{ color: currentTheme.textPrimary }}
-          >
-            Activity Tracking & Automations
-          </span>
-
-          <div className="space-y-3">
-            <div
-              className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
-              onClick={() => handleUpdate({ activityTracking: { enabled: !(settings.activityTracking?.enabled === true) } })}
-            >
-              <div>
-                <span
-                  className="font-bold text-xs block"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  Track Active Apps
-                </span>
-                <span
-                  className="text-[11px]"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  Samples the frontmost app every 30s, on this Mac only. May ask for Automation permission once.
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.activityTracking?.enabled === true}
-                onChange={() => {}}
-                className="accent-sky-500 w-4 h-4 cursor-pointer"
-              />
-            </div>
-
-            <div className="p-4 rounded-2xl liquid-glass-card border space-y-2">
-              <span
-                className="font-bold text-xs block font-mono"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                control://control?mode=&lt;mode&gt;&amp;task=&lt;text&gt;
-              </span>
-              <span
-                className="text-[11px] leading-relaxed block"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Start a control session from anywhere: Shortcuts.app (Open URLs action), Raycast,
-                Alfred, or the terminal with <span className="font-mono">open "control://control?mode=Deep Work&amp;task=Read ch.5"</span>.
-                Mode accepts an id or a name. Requires the installed app build.
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl liquid-glass-card border space-y-2">
-              <span
-                className="font-bold text-xs block font-mono"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                Quick Note — global shortcut + menu bar
-              </span>
-              <span
-                className="text-[11px] leading-relaxed block"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Press <span className="font-mono">⌘⇧N</span> from any app (falls back to{' '}
-                <span className="font-mono">⌥⇧N</span> if taken) or choose Quick Note… in the
-                menu-bar icon. Captures file into your current task and mode automatically —
-                link a notes folder to a mode to auto-file them.
-              </span>
-            </div>
-          </div>
-        </div>
-
+        </>}
+        {section === 'settings' && settingsTab === 'calendar' && <>
         {/* Section 5: Google Calendar Two-Way Sync */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-5">
           <div className="flex items-center justify-between">
@@ -1266,7 +987,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Mirror Day Planner events both ways with automatic background sync
+                  Two-way sync with your Day Planner
                 </p>
               </div>
             </div>
@@ -1325,8 +1046,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Disconnect Google Calendar?
               </span>
               <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                Your planner keeps all its data. Choose whether events Control created in
-                Google Calendar should be removed there as well.
+                Planner data stays. Choose whether Control&apos;s Google events are removed too.
               </p>
               <label className="flex items-center space-x-2 text-[11px] cursor-pointer" style={{ color: currentTheme.textPrimary }}>
                 <input
@@ -1383,9 +1103,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span>Authorization expired</span>
                   </div>
                   <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    Google rejected the stored credentials (this happens if the token was revoked,
-                    or if the OAuth Client ID was changed — tokens are bound to the client).
-                    Reconnect to continue syncing; your planner data and mappings are kept.
+                    Reconnect to keep syncing. Your planner data and mappings are kept.
                   </p>
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                     <button
@@ -1494,10 +1212,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {gcalApi && !googleStatus.connected && (
             <div className="space-y-4 pt-2 border-t border-white/5">
               <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                Control connects through Google OAuth in your browser. Events you plan for today
-                and the next 45 days are pushed to Google, and events created or edited in
-                Google appear in your Day Planner. Sync tokens keep changes incremental —
-                your token never leaves this computer.
+                Events in the next 45 days sync both ways. OAuth tokens never leave this device.
               </p>
 
               {!gcalClient.configured && !showClientIdForm && (
@@ -1507,10 +1222,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span>Google OAuth Client ID not configured</span>
                   </div>
                   <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    Create an OAuth client in Google Cloud Console (Web application, redirect URI
-                    <code className="font-mono"> http://127.0.0.1:*&#47;callback</code>) and paste
-                    the Client ID below. See <code className="font-mono">docs/google-calendar-setup.md</code>{' '}
-                    for a step-by-step guide.
+                    Create a <span className="font-semibold">Web application</span> OAuth client in
+                    Google Cloud Console with redirect URI
+                    <code className="font-mono"> http://127.0.0.1:*&#47;callback</code>, then paste
+                    the Client ID below. See <code className="font-mono">docs/google-calendar-setup.md</code>.
                   </p>
                   <button
                     onClick={() => setShowClientIdForm(true)}
@@ -1592,9 +1307,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span>No Client Secret stored</span>
                   </div>
                   <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    If your OAuth client is a <span className="font-semibold">Web application</span> in
-                    Google Cloud Console, sign-in fails with “client_secret is missing” until you add
-                    its secret. Desktop-type clients don't need one.
+                    Web-application clients also need a Client Secret. Desktop clients don&apos;t.
                   </p>
                   <button
                     onClick={() => setShowClientIdForm(true)}
@@ -1650,36 +1363,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        {/* Section 6: Data Backup & Restore */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
-          <span 
-            className="font-bold text-sm"
-            style={{ color: currentTheme.textPrimary }}
-          >
-            Local Data Backup & Restore
-          </span>
-
-          <div className="flex items-center space-x-3 text-xs">
-            <button
-              onClick={onExportBackup}
-              className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl liquid-glass border font-bold hover:opacity-80 transition-colors cursor-pointer"
-              style={{ color: currentTheme.textPrimary }}
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export Backup (.json)</span>
-            </button>
-
-            <label 
-              className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl liquid-glass border font-bold hover:opacity-80 transition-colors cursor-pointer"
-              style={{ color: currentTheme.textPrimary }}
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Restore Backup</span>
-              <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
-            </label>
-          </div>
-        </div>
-
+        </>}
+        {section === 'settings' && settingsTab === 'automation' && <>
         {/* Section 7: Automatic Control Execution */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-4">
           <div className="flex items-center justify-between">
@@ -1697,8 +1382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs font-medium mt-0.5" style={{ color: currentTheme.textSecondary }}>
-                  On by default: when a planned block&apos;s time arrives, Control starts its timer and arms
-                  blocking automatically. Turn this off to run planned sessions manually.
+                  Starts planned blocks automatically when their time arrives
                 </p>
               </div>
             </div>
@@ -1753,7 +1437,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                   <span>
                     Native notifications are unavailable here — reminders can't be delivered.
-                    On macOS, enable them in System Settings → Notifications → Control.
+                    {IS_WINDOWS
+                      ? ' On Windows, enable them in Settings → System → Notifications → Control.'
+                      : ' On macOS, enable them in System Settings → Notifications → Control.'}
                   </span>
                 </div>
               )}
@@ -1812,15 +1498,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <p className="text-[10px] leading-relaxed opacity-70" style={{ color: currentTheme.textSecondary }}>
-                The scheduler runs in the background while Control is open (even minimized to the
-                menu bar) and reconciles on sleep/wake and every minute. A running manual session
-                always wins over a scheduled start; missed starts older than 10 minutes are skipped,
-                never launched late. Fully quitting the app stops execution — enable macOS login
-                startup above to cover restarts.
+                Runs while Control is open, even minimized. Manual sessions take priority; starts
+                more than 10 minutes late are skipped. Quitting stops execution.
               </p>
             </div>
           )}
         </div>
+        </>}
+        {section === 'settings' && settingsTab === 'general' && <>
+        <div className="p-4 rounded-2xl liquid-glass border flex flex-wrap items-center justify-between gap-4 text-xs">
+          <label className="flex items-center gap-2 cursor-pointer" style={{ color: currentTheme.textPrimary }}>
+            <Power className="w-4 h-4" />
+            <span>Launch at {PLATFORM_NAME} login</span>
+            <input type="checkbox" checked={settings.launchAtLogin} onChange={(e) => {
+              const enabled = e.target.checked;
+              handleUpdate({ launchAtLogin: enabled });
+              window.controlAPI?.setLaunchAtLogin(enabled);
+            }} className="accent-sky-500" />
+          </label>
+          <div className="flex items-center gap-3" style={{ color: currentTheme.textSecondary }}>
+            <button onClick={onExportBackup} className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Download className="w-3.5 h-3.5" /> Export backup</button>
+            <label className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Upload className="w-3.5 h-3.5" /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="hidden" /></label>
+          </div>
+        </div>
+        </>}
       </div>
     </div>
   );

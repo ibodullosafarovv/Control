@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import {
-  ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, BlockerStatus,
+import type {
+  IpcActionResult, ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, BlockerStatus,
   AppBlockerStatus, InstalledAppInfo, TraySessionInfo, PurposeSessionRequest, TaskItem,
   StudyMode, ObsidianConfig, ObsidianSyncResult, TasksMdReadResult, PlannerMdStatus, PlannerTemplate,
   DayMarkdownPlan, ApplyTemplateResult, PlannerMdOpResult, PlannerMdTaskOpResult,
@@ -8,44 +8,60 @@ import {
   GoogleSyncStatus, GoogleApplyMutations, GoogleApplyResult, GoogleConnectResult,
   GoogleDisconnectResult, GoogleListCalendarsResult, GoogleSyncNowResult,
   AutoExecStatus, AutoExecStartRequest, AutoExecStartResult, AutoExecEndRequest, AutoExecEndResult,
-  CompanionCommand,
+  CompanionCommand, SessionBlockingRequest, SessionBlockingResult, BlockerHelperStatus,
 } from '../src/types';
 
+import type { Args, Channel, Reply } from './ipcContracts';
+function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<C>> {
+  return ipcRenderer.invoke(channel, ...args);
+}
+
 contextBridge.exposeInMainWorld('controlAPI', {
-  getData: (): Promise<ControlAppData> => ipcRenderer.invoke('control:getData'),
-  saveData: (data: ControlAppData): Promise<boolean> => ipcRenderer.invoke('control:saveData', data),
+  platform: process.platform,
+  getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
+  saveData: (data: ControlAppData): Promise<boolean> => invoke('control:saveData', data),
   startBlocking: (domains: string[], strategy: BlockingStrategy): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:startBlocking', domains, strategy),
-  stopBlocking: (): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('control:stopBlocking'),
-  getBlockerStatus: (): Promise<BlockerStatus> => ipcRenderer.invoke('control:getBlockerStatus'),
+    invoke('control:startBlocking', domains, strategy),
+  stopBlocking: (): Promise<{ success: boolean; error?: string }> => invoke('control:stopBlocking'),
+  getBlockerStatus: (): Promise<BlockerStatus> => invoke('control:getBlockerStatus'),
   startAppBlocking: (apps: string[]): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:startAppBlocking', apps),
+    invoke('control:startAppBlocking', apps),
   stopAppBlocking: (): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:stopAppBlocking'),
+    invoke('control:stopAppBlocking'),
   getAppBlockerStatus: (): Promise<AppBlockerStatus> =>
-    ipcRenderer.invoke('control:getAppBlockerStatus'),
+    invoke('control:getAppBlockerStatus'),
+  syncSessionBlocking: (request: SessionBlockingRequest): Promise<SessionBlockingResult> =>
+    invoke('control:syncSessionBlocking', request),
+  stopSessionBlocking: (): Promise<SessionBlockingResult> =>
+    invoke('control:stopSessionBlocking'),
+  getBlockerHelperStatus: (): Promise<BlockerHelperStatus> =>
+    invoke('control:getBlockerHelperStatus'),
+  installBlockerHelper: (): Promise<{ success: boolean; error?: string }> =>
+    invoke('control:installBlockerHelper'),
+  removeBlockerHelper: (): Promise<{ success: boolean; error?: string }> =>
+    invoke('control:removeBlockerHelper'),
   searchInstalledApps: (query: string): Promise<InstalledAppInfo[]> =>
-    ipcRenderer.invoke('control:searchInstalledApps', query),
-  updateTraySession: (info: TraySessionInfo): Promise<void> =>
-    ipcRenderer.invoke('control:updateTraySession', info),
-  updateTray: (text: string, title?: string, tooltip?: string): Promise<void> =>
-    ipcRenderer.invoke('control:updateTray', text, title, tooltip),
-  sendNotification: (title: string, body: string): Promise<void> =>
-    ipcRenderer.invoke('control:sendNotification', title, body),
-  setMinimalWindow: (isMinimal: boolean): Promise<void> =>
-    ipcRenderer.invoke('control:setMinimalWindow', isMinimal),
-  setDockIconAppearance: (isDark: boolean): Promise<void> =>
-    ipcRenderer.invoke('control:setDockIconAppearance', isDark),
+    invoke('control:searchInstalledApps', query),
+  updateTraySession: (info: TraySessionInfo): Promise<IpcActionResult> =>
+    invoke('control:updateTraySession', info),
+  updateTray: (text: string, title?: string, tooltip?: string): Promise<IpcActionResult> =>
+    invoke('control:updateTray', text, title, tooltip),
+  sendNotification: (title: string, body: string): Promise<IpcActionResult> =>
+    invoke('control:sendNotification', title, body),
+  setMinimalWindow: (isMinimal: boolean): Promise<IpcActionResult> =>
+    invoke('control:setMinimalWindow', isMinimal),
+  setDockIconAppearance: (isDark: boolean): Promise<IpcActionResult> =>
+    invoke('control:setDockIconAppearance', isDark),
   syncToGoogleCalendar: (blocks: ScheduleBlock[], config: GoogleCalendarConfig): Promise<{ success: boolean; syncedCount: number; error?: string }> =>
-    ipcRenderer.invoke('control:syncToGoogleCalendar', blocks, config),
+    invoke('control:syncToGoogleCalendar', blocks, config),
   exportToIcs: (blocks: ScheduleBlock[]): Promise<{ success: boolean; filePath?: string; error?: string }> =>
-    ipcRenderer.invoke('control:exportToIcs', blocks),
+    invoke('control:exportToIcs', blocks),
   selectDirectory: (): Promise<{ canceled: boolean; filePaths: string[] }> =>
-    ipcRenderer.invoke('control:selectDirectory'),
+    invoke('control:selectDirectory'),
   syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig): Promise<ObsidianSyncResult> =>
-    ipcRenderer.invoke('control:syncToObsidian', tasks, modes, config),
+    invoke('control:syncToObsidian', tasks, modes, config),
   readTasksFromObsidian: (config: ObsidianConfig): Promise<TasksMdReadResult> =>
-    ipcRenderer.invoke('control:tasksMdRead', config),
+    invoke('control:tasksMdRead', config),
   onTasksFileChanged: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('control:tasksFileChanged', handler);
@@ -54,17 +70,17 @@ contextBridge.exposeInMainWorld('controlAPI', {
     };
   },
   openPath: (targetPath: string): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:openPath', targetPath),
+    invoke('control:openPath', targetPath),
   setLaunchAtLogin: (enabled: boolean): Promise<boolean> =>
-    ipcRenderer.invoke('control:setLaunchAtLogin', enabled),
+    invoke('control:setLaunchAtLogin', enabled),
   openSelfControl: (blocklist: string[], minutes: number): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:openSelfControl', blocklist, minutes),
-  confirmQuit: (): Promise<void> => ipcRenderer.invoke('control:confirmQuit'),
-  requestQuit: (): Promise<void> => ipcRenderer.invoke('control:requestQuit'),
-  minimizeToTray: (): Promise<void> => ipcRenderer.invoke('control:minimizeToTray'),
-  // ── Optional frontmost-app activity tracking (off by default) ──────────
+    invoke('control:openSelfControl', blocklist, minutes),
+  confirmQuit: (): Promise<IpcActionResult> => invoke('control:confirmQuit'),
+  requestQuit: (): Promise<IpcActionResult> => invoke('control:requestQuit'),
+  minimizeToTray: (): Promise<IpcActionResult> => invoke('control:minimizeToTray'),
+  // ── Automatic frontmost-app activity tracking ──────────
   setActivityTrackingEnabled: (enabled: boolean): Promise<{ success: boolean; running?: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:activitySetEnabled', enabled),
+    invoke('control:activitySetEnabled', enabled),
   onActivitySample: (callback: (sample: ActivitySample) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, sample: ActivitySample) => callback(sample);
     ipcRenderer.on('control:activitySample', handler);
@@ -82,9 +98,9 @@ contextBridge.exposeInMainWorld('controlAPI', {
   },
   // ── Quick notes (global shortcut + tray popup) ─────────────────────────
   openQuickNote: (): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('control:openQuickNote'),
+    invoke('control:openQuickNote'),
   saveQuickNote: (content: string): Promise<{ success: boolean; note?: Note; error?: string }> =>
-    ipcRenderer.invoke('control:saveQuickNote', content),
+    invoke('control:saveQuickNote', content),
   onNotesChanged: (callback: (notes: Note[]) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, notes: Note[]) => callback(notes);
     ipcRenderer.on('control:notesChanged', handler);
@@ -93,11 +109,11 @@ contextBridge.exposeInMainWorld('controlAPI', {
     };
   },
   syncNotesToObsidian: (notes: Note[], folders: NoteFolder[], config: ObsidianConfig): Promise<ObsidianSyncResult> =>
-    ipcRenderer.invoke('control:syncNotesToObsidian', notes, folders, config),
+    invoke('control:syncNotesToObsidian', notes, folders, config),
   getCompanionCommand: (): Promise<CompanionCommand | null> =>
-    ipcRenderer.invoke('control:getCompanionCommand'),
+    invoke('control:getCompanionCommand'),
   acknowledgeCompanionCommand: (id: string): Promise<boolean> =>
-    ipcRenderer.invoke('control:acknowledgeCompanionCommand', id),
+    invoke('control:acknowledgeCompanionCommand', id),
   onCompanionCommand: (callback: (command: CompanionCommand) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, command: CompanionCommand) => callback(command);
     ipcRenderer.on('control:companionCommand', handler);
@@ -106,9 +122,9 @@ contextBridge.exposeInMainWorld('controlAPI', {
     };
   },
   getPurposeSessionRequest: (): Promise<PurposeSessionRequest | null> =>
-    ipcRenderer.invoke('control:getPurposeSessionRequest'),
+    invoke('control:getPurposeSessionRequest'),
   acknowledgePurposeSessionRequest: (id: string): Promise<boolean> =>
-    ipcRenderer.invoke('control:acknowledgePurposeSessionRequest', id),
+    invoke('control:acknowledgePurposeSessionRequest', id),
   onPurposeSessionRequested: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('control:purposeSessionRequested', handler);
@@ -123,6 +139,13 @@ contextBridge.exposeInMainWorld('controlAPI', {
       ipcRenderer.removeListener('control:triggerLeaveModal', handler);
     };
   },
+  onViewIntroduction: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('control:viewIntroduction', handler);
+    return () => {
+      ipcRenderer.removeListener('control:viewIntroduction', handler);
+    };
+  },
   onTrayAction: (callback: (action: string) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, action: string) => callback(action);
     ipcRenderer.on('control:trayAction', handler);
@@ -131,71 +154,71 @@ contextBridge.exposeInMainWorld('controlAPI', {
     };
   },
   plannerMdStatus: (vaultPath: string): Promise<PlannerMdStatus> =>
-    ipcRenderer.invoke('control:plannerMdStatus', vaultPath),
+    invoke('control:plannerMdStatus', vaultPath),
   plannerMdListTemplates: (vaultPath: string): Promise<PlannerTemplate[]> =>
-    ipcRenderer.invoke('control:plannerMdListTemplates', vaultPath),
+    invoke('control:plannerMdListTemplates', vaultPath),
   plannerMdReadDay: (vaultPath: string, date: string): Promise<DayMarkdownPlan | null> =>
-    ipcRenderer.invoke('control:plannerMdReadDay', vaultPath, date),
+    invoke('control:plannerMdReadDay', vaultPath, date),
   plannerMdApplyTemplate: (
     vaultPath: string,
     templateName: string,
     date: string,
     variables: Record<string, string>
   ): Promise<ApplyTemplateResult> =>
-    ipcRenderer.invoke('control:plannerMdApplyTemplate', vaultPath, templateName, date, variables),
+    invoke('control:plannerMdApplyTemplate', vaultPath, templateName, date, variables),
   plannerMdCreateTemplate: (
     vaultPath: string,
     name: string,
     content: string
   ): Promise<PlannerMdOpResult & { template?: PlannerTemplate }> =>
-    ipcRenderer.invoke('control:plannerMdCreateTemplate', vaultPath, name, content),
+    invoke('control:plannerMdCreateTemplate', vaultPath, name, content),
   plannerMdSaveDayAsTemplate: (
     vaultPath: string,
     date: string,
     name: string
   ): Promise<PlannerMdOpResult & { template?: PlannerTemplate }> =>
-    ipcRenderer.invoke('control:plannerMdSaveDayAsTemplate', vaultPath, date, name),
+    invoke('control:plannerMdSaveDayAsTemplate', vaultPath, date, name),
   plannerMdDuplicateTemplate: (
     vaultPath: string,
     name: string,
     newName: string
   ): Promise<PlannerMdOpResult & { template?: PlannerTemplate }> =>
-    ipcRenderer.invoke('control:plannerMdDuplicateTemplate', vaultPath, name, newName),
+    invoke('control:plannerMdDuplicateTemplate', vaultPath, name, newName),
   plannerMdDeleteTemplate: (vaultPath: string, name: string): Promise<PlannerMdOpResult> =>
-    ipcRenderer.invoke('control:plannerMdDeleteTemplate', vaultPath, name),
+    invoke('control:plannerMdDeleteTemplate', vaultPath, name),
   plannerMdWriteTemplate: (
     vaultPath: string,
     name: string,
     content: string
   ): Promise<PlannerMdOpResult & { template?: PlannerTemplate }> =>
-    ipcRenderer.invoke('control:plannerMdWriteTemplate', vaultPath, name, content),
+    invoke('control:plannerMdWriteTemplate', vaultPath, name, content),
   plannerMdToggleTask: (
     vaultPath: string,
     date: string,
     taskIndex: number,
     completed: boolean
   ): Promise<PlannerMdTaskOpResult> =>
-    ipcRenderer.invoke('control:plannerMdToggleTask', vaultPath, date, taskIndex, completed),
+    invoke('control:plannerMdToggleTask', vaultPath, date, taskIndex, completed),
   plannerMdUpdateTaskTitle: (
     vaultPath: string,
     date: string,
     taskIndex: number,
     title: string
   ): Promise<PlannerMdTaskOpResult> =>
-    ipcRenderer.invoke('control:plannerMdUpdateTaskTitle', vaultPath, date, taskIndex, title),
+    invoke('control:plannerMdUpdateTaskTitle', vaultPath, date, taskIndex, title),
   plannerMdOpenFile: (filePath: string): Promise<PlannerMdOpResult> =>
-    ipcRenderer.invoke('control:plannerMdOpenFile', filePath),
+    invoke('control:plannerMdOpenFile', filePath),
   plannerMdReadTemplate: (
     vaultPath: string,
     templateName: string
   ): Promise<PlannerMdOpResult & { content?: string }> =>
-    ipcRenderer.invoke('control:plannerMdReadTemplate', vaultPath, templateName),
+    invoke('control:plannerMdReadTemplate', vaultPath, templateName),
   plannerMdUpdateDaySchedule: (
     vaultPath: string,
     date: string,
     sectionBody: string
   ): Promise<PlannerMdOpResult & { path?: string }> =>
-    ipcRenderer.invoke('control:plannerMdUpdateDaySchedule', vaultPath, date, sectionBody),
+    invoke('control:plannerMdUpdateDaySchedule', vaultPath, date, sectionBody),
   onPlannerFileChanged: (callback: (payload: PlannerFileChangeEvent) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: PlannerFileChangeEvent) =>
       callback(payload);
@@ -206,17 +229,17 @@ contextBridge.exposeInMainWorld('controlAPI', {
   },
   // ── Automatic study-day execution (main scheduler → renderer session) ──
   autoExecGetStatus: (date?: string): Promise<AutoExecStatus> =>
-    ipcRenderer.invoke('control:autoExec:getStatus', date),
+    invoke('control:autoExec:getStatus', date),
   autoExecNotifyStatus: (): Promise<{ supported: boolean }> =>
-    ipcRenderer.invoke('control:autoExec:notifyStatus'),
+    invoke('control:autoExec:notifyStatus'),
   onAutoExecStart: (
     callback: (req: AutoExecStartRequest) => Promise<AutoExecStartResult>
   ) => {
     const handler = (_event: Electron.IpcRendererEvent, req: AutoExecStartRequest) => {
-      Promise.resolve(callback(req))
-        .then((result) => ipcRenderer.invoke('control:autoExec:startResult', result, req.requestId))
+      Promise.resolve().then(() => callback(req))
+        .then((result) => invoke('control:autoExec:startResult', result, req.requestId))
         .catch((err: unknown) =>
-          ipcRenderer.invoke('control:autoExec:startResult', {
+          invoke('control:autoExec:startResult', {
             success: false,
             error: err instanceof Error ? err.message : String(err),
           }, req.requestId)
@@ -231,10 +254,10 @@ contextBridge.exposeInMainWorld('controlAPI', {
     callback: (req: AutoExecEndRequest) => Promise<AutoExecEndResult>
   ) => {
     const handler = (_event: Electron.IpcRendererEvent, req: AutoExecEndRequest) => {
-      Promise.resolve(callback(req))
-        .then((result) => ipcRenderer.invoke('control:autoExec:endResult', result, req.requestId))
+      Promise.resolve().then(() => callback(req))
+        .then((result) => invoke('control:autoExec:endResult', result, req.requestId))
         .catch((err: unknown) =>
-          ipcRenderer.invoke('control:autoExec:endResult', {
+          invoke('control:autoExec:endResult', {
             success: false,
             error: err instanceof Error ? err.message : String(err),
           }, req.requestId)
@@ -247,32 +270,32 @@ contextBridge.exposeInMainWorld('controlAPI', {
   },
   // ── Google Calendar two-way sync (tokens never reach the renderer) ───────
   googleCalendar: {
-    getStatus: (): Promise<GoogleSyncStatus> => ipcRenderer.invoke('control:google:getStatus'),
+    getStatus: (): Promise<GoogleSyncStatus> => invoke('control:google:getStatus'),
     getClientState: (): Promise<{ configured: boolean; source?: string; hasSecret?: boolean }> =>
-      ipcRenderer.invoke('control:google:getClientState'),
+      invoke('control:google:getClientState'),
     setClientId: (clientId: string, clientSecret?: string): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke('control:google:setClientId', clientId, clientSecret),
+      invoke('control:google:setClientId', clientId, clientSecret),
     clearClientId: (): Promise<{ success: boolean; error?: string; removed?: boolean }> =>
-      ipcRenderer.invoke('control:google:clearClientId'),
-    connect: (): Promise<GoogleConnectResult> => ipcRenderer.invoke('control:google:connect'),
+      invoke('control:google:clearClientId'),
+    connect: (): Promise<GoogleConnectResult> => invoke('control:google:connect'),
     disconnect: (options?: { removeSyncedEvents?: boolean }): Promise<GoogleDisconnectResult> =>
-      ipcRenderer.invoke('control:google:disconnect', options),
+      invoke('control:google:disconnect', options),
     listCalendars: (): Promise<GoogleListCalendarsResult> =>
-      ipcRenderer.invoke('control:google:listCalendars'),
+      invoke('control:google:listCalendars'),
     selectCalendar: (calendarId: string): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke('control:google:selectCalendar', calendarId),
+      invoke('control:google:selectCalendar', calendarId),
     syncNow: (options?: { full?: boolean }): Promise<GoogleSyncNowResult> =>
-      ipcRenderer.invoke('control:google:syncNow', options),
-    applyChanges: (result: GoogleApplyResult, requestId: string): Promise<void> =>
-      ipcRenderer.invoke('control:google:applyChanges', result, requestId).then(() => undefined),
-    notifyOnline: (): Promise<void> =>
-      ipcRenderer.invoke('control:google:notifyOnline').then(() => undefined),
+      invoke('control:google:syncNow', options),
+    applyChanges: (result: GoogleApplyResult, requestId: string): Promise<boolean> =>
+      invoke('control:google:applyChanges', result, requestId),
+    notifyOnline: (): Promise<boolean> =>
+      invoke('control:google:notifyOnline'),
     getDiagnostics: (): Promise<{
       generatedAt: string;
       client: { configured: boolean; source?: string; hasSecret?: boolean };
       status: GoogleSyncStatus;
       log: string;
-    }> => ipcRenderer.invoke('control:google:getDiagnostics'),
+    }> => invoke('control:google:getDiagnostics'),
     onStatus: (callback: (status: GoogleSyncStatus) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, status: GoogleSyncStatus) =>
         callback(status);
@@ -285,10 +308,10 @@ contextBridge.exposeInMainWorld('controlAPI', {
       callback: (mutations: GoogleApplyMutations) => Promise<GoogleApplyResult>
     ) => {
       const handler = (_event: Electron.IpcRendererEvent, mutations: GoogleApplyMutations) => {
-        Promise.resolve(callback(mutations))
-          .then((result) => ipcRenderer.invoke('control:google:applyChanges', result, mutations.requestId))
+        Promise.resolve().then(() => callback(mutations))
+          .then((result) => invoke('control:google:applyChanges', result, mutations.requestId))
           .catch((err: unknown) =>
-            ipcRenderer.invoke('control:google:applyChanges', {
+            invoke('control:google:applyChanges', {
               success: false,
               error: err instanceof Error ? err.message : String(err),
             }, mutations.requestId)

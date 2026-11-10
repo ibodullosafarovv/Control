@@ -6,7 +6,9 @@ import {
 import { Note, NoteFolder, ObsidianConfig, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { dropOrphanNoteFolderIds, groupNotesByFolder, notePreview } from '../services/notes';
-import { ModeViewToggle, useModeViewPref } from './ModeViewToggle';
+import { shortcutLabel } from '../services/platform';
+import { ModeViewToggle } from './ModeViewToggle';
+import { useModeViewPref } from './useModeViewPref';
 import { DynamicIcon } from './DynamicIcon';
 
 const FOLDER_COLORS = [
@@ -152,12 +154,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const handleCreateFolder = () => {
     const name = newFolderName.trim();
     if (!name) return;
+    const folderId = `note-folder-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     onSaveFolders([
       ...folders,
-      { id: `note-folder-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`, name, createdAt: new Date().toISOString(), color: '#38bdf8', icon: 'Folder' },
+      { id: folderId, name, createdAt: new Date().toISOString(), color: '#38bdf8', icon: 'Folder' },
     ]);
     setNewFolderName('');
     setIsCreatingFolder(false);
+    setEditingFolderId(folderId);
   };
 
   const handleRenameFolder = () => {
@@ -362,7 +366,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
     <div className="flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
       {/* Header */}
       <div
-        className="flex items-center justify-between pb-6 border-b"
+        className="window-drag-region flex items-center justify-between pb-6 border-b"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
       >
         <div className="flex items-center space-x-3">
@@ -378,9 +382,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
             <h1 className="text-2xl font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
               Notes
             </h1>
-            <p className="text-xs font-medium mt-0.5" style={{ color: currentTheme.textSecondary }}>
-              Quick captures, filed by task, mode, and folder
-            </p>
           </div>
         </div>
 
@@ -399,7 +400,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             onClick={openQuickCapture}
             className="flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            title="Capture from anywhere (global shortcut or menu bar)"
+            title="Capture from anywhere (global shortcut or tray menu)"
           >
             <Zap className="w-4 h-4 text-amber-500" />
             <span className="hidden sm:inline">Quick Note</span>
@@ -426,9 +427,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <FolderSync className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           <span>{syncFeedback || (isSyncing ? 'Syncing…' : `Sync ${notes.length} to Obsidian`)}</span>
         </button>
-        <span className="text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
-          one-way export · YAML carries task / mode / folder
-        </span>
       </div>
 
       {/* Inline folder creation */}
@@ -469,7 +467,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* Grouped notes */}
       {notes.length === 0 ? (
         <div className="py-12 text-center text-xs font-mono" style={{ color: currentTheme.textMuted }}>
-          No notes yet. Hit the global shortcut from anywhere — they land here, linked to your current task.
+          No notes yet. Use the global shortcut to capture one.
         </div>
       ) : (
         <div className="space-y-5">
@@ -483,13 +481,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 {...dropHandlers(groupKey, group.folder?.id)}
                 className="space-y-2 rounded-2xl transition-shadow p-1 -m-1"
                 style={isDropTarget ? { boxShadow: `0 0 0 2px ${currentTheme.accent}` } : undefined}
-                title={showGroupHeaders ? 'Drop a note here to move it into this folder' : undefined}
+                title={showGroupHeaders ? 'Drop to move here' : undefined}
               >
                 {showGroupHeaders && (
-                  <div className="flex items-center gap-1.5 px-1">
+                  <div className="flex items-center gap-1.5 px-1 group/header">
                     <button
                       onClick={() => setCollapsed((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
-                      className="flex items-center gap-2 min-w-0 cursor-pointer group/header"
+                      className="flex items-center gap-2 min-w-0 cursor-pointer"
                       title={isCollapsed ? 'Expand' : 'Collapse'}
                     >
                       <ChevronDown
@@ -561,7 +559,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           ))}
                         </select>
                       ) : (
-                        <span className="flex items-center opacity-0 group-hover/header:opacity-100 control-within:opacity-100 transition-opacity">
+                        <span className="flex items-center">
                           <button
                             onClick={() => setEditingFolderId(group.folder!.id)}
                             className="p-1.5 rounded-lg cursor-pointer"
@@ -570,33 +568,35 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           >
                             <Palette className="w-3 h-3" />
                           </button>
-                          <button
-                            onClick={() => setLinkingFolderId(group.folder!.id)}
-                            className="p-1.5 rounded-lg cursor-pointer"
-                            style={{ color: group.folder!.modeId ? currentTheme.accent : currentTheme.textMuted }}
-                            title="Link a mode — its quick notes file here automatically"
-                          >
-                            <Link2 className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setRenamingFolderId(group.folder!.id);
-                              setRenameValue(group.folder!.name);
-                            }}
-                            className="p-1.5 rounded-lg cursor-pointer"
-                            style={{ color: currentTheme.textMuted }}
-                            title="Rename folder"
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteFolder(group.folder!.id)}
-                            className="p-1.5 rounded-lg hover:text-rose-500 cursor-pointer"
-                            style={{ color: currentTheme.textMuted }}
-                            title="Delete folder"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          <span className="flex items-center opacity-0 group-hover/header:opacity-100 control-within:opacity-100 transition-opacity">
+                            <button
+                              onClick={() => setLinkingFolderId(group.folder!.id)}
+                              className="p-1.5 rounded-lg cursor-pointer"
+                              style={{ color: group.folder!.modeId ? currentTheme.accent : currentTheme.textMuted }}
+                              title="Link a mode — its quick notes file here automatically"
+                            >
+                              <Link2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setRenamingFolderId(group.folder!.id);
+                                setRenameValue(group.folder!.name);
+                              }}
+                              className="p-1.5 rounded-lg cursor-pointer"
+                              style={{ color: currentTheme.textMuted }}
+                              title="Rename folder"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteFolder(group.folder!.id)}
+                              className="p-1.5 rounded-lg hover:text-rose-500 cursor-pointer"
+                              style={{ color: currentTheme.textMuted }}
+                              title="Delete folder"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </span>
                         </span>
                       )
                     )}
@@ -619,7 +619,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         color: currentTheme.textMuted,
                       }}
                     >
-                      {draggingNoteId ? 'Drop a note here to move it into this folder.' : 'No notes here yet — drag one in.'}
+                      {draggingNoteId ? 'Drop here' : 'No notes yet'}
                     </div>
                   )
                 )}
@@ -663,6 +663,18 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   <div className="text-sm font-semibold" style={{ color: currentTheme.textPrimary }}>{folder.name}</div>
                   <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Preview</div>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-mono mb-1.5" style={{ color: currentTheme.textSecondary }}>Name</label>
+                <input
+                  type="text"
+                  value={folder.name}
+                  onChange={(e) => updateFolder(folder.id, { name: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none"
+                  style={{ color: currentTheme.textPrimary }}
+                  placeholder="Folder name"
+                />
               </div>
 
               <div>
@@ -794,11 +806,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Save ⌘↵</span>
+                <span>Save {shortcutLabel('↵')}</span>
               </button>
             </div>
             <p className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
-              ⌘↵ saves · markdown supported · origin YAML is added on Obsidian export
+              {shortcutLabel('↵')} saves · markdown supported · origin YAML is added on Obsidian export
             </p>
           </div>
         </div>

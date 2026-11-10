@@ -198,6 +198,54 @@ describe('parseFlexTemplate', () => {
     expect(template.title).toBe('Fancy');
     expect(template.description).toBe('hi');
   });
+
+  it('parses explicit task, event, and reminder kinds', () => {
+    const raw = [
+      '# Focus',
+      '## Time',
+      '09:00-10:00',
+      '## Blocking',
+      'Mode: Quick',
+      '## Task',
+      'Create: true',
+      'Goal: Finish the set',
+      '# Lesson',
+      '## Time',
+      '10:00-11:00',
+      '## Event',
+      'Create: true',
+      '# Submit form',
+      '## Time',
+      '12:00-12:05',
+      '## Reminder',
+    ].join('\n');
+    const { template, errors } = parseFlexTemplate('t', raw);
+    expect(errors).toEqual([]);
+    expect(template.tasks.map((t) => [t.title, t.kind, t.kindExplicit, t.modeRef])).toEqual([
+      ['Focus', 'task', true, 'Quick'],
+      ['Lesson', 'event', true, null],
+      ['Submit form', 'reminder', true, null],
+    ]);
+    expect(template.tasks[0].notes).toEqual(['Goal: Finish the set']);
+    expect(template.tasks[1].notes).toEqual([]);
+  });
+
+  it('omits Create:false entries and rejects conflicting kind sections', () => {
+    const raw = [
+      '# Optional meeting',
+      '## Task',
+      'Create: false',
+      '# Conflict',
+      '## Time',
+      '10:00-11:00',
+      '## Event',
+      '## Reminder',
+    ].join('\n');
+    const { template, errors } = parseFlexTemplate('t', raw);
+    expect(template.tasks).toHaveLength(1);
+    expect(template.tasks[0].title).toBe('Conflict');
+    expect(errors).toEqual([expect.objectContaining({ task: 'Conflict', field: 'Kind' })]);
+  });
 });
 
 describe('resolveFlexTaskModes', () => {
@@ -364,6 +412,49 @@ describe('applyFlexTemplate', () => {
     expect(res.errors).toEqual([]);
     expect(res.blocks[0].modeName).toBe('Review 2026-10-12');
     expect(res.blocks[0].description).toBe('Says 2026-10-12 here.');
+  });
+
+  it('creates calendar-only events and reminders without modes', () => {
+    const { template, errors } = parseFlexTemplate(
+      'Mixed day',
+      [
+        '# Lesson',
+        '## Time',
+        '16:00-17:00',
+        '## Event',
+        'Create: true',
+        '# Submit homework',
+        '## Time',
+        '17:30-17:35',
+        '## Reminder',
+        'Create: true',
+      ].join('\n')
+    );
+    expect(errors).toEqual([]);
+    const res = applyFlexTemplate(template, { date: '2026-10-12' }, { modes: [], nowMs: 1 });
+    expect(res.errors).toEqual([]);
+    expect(res.blocks.map((b) => [b.kind, b.modeId, b.workDuration, b.breakDuration, b.timerEnabled])).toEqual([
+      ['event', '', 0, 0, false],
+      ['reminder', '', 0, 0, false],
+    ]);
+  });
+
+  it('allows an optional valid mode on events but rejects an unknown named mode', () => {
+    const valid = parseFlexTemplate(
+      't',
+      '# Lesson\n## Time\n16:00-17:00\n## Blocking\nMode: Quick\n## Event\n'
+    ).template;
+    const ok = applyFlexTemplate(valid, { date: '2026-10-12' }, { modes: MODES, nowMs: 1 });
+    expect(ok.errors).toEqual([]);
+    expect(ok.blocks[0]).toMatchObject({ kind: 'event', modeId: 'm-quick', timerEnabled: false });
+
+    const unknown = parseFlexTemplate(
+      't',
+      '# Lesson\n## Time\n16:00-17:00\n## Blocking\nMode: Missing\n## Event\n'
+    ).template;
+    const bad = applyFlexTemplate(unknown, { date: '2026-10-12' }, { modes: MODES, nowMs: 1 });
+    expect(bad.blocks).toEqual([]);
+    expect(bad.errors).toEqual([expect.stringMatching(/unknown mode "Missing"/)]);
   });
 });
 

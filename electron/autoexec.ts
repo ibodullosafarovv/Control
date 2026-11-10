@@ -1,4 +1,7 @@
-import { BrowserWindow, Notification, ipcMain, powerMonitor } from 'electron';
+import { atomicText, readText } from './safeFiles';
+import { bool, dictionary, literal, optional, shape, str } from './validation';
+import { validatedHandle } from './validatedIpc';
+import { BrowserWindow, Notification, powerMonitor } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -21,9 +24,11 @@ import {
   missedSkipReason,
   pruneKeys,
   reminderBody,
+  reminderEntryBody,
   type PolicyOccurrence,
   type StoredOccurrence,
 } from '../src/services/autoExecPolicy';
+import { DATA_DIR } from './platform';
 
 export const AUTOEXEC_CHANNELS = {
   getStatus: 'control:autoExec:getStatus',
@@ -82,12 +87,12 @@ export class AutoExecService {
   private readonly inflight = new Set<string>();
   private readonly waiters = new Map<
     string,
-    { resolve: (r: AutoExecStartResult | AutoExecEndResult) => void; timer: ReturnType<typeof setTimeout> }
+    | { kind: 'start'; resolve: (r: AutoExecStartResult) => void; timer: ReturnType<typeof setTimeout> }
+    | { kind: 'end'; resolve: (r: AutoExecEndResult) => void; timer: ReturnType<typeof setTimeout> }
   >();
 
   constructor(private readonly opts: AutoExecServiceOptions) {
-    const home = process.env.HOME || process.env.USERPROFILE || '.';
-    this.dataDir = opts.dataDir ?? path.join(home, '.control-app');
+    this.dataDir = opts.dataDir ?? DATA_DIR;
   }
 
   // ── State file ─────────────────────────────────────────────────────────────
@@ -100,11 +105,12 @@ export class AutoExecService {
     try {
       const file = this.statePath();
       if (!fs.existsSync(file)) return {};
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as AutoExecStateFile;
-      if (!parsed || typeof parsed !== 'object' || !parsed.records || typeof parsed.records !== 'object') {
-        return {};
-      }
-      return parsed.records as Record<string, StoredOccurrence>;
+      const parsed: unknown = JSON.parse(readText(file, 8 * 1024 * 1024));
+      const record = shape<StoredOccurrence>({
+        notifiedAt: optional(str), startedAt: optional(str), endedAt: optional(str), skippedAt: optional(str),
+        skipReason: optional(str), error: optional(str), blockingEnforced: optional(bool), blockingError: optional(str),
+      });
+      return shape<AutoExecStateFile>({ version: literal(1), records: dictionary(record) })(parsed) ? parsed.records : {};
     } catch (err) {
       log.warn('Failed to read execution state, starting fresh', err instanceof Error ? err.message : err);
       return {};
@@ -115,9 +121,7 @@ export class AutoExecService {
     try {
       const dir = path.dirname(this.statePath());
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      const tmp = `${this.statePath()}.tmp.${Date.now()}`;
-      fs.writeFileSync(tmp, JSON.stringify({ version: STATE_VERSION, records }, null, 2), 'utf-8');
-      fs.renameSync(tmp, this.statePath());
+      atomicText(this.statePath(), JSON.stringify({ version: STATE_VERSION, records }));
     } catch (err) {
       log.warn('Failed to persist execution state', err instanceof Error ? err.message : err);
     }
@@ -129,31 +133,29 @@ export class AutoExecService {
     if (this.ipcRegistered) return;
     this.ipcRegistered = true;
 
-    ipcMain.handle(AUTOEXEC_CHANNELS.getStatus, (_e, date?: string) => this.getStatus(date));
-    ipcMain.handle(AUTOEXEC_CHANNELS.notifyStatus, () => ({
+    validatedHandle(AUTOEXEC_CHANNELS.getStatus, (date?: string) => this.getStatus(date));
+    validatedHandle(AUTOEXEC_CHANNELS.notifyStatus, () => ({
       supported: Notification.isSupported(),
     }));
-    ipcMain.handle(
+    validatedHandle(
       AUTOEXEC_CHANNELS.startReply,
-      (_e, result: AutoExecStartResult, requestId: string) => {
-        const waiter = this.waiters.get(String(requestId));
-        if (waiter) {
-          this.waiters.delete(String(requestId));
-          clearTimeout(waiter.timer);
-          waiter.resolve(result ?? { success: false, error: 'Empty start result.' });
-        }
+      (result: AutoExecStartResult, requestId: string) => {
+        const waiter = this.waiters.get(requestId);
+        if (!waiter || waiter.kind !== 'start' || !requestId.startsWith('start-')) return false;
+        this.waiters.delete(requestId);
+        clearTimeout(waiter.timer);
+        waiter.resolve(result);
         return true;
       }
     );
-    ipcMain.handle(
+    validatedHandle(
       AUTOEXEC_CHANNELS.endReply,
-      (_e, result: AutoExecEndResult, requestId: string) => {
-        const waiter = this.waiters.get(String(requestId));
-        if (waiter) {
-          this.waiters.delete(String(requestId));
-          clearTimeout(waiter.timer);
-          waiter.resolve(result ?? { success: false, error: 'Empty end result.' });
-        }
+      (result: AutoExecEndResult, requestId: string) => {
+        const waiter = this.waiters.get(requestId);
+        if (!waiter || waiter.kind !== 'end' || !requestId.startsWith('end-')) return false;
+        this.waiters.delete(requestId);
+        clearTimeout(waiter.timer);
+        waiter.resolve(result);
         return true;
       }
     );
@@ -248,6 +250,7 @@ export class AutoExecService {
       startTime: occ.startTime,
       endTime: occ.endTime,
       modeId: occ.modeId,
+      kind: occ.kind,
       state,
       notifiedAt: rec?.notifiedAt,
       startedAt: rec?.startedAt,
@@ -333,22 +336,19 @@ export class AutoExecService {
 
       if (dirty) this.saveRecords(records);
 
-      // Exactly one start (recompute after the multi-skip above).
-      const current = this.loadRecords();
-      const due = occs.filter(
-        (o) => dueActions(o, current[o.key], now).includes('start') && !this.inflight.has(`start:${o.key}`)
-      );
-      if (due.length === 1) {
-        await this.executeStart(due[0]);
-      }
-
-      // End requests for started sessions whose block time is up.
+      // Finish the previous scheduled session before starting the next block.
       const afterStart = this.loadRecords();
       for (const occ of occs) {
         if (!dueActions(occ, afterStart[occ.key], Date.now()).includes('end')) continue;
         if (this.inflight.has(`end:${occ.key}`)) continue;
         await this.executeEnd(occ);
       }
+
+      const current = this.loadRecords();
+      const due = occs.filter(
+        (o) => dueActions(o, current[o.key], Date.now()).includes('start') && !this.inflight.has(`start:${o.key}`)
+      );
+      if (due.length === 1) await this.executeStart(due[0]);
 
       this.armWakeup();
     } finally {
@@ -396,9 +396,10 @@ export class AutoExecService {
         log.warn('Notifications not supported on this system — reminder skipped', { key: occ.key });
         return;
       }
+      const isReminder = occ.kind === 'reminder';
       const note = new Notification({
-        title: 'Control — upcoming control session',
-        body: reminderBody(occ.title, leadMinutes),
+        title: isReminder ? 'Control — reminder' : 'Control — upcoming control session',
+        body: isReminder ? reminderEntryBody(occ.title, leadMinutes) : reminderBody(occ.title, leadMinutes),
       });
       note.on('click', () => {
         try {
@@ -417,24 +418,43 @@ export class AutoExecService {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   }
 
-  private roundTrip<T extends { success: boolean }>(
-    channel: string,
-    payload: { requestId: string },
+  private roundTrip(
+    channel: typeof AUTOEXEC_CHANNELS.startPush,
+    payload: AutoExecStartRequest,
     timeoutMs: number
-  ): Promise<T> {
+  ): Promise<AutoExecStartResult>;
+  private roundTrip(
+    channel: typeof AUTOEXEC_CHANNELS.endPush,
+    payload: AutoExecEndRequest,
+    timeoutMs: number
+  ): Promise<AutoExecEndResult>;
+  private roundTrip(
+    channel: typeof AUTOEXEC_CHANNELS.startPush | typeof AUTOEXEC_CHANNELS.endPush,
+    payload: AutoExecStartRequest | AutoExecEndRequest,
+    timeoutMs: number
+  ): Promise<AutoExecStartResult | AutoExecEndResult> {
     const win = this.opts.getWindow();
+    const unavailable = { success: false, error: 'The app window is not available.' };
     if (!win || win.isDestroyed()) {
-      return Promise.resolve({ success: false, error: 'The app window is not available.' } as unknown as T);
+      return Promise.resolve(unavailable);
     }
-    return new Promise<T>((resolve) => {
+    const timeout = { success: false, error: 'Timed out waiting for the app window.' };
+    if (channel === AUTOEXEC_CHANNELS.startPush) {
+      return new Promise<AutoExecStartResult>((resolve) => {
+        const timer = setTimeout(() => {
+          this.waiters.delete(payload.requestId);
+          resolve(timeout);
+        }, timeoutMs);
+        this.waiters.set(payload.requestId, { kind: 'start', resolve, timer });
+        win.webContents.send(channel, payload);
+      });
+    }
+    return new Promise<AutoExecEndResult>((resolve) => {
       const timer = setTimeout(() => {
         this.waiters.delete(payload.requestId);
-        resolve({ success: false, error: 'Timed out waiting for the app window.' } as unknown as T);
+        resolve(timeout);
       }, timeoutMs);
-      this.waiters.set(payload.requestId, {
-        resolve: resolve as (r: AutoExecStartResult | AutoExecEndResult) => void,
-        timer,
-      });
+      this.waiters.set(payload.requestId, { kind: 'end', resolve, timer });
       win.webContents.send(channel, payload);
     });
   }
@@ -449,7 +469,7 @@ export class AutoExecService {
         blockId: occ.blockId,
         date: occ.date,
       };
-      const result = await this.roundTrip<AutoExecStartResult>(
+      const result = await this.roundTrip(
         AUTOEXEC_CHANNELS.startPush,
         payload,
         ROUND_TRIP_TIMEOUT_MS
@@ -492,7 +512,7 @@ export class AutoExecService {
         blockId: occ.blockId,
         date: occ.date,
       };
-      const result = await this.roundTrip<AutoExecEndResult>(
+      const result = await this.roundTrip(
         AUTOEXEC_CHANNELS.endPush,
         payload,
         ROUND_TRIP_TIMEOUT_MS
@@ -500,7 +520,7 @@ export class AutoExecService {
       const now = new Date().toISOString();
       records[occ.key] = {
         ...(records[occ.key] || {}),
-        endedAt: now,
+        ...(result.success ? { endedAt: now } : {}),
         ...(result.success && result.ended === false && result.reason
           ? { skipReason: result.reason }
           : {}),

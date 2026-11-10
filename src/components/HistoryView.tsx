@@ -3,6 +3,7 @@ import { Clock, CheckCircle2, Flame, ArrowLeft, Trash2, Calendar, Sparkles, Moni
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
+import { FocusHeatmap } from './FocusHeatmap';
 import { computeStreak, computeWeeklyDigest, localDayKey } from '../services/progress';
 import { attributeApp, timelineByDay, usageByApp } from '../services/activity';
 
@@ -12,7 +13,7 @@ interface HistoryViewProps {
   tasks?: TaskItem[];
   dailyGoalMinutes?: number;
   activitySamples?: ActivitySample[];
-  activityTrackingEnabled?: boolean;
+  onChangeDailyGoal: (minutes: number) => void;
   distractions?: DistractionEvent[];
   onSaveModes?: (modes: StudyMode[]) => void;
   onDeleteSession: (sessionId: string) => void;
@@ -27,7 +28,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   tasks = [],
   dailyGoalMinutes,
   activitySamples,
-  activityTrackingEnabled,
+  onChangeDailyGoal,
   distractions,
   onSaveModes,
   onDeleteSession,
@@ -60,7 +61,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   // Monday-to-Sunday review of the current week.
   const digest = computeWeeklyDigest(validSessions);
 
-  // ── App activity (optional frontmost-app tracker) ──────────────────────
+  // ── App activity (automatic frontmost-app tracker) ──────────────────────
   const samples = activitySamples || [];
   const todayKey = localDayKey(new Date());
   const todayTimeline = timelineByDay(samples, todayKey);
@@ -203,7 +204,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <div className="flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
       {/* Header */}
       <div 
-        className="flex items-center justify-between pb-6 border-b"
+        className="window-drag-region flex items-center justify-between pb-6 border-b"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
       >
         <div className="flex items-center space-x-3">
@@ -220,14 +221,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               className="text-2xl font-bold tracking-tight"
               style={{ color: currentTheme.textPrimary }}
             >
-              Analytics & Control History
+              History & Stats
             </h1>
-            <p 
-              className="text-xs font-medium mt-0.5"
-              style={{ color: currentTheme.textSecondary }}
-            >
-              Lifetime deep work metrics, streaks, and completed session archive
-            </p>
           </div>
         </div>
 
@@ -247,6 +242,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         )}
       </div>
 
+      <label className="flex items-center gap-2 text-xs" style={{ color: currentTheme.textSecondary }}>
+        Daily focus goal
+        <input type="number" min="15" max="720" step="15" key={goalMinutes} defaultValue={goalMinutes} onBlur={(e) => {
+          const value = Number.parseInt(e.target.value, 10);
+          const next = Number.isFinite(value) ? Math.min(720, Math.max(15, value)) : goalMinutes;
+          e.target.value = String(next);
+          if (next !== goalMinutes) onChangeDailyGoal(next);
+        }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-20 px-2 py-1 rounded-lg liquid-glass-input" style={{ color: currentTheme.textPrimary }} /> minutes
+      </label>
+      <FocusHeatmap sessions={sessions} theme={theme} goalMinutes={goalMinutes} />
       {/* 4 Top Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Today */}
@@ -292,12 +297,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <div className="text-3xl font-bold text-emerald-500 font-mono tracking-tight">
             {formatHoursMins(weekMinutes)}
           </div>
-          <span 
-            className="text-[11px] block"
-            style={{ color: currentTheme.textMuted }}
-          >
-            Rolling 7-day volume
-          </span>
         </div>
 
         {/* Total All Time */}
@@ -335,7 +334,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             className="text-[11px] block"
             style={{ color: currentTheme.textMuted }}
           >
-            Consecutive {goalMinutes}m-goal days
+            {goalMinutes}m/day goal
           </span>
         </div>
       </div>
@@ -443,17 +442,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
             App Activity
           </span>
-          <span className="text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
-            {activityTrackingEnabled ? 'tracking on' : 'tracking off'}
-          </span>
         </div>
 
-        {!activityTrackingEnabled && todayTrackedMins === 0 ? (
-          <p className="text-xs leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-            Turn on Activity Tracking in Settings to see which apps your time goes to —
-            sampled on-device every 30 seconds, never uploaded.
-          </p>
-        ) : todayRuns.length === 0 ? (
+        {todayRuns.length === 0 ? (
           <p className="text-xs font-mono" style={{ color: currentTheme.textMuted }}>
             No samples yet today. Keep Control running and switch apps normally.
           </p>
@@ -539,7 +530,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               {offenders.map((o) => {
                 const defaultModeId =
                   (o.modeId && modes.some((m) => m.id === o.modeId) ? o.modeId : null) ||
-                  modes.find((m) => !m.isChillMode)?.id ||
                   modes[0]?.id ||
                   '';
                 const targetId = blockTargets[o.name] ?? defaultModeId;

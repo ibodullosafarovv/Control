@@ -26,13 +26,21 @@ const FLEX_SKELETON = `{{date}} Day Plan
 ## Blocking
 Mode: {Deep Work}
 
-# Afternoon Session
+## Task
+
+# Lunch
 
 ## Time
-14:00-15:00
+12:30-13:15
 
-## Blocking
-Mode: {Deep Work}
+## Event
+
+# Submit application
+
+## Time
+17:00-17:05
+
+## Reminder
 `;
 
 /**
@@ -103,8 +111,8 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
               {isNew ? 'New template' : `Edit ${initialName}`}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: currentTheme.textSecondary }}>
-              Markdown stays exactly as you write it. The preview parses `# Tasks` with{' '}
-              <span className="font-mono">## Time</span> and <span className="font-mono">## Blocking</span> sections.
+              Saved as written. Preview reads <span className="font-mono">## Time</span> and{' '}
+              <span className="font-mono">## Blocking</span> sections.
             </p>
           </div>
           <button
@@ -163,7 +171,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
           {/* Live preview */}
           <div className="flex flex-col min-h-0">
             <span className="text-[11px] font-bold mb-1" style={{ color: currentTheme.textSecondary }}>
-              Live preview · {preview.template.tasks.length} task{preview.template.tasks.length === 1 ? '' : 's'}
+              Live preview · {preview.template.tasks.length} entr{preview.template.tasks.length === 1 ? 'y' : 'ies'}
               {preview.template.hasDatePlaceholder ? ' · uses {{date}}' : ''}
             </span>
             <div
@@ -184,11 +192,11 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
               )}
               {preview.template.tasks.length === 0 && preview.errors.length === 0 && (
                 <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
-                  No absolute-time tasks detected. Duration-style templates (sections with{' '}
-                  <span className="font-mono">Duration:</span>) are handled by the green Schedule
-                  button — add <span className="font-mono"># Title</span> headings with{' '}
-                  <span className="font-mono">## Time</span> / <span className="font-mono">## Blocking</span>{' '}
-                  sections here.
+                  No timed entries. Add <span className="font-mono"># Title</span> with{' '}
+                  <span className="font-mono">## Time</span> and a{' '}
+                  <span className="font-mono">## Task</span>, <span className="font-mono">## Event</span>,
+                  or <span className="font-mono">## Reminder</span> section, or use a duration-style
+                  template with the Schedule button.
                 </p>
               )}
               {preview.template.tasks.map((t) => (
@@ -197,6 +205,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
                     <span className="text-xs font-bold truncate" style={{ color: currentTheme.textPrimary }}>
                       <FileText className="w-3 h-3 inline mr-1 opacity-60" />
                       {t.title || <span className="opacity-50">(untitled)</span>}
+                      <span className="ml-1.5 text-[9px] uppercase opacity-60">{t.kind}</span>
                     </span>
                     <span className="text-[11px] font-mono font-bold shrink-0" style={{ color: currentTheme.textSecondary }}>
                       {t.start && t.end ? `${t.start}–${t.end}` : <span className="text-rose-400">no time</span>}
@@ -205,6 +214,8 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
                   <p className="text-[10px] mt-0.5" style={{ color: currentTheme.textSecondary }}>
                     {t.modeRef ? (
                       <>Mode: <span className="font-mono">{t.modeRef}</span></>
+                    ) : t.kind !== 'task' ? (
+                      <span>Mode optional</span>
                     ) : (
                       <span className="text-amber-500">Mode missing — pick one when applying</span>
                     )}

@@ -104,7 +104,7 @@ export function noteFileName(note: Note): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60) || 'note';
-  return `${base}-${note.id.slice(-6)}.md`;
+  return `${base}-${note.id.slice(-6).replace(/[^a-z0-9_-]/gi, '-')}.md`;
 }
 
 /** One-line preview of a note body for cards and rows. */

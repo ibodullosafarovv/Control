@@ -1,4 +1,5 @@
 import { StudyMode, ScheduleBlock, DayPlan, TimeWindow, PlanGoal } from '../types';
+import { DEFAULT_BREAK_MINUTES, DEFAULT_CYCLES, DEFAULT_WORK_MINUTES } from './sessionFlow';
 
 export function parseTimeToMinutes(timeStr: string): number {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec((timeStr || '').trim());
@@ -67,6 +68,9 @@ export function generateDeterministicScheduleWithReport(
     if (!mode || goal.targetMinutes <= 0) continue;
 
     let remainingMinutesToSchedule = goal.targetMinutes;
+    const modeWorkDuration = mode.workDuration ?? DEFAULT_WORK_MINUTES;
+    const modeBreakDuration = mode.breakDuration ?? DEFAULT_BREAK_MINUTES;
+    const modeCycles = mode.cycles ?? DEFAULT_CYCLES;
 
     while (remainingMinutesToSchedule > 0 && currentWindowIdx < sortedWindows.length) {
       const currentWindow = sortedWindows[currentWindowIdx];
@@ -94,16 +98,16 @@ export function generateDeterministicScheduleWithReport(
       // Per-cycle durations stored on the block. For full multi-cycle
       // sessions these match the mode; for remainder/shrink fits they are
       // scaled down so the calendar event and the timer agree (B-01).
-      let blockWorkDuration = mode.workDuration;
-      let blockBreakDuration = mode.breakDuration;
+      let blockWorkDuration = modeWorkDuration;
+      let blockBreakDuration = modeBreakDuration;
 
-      if (remainingMinutesToSchedule >= mode.workDuration) {
+      if (remainingMinutesToSchedule >= modeWorkDuration) {
         cyclesToRun = Math.min(
-          mode.cycles,
-          Math.max(1, Math.floor(remainingMinutesToSchedule / mode.workDuration))
+          modeCycles,
+          Math.max(1, Math.floor(remainingMinutesToSchedule / modeWorkDuration))
         );
-        sessionWorkMins = cyclesToRun * mode.workDuration;
-        sessionTotalMins = sessionWorkMins + (cyclesToRun > 1 ? (cyclesToRun - 1) * mode.breakDuration : 0);
+        sessionWorkMins = cyclesToRun * modeWorkDuration;
+        sessionTotalMins = sessionWorkMins + (cyclesToRun > 1 ? (cyclesToRun - 1) * modeBreakDuration : 0);
       } else {
         // Honest remainder: a single short cycle, not a full mode interval
         // masquerading as a short event.
@@ -112,19 +116,19 @@ export function generateDeterministicScheduleWithReport(
         sessionTotalMins = remainingMinutesToSchedule;
         blockWorkDuration = remainingMinutesToSchedule;
         blockBreakDuration = 0;
-        adjustments.push({ modeName: mode.name, kind: 'single-short-cycle', detail: `Remainder ${remainingMinutesToSchedule}m for ${mode.name} planned as one short cycle (not a full ${mode.workDuration}m block).` });
+        adjustments.push({ modeName: mode.name, kind: 'single-short-cycle', detail: `Remainder ${remainingMinutesToSchedule}m for ${mode.name} planned as one short cycle (not a full ${modeWorkDuration}m block).` });
       }
 
       // If it doesn't fit entirely in the window, shrink to fit available window time
       if (sessionTotalMins > availableInWindow) {
         const origWork = blockWorkDuration;
         sessionTotalMins = availableInWindow;
-        const breakTotal = cyclesToRun > 1 ? (cyclesToRun - 1) * mode.breakDuration : 0;
+        const breakTotal = cyclesToRun > 1 ? (cyclesToRun - 1) * modeBreakDuration : 0;
         sessionWorkMins = Math.max(15, availableInWindow - breakTotal);
         // Scale per-cycle work so stored durations imply the stored wall time:
         // wall = cycles*work + (cycles-1)*break.
         blockWorkDuration = Math.max(5, Math.floor(sessionWorkMins / cyclesToRun));
-        blockBreakDuration = mode.breakDuration;
+        blockBreakDuration = modeBreakDuration;
         sessionWorkMins = blockWorkDuration * cyclesToRun;
         sessionTotalMins = sessionWorkMins + breakTotal;
         adjustments.push({ modeName: mode.name, kind: 'shrunk', detail: `Shrunk ${mode.name} block from ${origWork}m to ${blockWorkDuration}m per cycle to fit the window.` });
@@ -145,12 +149,13 @@ export function generateDeterministicScheduleWithReport(
       blocks.push({
         id: `block-${date}-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
         date,
+        kind: 'task',
         startTime: formatMinutesToTime(blockStartMins),
         endTime: formatMinutesToTime(blockEndMins),
         modeId: mode.id,
         modeName: mode.name,
-        modeIcon: mode.icon,
-        modeColor: mode.color,
+        modeIcon: mode.icon || 'Shield',
+        modeColor: mode.color || '#38bdf8',
         workDuration: blockWorkDuration,
         breakDuration: blockBreakDuration,
         cycles: cyclesToRun,
@@ -179,14 +184,14 @@ export function generateIcsContent(blocks: ScheduleBlock[]): string {
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Control Personal Study System//macOS//EN',
+    'PRODID:-//Control Personal Study System//Control//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
 
   const dtStamp = `${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`;
   const esc = (s: string): string =>
-    s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|[\r\n]/g, '\\n');
   const fold = (line: string): string[] => {
     const out: string[] = [];
     let rest = line;

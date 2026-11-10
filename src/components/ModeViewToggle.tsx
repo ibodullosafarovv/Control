@@ -1,34 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { LayoutGrid, List } from 'lucide-react';
 import { ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
-
-export type ModeView = 'grid' | 'list';
-
-/** Shared grid/list preference for pickers and libraries. Defaults to grid. */
-
-/** Shared grid/list preference for pickers and libraries. Defaults to grid. */
-export function useModeViewPref(storageKey = 'control-mode-view'): [ModeView, (v: ModeView) => void] {
-  const LEGACY_KEY = 'focus-mode-view';
-  const [view, setView] = useState<ModeView>(() => {
-    try {
-      // Pre-rename key fallback (one-time read; writes go to the new key).
-      const raw = localStorage.getItem(storageKey) || (storageKey === 'control-mode-view' ? localStorage.getItem(LEGACY_KEY) : null);
-      return raw === 'list' ? 'list' : 'grid';
-    } catch {
-      return 'grid';
-    }
-  });
-  const set = (v: ModeView) => {
-    setView(v);
-    try {
-      localStorage.setItem(storageKey, v);
-    } catch {
-      /* private mode etc. — preference just won't persist */
-    }
-  };
-  return [view, set];
-}
+import { ModeView } from './useModeViewPref';
 
 interface ModeViewToggleProps {
   view: ModeView;

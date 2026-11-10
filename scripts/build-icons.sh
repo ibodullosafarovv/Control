@@ -79,7 +79,18 @@ make_icns() {
   sips -z 512 512   "$src" --out "$set/icon_256x256@2x.png" >/dev/null
   sips -z 512 512   "$src" --out "$set/icon_512x512.png"    >/dev/null
   sips -z 1024 1024 "$src" --out "$set/icon_512x512@2x.png" >/dev/null
-  iconutil -c icns "$set" -o "$out"
+  # Some Xcode/iconutil combinations reject otherwise valid PNG iconsets.
+  # Write to a temporary output so a toolchain regression never destroys the
+  # last known-good runtime icon and blocks a release build.
+  if iconutil -c icns "$set" -o "$tmp/AppIcon.icns" 2>/dev/null; then
+    mv "$tmp/AppIcon.icns" "$out"
+  elif [ -f "$out" ]; then
+    echo "  warning: iconutil rejected the generated iconset; retaining $out" >&2
+  else
+    echo "build-icons: iconutil rejected the iconset and no fallback exists for $out" >&2
+    rm -rf "$tmp"
+    return 1
+  fi
   rm -rf "$tmp"
   echo "  wrote $out"
 }

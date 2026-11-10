@@ -17,7 +17,8 @@ export async function searchApps(query: string): Promise<InstalledAppInfo[]> {
   }
 }
 
-// Suggest matching blocked-website domains + a smart `${query}.com` guess.
+// Suggest matching blocked-website domains. We deliberately do not guess a
+// `.com` suffix: many valid domains use other public suffixes or subdomains.
 export function suggestDomains(query: string, limit = 10): string[] {
   const q = query.trim().toLowerCase();
   const unique = (arr: string[]) => Array.from(new Set(arr));
@@ -31,10 +32,6 @@ export function suggestDomains(query: string, limit = 10): string[] {
       (d) => d.includes(q) || d.replace(/^www\./, '').includes(q)
     )
   );
-
-  if (!q.includes('.') && !exact.includes(`${q}.com`)) {
-    exact.push(`${q}.com`);
-  }
 
   return exact.slice(0, limit);
 }

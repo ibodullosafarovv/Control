@@ -22,7 +22,7 @@ const DURATION_LINE_RE = /^\s{2,}[-*]\s+(?:\*\*)?Duration(?:\*\*)?\s*:\s*(\d+)\s
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const VARIABLE_RE = /\{\{\s*([\w-]+)\s*\}\}/g;
 
-import * as crypto from 'crypto';
+import { vaultChild, readText, atomicText as atomicWriteFile } from './safeFiles';
 
 interface PlannerDirs {
   root: string;
@@ -30,19 +30,14 @@ interface PlannerDirs {
   templates: string;
 }
 
-function atomicWriteFile(filePath: string, content: string): void {
-  const tmp = `${filePath}.tmp.${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
-  fs.writeFileSync(tmp, content, 'utf-8');
-  fs.renameSync(tmp, filePath);
-}
 
 export function getPlannerDirs(vaultPath: string): PlannerDirs {
   const trimmed = (vaultPath || '').trim();
-  const root = trimmed ? path.join(trimmed, PLANNER_ROOT_NAME) : '';
+  const root = trimmed ? vaultChild(trimmed, PLANNER_ROOT_NAME) : '';
   return {
     root,
-    days: trimmed ? path.join(root, DAYS_DIR_NAME) : '',
-    templates: trimmed ? path.join(root, TEMPLATES_DIR_NAME) : '',
+    days: trimmed ? vaultChild(trimmed, PLANNER_ROOT_NAME, DAYS_DIR_NAME) : '',
+    templates: trimmed ? vaultChild(trimmed, PLANNER_ROOT_NAME, TEMPLATES_DIR_NAME) : '',
   };
 }
 
@@ -69,7 +64,7 @@ function ensureDirs(dirs: PlannerDirs) {
 // ── Minimal YAML frontmatter (flat key: value pairs) ────────────────────────
 
 export function parseFrontmatter(raw: string): { data: Record<string, string>; body: string } {
-  const data: Record<string, string> = {};
+  const data: Record<string, string> = Object.create(null);
   if (!raw.startsWith('---')) {
     return { data, body: raw };
   }
@@ -222,8 +217,11 @@ export function extractVariables(raw: string): string[] {
 
 export function applyVariables(raw: string, variables: Record<string, string>): string {
   const { data, body } = parseFrontmatter(raw);
+  let expandedLength = body.length;
   const substituted = body.replace(VARIABLE_RE, (_full, name: string) => {
-    const value = variables[name];
+    const value = Object.hasOwn(variables, name) ? variables[name] : undefined;
+    expandedLength += Math.max(0, (value?.length ?? 0) - _full.length);
+    if (expandedLength > 1_048_576) throw new Error('Expanded template exceeds the supported size.');
     return value !== undefined && value !== '' ? value : `{{${name}}}`;
   });
   const frontmatter = Object.keys(data).length > 0 ? buildFrontmatter(data) + '\n\n' : '';
@@ -267,6 +265,19 @@ function templateToPlannerTemplate(name: string, filePath: string, raw: string):
     sectionCount: sections.size,
     updatedAt,
   };
+}
+
+/**
+ * Template names come from filenames selected in the UI. Keep their spacing
+ * intact: `SAT  Demanding.md` must be read back as that exact file, rather
+ * than silently being changed to `SAT Demanding.md`. Strip path characters so
+ * the resulting leaf still cannot escape the Templates directory.
+ */
+function safeTemplateName(name: string): string {
+  return name
+    .replace(/[/\\?%*:|"<>#^[\]]/g, '-')
+    .trim()
+    .slice(0, 80);
 }
 
 // ── Day file generation from a template ─────────────────────────────────────
@@ -385,7 +396,7 @@ export class PlannerMarkdownManager {
         const filePath = path.join(dirs.templates, f);
         let raw = '';
         try {
-          raw = fs.readFileSync(filePath, 'utf-8');
+          raw = readText(filePath);
         } catch {
           raw = '';
         }
@@ -406,7 +417,7 @@ export class PlannerMarkdownManager {
     if (!fs.existsSync(filePath)) {
       return emptyDayPlan(date, dirs);
     }
-    const raw = fs.readFileSync(filePath, 'utf-8');
+    const raw = readText(filePath);
     return parseDayMarkdown(date, raw, filePath);
   }
 
@@ -417,13 +428,13 @@ export class PlannerMarkdownManager {
   ): { success: boolean; content?: string; error?: string } {
     const dirs = getPlannerDirs(vaultPath);
     ensureDirs(dirs);
-    const safeName = sanitizeFilename(name);
+    const safeName = safeTemplateName(name);
     const filePath = path.join(dirs.templates, `${safeName}.md`);
     if (!safeName || !fs.existsSync(filePath)) {
       return { success: false, error: `Template "${name}" was not found in ${dirs.templates}.` };
     }
     try {
-      return { success: true, content: fs.readFileSync(filePath, 'utf-8') };
+      return { success: true, content: readText(filePath) };
     } catch (err) {
       return {
         success: false,
@@ -456,7 +467,7 @@ export class PlannerMarkdownManager {
       const filePath = dayFilePath(dirs, date);
       if (!filePath) return { success: false, error: `Invalid date "${date}" (expected YYYY-MM-DD).` };
       ensureDirs(dirs);
-      const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+      const existing = fs.existsSync(filePath) ? readText(filePath) : '';
       atomicWriteFile(filePath, mergeDayScheduleSection(existing, date, sectionBody));
       return { success: true, path: filePath };
     } catch (err) {
@@ -478,12 +489,12 @@ export class PlannerMarkdownManager {
     const dayPath = dayFilePath(dirs, date);
     if (!dayPath) return { success: false, error: `Invalid date "${date}" (expected YYYY-MM-DD).` };
     ensureDirs(dirs);
-    const safeName = sanitizeFilename(templateName);
+    const safeName = safeTemplateName(templateName);
     const templatePath = path.join(dirs.templates, `${safeName}.md`);
     if (!fs.existsSync(templatePath)) {
       return { success: false, error: `Template "${templateName}" not found.` };
     }
-    const templateRaw = fs.readFileSync(templatePath, 'utf-8');
+    const templateRaw = readText(templatePath);
     const content = generateDayContent(templateRaw, safeName, date, variables);
     const replaced = fs.existsSync(dayPath);
     atomicWriteFile(dayPath, content);
@@ -498,7 +509,7 @@ export class PlannerMarkdownManager {
   ): { success: boolean; error?: string; template?: PlannerTemplate } {
     const dirs = getPlannerDirs(vaultPath);
     ensureDirs(dirs);
-    const safeName = sanitizeFilename(name).slice(0, 80);
+    const safeName = safeTemplateName(name);
     if (!safeName) return { success: false, error: 'Template name is required.' };
     const filePath = path.join(dirs.templates, `${safeName}.md`);
     if (fs.existsSync(filePath)) {
@@ -534,7 +545,7 @@ export class PlannerMarkdownManager {
   ): { success: boolean; error?: string; template?: PlannerTemplate } {
     const dirs = getPlannerDirs(vaultPath);
     ensureDirs(dirs);
-    const safeName = sanitizeFilename(name).slice(0, 80);
+    const safeName = safeTemplateName(name);
     if (!safeName) return { success: false, error: 'Template name is required.' };
     if (!content || !content.trim()) {
       return { success: false, error: 'Template content must not be empty.' };
@@ -558,14 +569,14 @@ export class PlannerMarkdownManager {
   ): { success: boolean; error?: string; template?: PlannerTemplate } {
     const dirs = getPlannerDirs(vaultPath);
     ensureDirs(dirs);
-    const safeName = sanitizeFilename(name).slice(0, 80);
+    const safeName = safeTemplateName(name);
     if (!safeName) return { success: false, error: 'Template name is required.' };
     const dayPath = dayFilePath(dirs, date);
     if (!dayPath) return { success: false, error: `Invalid date "${date}" (expected YYYY-MM-DD).` };
     if (!fs.existsSync(dayPath)) {
       return { success: false, error: `No day plan found for ${date}.` };
     }
-    const dayRaw = fs.readFileSync(dayPath, 'utf-8');
+    const dayRaw = readText(dayPath);
     const { body } = parseFrontmatter(dayRaw);
 
     // Convert the day into a reusable template: reset checkboxes, keep structure
@@ -596,8 +607,8 @@ export class PlannerMarkdownManager {
   ): { success: boolean; error?: string; template?: PlannerTemplate } {
     const dirs = getPlannerDirs(vaultPath);
     ensureDirs(dirs);
-    const safeName = sanitizeFilename(name);
-    const safeNewName = sanitizeFilename(newName).slice(0, 80);
+    const safeName = safeTemplateName(name);
+    const safeNewName = safeTemplateName(newName);
     if (!safeNewName) return { success: false, error: 'New template name is required.' };
     const srcPath = path.join(dirs.templates, `${safeName}.md`);
     if (!fs.existsSync(srcPath)) {
@@ -607,7 +618,7 @@ export class PlannerMarkdownManager {
     if (fs.existsSync(destPath)) {
       return { success: false, error: `A template named "${safeNewName}" already exists.` };
     }
-    let raw = fs.readFileSync(srcPath, 'utf-8');
+    let raw = readText(srcPath);
     const { data, body } = parseFrontmatter(raw);
     data.name = safeNewName;
     raw = buildFrontmatter(data) + '\n\n' + body.trim() + '\n';
@@ -617,7 +628,7 @@ export class PlannerMarkdownManager {
 
   deleteTemplate(vaultPath: string, name: string): { success: boolean; error?: string } {
     const dirs = getPlannerDirs(vaultPath);
-    const safeName = sanitizeFilename(name);
+    const safeName = safeTemplateName(name);
     const filePath = path.join(dirs.templates, `${safeName}.md`);
     if (!fs.existsSync(filePath)) {
       return { success: false, error: `Template "${name}" not found.` };
@@ -637,7 +648,7 @@ export class PlannerMarkdownManager {
     if (!filePath || !fs.existsSync(filePath)) {
       return { success: false, error: `No day plan found for ${date}.` };
     }
-    const raw = fs.readFileSync(filePath, 'utf-8');
+    const raw = readText(filePath);
     const result = mutateTaskLine(raw, taskIndex, (match) => {
       const prefix = match[1];
       return `${prefix}[${completed ? 'x' : ' '}] ${match[3]}`;
@@ -660,7 +671,7 @@ export class PlannerMarkdownManager {
     }
     const cleanTitle = title.replace(/\r?\n/g, ' ').trim();
     if (!cleanTitle) return { success: false, error: 'Task title cannot be empty.' };
-    const raw = fs.readFileSync(filePath, 'utf-8');
+    const raw = readText(filePath);
     const result = mutateTaskLine(raw, taskIndex, (match) => {
       const prefix = match[1];
       const mark = match[2].toLowerCase() === 'x' ? 'x' : ' ';

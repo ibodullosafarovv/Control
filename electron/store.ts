@@ -1,30 +1,26 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
-import * as crypto from 'crypto';
-import { ControlAppData, StudyMode, ActiveSessionState } from '../src/types';
+import { randomUUID } from 'crypto';
+import { atomicText, readText } from './safeFiles';
+import { bounded } from './validation';
+import { controlAppData } from './ipcModels';
+import { ControlAppData } from '../src/types';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { migrateLegacyFieldNames } from '../src/services/legacyFields';
+import { decodeStore } from './decodeStore';
+import { DATA_DIR, legacyDataDir } from './platform';
 
-const STORE_DIR = path.join(os.homedir(), '.control-app');
+const STORE_DIR = DATA_DIR;
 const STORE_FILE = path.join(STORE_DIR, 'data.json');
 /** Pre-rename data dir — copied over once for migration, never written again. */
-const LEGACY_STORE_DIR = path.join(os.homedir(), '.focus-app');
+const LEGACY_STORE_DIR = legacyDataDir();
 
-function migrateModes(modes: StudyMode[]): StudyMode[] {
-  return modes.map((m) => ({
-    ...m,
-    blockedApps: Array.isArray(m.blockedApps) ? m.blockedApps : [],
-  }));
-}
-
-function migrateActiveSession(session: ActiveSessionState | null | undefined): ActiveSessionState | null | undefined {
-  if (!session) return session ?? null;
-  return {
-    ...session,
-    blockedApps: Array.isArray(session.blockedApps) ? session.blockedApps : [],
-  };
-}
+/**
+ * Disk writes are coalesced. The live state is always updated in memory, so
+ * the UI never waits for the disk; bursts (timer ticks, activity samples,
+ * drag-reorders, StrictMode double-invokes) collapse into one atomic rename.
+ */
+const SAVE_DEBOUNCE_MS = 1_500;
+const SAVE_MAX_WAIT_MS = 30_000;
 
 function copyDirRecursive(src: string, dest: string) {
   fs.mkdirSync(dest, { recursive: true });
@@ -33,7 +29,7 @@ function copyDirRecursive(src: string, dest: string) {
     const to = path.join(dest, entry.name);
     if (entry.isDirectory()) {
       copyDirRecursive(from, to);
-    } else if (!fs.existsSync(to)) {
+    } else if (entry.isFile() && !fs.existsSync(to)) {
       fs.copyFileSync(from, to);
     }
   }
@@ -41,6 +37,10 @@ function copyDirRecursive(src: string, dest: string) {
 
 export class LocalStore {
   private cache: ControlAppData = INITIAL_APP_DATA;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
+  private dirty = false;
+  private writeBlocked = false;
 
   constructor() {
     this.ensureDir();
@@ -71,40 +71,86 @@ export class LocalStore {
   load(): ControlAppData {
     try {
       if (fs.existsSync(STORE_FILE)) {
-        const raw = fs.readFileSync(STORE_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        // Pre-rename persisted field names (focusMinutes → controlMinutes, …).
-        migrateLegacyFieldNames(parsed);
-        this.cache = {
-          ...INITIAL_APP_DATA,
-          ...parsed,
-          settings: { ...INITIAL_APP_DATA.settings, ...(parsed.settings || {}) },
-          modes: parsed.modes && parsed.modes.length ? migrateModes(parsed.modes) : INITIAL_APP_DATA.modes,
-          tasks: parsed.tasks && Array.isArray(parsed.tasks) ? parsed.tasks : INITIAL_APP_DATA.tasks,
-          activeSession: migrateActiveSession(parsed.activeSession),
-        };
+        const parsed = decodeStore(JSON.parse(readText(STORE_FILE, 64 * 1024 * 1024)));
+        if (!parsed) throw new Error('Invalid saved data.');
+        this.cache = parsed;
         return this.cache;
       }
     } catch (err) {
-      console.warn('Failed to load store file, using defaults:', err);
+      console.warn('Failed to load store file, preserving original:', err);
+      // Never replace a malformed or newer-format snapshot with defaults.
+      try { fs.renameSync(STORE_FILE, STORE_FILE + '.recovery-' + randomUUID()); }
+      catch { this.writeBlocked = true; }
+
     }
     this.cache = structuredClone(INITIAL_APP_DATA);
     this.save(this.cache);
+    this.flush();
     return this.cache;
   }
 
+  /**
+   * Update the in-memory snapshot immediately and schedule one atomic disk
+   * write. Returns true because the change is accepted; write failures are
+   * logged and retried by the debounce timer.
+   */
   save(data: ControlAppData): boolean {
+    if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
     this.cache = structuredClone(data);
+    this.dirty = true;
+    this.scheduleFlush();
+    return true;
+  }
+
+  private scheduleFlush(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.flush();
+    }, SAVE_DEBOUNCE_MS);
+    this.saveTimer.unref?.();
+
+    // A constant stream of saves must still reach disk eventually.
+    if (!this.maxWaitTimer) {
+      this.maxWaitTimer = setTimeout(() => {
+        this.maxWaitTimer = null;
+        this.flush();
+      }, SAVE_MAX_WAIT_MS);
+      this.maxWaitTimer.unref?.();
+    }
+  }
+
+  clearPendingFlush(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (this.maxWaitTimer) {
+      clearTimeout(this.maxWaitTimer);
+      this.maxWaitTimer = null;
+    }
+  }
+
+  /** Write the latest in-memory snapshot now. Safe to call repeatedly. */
+  flush(): boolean {
+    this.clearPendingFlush();
+    if (!this.dirty) return true;
     try {
       this.ensureDir();
-      const tempPath = `${STORE_FILE}.tmp.${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
-      fs.writeFileSync(tempPath, JSON.stringify(this.cache, null, 2), 'utf-8');
-      fs.renameSync(tempPath, STORE_FILE);
+      atomicText(STORE_FILE, JSON.stringify(this.cache));
+      this.dirty = false;
       return true;
     } catch (err) {
       console.error('Failed to save store file:', err);
+      // Keep the data dirty and try again later instead of losing the change.
+      this.scheduleFlush();
       return false;
     }
+  }
+
+  /** Quit-path alias: writes synchronously before the process exits. */
+  flushSync(): boolean {
+    return this.flush();
   }
 
   get(): ControlAppData {

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Sparkles, LogOut, ArrowLeft, Minimize2, Compass, Shield } from 'lucide-react';
 import { ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { IS_WINDOWS } from '../services/platform';
 
 interface LeaveLockModalProps {
   isOpen: boolean;
@@ -123,7 +124,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
             }}
           >
             <Sparkles className="w-4 h-4 fill-current group-hover:scale-110 transition-transform" />
-            <span>Stay Controlled & Keep Going [Esc]</span>
+            <span>Keep going [Esc]</span>
           </button>
 
           {/* Minimize to Menu Bar (Run in background) */}
@@ -137,7 +138,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
               style={{ color: currentTheme.textPrimary }}
             >
               <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
-              <span>Minimize to Menu Bar (Keep Timing in Background)</span>
+              <span>Minimize to {IS_WINDOWS ? 'system tray' : 'menu bar'}</span>
             </button>
           )}
 
@@ -147,7 +148,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
             className="w-full py-3 px-5 rounded-2xl font-semibold text-xs transition-all flex items-center justify-center space-x-2 bg-rose-500/15 border border-rose-500/35 text-rose-500 hover:bg-rose-500/25 hover:border-rose-500/50 cursor-pointer shadow-md active:scale-[0.98]"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>End Session & Exit App Immediately</span>
+            <span>End session &amp; quit</span>
           </button>
         </div>
 

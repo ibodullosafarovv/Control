@@ -11,6 +11,7 @@ import {
   occurrenceKey,
   pruneKeys,
   reminderBody,
+  reminderEntryBody,
   type PolicyOccurrence,
   type StoredOccurrence,
 } from '../src/services/autoExecPolicy';
@@ -95,7 +96,7 @@ function makeData(
   };
 }
 
-function occAt(startMin: number, durMin = 60, id = 'b1'): PolicyOccurrence {
+function occAt(startMin: number, durMin = 60, id = 'b1', overrides: Partial<PolicyOccurrence> = {}): PolicyOccurrence {
   const h = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const startAtMs = localDayMs(TODAY, h(startMin))!;
   return {
@@ -106,9 +107,11 @@ function occAt(startMin: number, durMin = 60, id = 'b1'): PolicyOccurrence {
     startTime: h(startMin),
     endTime: h(startMin + durMin),
     modeId: 'm1',
+    kind: 'task',
     startAtMs,
     endAtMs: startAtMs + durMin * 60_000,
     notifyAtMs: startAtMs - 5 * 60_000,
+    ...overrides,
   };
 }
 
@@ -174,6 +177,22 @@ describe('computeOccurrences', () => {
     expect(computeOccurrences(makeData(blocks), NOON, 1000)).toEqual([]);
     void far;
   });
+
+  it('is kind-aware: events are calendar-only, reminders notify without a mode', () => {
+    const blocks = [
+      makeBlock('event', '13:00', '14:00', { kind: 'event' }),
+      makeBlock('reminder', '16:00', '16:15', { kind: 'reminder', modeId: '', timerEnabled: false }),
+      makeBlock('legacy', '17:00', '18:00', { kind: undefined }),
+    ];
+    const occs = computeOccurrences(makeData(blocks), NOON);
+    expect(occs.map((o) => o.blockId)).toEqual(['reminder', 'legacy']);
+    expect(occs.map((o) => o.kind)).toEqual(['reminder', 'task']);
+  });
+
+  it('defaults legacy blocks without a kind to tasks', () => {
+    const [o] = computeOccurrences(makeData([makeBlock('legacy', '14:00', '15:00')]), NOON);
+    expect(o.kind).toBe('task');
+  });
 });
 
 describe('dueActions', () => {
@@ -210,6 +229,15 @@ describe('dueActions', () => {
     // Never-started occurrences get no end action.
     expect(dueActions(o, undefined, o.endAtMs + 1000)).toEqual([]);
   });
+
+  it('reminders only notify — never start or end', () => {
+    const reminder = occAt(14 * 60, 60, 'r1', { kind: 'reminder' });
+    expect(dueActions(reminder, undefined, reminder.notifyAtMs)).toEqual(['notify']);
+    expect(dueActions(reminder, undefined, reminder.startAtMs)).toEqual([]);
+    expect(dueActions(reminder, undefined, reminder.startAtMs + 1000)).toEqual([]);
+    // Even stale records cannot produce a start or end for a reminder.
+    expect(dueActions(reminder, { notifiedAt: 'x', startedAt: 'y' }, reminder.endAtMs)).toEqual([]);
+  });
 });
 
 describe('missedSkipReason + pruneKeys', () => {
@@ -232,11 +260,21 @@ describe('missedSkipReason + pruneKeys', () => {
     expect(pruned).toContain('gone|2026-10-12|09:00');
     expect(pruned).not.toContain(`b1|${TODAY}|09:00`);
   });
+
+  it('never marks reminders as missed', () => {
+    const reminder = occAt(14 * 60, 60, 'r1', { kind: 'reminder' });
+    expect(missedSkipReason(reminder, undefined, reminder.startAtMs + 24 * 3600_000)).toBeNull();
+  });
 });
 
 describe('reminderBody', () => {
   it('uses motivating wording with singular/plural lead', () => {
     expect(reminderBody('English 50', 5)).toBe('Time to lock in. English 50 starts in 5 minutes.');
     expect(reminderBody('English 50', 1)).toBe('Time to lock in. English 50 starts in 1 minute.');
+  });
+
+  it('uses reminder wording for planner reminder entries', () => {
+    expect(reminderEntryBody('Call mom', 5)).toBe('Reminder: Call mom starts in 5 minutes.');
+    expect(reminderEntryBody('Call mom', 1)).toBe('Reminder: Call mom starts in 1 minute.');
   });
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { THEMES } from '../styles/themes';
+import { shortcutLabel } from '../services/platform';
 import type { ThemeId } from '../types';
 
 const VALID_THEMES = new Set<string>([
@@ -54,7 +55,6 @@ export const QuickCapture: React.FC = () => {
         backgroundColor: t.bgPrimary,
         color: t.textPrimary,
         colorScheme: t.isDark ? 'dark' : 'light',
-        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         WebkitAppRegion: 'drag',
       } as React.CSSProperties}
     >
@@ -101,7 +101,7 @@ export const QuickCapture: React.FC = () => {
           className="px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-40"
           style={{ backgroundColor: t.accent, color: t.accentText }}
         >
-          {saving ? 'Saving…' : 'Save ⌘↵'}
+          {saving ? 'Saving…' : `Save ${shortcutLabel('↵')}`}
         </button>
       </div>
     </div>

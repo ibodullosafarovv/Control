@@ -1,18 +1,70 @@
+import { readText } from './safeFiles';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { exec, execFile, execSync } from 'child_process';
+import { exec, execFile, spawn } from 'child_process';
 import { promisify } from 'util';
-import { BlockingStrategy, BlockerStatus, AppBlockerStatus, InstalledAppInfo } from '../src/types';
+import { lookup as dnsLookup } from 'dns/promises';
+import { domainToASCII } from 'url';
+import {
+  BlockingStrategy,
+  BlockerStatus,
+  AppBlockerStatus,
+  InstalledAppInfo,
+  BlockerHelperStatus,
+} from '../src/types';
+import { HOSTS_FILE, IS_MAC, IS_WINDOWS } from './platform';
+import { flushWindowsDns, writeWindowsHosts } from './windowsHosts';
+import {
+  invalidateWindowsProcessSnapshot,
+  killWindowsProcess,
+  listRunningWindowsProcesses,
+  listWindowsInstalledApps,
+  windowsImageName,
+} from './windowsApps';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
-  ]);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+function runCommandWithInput(command: string, args: string[], input: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ['pipe', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr = (stderr + chunk.toString()).slice(-4000);
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      reject(new Error(stderr.trim() || `${path.basename(command)} exited with code ${code}`));
+    });
+    // The child can exit before reading stdin (validation failure, helper
+    // missing, sudo denial). Without this handler EPIPE becomes an unhandled
+    // stream error in the main process; the close handler reports the real
+    // failure and read-back verifies success.
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(input);
+  });
 }
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
@@ -79,7 +131,6 @@ function pngFromBundle(bundlePath: string): string | null {
   }
 }
 
-const HOSTS_FILE = '/etc/hosts';
 export const BLOCK_START_MARKER = '# --- BEGIN CONTROL MANAGED BLOCKLIST ---';
 export const BLOCK_END_MARKER = '# --- END CONTROL MANAGED BLOCKLIST ---';
 /** Pre-rename markers — still recognized (and cleaned up) so an old managed
@@ -89,26 +140,135 @@ export const LEGACY_BLOCK_START_MARKER = '# --- BEGIN FOCUS MANAGED BLOCKLIST --
 export const LEGACY_BLOCK_END_MARKER = '# --- END FOCUS MANAGED BLOCKLIST ---';
 const SELFCONTROL_CLI_PATH = '/Applications/SelfControl.app/Contents/MacOS/selfcontrol-cli';
 
+/** Common subdomains that silently bypassed an apex-only hosts block. */
+const COMMON_SUBDOMAINS = ['www', 'm', 'mobile'];
+
+/** Bundle executables that are shared by many unrelated apps and are never
+ *  safe to match/kill by process name alone. */
+const GENERIC_EXECUTABLES = new Set([
+  'electron',
+  'java',
+  'python',
+  'python3',
+  'node',
+  'ruby',
+  'perl',
+  'mono',
+  'dotnet',
+  'helper',
+  'launcher',
+  'app',
+]);
+
 // ── Pure, unit-tested helpers ──────────────────────────────────────────────
 // Privilege policy (verified against Apple behavior on macOS Sonoma+):
-// - Every privileged hosts change goes through ONE `runPrivilegedShell`
-//   call below, i.e. at most one system password dialog per start/stop.
+// - Every privileged hosts change goes through ONE privileged invocation,
+//   i.e. at most one system password dialog per start/stop.
 // - Re-applying identical content is a no-op (no dialog at all). This is what
 //   stops the double prompt when the app and the timer view both request
 //   blocking at session start, and it self-heals (adopts state, no prompt)
 //   when a managed section survived a crash/restart.
+// - Once the optional one-time helper is installed, no password dialog is ever
+//   shown for hosts changes. The helper is a root-owned script with a narrow
+//   sudoers rule; it is installed with a single explicit admin prompt.
 // - Touch ID is NOT available in this dialog class: Apple removed Touch ID
 //   from AppleScript `with administrator privileges` prompts starting with
 //   macOS Sonoma. Only Terminal `sudo` (via /etc/pam.d/sudo_local) still
 //   offers Touch ID, and a GUI app has no TTY to use it — so there is no
 //   app-side switch that could enable it here. Single password prompt max.
 
-/** The exact osascript invocation (one SecurityAgent dialog by construction). */
+export const HOSTS_HELPER_PATH = '/usr/local/libexec/control-hosts-helper';
+export const HOSTS_SUDOERS_PATH = '/etc/sudoers.d/control-hosts';
+
+/** Root-owned helper. It accepts only two modes and only hosts-shaped stdin. */
+export const HOSTS_HELPER_SCRIPT = `#!/bin/sh
+set -eu
+umask 077
+MODE="\${1:-}"
+case "$MODE" in
+  apply|clear) ;;
+  *) echo "control-hosts-helper: invalid mode" >&2; exit 64 ;;
+esac
+TMP="$(mktemp /private/etc/.hosts.control.XXXXXX)"
+trap 'rm -f "$TMP"' EXIT INT TERM
+cat > "$TMP"
+if [ ! -s "$TMP" ]; then
+  echo "control-hosts-helper: refusing empty hosts content" >&2
+  exit 65
+fi
+if ! grep -q '^127\\.0\\.0\\.1' "$TMP"; then
+  echo "control-hosts-helper: refusing hosts content without loopback" >&2
+  exit 65
+fi
+if [ "$MODE" = "apply" ]; then
+  if ! grep -q '^# --- BEGIN CONTROL MANAGED BLOCKLIST ---$' "$TMP"; then
+    echo "control-hosts-helper: apply requires a Control managed block" >&2
+    exit 66
+  fi
+else
+  if grep -q '^# --- BEGIN CONTROL MANAGED BLOCKLIST ---$' "$TMP"; then
+    echo "control-hosts-helper: clear content still contains a managed block" >&2
+    exit 67
+  fi
+fi
+chown root:wheel "$TMP"
+chmod 644 "$TMP"
+mv -f "$TMP" /private/etc/hosts
+trap - EXIT
+/usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true
+/usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true
+`;
+
+/** Shell-escape one argument for /bin/sh double-quote context. */
+export function shellQuote(s: string): string {
+  return `"${s.replace(/(["$`\\])/g, '\\$1')}"`;
+}
+
+/** One AppleScript dialog that atomically replaces the hosts file. */
 export function privilegedCopyCommand(tempPath: string, destPath: string): string {
+  if (!/^\/[a-zA-Z0-9_./-]+$/.test(tempPath) || destPath !== '/etc/hosts') throw new Error('Invalid hosts staging path.');
+  const staged = `${destPath}.control.tmp`;
   return (
-    `osascript -e 'do shell script "cp ${tempPath} ${destPath} ` +
+    `osascript -e 'do shell script "cp ${tempPath} ${staged} ` +
+    `&& chown root:wheel ${staged} && chmod 644 ${staged} ` +
+    `&& mv -f ${staged} ${destPath} ` +
     `&& dscacheutil -flushcache && killall -HUP mDNSResponder" with administrator privileges'`
   );
+}
+
+/** One AppleScript dialog that installs the helper + narrow sudoers rule. */
+export function helperInstallCommand(username: string): string {
+  if (!/^[A-Za-z0-9._-]+$/.test(username)) {
+    throw new Error('Unsupported macOS username for the privilege helper.');
+  }
+  const helperB64 = Buffer.from(HOSTS_HELPER_SCRIPT, 'utf-8').toString('base64');
+  const sudoers = `${username} ALL=(root) NOPASSWD: ${HOSTS_HELPER_PATH} apply, ${HOSTS_HELPER_PATH} clear\n`;
+  const sudoersB64 = Buffer.from(sudoers, 'utf-8').toString('base64');
+  const shell = [
+    'set -e',
+    'mkdir -p /usr/local/libexec',
+    `printf %s ${helperB64} | /usr/bin/base64 -D > ${HOSTS_HELPER_PATH}.tmp`,
+    `chown root:wheel ${HOSTS_HELPER_PATH}.tmp`,
+    `chmod 755 ${HOSTS_HELPER_PATH}.tmp`,
+    `mv -f ${HOSTS_HELPER_PATH}.tmp ${HOSTS_HELPER_PATH}`,
+    `printf %s ${sudoersB64} | /usr/bin/base64 -D > ${HOSTS_SUDOERS_PATH}.tmp`,
+    `chown root:wheel ${HOSTS_SUDOERS_PATH}.tmp`,
+    `chmod 440 ${HOSTS_SUDOERS_PATH}.tmp`,
+    `/usr/sbin/visudo -cf ${HOSTS_SUDOERS_PATH}.tmp`,
+    `mv -f ${HOSTS_SUDOERS_PATH}.tmp ${HOSTS_SUDOERS_PATH}`,
+  ].join(' && ');
+  return `osascript -e 'do shell script ${shellQuote(shell)} with administrator privileges'`;
+}
+
+/** One AppleScript dialog that removes the helper + sudoers rule. */
+export function helperRemoveCommand(): string {
+  const shell = [
+    `rm -f ${HOSTS_HELPER_PATH}`,
+    `rm -f ${HOSTS_SUDOERS_PATH}`,
+    `rm -f ${HOSTS_HELPER_PATH}.tmp`,
+    `rm -f ${HOSTS_SUDOERS_PATH}.tmp`,
+  ].join(' && ');
+  return `osascript -e 'do shell script ${shellQuote(shell)} with administrator privileges'`;
 }
 
 /** Run one privileged shell command (see policy note above). */
@@ -119,26 +279,76 @@ export async function runPrivilegedShell(
   await execFn(command);
 }
 
-/** Shell-escape one argument for /bin/sh double-quote context. */
-export function shellQuote(s: string): string {
-  return `"${s.replace(/(["$`\\])/g, '\\$1')}"`;
+/** Normalize one URL/domain to a bare lowercase hostname. */
+export function normalizeBlockDomain(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  let value = raw.trim().toLowerCase();
+  if (!value) return '';
+  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^\/\//, '');
+  value = value.split(/[/?#]/, 1)[0];
+  value = value.replace(/:\d+$/, '').replace(/^\.+|\.+$/g, '');
+  const ascii = domainToASCII(value);
+  if (!ascii || ascii.length > 253) return '';
+  const labels = ascii.split('.');
+  if (labels.length < 2) return '';
+  for (const label of labels) {
+    if (!label || label.length > 63) return '';
+    if (!/^[a-z0-9-]+$/.test(label)) return '';
+    if (label.startsWith('-') || label.endsWith('-')) return '';
+  }
+  return ascii;
 }
 
-/** Managed block section for exactly these domains (normalized). */
+/** Normalize, dedupe and cap a user-provided blocklist. */
+export function normalizeDomainList(domains: string[]): string[] {
+  if (!Array.isArray(domains)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of domains) {
+    const clean = normalizeBlockDomain(raw);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 500) break;
+  }
+  return out;
+}
+
+/**
+ * `/etc/hosts` has no wildcard syntax. Expand the common subdomains that
+ * otherwise bypass an apex-only block (notably m.youtube.com).
+ */
+export function expandDomainVariants(raw: string): string[] {
+  const clean = normalizeBlockDomain(raw);
+  if (!clean) return [];
+  const variants: string[] = [clean];
+  const labels = clean.split('.');
+  if (labels.length > 2 && COMMON_SUBDOMAINS.includes(labels[0])) {
+    const apex = labels.slice(1).join('.');
+    if (normalizeBlockDomain(apex)) variants.push(apex);
+    return Array.from(new Set(variants));
+  }
+  if (labels.length === 2) {
+    for (const prefix of COMMON_SUBDOMAINS) {
+      variants.push(`${prefix}.${clean}`);
+    }
+  }
+  return Array.from(new Set(variants));
+}
+
+/** Managed block section for exactly these domains (normalized/expanded). */
 export function buildManagedSection(domains: string[]): string {
+  const hosts = new Set<string>();
+  for (const domain of domains) {
+    for (const variant of expandDomainVariants(domain)) hosts.add(variant);
+  }
   const lines: string[] = [
     BLOCK_START_MARKER,
     '# Managed automatically by Control. Do not edit manually.',
   ];
-  for (const domain of domains) {
-    const clean = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    if (!clean) continue;
-    lines.push(`127.0.0.1 ${clean}`);
-    lines.push(`::1 ${clean}`);
-    if (!clean.startsWith('www.')) {
-      lines.push(`127.0.0.1 www.${clean}`);
-      lines.push(`::1 www.${clean}`);
-    }
+  for (const host of Array.from(hosts).sort()) {
+    lines.push(`127.0.0.1 ${host}`);
+    lines.push(`::1 ${host}`);
   }
   lines.push(BLOCK_END_MARKER);
   return lines.join('\n');
@@ -152,6 +362,47 @@ const ANY_MANAGED_SECTION_RE = new RegExp(
 /** True when a managed section is present at all (stop is a no-op otherwise). */
 export function hasManagedSection(hostsContent: string): boolean {
   return ANY_MANAGED_SECTION_RE.test(hostsContent);
+}
+
+/** Hostnames present in the managed section (expanded variants included). */
+export function parseManagedDomains(hostsContent: string): string[] {
+  const match = hostsContent.match(ANY_MANAGED_SECTION_RE);
+  if (!match) return [];
+  const found = new Set<string>();
+  for (const line of match[0].split('\n')) {
+    const parsed = line.trim().match(/^(?:127\.0\.0\.1|::1)\s+(\S+)$/);
+    if (parsed?.[1]) found.add(parsed[1].toLowerCase());
+  }
+  return Array.from(found).sort();
+}
+
+/** Collapse common-subdomain variants back to the domains a user configured. */
+function collapseBaseDomains(domains: Iterable<string>): string[] {
+  const all = new Set(domains);
+  return Array.from(all)
+    .filter((domain) => {
+      for (const prefix of COMMON_SUBDOMAINS) {
+        if (!domain.startsWith(`${prefix}.`)) continue;
+        const apex = domain.slice(prefix.length + 1);
+        if (all.has(apex)) return false;
+      }
+      return true;
+    })
+    .sort();
+}
+
+/** Canonical base domains for a configured list (same shape as status). */
+export function baseDomainList(domains: string[]): string[] {
+  const variants = new Set<string>();
+  for (const domain of normalizeDomainList(domains)) {
+    for (const variant of expandDomainVariants(domain)) variants.add(variant);
+  }
+  return collapseBaseDomains(variants);
+}
+
+/** Collapse www/m/mobile variants back to the domains the user configured. */
+export function managedBaseDomains(hostsContent: string): string[] {
+  return collapseBaseDomains(parseManagedDomains(hostsContent));
 }
 
 /** True when the file already blocks exactly these domains (skip, no prompt). */
@@ -178,180 +429,557 @@ export function stripManagedSection(currentHosts: string): string {
   );
 }
 
+function readHostsFile(): string {
+  try {
+    return readText(HOSTS_FILE, 8 * 1024 * 1024);
+  } catch {
+    return '';
+  }
+}
+
+function hostsFileWritable(): boolean {
+  try {
+    fs.accessSync(HOSTS_FILE, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function helperInstalledOnDisk(): boolean {
+  if (!IS_MAC) return false;
+  try {
+    const stat = fs.statSync(HOSTS_HELPER_PATH);
+    return stat.isFile() && stat.uid === 0 && (stat.mode & 0o111) !== 0 && fs.existsSync(HOSTS_SUDOERS_PATH);
+  } catch {
+    return false;
+  }
+}
+
+async function flushDns(): Promise<void> {
+  if (IS_WINDOWS) {
+    await flushWindowsDns();
+    return;
+  }
+  try {
+    await execFileAsync('/usr/bin/dscacheutil', ['-flushcache'], { timeout: 5000 });
+  } catch {
+    /* DNS cache flush is best-effort. */
+  }
+  try {
+    await execFileAsync('/usr/bin/killall', ['-HUP', 'mDNSResponder'], { timeout: 5000 });
+  } catch {
+    /* mDNSResponder may not be running in every environment. */
+  }
+}
+
+function isLoopback(address: string): boolean {
+  return address === '127.0.0.1' || address === '::1' || address === '0.0.0.0';
+}
+
+async function probeWithGetaddrinfo(domain: string): Promise<boolean> {
+  try {
+    const addresses = await withTimeout(
+      dnsLookup(domain, { all: true, verbatim: true }),
+      2500
+    );
+    return addresses.some((entry) => isLoopback(entry.address));
+  } catch {
+    return false;
+  }
+}
+
+async function probeWithDirectoryService(domain: string): Promise<boolean> {
+  if (!IS_MAC) return false;
+  try {
+    const { stdout } = await withTimeout(
+      execFileAsync('/usr/bin/dscacheutil', ['-q', 'host', '-a', 'name', domain], {
+        timeout: 2500,
+      }) as unknown as Promise<{ stdout: string }>,
+      3000
+    );
+    return /ip_address:\s*(?:127\.0\.0\.1|::1|0\.0\.0\.0)/i.test(stdout || '');
+  } catch {
+    return false;
+  }
+}
+
+async function verifyDomainResolution(domains: string[]): Promise<boolean> {
+  const probes = domains.slice(0, 3);
+  if (probes.length === 0) return true;
+  const results = await Promise.all(
+    probes.map(async (domain) => {
+      if (await probeWithGetaddrinfo(domain)) return true;
+      return probeWithDirectoryService(domain);
+    })
+  );
+  return results.some(Boolean);
+}
+
+interface DesiredBlock {
+  domains: string[];
+  strategy: BlockingStrategy;
+  durationMinutes?: number;
+}
+
+interface ApplyResult {
+  success: boolean;
+  error?: string;
+}
+
 export class DistractionBlocker {
   private activeDomains: string[] = [];
   private currentStrategy: BlockingStrategy = 'none';
-  private isActive = false;
+  private selfControlActive = false;
+  private lastError?: string;
+  private lastVerified = false;
+  private lastVerifiedAt?: number;
+  private helperInstalled = helperInstalledOnDisk();
+  private helperReady = false;
+  private helperCheckedAt = 0;
 
-  constructor() {
-    // Ensure clean state on startup
-    this.cleanupOnExit();
-  }
+  // Latest-wins queue. A burst of requests produces one privileged write for
+  // the final desired state; every waiting caller observes its result.
+  private pending: DesiredBlock | null | undefined = undefined;
+  private processing = false;
+  private waiters: Array<(result: ApplyResult) => void> = [];
+  private lastAppliedKey = '';
 
   isSelfControlInstalled(): boolean {
-    return fs.existsSync(SELFCONTROL_CLI_PATH);
+    return IS_MAC && fs.existsSync(SELFCONTROL_CLI_PATH);
   }
 
   async isSelfControlRunning(): Promise<boolean> {
-    if (!this.isSelfControlInstalled()) return false;
+    if (!IS_MAC || !this.isSelfControlInstalled()) return false;
     try {
-      const { stdout } = await execAsync(`"${SELFCONTROL_CLI_PATH}" is-running`);
+      const { stdout } = await execFileAsync(SELFCONTROL_CLI_PATH, ['is-running'], {
+        timeout: 10000,
+      });
       return stdout.trim().includes('YES');
     } catch {
       return false;
     }
   }
 
-  async startBlocking(domains: string[], strategy: BlockingStrategy = 'dynamic_hosts'): Promise<{ success: boolean; error?: string }> {
-    if (!Array.isArray(domains)) return { success: false, error: 'Invalid blocklist.' };
-    domains = domains.filter((d) => typeof d === 'string' && d.trim()).slice(0, 500);
-    if (domains.length === 0 || strategy === 'none') {
-      await this.stopBlocking();
-      return { success: true };
+  async refreshHelperStatus(force = false): Promise<boolean> {
+    if (!IS_MAC) {
+      this.helperInstalled = false;
+      this.helperReady = false;
+      this.helperCheckedAt = Date.now();
+      return false;
     }
-
-    this.activeDomains = domains;
-    this.currentStrategy = strategy;
-
-    if (strategy === 'selfcontrol' && this.isSelfControlInstalled()) {
-      return await this.startSelfControl(domains, 25);
+    if (!force && Date.now() - this.helperCheckedAt < 15000) return this.helperReady;
+    this.helperInstalled = helperInstalledOnDisk();
+    if (!this.helperInstalled) {
+      this.helperReady = false;
+      this.helperCheckedAt = Date.now();
+      return false;
     }
-
-    return await this.applyHostsBlock(domains);
-  }
-
-  private async applyHostsBlock(domains: string[]): Promise<{ success: boolean; error?: string }> {
     try {
-      let currentHosts = '';
-      if (fs.existsSync(HOSTS_FILE)) {
-        currentHosts = fs.readFileSync(HOSTS_FILE, 'utf-8');
-      }
-
-      // Idempotent: identical content needs no privileged write at all, so a
-      // second start request (timer view mounting right after session start,
-      // restart with a surviving section, …) never shows another dialog.
-      if (hostsAlreadyBlocked(currentHosts, domains)) {
-        this.isActive = true;
-        this.activeDomains = domains;
-        return { success: true };
-      }
-
-      const newContent = buildHostsContent(currentHosts, domains);
-
-      // Write to temp file first
-      const tempPath = path.join('/tmp', `hosts_control_${Date.now()}`);
-      fs.writeFileSync(tempPath, newContent, 'utf-8');
-
-      // Try writing directly if permissions allow, else escalate exactly once.
-      try {
-        fs.writeFileSync(HOSTS_FILE, newContent, 'utf-8');
-      } catch {
-        // Requires root escalation — one dialog per call by construction.
-        await runPrivilegedShell(privilegedCopyCommand(tempPath, HOSTS_FILE));
-      }
-
-      // Flush DNS
-      try {
-        await execAsync('dscacheutil -flushcache; killall -HUP mDNSResponder 2>/dev/null || true');
-      } catch {}
-
-      try {
-        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-      } catch {}
-
-      this.isActive = true;
-      return { success: true };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error('Failed to apply hosts block:', msg);
-      return { success: false, error: msg };
+      await execFileAsync('/usr/bin/sudo', ['-n', '-l', HOSTS_HELPER_PATH], { timeout: 5000 });
+      this.helperReady = true;
+    } catch {
+      this.helperReady = false;
     }
+    this.helperCheckedAt = Date.now();
+    return this.helperReady;
   }
 
-  async stopBlocking(): Promise<{ success: boolean; error?: string }> {
-    try {
-      if (fs.existsSync(HOSTS_FILE)) {
-        const currentHosts = fs.readFileSync(HOSTS_FILE, 'utf-8');
-        if (hasManagedSection(currentHosts)) {
-          const cleanHosts = stripManagedSection(currentHosts);
-          const tempPath = path.join('/tmp', `hosts_control_clean_${Date.now()}`);
-          fs.writeFileSync(tempPath, cleanHosts, 'utf-8');
-
-          try {
-            fs.writeFileSync(HOSTS_FILE, cleanHosts, 'utf-8');
-          } catch {
-            await runPrivilegedShell(privilegedCopyCommand(tempPath, HOSTS_FILE));
-          }
-
-          try {
-            if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-          } catch {}
-        }
-      }
-
-      try {
-        await execAsync('dscacheutil -flushcache; killall -HUP mDNSResponder 2>/dev/null || true');
-      } catch {}
-
-      this.isActive = false;
-      this.activeDomains = [];
-      return { success: true };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error('Failed to stop blocking:', msg);
-      return { success: false, error: msg };
-    }
-  }
-
-  async startSelfControl(domains: string[], minutes: number): Promise<{ success: boolean; error?: string }> {
-    if (!Array.isArray(domains)) return { success: false, error: 'Invalid blocklist.' };
-    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) {
-      return { success: false, error: 'Invalid duration (1–1440 minutes).' };
-    }
-    domains = domains.filter((d) => typeof d === 'string' && d.trim()).slice(0, 500);
-    if (!this.isSelfControlInstalled()) {
-      return { success: false, error: 'SelfControl.app is not installed at /Applications/SelfControl.app' };
-    }
-
-    try {
-      const endDate = new Date(Date.now() + minutes * 60 * 1000).toISOString();
-      const blocklistPath = path.join('/tmp', 'control_selfcontrol_blocklist.txt');
-      fs.writeFileSync(blocklistPath, domains.join('\n'), 'utf-8');
-
-      const cmd = `"${SELFCONTROL_CLI_PATH}" start --blocklist "${blocklistPath}" --enddate "${endDate}"`;
-      await execAsync(cmd);
-      this.isActive = true;
-      return { success: true };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return { success: false, error: msg };
-    }
-  }
-
-  getStatus(): BlockerStatus {
+  async getHelperStatus(): Promise<BlockerHelperStatus> {
+    await this.refreshHelperStatus(true);
     return {
-      isActive: this.isActive,
-      strategy: this.currentStrategy,
-      blockedCount: this.activeDomains.length,
-      blockedDomains: this.activeDomains,
-      selfControlAvailable: this.isSelfControlInstalled(),
-      hostsManageable: true,
+      installed: this.helperInstalled,
+      ready: this.helperReady,
+      path: IS_MAC ? HOSTS_HELPER_PATH : '',
     };
   }
 
-  cleanupOnExit() {
-    process.on('exit', () => {
-      try {
-        if (fs.existsSync(HOSTS_FILE)) {
-          const currentHosts = fs.readFileSync(HOSTS_FILE, 'utf-8');
-          const regex = new RegExp(`${BLOCK_START_MARKER}[\\s\\S]*?${BLOCK_END_MARKER}\n?`, 'g');
-          if (regex.test(currentHosts)) {
-            const cleanHosts = currentHosts.replace(regex, '').trim() + '\n';
-            fs.writeFileSync(HOSTS_FILE, cleanHosts, 'utf-8');
-          }
-        }
-      } catch {}
+  async installHelper(): Promise<{ success: boolean; error?: string }> {
+    if (!IS_MAC) {
+      return { success: false, error: 'The privilege helper is only used on macOS.' };
+    }
+    try {
+      const username = os.userInfo().username;
+      await runPrivilegedShell(helperInstallCommand(username));
+      const ready = await this.refreshHelperStatus(true);
+      if (!ready) {
+        return {
+          success: false,
+          error: 'The helper was installed, but sudoers did not grant passwordless access.',
+        };
+      }
+      return { success: true };
+    } catch (err: unknown) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  async removeHelper(): Promise<{ success: boolean; error?: string }> {
+    if (!IS_MAC) {
+      return { success: false, error: 'The privilege helper is only used on macOS.' };
+    }
+    try {
+      await runPrivilegedShell(helperRemoveCommand());
+      await this.refreshHelperStatus(true);
+      return { success: true };
+    } catch (err: unknown) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  async startBlocking(
+    domains: string[],
+    strategy: BlockingStrategy = 'dynamic_hosts',
+    options?: { durationMinutes?: number }
+  ): Promise<ApplyResult> {
+    if (!Array.isArray(domains)) return { success: false, error: 'Invalid blocklist.' };
+    const clean = normalizeDomainList(domains);
+    if (clean.length === 0 || strategy === 'none') {
+      return this.stopBlocking();
+    }
+    const effectiveStrategy: BlockingStrategy =
+      strategy === 'selfcontrol' && this.isSelfControlInstalled() ? 'selfcontrol' : 'dynamic_hosts';
+    return this.enqueue({
+      domains: clean,
+      strategy: effectiveStrategy,
+      durationMinutes: options?.durationMinutes,
     });
+  }
+
+  async stopBlocking(): Promise<ApplyResult> {
+    return this.enqueue(null);
+  }
+
+  private enqueue(desired: DesiredBlock | null): Promise<ApplyResult> {
+    this.pending = desired;
+    return new Promise<ApplyResult>((resolve) => {
+      this.waiters.push(resolve);
+      if (!this.processing) void this.drain();
+    });
+  }
+
+  private desiredKey(desired: DesiredBlock | null): string {
+    return desired
+      ? JSON.stringify({
+          strategy: desired.strategy,
+          domains: desired.domains,
+          durationMinutes: desired.durationMinutes ?? null,
+        })
+      : 'none';
+  }
+
+  private desiredSatisfied(desired: DesiredBlock | null): boolean {
+    if (!desired) return !this.getStatus().isActive;
+    if (desired.strategy === 'selfcontrol') return this.selfControlActive;
+    return hostsAlreadyBlocked(readHostsFile(), desired.domains);
+  }
+
+  private async drain(): Promise<void> {
+    if (this.processing) return;
+    this.processing = true;
+    try {
+      while (this.pending !== undefined) {
+        const target = this.pending;
+        this.pending = undefined;
+        const key = this.desiredKey(target);
+        let result: ApplyResult;
+
+        if (key === this.lastAppliedKey && this.desiredSatisfied(target)) {
+          result = { success: true };
+        } else {
+          try {
+            result = target === null ? await this.applyStop() : await this.applyDesired(target);
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.lastError = message;
+            result = { success: false, error: message };
+          }
+          if (result.success) this.lastAppliedKey = key;
+        }
+
+        if (this.pending === undefined) {
+          const waiters = this.waiters.splice(0);
+          for (const resolve of waiters) resolve(result);
+        }
+      }
+    } finally {
+      this.processing = false;
+      if (this.pending !== undefined) void this.drain();
+    }
+  }
+
+  private async applyDesired(desired: DesiredBlock): Promise<ApplyResult> {
+    if (desired.strategy === 'selfcontrol') {
+      if (await this.isSelfControlRunning()) {
+        return {
+          success: false,
+          error: 'SelfControl is already running and cannot be stopped or reconfigured early.',
+        };
+      }
+      const cleared = await this.applyHostsStop();
+      if (!cleared.success) return cleared;
+      return this.startSelfControlInternal(desired.domains, desired.durationMinutes ?? 25);
+    }
+    if (this.selfControlActive) {
+      const stillRunning = await this.isSelfControlRunning();
+      this.selfControlActive = stillRunning;
+      if (stillRunning) {
+        return {
+          success: false,
+          error: 'A SelfControl block is running; wait for it to end before using hosts blocking.',
+        };
+      }
+    }
+    return this.applyHostsBlock(desired.domains);
+  }
+
+  private async applyHostsBlock(domains: string[]): Promise<ApplyResult> {
+    const currentHosts = readText(HOSTS_FILE, 8 * 1024 * 1024);
+
+    if (hostsAlreadyBlocked(currentHosts, domains)) {
+      this.activeDomains = domains;
+      this.currentStrategy = 'dynamic_hosts';
+      this.selfControlActive = false;
+      return { success: true };
+    }
+
+    const newContent = buildHostsContent(currentHosts, domains);
+    await this.writeHosts(newContent, 'apply');
+
+    const after = readHostsFile();
+    if (!hostsAlreadyBlocked(after, domains)) {
+      throw new Error(`${HOSTS_FILE} was written but the Control managed block did not survive read-back.`);
+    }
+
+    const verified = await verifyDomainResolution(domains);
+    this.activeDomains = domains;
+    this.currentStrategy = 'dynamic_hosts';
+    this.selfControlActive = false;
+    this.lastVerified = verified;
+    this.lastVerifiedAt = verified ? Date.now() : undefined;
+    this.lastError = verified
+      ? undefined
+      : 'Hosts are installed, but a DNS probe did not resolve to loopback yet. Flush the browser cache or restart the browser.';
+    return { success: true };
+  }
+
+  private async applyHostsStop(): Promise<ApplyResult> {
+    const currentHosts = readText(HOSTS_FILE, 8 * 1024 * 1024);
+    if (!hasManagedSection(currentHosts)) {
+      this.activeDomains = this.selfControlActive ? this.activeDomains : [];
+      this.lastVerified = true;
+      return { success: true };
+    }
+
+    const cleanHosts = stripManagedSection(currentHosts);
+    await this.writeHosts(cleanHosts, 'clear');
+
+    if (hasManagedSection(readHostsFile())) {
+      throw new Error(`${HOSTS_FILE} was written but the Control managed block is still present.`);
+    }
+
+    this.activeDomains = [];
+    this.selfControlActive = false;
+    this.currentStrategy = 'none';
+    this.lastVerified = true;
+    this.lastVerifiedAt = Date.now();
+    this.lastError = undefined;
+    return { success: true };
+  }
+
+  private async applyStop(): Promise<ApplyResult> {
+    const hostsResult = await this.applyHostsStop();
+    if (!hostsResult.success) return hostsResult;
+
+    if (this.selfControlActive || this.currentStrategy === 'selfcontrol') {
+      const running = await this.isSelfControlRunning();
+      this.selfControlActive = running;
+      if (running) {
+        this.currentStrategy = 'selfcontrol';
+        return {
+          success: false,
+          error: 'SelfControl blocks cannot be stopped early; the block will end at its scheduled time.',
+        };
+      }
+    }
+    this.selfControlActive = false;
+    this.currentStrategy = 'none';
+    this.lastError = undefined;
+    return { success: true };
+  }
+
+  private async writeHosts(content: string, mode: 'apply' | 'clear'): Promise<void> {
+    if (IS_WINDOWS) {
+      // Windows hosts edits always need one UAC prompt. There is no
+      // passwordless helper (unlike macOS); the UI hides that option.
+      await writeWindowsHosts(content);
+      return;
+    }
+
+    // Fast path for machines where the user already has write access.
+    if (hostsFileWritable()) {
+      try {
+        fs.writeFileSync(HOSTS_FILE, content, 'utf-8');
+        await flushDns();
+        return;
+      } catch {
+        // Fall through to the privileged path.
+      }
+    }
+
+    await this.refreshHelperStatus();
+    if (this.helperReady) {
+      await runCommandWithInput('/usr/bin/sudo', ['-n', HOSTS_HELPER_PATH, mode], content);
+      return;
+    }
+
+    const tempPath = path.join(
+      os.tmpdir(),
+      `control-hosts-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    );
+    try {
+      fs.writeFileSync(tempPath, content, { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
+      await runPrivilegedShell(privilegedCopyCommand(tempPath, HOSTS_FILE));
+    } finally {
+      try {
+        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+      } catch {
+        /* temp cleanup is best-effort */
+      }
+    }
+  }
+
+  async startSelfControl(domains: string[], minutes: number): Promise<ApplyResult> {
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) {
+      return { success: false, error: 'Invalid duration (1–1440 minutes).' };
+    }
+    return this.startBlocking(domains, 'selfcontrol', { durationMinutes: minutes });
+  }
+
+  private async startSelfControlInternal(domains: string[], minutes: number): Promise<ApplyResult> {
+    if (!this.isSelfControlInstalled()) {
+      return { success: false, error: 'SelfControl is not available on this platform.' };
+    }
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) {
+      minutes = 25;
+    }
+
+    const expanded = new Set<string>();
+    for (const domain of domains) {
+      for (const variant of expandDomainVariants(domain)) expanded.add(variant);
+    }
+    const blocklistPath = path.join(
+      os.tmpdir(),
+      `control-selfcontrol-${randomUUID()}.txt`
+    );
+    fs.writeFileSync(blocklistPath, Array.from(expanded).sort().join('\n'), { flag: 'wx', mode: 0o600 });
+
+    const endDate = new Date(Date.now() + Math.round(minutes) * 60 * 1000).toISOString();
+    await execFileAsync(
+      SELFCONTROL_CLI_PATH,
+      ['start', '--blocklist', blocklistPath, '--enddate', endDate],
+      { timeout: 30000 }
+    );
+
+    let running = false;
+    for (let attempt = 0; attempt < 6 && !running; attempt++) {
+      running = await this.isSelfControlRunning();
+      if (!running) await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    if (!running) {
+      return {
+        success: false,
+        error: 'SelfControl was asked to start but reports that no block is running.',
+      };
+    }
+
+    this.activeDomains = domains;
+    this.currentStrategy = 'selfcontrol';
+    this.selfControlActive = true;
+    this.lastVerified = true;
+    this.lastVerifiedAt = Date.now();
+    this.lastError = undefined;
+    return { success: true };
+  }
+
+  /** Adopt whatever is actually installed on disk. Called at app startup. */
+  async reconcileOnStartup(): Promise<BlockerStatus> {
+    await this.refreshHelperStatus(true);
+    const content = readHostsFile();
+    if (hasManagedSection(content)) {
+      this.activeDomains = managedBaseDomains(content);
+      this.currentStrategy = 'dynamic_hosts';
+      this.lastVerified = false;
+      this.lastVerifiedAt = undefined;
+    } else {
+      this.activeDomains = [];
+      if (this.currentStrategy !== 'selfcontrol') this.currentStrategy = 'none';
+    }
+
+    this.selfControlActive = await this.isSelfControlRunning();
+    if (this.selfControlActive) {
+      this.currentStrategy = 'selfcontrol';
+      this.lastVerified = true;
+      this.lastVerifiedAt = Date.now();
+    }
+    return this.getStatus();
+  }
+
+  async refreshStatus(): Promise<BlockerStatus> {
+    await this.refreshHelperStatus();
+    if (this.currentStrategy === 'selfcontrol' || this.selfControlActive) {
+      this.selfControlActive = await this.isSelfControlRunning();
+    }
+
+    const status = this.getStatus();
+    if (
+      status.isActive &&
+      status.strategy === 'dynamic_hosts' &&
+      status.blockedDomains.length > 0 &&
+      (!this.lastVerifiedAt || Date.now() - this.lastVerifiedAt > 30000)
+    ) {
+      const verified = await verifyDomainResolution(status.blockedDomains);
+      this.lastVerified = verified;
+      this.lastVerifiedAt = verified ? Date.now() : undefined;
+      if (verified) {
+        // A later successful probe clears an earlier "not resolved yet"
+        // warning; otherwise the UI would keep showing a stale error.
+        this.lastError = undefined;
+      } else {
+        this.lastError =
+          'Hosts are installed, but DNS has not resolved to loopback yet. Restart the browser if it is still reachable.';
+      }
+    }
+    return this.getStatus();
+  }
+
+  getStatus(): BlockerStatus {
+    const content = readHostsFile();
+    const hostsActive = hasManagedSection(content);
+    const selfControlActive = this.selfControlActive && this.currentStrategy === 'selfcontrol';
+    const domains = hostsActive
+      ? managedBaseDomains(content)
+      : selfControlActive
+        ? this.activeDomains
+        : [];
+
+    if (hostsActive && this.currentStrategy !== 'selfcontrol') {
+      this.currentStrategy = 'dynamic_hosts';
+    }
+
+    return {
+      isActive: hostsActive || selfControlActive,
+      strategy: this.currentStrategy,
+      blockedCount: domains.length,
+      blockedDomains: domains,
+      lastError: this.lastError,
+      selfControlAvailable: this.isSelfControlInstalled(),
+      hostsManageable: IS_WINDOWS ? true : this.helperReady || hostsFileWritable(),
+      verified: hostsActive ? this.lastVerified : selfControlActive,
+      lastVerifiedAt: this.lastVerifiedAt,
+      helperInstalled: this.helperInstalled,
+      helperReady: this.helperReady,
+    };
   }
 }
 
@@ -366,133 +994,531 @@ const APP_SEARCH_DIRS = (): string[] => [
   '/System/Applications',
   '/System/Applications/Utilities',
   path.join(os.homedir(), 'Applications'),
+  path.join(os.homedir(), 'Applications', 'Chrome Apps.localized'),
 ];
 
-function appNameFromBundle(bundlePath: string, fallback: string): string {
+function plistString(text: string, key: string): string | undefined {
+  const match = text.match(
+    new RegExp(`<key>${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</key>\\s*<string>([^<]+)</string>`)
+  );
+  return match?.[1]?.trim() || undefined;
+}
+
+function appInfoFromBundle(
+  bundlePath: string,
+  fallback: string
+): { name: string; bundleId?: string; executable?: string } {
   try {
     const plistPath = path.join(bundlePath, 'Contents', 'Info.plist');
-    const text = fs.readFileSync(plistPath, 'utf-8');
-    for (const key of ['CFBundleDisplayName', 'CFBundleName']) {
-      const m = text.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`));
-      if (m && m[1]) return m[1];
-    }
-  } catch {}
-  return fallback;
+    const text = readText(plistPath);
+    return {
+      name: plistString(text, 'CFBundleDisplayName') || plistString(text, 'CFBundleName') || fallback,
+      bundleId: plistString(text, 'CFBundleIdentifier'),
+      executable: plistString(text, 'CFBundleExecutable'),
+    };
+  } catch {
+    return { name: fallback };
+  }
+}
+
+/**
+ * Only top-level, user-launchable application bundles may become allowlist
+ * kill targets. Spotlight also indexes CoreServices, XPC services and helper
+ * bundles; inverting that full index would repeatedly kill Finder, Dock,
+ * Control Center and other parts of macOS.
+ */
+export function isMacAllowlistEligible(appPath: string): boolean {
+  if (!appPath || !path.isAbsolute(appPath) || !appPath.toLowerCase().endsWith('.app')) return false;
+
+  const normalized = path.normalize(appPath);
+  if (normalized.startsWith('/System/Library/') || normalized.startsWith('/Library/')) return false;
+
+  const roots = [
+    '/Applications',
+    '/System/Applications',
+    path.join(os.homedir(), 'Applications'),
+  ];
+  const root = roots.find((candidate) => normalized.startsWith(`${candidate}${path.sep}`));
+  if (!root) return false;
+
+  // Reject nested helper bundles such as Foo.app/Contents/Frameworks/Helper.app.
+  const relative = path.relative(root, normalized);
+  const segments = relative.split(path.sep);
+  return segments.length > 0 && !segments.slice(0, -1).some((segment) => segment.toLowerCase().endsWith('.app'));
+}
+
+function safeProcessName(name: string): boolean {
+  return (
+    !!name &&
+    !name.startsWith('-') && name.length <= 120 &&
+    !/[\x00-\x1f]/.test(name) &&
+    /^[A-Za-z0-9 _+.\-]+$/.test(name)
+  );
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+interface AppTarget {
+  displayName: string;
+  bundlePath?: string;
+  exactNames: string[];
 }
 
 export class AppBlocker {
-  private activeApps: string[] = [];
+  private activeTargets: AppTarget[] = [];
   private isActive = false;
+  private restrictionMode: 'blocklist' | 'allowlist' = 'blocklist';
+  private allowedApps: string[] = [];
+  private allowedSafariDomains: string[] = [];
+  private chromeSharedWithAllowedWebApp = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollBusy = false;
   private cachedApps: InstalledAppInfo[] | null = null;
   private cachedAppsIcons = new Map<string, string>();
-  private readonly POLL_INTERVAL_MS = 2000;
+  private iconProvider: ((appPath: string) => Promise<string>) | null = null;
+  private readonly POLL_INTERVAL_MS = IS_WINDOWS ? 4_000 : 2_000;
+  private readonly TERM_GRACE_MS = 1_600;
+  private readonly WINDOWS_TERM_GRACE_MS = 700;
+
+  /** The main process supplies a native icon reader (app.getFileIcon) on Windows. */
+  setIconProvider(provider: ((appPath: string) => Promise<string>) | null): void {
+    this.iconProvider = provider;
+  }
 
   async startBlocking(appNames: string[]): Promise<{ success: boolean; error?: string }> {
     if (!Array.isArray(appNames)) return { success: false, error: 'Invalid app list.' };
-    appNames = appNames.filter((a) => typeof a === 'string').slice(0, 200);
-    if (appNames.length === 0) {
-      this.activeApps = [];
+    const requested = appNames
+      .filter((app): app is string => typeof app === 'string')
+      .map((app) => app.replace(/\.(app|exe)$/i, '').trim())
+      .filter(Boolean)
+      .slice(0, 200);
+
+    if (requested.length === 0) {
+      this.activeTargets = [];
       this.isActive = false;
       this.stopPolling();
       return { success: true };
     }
 
-    // Only block apps that actually exist on this laptop to avoid LaunchServices / browser tab search storms
     const installed = await this.listInstalledApps();
-    const installedLookup = new Map<string, string>();
+    const lookup = new Map<string, InstalledAppInfo>();
     for (const app of installed) {
-      installedLookup.set(app.name.toLowerCase(), app.name);
-      const baseName = path.basename(app.path).replace(/\.app$/i, '').toLowerCase();
-      installedLookup.set(baseName, app.name);
-    }
-
-    const existingApps: string[] = [];
-    for (const name of appNames) {
-      const clean = name.replace(/\.app$/i, '').trim().toLowerCase();
-      if (!clean) continue;
-      if (installedLookup.has(clean)) {
-        existingApps.push(installedLookup.get(clean)!);
+      lookup.set(app.name.toLowerCase(), app);
+      lookup.set(path.basename(app.path).replace(/\.(app|exe)$/i, '').toLowerCase(), app);
+      if (IS_WINDOWS) {
+        const executable = windowsImageName(app.executable || app.path);
+        if (executable) lookup.set(executable.toLowerCase(), app);
       }
     }
 
-    const uniqueApps = Array.from(new Set(existingApps));
-    this.activeApps = uniqueApps;
-    this.isActive = true;
+    const targets: AppTarget[] = [];
+    const seen = new Set<string>();
+    for (const name of requested) {
+      const info = lookup.get(name.toLowerCase());
+      if (!info) continue; // An uninstalled app may be a saved preference, never a process selector.
+      if (IS_MAC && !isMacAllowlistEligible(info.path)) continue;
+      const target = this.targetFromInstalled(info);
+      if (IS_MAC) target.exactNames = []; // Bundle metadata cannot authorize killing unrelated processes by name.
+      const key = target.displayName.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      targets.push(target);
+    }
 
-    if (uniqueApps.length === 0) {
+    this.activeTargets = targets;
+    this.isActive = targets.length > 0;
+    this.restrictionMode = 'blocklist';
+    this.allowedApps = [];
+    this.allowedSafariDomains = [];
+    this.chromeSharedWithAllowedWebApp = false;
+
+    if (targets.length === 0) {
       this.stopPolling();
       return { success: true };
     }
 
-    // Immediately kill any currently running blocked apps
     await this.killAllBlocked();
-
-    // Start polling to catch apps that get relaunched
     this.startPolling();
-
     return { success: true };
+  }
+
+  /**
+   * Allowlist only application bundles — never arbitrary processes. This
+   * deliberately leaves Control available so the person running a session can
+   * still stop it. Helper/background processes are not touched.
+   */
+  async startAllowBlocking(
+    appNames: string[],
+    safariDomains: string[] = []
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!Array.isArray(appNames)) return { success: false, error: 'Invalid allowed app list.' };
+    const allowed = new Set(
+      appNames
+        .filter((app): app is string => typeof app === 'string')
+        .map((app) => app.startsWith('/') ? path.normalize(app).toLowerCase() : app.replace(/\.(app|exe)$/i, '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    allowed.add('control');
+    // Apps installed since the last search must also be denied by an active allowlist.
+    this.cachedApps = null;
+    const installed = await this.listInstalledApps();
+    this.chromeSharedWithAllowedWebApp = installed.some((app) =>
+      app.bundleId?.startsWith('com.google.Chrome.app.') &&
+      (allowed.has(path.normalize(app.path).toLowerCase()) || allowed.has(app.name.toLowerCase()))
+    );
+    const targets: AppTarget[] = [];
+    const seenPaths = new Set<string>();
+    for (const app of installed) {
+      const names = [app.name, path.basename(app.path), app.executable || '']
+        .map((name) => name.replace(/\.(app|exe)$/i, '').trim().toLowerCase())
+        .filter(Boolean);
+      if (allowed.has(path.normalize(app.path).toLowerCase()) || names.some((name) => allowed.has(name))) continue;
+      if (this.chromeSharedWithAllowedWebApp && app.bundleId === 'com.google.Chrome') continue;
+      if (IS_MAC && !isMacAllowlistEligible(app.path)) continue;
+
+      const pathKey = path.normalize(app.path).toLowerCase();
+      if (seenPaths.has(pathKey)) continue;
+      seenPaths.add(pathKey);
+
+      const target = this.targetFromInstalled(app);
+      // On macOS, allowlist enforcement must be bundle-scoped. Name-only
+      // pkill can cross bundle boundaries and terminate native OS processes.
+      targets.push(IS_MAC ? { ...target, exactNames: [] } : target);
+    }
+
+    this.activeTargets = targets;
+    this.isActive = targets.length > 0;
+    this.restrictionMode = 'allowlist';
+    this.allowedApps = Array.from(allowed);
+    this.allowedSafariDomains = normalizeDomainList(safariDomains);
+
+    if (targets.length === 0) {
+      this.stopPolling();
+      return { success: false, error: 'No other applications were found, so the app allowlist cannot be verified.' };
+    }
+
+    const failures = await this.killAllBlocked();
+    this.startPolling();
+    return failures.length === 0
+      ? { success: true }
+      : { success: false, error: `Could not close disallowed apps: ${failures.slice(0, 5).join(', ')}.` };
+  }
+
+  private targetFromInstalled(info: InstalledAppInfo): AppTarget {
+    if (IS_WINDOWS) {
+      const baseName = windowsImageName(info.executable || info.path).replace(/\.exe$/i, '');
+      const image = windowsImageName(info.executable || info.path);
+      const exactNames =
+        image && safeProcessName(baseName) && !GENERIC_EXECUTABLES.has(baseName.toLowerCase())
+          ? [image]
+          : [];
+      return {
+        displayName: info.name || baseName || image,
+        exactNames,
+      };
+    }
+
+    const bundleName = path.basename(info.path).replace(/\.app$/i, '');
+    const exact = new Set<string>();
+    if (safeProcessName(bundleName)) exact.add(bundleName);
+
+    const executable = info.executable?.trim();
+    if (
+      executable &&
+      safeProcessName(executable) &&
+      !GENERIC_EXECUTABLES.has(executable.toLowerCase())
+    ) {
+      exact.add(executable);
+    }
+
+    return {
+      displayName: info.name || bundleName,
+      bundlePath: info.path,
+      exactNames: Array.from(exact),
+    };
   }
 
   async stopBlocking(): Promise<{ success: boolean; error?: string }> {
     this.isActive = false;
-    this.activeApps = [];
+    this.activeTargets = [];
+    this.restrictionMode = 'blocklist';
+    this.allowedApps = [];
+    this.allowedSafariDomains = [];
+    this.chromeSharedWithAllowedWebApp = false;
     this.stopPolling();
     return { success: true };
   }
 
-  private startPolling() {
+  private startPolling(): void {
     this.stopPolling();
     this.pollTimer = setInterval(() => {
-      if (this.isActive && this.activeApps.length > 0) {
-        this.killAllBlocked().catch(() => {});
-      }
+      if (!this.isActive || this.activeTargets.length === 0 || this.pollBusy) return;
+      this.pollBusy = true;
+      void this.killAllBlocked()
+        .catch(() => undefined)
+        .finally(() => {
+          this.pollBusy = false;
+        });
     }, this.POLL_INTERVAL_MS);
   }
 
-  private stopPolling() {
+  private stopPolling(): void {
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
   }
 
-  private async killAllBlocked() {
-    for (const appName of this.activeApps) {
-      await this.killApp(appName).catch(() => {});
+  private async killAllBlocked(): Promise<string[]> {
+    if (IS_WINDOWS) {
+      // One process-table snapshot for the whole poll cycle. Previously each
+      // blocked app spawned its own tasklist.exe, which caused the process
+      // storm visible in Task Manager.
+      const running = await listRunningWindowsProcesses();
+      const targets = this.activeTargets.filter((target) =>
+        target.exactNames.some((name) => running.has(name.toLowerCase()))
+      );
+      const results = await Promise.all(
+        targets.map(async (target) => {
+          return (await this.killApp(target, running).catch(() => false)) ? null : target.displayName;
+        })
+      );
+      return results.filter((name): name is string => !!name);
+    }
+
+    const results = await Promise.all(
+      this.activeTargets.map(async (target) => {
+        return (await this.killApp(target).catch(() => false)) ? null : target.displayName;
+      })
+    );
+    await this.enforceSafariAllowlist();
+    if (this.chromeSharedWithAllowedWebApp) {
+      const chromeError = await this.enforceChromeWebAppBoundary();
+      if (chromeError) results.push(chromeError);
+    }
+    return results.filter((name): name is string => !!name);
+  }
+
+  /** Chrome web apps share the main Chrome process. Inspect its windows so
+   * the permitted web app stays open while ordinary browsing is closed. */
+  private async enforceChromeWebAppBoundary(): Promise<string | null> {
+    const chrome: AppTarget = {
+      displayName: 'Google Chrome',
+      bundlePath: '/Applications/Google Chrome.app',
+      exactNames: [],
+    };
+    if (!(await this.targetRunning(chrome))) return null;
+    const allowed = this.allowedSafariDomains;
+    if (allowed.length === 0) {
+      await this.killApp(chrome).catch(() => false);
+      return 'Google Chrome (the allowed web app has no permitted website)';
+    }
+    const checks = allowed.flatMap((domain) => [
+      `theURL is "https://${domain}"`,
+      `theURL starts with "https://${domain}/"`,
+      `theURL starts with "https://${domain}?"`,
+    ]).join(' or ');
+    const script = `tell application "Google Chrome"
+repeat with w in (get windows)
+  set permitted to true
+  repeat with t in (get tabs of w)
+    set theURL to URL of t
+    if not (${checks}) then set permitted to false
+  end repeat
+  if not permitted then close w
+end repeat
+end tell`;
+    try {
+      await execFileAsync('/usr/bin/osascript', ['-e', script], { timeout: 5000 });
+      return null;
+    } catch {
+      await this.killApp(chrome).catch(() => false);
+      return 'Google Chrome (could not inspect browser windows)';
     }
   }
 
-  private async killApp(appName: string): Promise<boolean> {
-    const cleanName = appName.replace(/\.app$/i, '').trim();
-    if (!cleanName || /[\x00-\x1f]/.test(cleanName) || cleanName.length > 120) return false;
-    if (!/^[A-Za-z0-9 _+.\-]+$/.test(cleanName)) return false;
+  /**
+   * macOS hosts files cannot express “deny the whole web except these hosts”.
+   * When Safari is the explicitly allowed study browser, inspect its front tab
+   * and close Safari if it leaves the mode's hostname allowlist. Other browsers
+   * remain blocked by the application allowlist itself.
+   */
+  private async enforceSafariAllowlist(): Promise<void> {
+    if (
+      !IS_MAC ||
+      this.restrictionMode !== 'allowlist' ||
+      this.allowedSafariDomains.length === 0 ||
+      !this.allowedApps.some((app) => app === 'safari' || app.endsWith('/safari.app'))
+    ) return;
 
-    // Safety check: is the app actually running right now? If not, do NOT touch it!
-    const isRunning = await this.isAppRunning(cleanName);
-    if (!isRunning) return true;
+    const safari: AppTarget = {
+      displayName: 'Safari',
+      bundlePath: '/Applications/Safari.app',
+      exactNames: ['Safari'],
+    };
+    if (!(await this.targetRunning(safari))) return;
 
+    let rawUrls: string[] = [];
     try {
-      // Use clean UNIX signals directly on the running process.
-      // NEVER use `osascript -e 'quit app ...'` which triggers macOS LaunchServices
-      // to resolve unknown/missing apps and open browser tabs.
-      // NEVER use broad -fi pattern matching that can match browser tab URLs.
-      const q = shellQuote(cleanName);
-      const script =
-        `killall -15 ${q} >/dev/null 2>&1 || ` +
-        `pkill -15 -x ${q} >/dev/null 2>&1 || ` +
-        `pkill -15 -f ${shellQuote(`/${cleanName}.app/Contents/MacOS/`)} >/dev/null 2>&1 || ` +
-        `killall -9 ${q} >/dev/null 2>&1 || ` +
-        `pkill -9 -x ${q} >/dev/null 2>&1 || ` +
-        `pkill -9 -f ${shellQuote(`/${cleanName}.app/Contents/MacOS/`)} >/dev/null 2>&1 || ` +
-        `true`;
-      await execAsync(script);
-      this.emitKill(cleanName);
-      return true;
+      const { stdout } = await execFileAsync(
+        '/usr/bin/osascript',
+        ['-e', `tell application "Safari"
+set allURLs to ""
+repeat with d in documents
+  set allURLs to allURLs & (URL of d) & linefeed
+end repeat
+return allURLs
+end tell`],
+        { timeout: 4000 }
+      );
+      rawUrls = stdout.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+    } catch {
+      await this.killApp(safari).catch(() => false);
+      return;
+    }
+    if (rawUrls.length === 0) {
+      await this.killApp(safari).catch(() => false);
+      return;
+    }
+
+    const permitted = rawUrls.every((rawUrl) => {
+      try {
+        const hostname = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '');
+        return this.allowedSafariDomains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+      } catch {
+        return false;
+      }
+    });
+    if (permitted) return;
+
+    await this.killApp(safari).catch(() => false);
+  }
+
+  private async pgrep(args: string[]): Promise<boolean> {
+    try {
+      const { stdout } = await execFileAsync('/usr/bin/pgrep', args, { timeout: 4000 });
+      return stdout.trim().length > 0;
     } catch {
       return false;
     }
-  };
+  }
+
+  private async targetRunning(target: AppTarget): Promise<boolean> {
+    if (IS_WINDOWS) {
+      if (target.exactNames.length === 0) return false;
+      const running = await listRunningWindowsProcesses();
+      return target.exactNames.some((name) => running.has(name.toLowerCase()));
+    }
+
+    for (const name of target.exactNames) {
+      if (await this.pgrep(['-x', escapeRegex(name)])) {
+        return true;
+      }
+    }
+    if (target.bundlePath) {
+      const pattern = escapeRegex(`${target.bundlePath}/Contents/MacOS/`);
+      if (await this.pgrep(['-f', pattern])) return true;
+    }
+    return false;
+  }
+
+  private async signalTarget(target: AppTarget, signal: 'TERM' | 'KILL'): Promise<void> {
+    if (IS_WINDOWS) {
+      await Promise.all(
+        target.exactNames.map((name) =>
+          killWindowsProcess(name, signal === 'KILL').catch(() => undefined)
+        )
+      );
+      return;
+    }
+
+    const argsBase = signal === 'TERM' ? '-TERM' : '-KILL';
+    const signals: Promise<unknown>[] = [];
+    for (const name of target.exactNames) {
+      signals.push(
+        execFileAsync('/usr/bin/pkill', [argsBase, '-x', escapeRegex(name)], { timeout: 4000 }).catch(() => undefined)
+      );
+    }
+    if (target.bundlePath) {
+      const pattern = escapeRegex(`${target.bundlePath}/Contents/MacOS/`);
+      signals.push(
+        execFileAsync('/usr/bin/pkill', [argsBase, '-f', pattern], { timeout: 4000 }).catch(
+          () => undefined
+        )
+      );
+    }
+    await Promise.all(signals);
+  }
+
+  private async waitUntilStopped(target: AppTarget, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (!(await this.targetRunning(target))) return true;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    return !(await this.targetRunning(target));
+  }
+
+  private async killApp(target: AppTarget, windowsSnapshot?: Set<string>): Promise<boolean> {
+    if (IS_WINDOWS) {
+      return this.killWindowsApp(
+        target,
+        windowsSnapshot ?? (await listRunningWindowsProcesses())
+      );
+    }
+
+    const wasRunning = await this.targetRunning(target);
+    if (!wasRunning) return true;
+
+    await this.signalTarget(target, 'TERM');
+    if (await this.waitUntilStopped(target, this.TERM_GRACE_MS)) {
+      this.emitKill(target.displayName);
+      return true;
+    }
+
+    await this.signalTarget(target, 'KILL');
+    if (await this.waitUntilStopped(target, 1200)) {
+      this.emitKill(target.displayName);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Windows kill path. Uses the shared snapshot so a 20-app blocklist does not
+   * start 20 tasklist/taskkill storms. Graceful close first, then one forced
+   * pass; only apps that were actually running are signalled.
+   */
+  private async killWindowsApp(target: AppTarget, snapshot: Set<string>): Promise<boolean> {
+    const names = target.exactNames.filter((name) => snapshot.has(name.toLowerCase()));
+    if (names.length === 0) return true;
+
+    await Promise.all(
+      names.map((name) => killWindowsProcess(name, false).catch(() => undefined))
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, this.WINDOWS_TERM_GRACE_MS));
+
+    let running = await listRunningWindowsProcesses({ force: true });
+    let remaining = names.filter((name) => running.has(name.toLowerCase()));
+    if (remaining.length > 0) {
+      await Promise.all(
+        remaining.map((name) => killWindowsProcess(name, true).catch(() => undefined))
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      running = await listRunningWindowsProcesses({ force: true });
+      remaining = names.filter((name) => running.has(name.toLowerCase()));
+    }
+
+    invalidateWindowsProcessSnapshot();
+    if (remaining.length === 0) {
+      this.emitKill(target.displayName);
+      return true;
+    }
+    return false;
+  }
 
   // ── Distraction-autopsy hook ──────────────────────────────────────────
   // Called once per app actually terminated while blocking is active, so the
@@ -515,24 +1541,16 @@ export class AppBlocker {
   }
 
   async isAppRunning(appName: string): Promise<boolean> {
-    const cleanName = appName.replace(/\.app$/i, '').trim();
-    if (!cleanName || cleanName.length > 120 || !/^[A-Za-z0-9 _+.\-]+$/.test(cleanName)) return false;
-
-    try {
-      const { stdout } = await execAsync(
-        `pgrep -x ${shellQuote(cleanName)} 2>/dev/null || pgrep -f ${shellQuote(`/${cleanName}.app/Contents/MacOS/`)} 2>/dev/null || true`
-      );
-      return stdout.trim().length > 0;
-    } catch {
-      return false;
-    }
+    const cleanName = appName.replace(/\.(app|exe)$/i, '').trim();
+    if (!safeProcessName(cleanName)) return false;
+    return this.targetRunning({ displayName: cleanName, exactNames: [cleanName] });
   }
 
   async getRunningApps(): Promise<string[]> {
     const running: string[] = [];
-    for (const app of this.activeApps) {
-      if (await this.isAppRunning(app)) {
-        running.push(app);
+    for (const target of this.activeTargets) {
+      if (await this.targetRunning(target)) {
+        running.push(target.displayName);
       }
     }
     return running;
@@ -542,6 +1560,21 @@ export class AppBlocker {
 
   async listInstalledApps(): Promise<InstalledAppInfo[]> {
     if (this.cachedApps) return this.cachedApps;
+
+    if (IS_WINDOWS) {
+      const apps = await listWindowsInstalledApps();
+      const seen = new Set<string>();
+      const deduped = apps
+        .filter((a) => {
+          const key = a.path.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+      this.cachedApps = deduped;
+      return deduped;
+    }
 
     let apps: InstalledAppInfo[] = [];
 
@@ -553,13 +1586,18 @@ export class AppBlocker {
           if (entry.endsWith('.app')) {
             const appPath = path.join(dir, entry);
             const fallback = entry.replace(/\.app$/i, '');
+            const info = appInfoFromBundle(appPath, fallback);
             apps.push({
-              name: appNameFromBundle(appPath, fallback),
+              name: info.name,
               path: appPath,
+              ...(info.bundleId ? { bundleId: info.bundleId } : {}),
+              ...(info.executable ? { executable: info.executable } : {}),
             });
           }
         }
-      } catch {}
+      } catch {
+        /* unreadable app directory */
+      }
     }
 
     // 2. Spotlight search merge
@@ -571,12 +1609,17 @@ export class AppBlocker {
       const paths = stdout.split('\n').filter((p) => p.trim().endsWith('.app'));
       for (const appPath of paths) {
         const fallback = path.basename(appPath).replace(/\.app$/i, '');
+        const info = appInfoFromBundle(appPath, fallback);
         apps.push({
-          name: appNameFromBundle(appPath, fallback),
+          name: info.name,
           path: appPath,
+          ...(info.bundleId ? { bundleId: info.bundleId } : {}),
+          ...(info.executable ? { executable: info.executable } : {}),
         });
       }
-    } catch {}
+    } catch {
+      /* Spotlight is optional */
+    }
 
     // Deduplicate and sort
     const seen = new Set<string>();
@@ -598,9 +1641,8 @@ export class AppBlocker {
     const q = query.trim().toLowerCase();
     const results = q ? apps.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 10) : apps.slice(0, 10);
 
-    // Attach real app icons (data URLs) by extracting the embedded PNG from
-    // each bundle's .icns. Reuse cached icons where possible to keep the
-    // search snappy.
+    // Attach real app icons (data URLs): on macOS from the bundle's .icns,
+    // on Windows via the native icon reader supplied by the main process.
     await Promise.all(
       results.map(async (result) => {
         try {
@@ -609,7 +1651,11 @@ export class AppBlocker {
             result.icon = cached;
             return;
           }
-          const icon = pngFromBundle(result.path);
+          const icon = IS_WINDOWS
+            ? this.iconProvider
+              ? await this.iconProvider(result.path)
+              : ''
+            : pngFromBundle(result.path);
           result.icon = icon || '';
           this.cachedAppsIcons.set(result.path, result.icon);
         } catch {
@@ -623,9 +1669,12 @@ export class AppBlocker {
 
   getStatus(): AppBlockerStatus {
     return {
-      isActive: this.isActive,
-      blockedApps: this.activeApps,
-      blockedCount: this.activeApps.length,
+      isActive: this.isActive && this.activeTargets.length > 0,
+      blockedApps: this.activeTargets.map((target) => target.displayName),
+      blockedCount: this.activeTargets.length,
+      restrictionMode: this.restrictionMode,
+      allowedApps: this.allowedApps,
+      allowedSafariDomains: this.allowedSafariDomains,
     };
   }
 }

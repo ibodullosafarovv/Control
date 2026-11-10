@@ -147,8 +147,8 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
               Generate schedule — {template.title}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: currentTheme.textSecondary }}>
-              {template.sessions.length} session{template.sessions.length === 1 ? '' : 's'} · preview, then confirm.
-              Nothing is created until you confirm.
+              {template.sessions.length} session{template.sessions.length === 1 ? '' : 's'} · nothing is created
+              until you confirm.
             </p>
           </div>
           <button

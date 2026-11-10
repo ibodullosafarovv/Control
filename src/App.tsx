@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import {
   ControlAppData,
   StudyMode,
@@ -21,36 +21,100 @@ import { Header, NavTab } from './components/Header';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
-import { ModesManager } from './components/ModesManager';
-import { PlannerView } from './components/PlannerView';
-import { NotesView } from './components/NotesView';
-import { BlockerControl } from './components/BlockerControl';
-import { HistoryView } from './components/HistoryView';
-import { SettingsView } from './components/SettingsView';
 import { LeaveLockModal } from './components/LeaveLockModal';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupWizard } from './components/SetupWizard';
+import { OnboardingGuide } from './components/OnboardingGuide';
+import { useOnboardingGuide } from './features/onboarding/useOnboardingGuide';
+import { useSessionBlocking } from './features/session/useSessionBlocking';
+import { buildSessionBlockingRequest } from './features/session/sessionBlocking';
 import { blockerClient } from './services/blockerClient';
 import { obsidianService, mergeImportedTasks } from './services/obsidian';
 import { plannerMd } from './services/plannerMarkdown';
 import { allocateSessionMinutes } from './services/progress';
 import { stripDateSuffix } from './services/taskTitles';
-import { clampCycles, resolveSessionCycles, sessionWallMinutes, sessionWallMinutesFull, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
+import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
+import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
+import appIcon from './assets/icon-dark.png';
+
+// Secondary workspaces are intentionally loaded on demand. The timer and task
+// launcher remain immediately available, while planner/analytics integrations
+// no longer inflate startup cost for every launch.
+const PlannerView = React.lazy(() => import('./components/PlannerView').then(({ PlannerView }) => ({ default: PlannerView })));
+const ModesManager = React.lazy(() => import('./components/ModesManager').then(({ ModesManager }) => ({ default: ModesManager })));
+const HistoryView = React.lazy(() => import('./components/HistoryView').then(({ HistoryView }) => ({ default: HistoryView })));
+const SettingsView = React.lazy(() => import('./components/SettingsView').then(({ SettingsView }) => ({ default: SettingsView })));
+const NotesView = React.lazy(() => import('./components/NotesView').then(({ NotesView }) => ({ default: NotesView })));
+
+const WorkspaceLoading = () => (
+  <div className="flex-1 grid place-items-center text-sm text-slate-400">Loading workspace…</div>
+);
 
 export const App: React.FC = () => {
   const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [introReady, setIntroReady] = useState(false);
+  const [introFinished, setIntroFinished] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIntroReady(true), 950);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const reduceIntroMotion = data.settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => {
+    if (!isLoaded || (!introReady && !reduceIntroMotion)) return;
+    const timer = window.setTimeout(() => setIntroFinished(true), reduceIntroMotion ? 0 : 320);
+    return () => window.clearTimeout(timer);
+  }, [isLoaded, introReady, reduceIntroMotion]);
   // Default to tasks powerhouse view
   const [activeTab, setActiveTab] = useState<NavTab>('tasks');
+  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'themes' | 'obsidian' | null>(null);
+  useEffect(() => {
+    if (!preferencesSection) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreferencesSection(null); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [preferencesSection]);
   const [theme, setTheme] = useState<ThemeId>('serika');
+
+  const workspaceRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace || data.settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const animated = new WeakSet<Element>();
+    const animations: Animation[] = [];
+    let frame = 0;
+    const reveal = () => {
+      const elements = workspace.querySelectorAll<HTMLElement>('h1:not(.task-hero-title), h2, .liquid-glass-card, .task-session-panel, .control-dial');
+      let index = 0;
+      elements.forEach((element) => {
+        if (animated.has(element) || !element.getClientRects().length) return;
+        animated.add(element);
+        const delay = Math.min(index++ * 45, 360);
+        animations.push(element.animate([
+          { opacity: 0, transform: 'translateY(18px) scale(.97)', filter: 'blur(7px)' },
+          { opacity: 1, transform: 'translateY(-2px) scale(1.01)', filter: 'blur(0)', offset: .72 },
+          { opacity: 1, transform: 'translateY(0) scale(1)', filter: 'blur(0)' },
+        ], { duration: 650, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+      });
+    };
+    frame = requestAnimationFrame(reveal);
+    // Lazy-loaded views may arrive after the first frame.
+    const observer = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(reveal); });
+    observer.observe(workspace, { childList: true, subtree: true });
+    const timeout = window.setTimeout(() => observer.disconnect(), 2000);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timeout); observer.disconnect(); animations.forEach((animation) => animation.cancel()); };
+  }, [activeTab, isLoaded, data.settings.reducedMotion]);
 
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [completedSessionSummary, setCompletedSessionSummary] = useState<ControlSession | null>(null);
   const [selectedLauncherModeId, setSelectedLauncherModeId] = useState<string>('mode-deep-work');
+  const [isStartingSession, setIsStartingSession] = useState<boolean>(false);
   const activeSessionRef = useRef<ActiveSessionState | null>(null);
+  const startInFlightRef = useRef(false);
   const purposeRequestInFlightRef = useRef<string | null>(null);
 
   // 30-Second Lock-in Leave Modal state
@@ -58,7 +122,6 @@ export const App: React.FC = () => {
 
   // Command Palette state
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
-
   // Initial Load from Storage / IPC
   useEffect(() => {
     const load = async () => {
@@ -94,12 +157,8 @@ export const App: React.FC = () => {
         if (elapsed < active.phaseDurationSeconds) {
           setActiveSession(active);
           setActiveTab('timer');
-          // S-07: re-arm blocking after restart (blockers are RAM-only).
-          const m = stored.modes.find((x) => x.id === active.modeId);
-          if (m && active.phase === 'work' && stored.settings.blockingEnabled !== false) {
-            blockerClient.startBlocking(active.blocklist, active.blockingStrategy).catch(() => {});
-            if ((active.blockedApps || []).length > 0) blockerClient.startAppBlocking(active.blockedApps || []).catch(() => {});
-          }
+          // Blocking is reconciled by the main process on startup and then by
+          // the declarative session effect below. No renderer-owned start here.
         } else {
           // S-07: expired-on-restart is real work, not silent loss — record it.
           const acc = active.accumulatedWorkSeconds || 0;
@@ -171,6 +230,35 @@ export const App: React.FC = () => {
     dataRef.current = data;
   }, [data]);
 
+  const {
+    isIntroductionOpen,
+    setIsIntroductionOpen,
+    step: onboardingGuideStep,
+    setStep: setOnboardingGuideStep,
+    progress: {
+      createdMode: onboardingCreatedMode,
+      createdTask: onboardingCreatedTask,
+    },
+    isComplete: onboardingStepComplete,
+    start: startOnboardingGuide,
+    advance: advanceOnboardingGuide,
+    finish: finishOnboardingGuide,
+  } = useOnboardingGuide({ data, dataRef, setActiveTab, setSelectedLauncherModeId });
+
+  const {
+    blockingActive: sessionBlockingActive,
+    blockingError: sessionBlockingError,
+    setBlockingActive: setSessionBlockingActive,
+    setBlockingError: setSessionBlockingError,
+    rememberBlockingError,
+  } = useSessionBlocking({
+    isLoaded,
+    activeSession,
+    activeSessionRef,
+    dataRef,
+    blockingEnabled: data.settings.blockingEnabled !== false,
+  });
+
   // Save changes to storage safely without stale closures
   const updateAndPersistData = useCallback(
     (updater: ControlAppData | ((prev: ControlAppData) => ControlAppData)) => {
@@ -226,14 +314,11 @@ export const App: React.FC = () => {
     };
   }, [updateAndPersistData]);
 
-  // Enable/disable the main-process activity poller from settings.
+  // Start activity tracking automatically once data is loaded.
   useEffect(() => {
     if (!isLoaded) return;
-    window.controlAPI?.setActivityTrackingEnabled(
-      data.settings.activityTracking?.enabled === true
-    ).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, data.settings.activityTracking?.enabled]);
+    window.controlAPI?.setActivityTrackingEnabled(true).catch(() => undefined);
+  }, [isLoaded]);
 
   // ── Quick notes captured from anywhere (global shortcut / menu bar) ──
   // The main process appends to the file store; fold the same note objects
@@ -462,11 +547,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!isLoaded) return;
     void handleObsidianTasksChanged();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded]);
+  }, [isLoaded, handleObsidianTasksChanged]);
 
   // Task Handlers
-  const handleAddTask = (title: string, modeId?: string, cycles?: number): TaskItem => {
+  const handleAddTask = (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number): TaskItem => {
     const newTask: TaskItem = {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       title: title.trim(),
@@ -474,6 +558,8 @@ export const App: React.FC = () => {
       order: dataRef.current.tasks.length,
       modeId: modeId,
       ...(cycles !== undefined ? { cycles: clampCycles(cycles, 1) } : {}),
+      ...(workMinutes !== undefined ? { workMinutes } : {}),
+      ...(breakMinutes !== undefined ? { breakMinutes } : {}),
       createdAt: new Date().toISOString(),
     };
     updateAndPersistData((prev) => {
@@ -574,51 +660,6 @@ export const App: React.FC = () => {
   };
 
   // Start Control Session
-  // Returns whether any blocking list was actually engaged, plus the first
-  // failure when enforcement was requested but failed. Callers surface the
-  // error loudly: a running timer must never silently pretend to block.
-  const activateModeRestrictions = async (
-    mode: StudyMode,
-    blockingOverride?: boolean,
-    globalBlockingEnabled?: boolean
-  ): Promise<{ enforced: boolean; error?: string }> => {
-    // B-08: global kill-switch honored — Settings blockingEnabled off means
-    // no enforcement even when the mode requests it.
-    const globallyDisabled = globalBlockingEnabled === false;
-    const shouldBlock =
-      !globallyDisabled &&
-      (blockingOverride ?? (!mode.isChillMode && mode.blockingStrategy !== 'none'));
-    const webBlocks = shouldBlock ? mode.blocklist : [];
-    const appBlocks = shouldBlock ? (mode.blockedApps || []) : [];
-
-    // This starts enforcement before the timer gets a start timestamp. The
-    // ActiveSessionView keeps it synchronized during breaks and afterwards.
-    const [webRes, appRes] = await Promise.allSettled([
-      webBlocks.length > 0
-        ? blockerClient.startBlocking(webBlocks, mode.blockingStrategy)
-        : blockerClient.stopBlocking(),
-      appBlocks.length > 0
-        ? blockerClient.startAppBlocking(appBlocks)
-        : blockerClient.stopAppBlocking(),
-    ]);
-    const errOf = (
-      r: PromiseSettledResult<{ success: boolean; error?: string }>
-    ): string | undefined =>
-      r.status === 'rejected'
-        ? r.reason instanceof Error
-          ? r.reason.message
-          : String(r.reason)
-        : !r.value.success
-          ? r.value.error || 'Blocking call failed.'
-          : undefined;
-    const webErr = errOf(webRes);
-    const appErr = errOf(appRes);
-    return {
-      enforced: (webBlocks.length > 0 && !webErr) || (appBlocks.length > 0 && !appErr),
-      error: webErr || appErr || undefined,
-    };
-  };
-
   const handleStartSession = async (
     mode: StudyMode,
     selectedTaskIds: string[] = [],
@@ -634,12 +675,13 @@ export const App: React.FC = () => {
       sourceBlock?: { id: string; date: string };
     }
   ): Promise<boolean> => {
-    if (activeSessionRef.current) return false;
+    // Lock before the first await (admin auth, confirm, blocking). Without
+    // this, double clicks spawn concurrent start flows and double prompts.
+    if (activeSessionRef.current || startInFlightRef.current) return false;
+    startInFlightRef.current = true;
+    setIsStartingSession(true);
 
-    const workMins = overrides?.workMins && overrides.workMins > 0 ? overrides.workMins : mode.workDuration;
-    const breakMins = overrides?.breakMins ?? mode.breakDuration;
-    const initialSecs = workMins * 60;
-
+    try {
     const requestedTask = overrides?.taskTitle?.trim();
     const newTask = requestedTask ? {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -650,6 +692,15 @@ export const App: React.FC = () => {
       createdAt: new Date().toISOString(),
     } satisfies TaskItem : null;
     const taskIds = newTask ? [newTask.id, ...selectedTaskIds] : selectedTaskIds;
+
+    // Timing lives on the task being written. Legacy modes may still carry
+    // durations from older stores, so they are read as a fallback.
+    const firstTask = taskIds.length
+      ? dataRef.current.tasks.find((t) => t.id === taskIds[0])
+      : null;
+    const workMins = resolveTaskWorkMinutes(firstTask, overrides?.workMins, mode.workDuration);
+    const breakMins = resolveTaskBreakMinutes(firstTask, overrides?.breakMins, mode.breakDuration);
+    const initialSecs = workMins * 60;
     // Cycles: explicit per-session override wins, then the strongest per-task
     // choice among the attached tasks, then the mode fallback (for tasks and
     // flows that predate per-task cycles). B-07: with no explicit override,
@@ -658,7 +709,7 @@ export const App: React.FC = () => {
     let totalCycles = resolveSessionCycles({
       tasks: dataRef.current.tasks,
       taskIds,
-      modeCycles: mode.cycles,
+      modeCycles: mode.cycles ?? DEFAULT_CYCLES,
       overrideCycles: overrides?.cycles,
     });
     if (overrides?.cycles === undefined && taskIds.length > totalCycles) {
@@ -675,13 +726,13 @@ export const App: React.FC = () => {
     }
     // S-03/S-08: unified long-session consent on ALL start paths (was only
     // one-click task starts). Uses long-break-aware wall time.
-    const wallPreview = sessionWallMinutesFull(workMins, breakMins, totalCycles, mode.longBreakDuration, mode.longBreakInterval);
+    const wallPreview = sessionWallMinutes(workMins, breakMins, totalCycles);
     if (!overrides?.silent && wallPreview > LONG_SESSION_CONFIRM_WALL_MINS) {
       const hours = Math.floor(wallPreview / 60);
       const mins = wallPreview % 60;
       const wallStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
       const titles = taskIds.map((id) => dataRef.current.tasks.find((t) => t.id === id)?.title).filter(Boolean).slice(0, 3).join(', ');
-      if (!confirm(`Start ${totalCycles} control block${totalCycles === 1 ? '' : 's'} in ${mode.name} (~${wallStr} wall time with breaks${titles ? `: ${titles}` : ''})?\n\nSource: ${overrides?.workMins !== undefined ? 'planner block' : 'manual queue'} · ${workMins}m work / ${breakMins}m break.`)) {
+      if (!confirm(`Start ${totalCycles} block${totalCycles === 1 ? '' : 's'} in ${mode.name}?\n${workMins}m work / ${breakMins}m break · ~${wallStr} total${titles ? `\n${titles}` : ''}`)) {
         return false;
       }
     }
@@ -700,14 +751,14 @@ export const App: React.FC = () => {
       id: `session-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       modeId: mode.id,
       modeName: mode.name,
-      modeIcon: mode.icon,
-      modeColor: mode.color,
-      isChillMode: mode.isChillMode,
+      modeIcon: mode.icon || 'Shield',
+      modeColor: mode.color || '#38bdf8',
+      isChillMode: false,
       workDurationMins: workMins,
       breakDurationMins: breakMins,
       totalCycles,
       currentCycle: 1,
-      phase: mode.isChillMode ? 'chill' : 'work',
+      phase: 'work',
       // The timestamp is filled after Control has activated this Mode's
       // restrictions, keeping the timer and enforcement in one start action.
       phaseStartTime: 0,
@@ -723,9 +774,13 @@ export const App: React.FC = () => {
       completedTaskIds: [],
       blocklist: mode.blocklist,
       blockedApps: mode.blockedApps || [],
+      allowlist: mode.allowlist || [],
+      allowedApps: mode.allowedApps || [],
+      websiteRestrictionMode: mode.websiteRestrictionMode || 'blocklist',
+      appRestrictionMode: mode.appRestrictionMode || 'blocklist',
       blockingStrategy: mode.blockingStrategy,
       blockingOverride: overrides?.blockingOverride,
-      countTowardStats: mode.countTowardStats,
+      countTowardStats: mode.countTowardStats ?? true,
       allowBreakWebsites: mode.allowBreakWebsites !== false,
       startedAt: new Date().toISOString(),
       longBreakDurationMins: mode.longBreakDuration || 0,
@@ -736,14 +791,34 @@ export const App: React.FC = () => {
       sourceBlockDate: overrides?.sourceBlock?.date,
     };
 
-    const blocking = await activateModeRestrictions(mode, overrides?.blockingOverride, dataRef.current.settings.blockingEnabled);
+    const blockingResult = await blockerClient.syncSessionBlocking(
+      buildSessionBlockingRequest(newSessionState, dataRef.current.settings.blockingEnabled !== false)
+    );
+    const blocking = { enforced: blockingResult.active, error: blockingResult.error };
     lastBlockingOutcome.current = blocking;
+    setSessionBlockingActive(blockingResult.active);
+    setSessionBlockingError(blockingResult.error || null);
+    // The declarative effect will immediately re-send this same state. Mark
+    // the error as already announced so a failed/cancelled prompt does not
+    // produce a duplicate notification from that second sync.
+    rememberBlockingError(blockingResult.error);
     if (blocking.error) {
-      // The session still starts (existing behavior), but a failed blocker
-      // must never look active: say so loudly instead of failing silently.
-      await window.controlAPI?.sendNotification(
-        'Blocking failed to start',
-        `${blocking.error} The timer is running WITHOUT blocking.`
+      const coverage = blocking.enforced
+        ? 'Only partial blocking is active.'
+        : 'No blocking is active.';
+      const continueWithoutFullShield = confirm(
+        `Control could not fully enable your Shield. ${coverage}\n\n${blocking.error}\n\nStart the timer anyway?`
+      );
+      if (!continueWithoutFullShield) {
+        await blockerClient.stopSessionBlocking();
+        setSessionBlockingActive(false);
+        setSessionBlockingError(null);
+        lastBlockingOutcome.current = { enforced: false };
+        return false;
+      }
+      window.controlAPI?.sendNotification?.(
+        'Shield needs attention',
+        `${blocking.error} ${coverage}`
       );
     }
     const startedSession = { ...newSessionState, phaseStartTime: Date.now() };
@@ -759,7 +834,16 @@ export const App: React.FC = () => {
     }));
     if (newTask) syncToObsidianIfEnabled();
     return true;
+    } finally {
+      startInFlightRef.current = false;
+      setIsStartingSession(false);
+    }
   };
+
+  // Native entry points are subscribed once, but must always invoke the latest
+  // session-start implementation without re-subscribing on every render.
+  const startSessionRef = useRef(handleStartSession);
+  startSessionRef.current = handleStartSession;
 
   // Purpose hands Control an exact Mode ID. No duration, blocklist, or mode
   // profile crosses the app boundary, so Modes stay the single source of truth.
@@ -782,7 +866,7 @@ export const App: React.FC = () => {
 
     purposeRequestInFlightRef.current = request.id;
     try {
-      const started = await handleStartSession(mode, [], { taskTitle: request.purpose });
+      const started = await startSessionRef.current(mode, [], { taskTitle: request.purpose });
       if (started) {
         await window.controlAPI?.acknowledgePurposeSessionRequest(request.id);
       }
@@ -811,13 +895,12 @@ export const App: React.FC = () => {
   // and the existing session engine does the actual work (no second engine).
   const autoExecRef = useRef<{ blockId: string; date: string } | null>(null);
   const [autoExecFinishSignal, setAutoExecFinishSignal] = useState(0);
+  const [autoExecFinishSessionId, setAutoExecFinishSessionId] = useState<string | null>(null);
+  const autoExecEndWaiterRef = useRef<(() => void) | null>(null);
   // Outcome of the most recent session start's blocking attempt. Read by the
   // auto-execution start handler right after starting (starts are serialized
   // by the active-session guard, so this cannot race).
   const lastBlockingOutcome = useRef<{ enforced: boolean; error?: string } | null>(null);
-  const startSessionRef = useRef(handleStartSession);
-  startSessionRef.current = handleStartSession;
-
   useEffect(() => {
     const api = window.controlAPI;
     if (!api?.onAutoExecStart || !api?.onAutoExecEnd) return;
@@ -828,6 +911,7 @@ export const App: React.FC = () => {
         const block = data.plans[req.date]?.blocks.find((b) => b.id === req.blockId);
         if (!block) return { success: true, started: false, reason: 'event-deleted' };
         if (block.status === 'completed') return { success: true, started: false, reason: 'event-completed' };
+        if (blockKindOf(block) !== 'task') return { success: true, started: false, reason: 'not-a-session' };
         if (activeSessionRef.current) return { success: true, started: false, reason: 'session-active' };
         const mode = data.modes.find((m) => m.id === block.modeId);
         if (!mode) return { success: true, started: false, reason: 'mode-missing' };
@@ -863,9 +947,8 @@ export const App: React.FC = () => {
 
     const stopEnd = api.onAutoExecEnd(async (req) => {
       try {
-        const auto = autoExecRef.current;
         const active = activeSessionRef.current;
-        if (!auto || auto.blockId !== req.blockId || !active) {
+        if (!active || active.sourceBlockId !== req.blockId || active.sourceBlockDate !== req.date) {
           // Session already ended, differs, or was never auto-started:
           // never touch another session's blockers.
           return { success: true, ended: false, reason: 'session-differs' };
@@ -889,7 +972,10 @@ export const App: React.FC = () => {
           };
         });
         autoExecRef.current = null;
+        const finished = new Promise<void>((resolve) => { autoExecEndWaiterRef.current = resolve; });
+        setAutoExecFinishSessionId(active.id);
         setAutoExecFinishSignal((n) => n + 1);
+        await Promise.race([finished, new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Scheduled session did not finish.')), 5000))]);
         return { success: true, ended: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -923,7 +1009,10 @@ export const App: React.FC = () => {
         return;
       }
       // End: the auto-started block reached its scheduled end.
-      const auto = autoExecRef.current;
+      const active = activeSessionRef.current;
+      const auto = active?.sourceBlockId && active.sourceBlockDate
+        ? { blockId: active.sourceBlockId, date: active.sourceBlockDate }
+        : autoExecRef.current;
       if (auto) {
         const occ = occs.find((o) => o.blockId === auto.blockId && o.date === auto.date);
         if (occ && now >= occ.endAtMs) {
@@ -944,6 +1033,7 @@ export const App: React.FC = () => {
             };
           });
           autoExecRef.current = null;
+          if (active) setAutoExecFinishSessionId(active.id);
           setAutoExecFinishSignal((n) => n + 1);
           return;
         }
@@ -954,7 +1044,7 @@ export const App: React.FC = () => {
         if (!dueActions(occ, undefined, now).includes('start')) continue;
         fallbackStartedRef.current.add(occ.key);
         const block = data.plans?.[occ.date]?.blocks.find((b) => b.id === occ.blockId);
-        if (!block || block.status === 'completed') continue;
+        if (!block || block.status === 'completed' || blockKindOf(block) !== 'task') continue;
         const mode = data.modes.find((m) => m.id === block.modeId);
         if (!mode) continue;
         const started = await startSessionRef.current(mode, block.taskId ? [block.taskId] : [], {
@@ -1038,6 +1128,8 @@ export const App: React.FC = () => {
     }));
     setActiveSession(null);
     activeSessionRef.current = null;
+    autoExecEndWaiterRef.current?.();
+    autoExecEndWaiterRef.current = null;
     setCompletedSessionSummary(sessionSummary);
   }, [updateAndPersistData]);
 
@@ -1045,8 +1137,7 @@ export const App: React.FC = () => {
   // ≥60s of accumulated control are recorded as cancelled so History/Stats
   // agree with the timer; shorter ones are discarded as noise.
   const handleCancelSession = useCallback(() => {
-    blockerClient.stopBlocking();
-    blockerClient.stopAppBlocking();
+    // Clearing activeSession drives the single declarative stop path.
     const active = activeSessionRef.current;
     setActiveSession(null);
     activeSessionRef.current = null;
@@ -1079,7 +1170,7 @@ export const App: React.FC = () => {
         return { ...prev, activeSession: null, sessions: [...prev.sessions, cancelled] };
       }
       // S-17: explain the discard instead of silent loss.
-      window.controlAPI?.sendNotification?.('Session discarded', 'Under 60s of control is not saved — keep going to log it.');
+      window.controlAPI?.sendNotification?.('Session discarded', 'Under 60 seconds — nothing was saved.');
       return { ...prev, activeSession: null };
     });
     setCompletedSessionSummary(null);
@@ -1090,11 +1181,11 @@ export const App: React.FC = () => {
   const handleConfirmLeave = async () => {
     try {
       handleCancelSession();
-      await blockerClient.stopBlocking();
-      await blockerClient.stopAppBlocking();
+      // The main process performs the one authoritative teardown on quit.
       if (window.controlAPI?.confirmQuit) {
         await window.controlAPI.confirmQuit();
       } else {
+        await blockerClient.stopSessionBlocking();
         setIsLeaveModalOpen(false);
       }
     } catch (err) {
@@ -1115,8 +1206,27 @@ export const App: React.FC = () => {
     }
   };
 
+  const refreshActiveModeRestrictions = (updatedModes: StudyMode[]) => {
+    const active = activeSessionRef.current;
+    const mode = active && updatedModes.find((item) => item.id === active.modeId);
+    if (active && mode) {
+      handleUpdateSessionState({
+        ...active,
+        blocklist: mode.blocklist,
+        blockedApps: mode.blockedApps || [],
+        allowlist: mode.allowlist || [],
+        allowedApps: mode.allowedApps || [],
+        websiteRestrictionMode: mode.websiteRestrictionMode || 'blocklist',
+        appRestrictionMode: mode.appRestrictionMode || 'blocklist',
+        blockingStrategy: mode.blockingStrategy,
+        allowBreakWebsites: mode.allowBreakWebsites !== false,
+      });
+    }
+  };
+
   const handleSaveModes = (updatedModes: StudyMode[]) => {
     updateAndPersistData((prev) => ({ ...prev, modes: updatedModes }));
+    refreshActiveModeRestrictions(updatedModes);
   };
 
   const handleSaveModeFolders = (modeFolders: ModeFolder[]) => {
@@ -1125,6 +1235,7 @@ export const App: React.FC = () => {
 
   const handleSaveModesAndFolders = (updatedModes: StudyMode[], modeFolders: ModeFolder[]) => {
     updateAndPersistData((prev) => ({ ...prev, modes: updatedModes, modeFolders }));
+    refreshActiveModeRestrictions(updatedModes);
   };
 
   const handleSaveNotes = (notes: Note[]) => {
@@ -1150,14 +1261,17 @@ export const App: React.FC = () => {
 
       let tasks = [...prev.tasks];
 
-      // Remove mirrored tasks for blocks that no longer exist on THIS date.
+      // Remove mirrored tasks for blocks that no longer exist on THIS date,
+      // or that were changed into a calendar-only kind (event/reminder).
       // A calendar task is only considered removed from the calendar if it belonged
       // to this date originally and is not in nextById.
       // S-13: completed mirrors and adopted manual tasks (!t.id.startsWith('task-cal-'))
       // are kept as manual tasks (user tasks and completion must not vanish).
       const prevDateBlockIds = new Set((prev.plans[date]?.blocks || []).map((b) => b.id));
       tasks = tasks.flatMap((t) => {
-        if (t.source === 'calendar' && t.sourceId && prevDateBlockIds.has(t.sourceId) && !nextById.has(t.sourceId)) {
+        if (t.source === 'calendar' && t.sourceId && prevDateBlockIds.has(t.sourceId)) {
+          const nextBlock = nextById.get(t.sourceId);
+          if (nextBlock && blockMirrorsTask(nextBlock)) return [t];
           if (t.completed || !t.id.startsWith('task-cal-')) {
             return [{ ...t, source: 'manual' as const, sourceId: undefined }];
           }
@@ -1168,9 +1282,10 @@ export const App: React.FC = () => {
 
       // Upsert mirrored tasks for blocks that exist.
       // Cycle blocks (`b.taskId` set) are already one cycle of an EXISTING
-      // task — mirroring them would spawn one dummy task per cycle.
+      // task — mirroring them would spawn one dummy task per cycle. Events and
+      // reminders are calendar-only and never enter the task queue.
       for (const b of nextBlocks) {
-        if (b.taskId) continue;
+        if (b.taskId || !blockMirrorsTask(b)) continue;
         const existingTask = tasks.find((t) => t.source === 'calendar' && t.sourceId === b.id);
         if (existingTask) {
           const mode = prev.modes.find((m) => m.id === b.modeId);
@@ -1319,12 +1434,11 @@ export const App: React.FC = () => {
         const tabMap: Record<number, NavTab> = {
           1: 'tasks',
           2: 'timer',
-          3: 'blocker',
-          4: 'planner',
-          5: 'modes',
-          6: 'history',
-          7: 'notes',
-          8: 'settings',
+          3: 'planner',
+          4: 'modes',
+          5: 'history',
+          6: 'notes',
+          7: 'settings',
         };
         if (tabMap[num]) {
           e.preventDefault();
@@ -1337,15 +1451,17 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  if (!isLoaded) {
+  if (!introFinished) {
     return (
       <div
-        className="flex items-center justify-center h-screen font-semibold text-sm"
-        style={{ backgroundColor: currentTheme.bgPrimary, color: currentTheme.accent }}
+        className={`opening-screen${isLoaded && introReady ? ' is-leaving' : ''}${reduceIntroMotion ? ' is-reduced-motion' : ''}`}
+        role="status"
+        aria-label="Starting Control"
       >
-        <div className="flex items-center space-x-3 px-6 py-4 rounded-3xl border shadow-lg bg-black/40">
-          <span className="w-3 h-3 rounded-full bg-sky-500 animate-ping" />
-          <span>Starting Control...</span>
+        <div className="opening-content" aria-hidden="true">
+          <div className="opening-mark"><img src={appIcon} alt="" /></div>
+          <div className="opening-name">Control</div>
+          <div className="opening-line"><span /></div>
         </div>
       </div>
     );
@@ -1358,6 +1474,24 @@ export const App: React.FC = () => {
         theme={theme}
         onComplete={(name) => {
           handleSaveSettings({ ...data.settings, userName: name, setupCompleted: true });
+          startOnboardingGuide();
+        }}
+      />
+    );
+  }
+
+  if (isIntroductionOpen) {
+    return (
+      <SetupWizard
+        theme={theme}
+        initialName={data.settings.userName}
+        onDismiss={() => setIsIntroductionOpen(false)}
+        onComplete={(name) => {
+          if (name !== data.settings.userName) {
+            handleSaveSettings({ ...data.settings, userName: name });
+          }
+          setIsIntroductionOpen(false);
+          startOnboardingGuide();
         }}
       />
     );
@@ -1370,43 +1504,26 @@ export const App: React.FC = () => {
       style={{
         backgroundColor: currentTheme.bgPrimary,
         color: currentTheme.textPrimary,
-      }}
+        '--control-surface': currentTheme.bgCard,
+        '--control-border': currentTheme.border,
+        '--control-secondary': currentTheme.textSecondary,
+        '--control-accent': currentTheme.accent,
+        '--control-on-accent': currentTheme.accentText,
+      } as React.CSSProperties}
     >
-      {/* Background Ambient Aura Glow Lights */}
-      <div 
-        className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full pointer-events-none ambient-orb-1 opacity-60"
-        style={{ 
-          background: currentTheme.isDark 
-            ? 'radial-gradient(circle, rgba(56, 189, 248, 0.15) 0%, rgba(56, 189, 248, 0) 70%)' 
-            : 'radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(56, 189, 248, 0) 70%)' 
-        }}
-      />
-      <div 
-        className="absolute -bottom-32 -right-32 w-[500px] h-[500px] rounded-full pointer-events-none ambient-orb-2 opacity-60"
-        style={{ 
-          background: currentTheme.isDark 
-            ? 'radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, rgba(99, 102, 241, 0) 70%)' 
-            : 'radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, rgba(99, 102, 241, 0) 70%)' 
-        }}
-      />
-
-      {/* Floating Liquid Glass Navigation Dynamic Island */}
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         activeSession={activeSession}
         theme={theme}
-        onToggleTheme={() => {
-          const nextTheme: ThemeId = currentTheme.isDark ? 'moder' : 'serika';
-          setTheme(nextTheme);
-          handleSaveSettings({ ...data.settings, theme: nextTheme });
-        }}
-        onRequestLeave={() => setIsLeaveModalOpen(true)}
+        userName={data.settings.userName}
+        onOpenPreferences={setPreferencesSection}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Main Content Workspace */}
-      <main className="flex-1 flex flex-col overflow-hidden relative z-10">
+      <main ref={workspaceRef} className="flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
+        <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
           <TasksView
@@ -1432,9 +1549,13 @@ export const App: React.FC = () => {
               const previewCycles = resolveSessionCycles({
                 tasks: data.tasks,
                 taskIds: [task.id],
-                modeCycles: mode.cycles,
+                modeCycles: mode.cycles ?? DEFAULT_CYCLES,
               });
-              const wall = sessionWallMinutes(mode.workDuration, mode.breakDuration, previewCycles);
+              const wall = sessionWallMinutes(
+                resolveTaskWorkMinutes(task, undefined, mode.workDuration),
+                resolveTaskBreakMinutes(task, undefined, mode.breakDuration),
+                previewCycles
+              );
               if (wall > LONG_SESSION_CONFIRM_WALL_MINS) {
                 const hours = Math.floor(wall / 60);
                 const mins = wall % 60;
@@ -1453,9 +1574,9 @@ export const App: React.FC = () => {
             onStartStandaloneSession={(mode, taskIds, cycles) => {
               handleStartSession(mode, taskIds, cycles !== undefined ? { cycles } : undefined);
             }}
-            onOpenBlocker={() => setActiveTab('blocker')}
-            onOpenModes={() => setActiveTab('modes')}
+            isStartingSession={isStartingSession}
             onOpenPlanner={() => setActiveTab('planner')}
+            preferredModeId={onboardingGuideStep === 'tasks' ? onboardingCreatedMode?.id : undefined}
             userName={data.settings.userName}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
@@ -1464,8 +1585,71 @@ export const App: React.FC = () => {
         )}
 
         {/* Tab 2: Control Timer (Active Session View / Session Completion Summary) */}
-        {activeTab === 'timer' && (
-          completedSessionSummary ? (
+        {/* The timer stays mounted while other tabs are visible. A hidden
+            unmount used to stop the blocker and freeze phase transitions. */}
+        {activeSession && (
+          <div
+            className={
+              activeTab === 'timer'
+                ? 'flex-1 flex flex-col overflow-hidden min-h-0'
+                : 'hidden'
+            }
+          >
+            <ActiveSessionView
+              sessionState={activeSession}
+              allTasks={data.tasks}
+              modes={data.modes}
+              blockingActive={sessionBlockingActive}
+              blockingError={sessionBlockingError}
+              isVisible={activeTab === 'timer'}
+              onSwitchModeForRemaining={(modeId) => {
+                const m = data.modes.find((x) => x.id === modeId);
+                if (!m || !activeSessionRef.current) return;
+                if (!confirm(`Switch remaining cycles to ${m.name}? Current cycle keeps its timer.`)) return;
+                handleUpdateSessionState({
+                  ...activeSessionRef.current,
+                  modeId: m.id,
+                  modeName: m.name,
+                  modeIcon: m.icon || 'Shield',
+                  modeColor: m.color || '#38bdf8',
+                  blocklist: m.blocklist,
+                  blockedApps: m.blockedApps || [],
+                  allowlist: m.allowlist || [],
+                  allowedApps: m.allowedApps || [],
+                  websiteRestrictionMode: m.websiteRestrictionMode || 'blocklist',
+                  appRestrictionMode: m.appRestrictionMode || 'blocklist',
+                  blockingStrategy: m.blockingStrategy,
+                  countTowardStats: m.countTowardStats ?? true,
+                  allowBreakWebsites: m.allowBreakWebsites !== false,
+                });
+              }}
+              onUpdateSessionState={handleUpdateSessionState}
+              onUpdateTask={handleUpdateTask}
+              onCycleCompleted={handleCycleCompleted}
+              onAddTask={handleAddTask}
+              onAddQueueTask={handleAddQueueTask}
+              onAddExistingTaskToQueue={handleAddExistingTaskToQueue}
+              onFinishSession={handleFinishSession}
+              onCancelSession={handleCancelSession}
+              onRequestLeave={() => setIsLeaveModalOpen(true)}
+              theme={theme}
+              settings={data.settings}
+              externalFinishSignal={autoExecFinishSignal}
+              externalFinishSessionId={autoExecFinishSessionId}
+              scheduledEndAt={(() => {
+                if (!activeSession.sourceBlockId || !activeSession.sourceBlockDate) return undefined;
+                const block = data.plans[activeSession.sourceBlockDate]?.blocks.find((b) => b.id === activeSession.sourceBlockId);
+                if (!block) return undefined;
+                const end = new Date(`${activeSession.sourceBlockDate}T${block.endTime}:00`).getTime();
+                return Number.isFinite(end) ? end : undefined;
+              })()}
+            />
+          </div>
+        )}
+
+        {activeTab === 'timer' &&
+          !activeSession &&
+          (completedSessionSummary ? (
             <SessionCompletionView
               session={completedSessionSummary}
               onReturnToLauncher={() => {
@@ -1482,61 +1666,21 @@ export const App: React.FC = () => {
               }}
               theme={theme}
             />
-          ) : activeSession ? (
-            <ActiveSessionView
-              sessionState={activeSession}
-              allTasks={data.tasks}
-              modes={data.modes}
-              onSwitchModeForRemaining={(modeId) => {
-                const m = data.modes.find((x) => x.id === modeId);
-                if (!m || !activeSessionRef.current) return;
-                if (!confirm(`Switch remaining cycles to ${m.name} (${m.workDuration}m/${m.breakDuration}m)? Current cycle keeps its timer.`)) return;
-                handleUpdateSessionState({
-                  ...activeSessionRef.current,
-                  modeId: m.id,
-                  modeName: m.name,
-                  modeIcon: m.icon,
-                  modeColor: m.color,
-                  isChillMode: !!m.isChillMode,
-                  workDurationMins: m.workDuration,
-                  breakDurationMins: m.breakDuration,
-                  longBreakDurationMins: m.longBreakDuration || 0,
-                  longBreakInterval: m.longBreakInterval || 0,
-                  blocklist: m.blocklist,
-                  blockedApps: m.blockedApps || [],
-                  blockingStrategy: m.blockingStrategy,
-                  countTowardStats: m.countTowardStats,
-                  allowBreakWebsites: m.allowBreakWebsites !== false,
-                });
-              }}
-              onUpdateSessionState={handleUpdateSessionState}
-              onUpdateTask={handleUpdateTask}
-              onCycleCompleted={handleCycleCompleted}
-              onAddTask={handleAddTask}
-              onAddQueueTask={handleAddQueueTask}
-              onAddExistingTaskToQueue={handleAddExistingTaskToQueue}
-              onFinishSession={handleFinishSession}
-              onCancelSession={handleCancelSession}
-              onRequestLeave={() => setIsLeaveModalOpen(true)}
-              theme={theme}
-              settings={data.settings}
-              externalFinishSignal={autoExecFinishSignal}
-            />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-5 text-center motion-blur-in">
               <div className="p-6 rounded-3xl liquid-glass-elevated border space-y-4 max-w-sm">
                 <span className="w-3 h-3 rounded-full bg-sky-500 mx-auto block shadow-[0_0_12px_rgba(56,189,248,0.8)]" />
-                <h2 
+                <h2
                   className="text-xl font-bold"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  No Active Control Session
+                  No active session
                 </h2>
-                <p 
+                <p
                   className="text-xs font-medium"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Select a task from your Tasks Hub or choose a study mode to start controlling.
+                  Pick a task or choose a mode to start.
                 </p>
                 <button
                   onClick={() => setActiveTab('tasks')}
@@ -1546,20 +1690,11 @@ export const App: React.FC = () => {
                     color: currentTheme.accentText,
                   }}
                 >
-                  Open Tasks & Control Hub [1]
+                  Open Tasks
                 </button>
               </div>
             </div>
-          )
-        )}
-
-        {/* Tab 3: Distraction Blocker Control Center */}
-        {activeTab === 'blocker' && (
-          <BlockerControl
-            onBackToTasks={() => setActiveTab('tasks')}
-            theme={theme}
-          />
-        )}
+          ))}
 
         {/* Tab 4: Day Planner & Smart Calendar */}
         {activeTab === 'planner' && (
@@ -1624,7 +1759,7 @@ export const App: React.FC = () => {
             modes={data.modes}
             dailyGoalMinutes={data.settings.dailyGoalMinutes}
             activitySamples={data.activitySamples}
-            activityTrackingEnabled={data.settings.activityTracking?.enabled === true}
+            onChangeDailyGoal={(minutes) => handleSaveSettings({ ...data.settings, dailyGoalMinutes: minutes })}
             distractions={data.distractions}
             onSaveModes={handleSaveModes}
             onDeleteSession={handleDeleteSession}
@@ -1663,7 +1798,34 @@ export const App: React.FC = () => {
             theme={theme}
           />
         )}
+        </Suspense>
       </main>
+
+      {preferencesSection && (
+        <div className="control-preferences-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreferencesSection(null); }}>
+          <div className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label={preferencesSection === 'obsidian' ? 'Obsidian sync' : preferencesSection === 'themes' ? 'Themes' : 'Settings'}>
+            <Suspense fallback={<WorkspaceLoading />}>
+              <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
+                onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
+                onBackToTasks={() => setPreferencesSection(null)} theme={theme} onChangeTheme={setTheme} section={preferencesSection} />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
+      {onboardingGuideStep && (
+        <OnboardingGuide
+          step={onboardingGuideStep}
+          theme={theme}
+          createdModeName={onboardingCreatedMode?.name}
+          createdTaskName={onboardingCreatedTask?.title}
+          createdTaskId={onboardingCreatedTask?.id}
+          isComplete={onboardingStepComplete}
+          onNext={advanceOnboardingGuide}
+          onFinish={finishOnboardingGuide}
+          onClose={() => setOnboardingGuideStep(null)}
+        />
+      )}
 
       {/* Omni Spotlight Command Palette (Cmd+K) */}
       <CommandPalette

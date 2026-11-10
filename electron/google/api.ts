@@ -1,3 +1,6 @@
+import { checkedResponse, eventResource, calendarsPage, eventsPage, apiError } from './responses';
+import { empty, type Guard } from '../validation';
+import { calendarId as validSegment } from '../validation';
 import { CalendarApiPort, GoogleCalendarListEntry, GoogleEventResource } from './types';
 import { OAuthClientConfig, AuthTokens } from './credentials';
 import { refreshTokens } from './oauth';
@@ -141,14 +144,14 @@ export class GoogleCalendarApi implements CalendarApiPort {
    * Low-level request with backoff. Throws GoogleApiError.
    * `ifMatch` maps to the HTTP If-Match header (ETag precondition).
    */
-  async request<T>(
+  private async request<T>(
+    validate: Guard<T>,
     method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     path: string,
     opts: {
       query?: Record<string, string | number | boolean | undefined | string[]>;
       body?: unknown;
       ifMatch?: string;
-      absoluteUrl?: string;
       /** Skip auth retry (used by endpoints where a 401 means revoked). */
       allowAuthRetry?: boolean;
     } = {}
@@ -163,7 +166,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
         throw new GoogleApiError('Not authenticated with Google Calendar.', 401, 'auth');
       }
 
-      const url = new URL(opts.absoluteUrl ?? `${this.baseUrl}${path}`);
+      const url = new URL(`${this.baseUrl}${path}`);
       if (opts.query) {
         for (const [k, v] of Object.entries(opts.query)) {
           if (v === undefined) continue;
@@ -185,6 +188,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
       try {
         res = await this.fetchFn(url.toString(), {
           method,
+          redirect: 'error',
           headers,
           body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         });
@@ -201,19 +205,19 @@ export class GoogleCalendarApi implements CalendarApiPort {
       }
 
       if (res.status === 204 || res.status === 200) {
-        if (res.status === 204) return undefined as T;
+        if (res.status === 204) return checkedResponse(undefined, validate);
         const text = await res.text();
-        if (!text) return undefined as T;
+        if (!text) return checkedResponse(undefined, validate);
         try {
-          return JSON.parse(text) as T;
+          return checkedResponse(JSON.parse(text), validate);
         } catch {
-          throw new GoogleApiError('Malformed JSON from Google API.', res.status, 'permanent');
+          throw new GoogleApiError('Malformed JSON or invalid response from Google API.', res.status, 'permanent');
         }
       }
 
       let body: { error?: { status?: string; message?: string; errors?: Array<{ reason?: string }> } } = {};
       try {
-        body = (await res.json()) as typeof body;
+        body = checkedResponse(await res.json(), apiError);
       } catch {
         /* body-less error */
       }
@@ -253,9 +257,10 @@ export class GoogleCalendarApi implements CalendarApiPort {
 
   async listCalendars(): Promise<GoogleCalendarListEntry[]> {
     const out: GoogleCalendarListEntry[] = [];
+    const seen = new Set<string>();
     let pageToken: string | undefined;
     do {
-      const res = await this.request<{ items?: GoogleCalendarListEntry[]; nextPageToken?: string }>(
+      const res = await this.request(calendarsPage,
         'GET',
         '/users/me/calendarList',
         { query: { maxResults: 250, pageToken, showHidden: false }, allowAuthRetry: true }
@@ -265,6 +270,10 @@ export class GoogleCalendarApi implements CalendarApiPort {
         out.push(item);
       }
       pageToken = res.nextPageToken;
+      if (pageToken) {
+        if (seen.has(pageToken) || seen.size >= 1000) throw new Error('Invalid calendar pagination.');
+        seen.add(pageToken);
+      }
     } while (pageToken);
     return out;
   }
@@ -277,7 +286,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
     });
     if (!res.ok) throw new GoogleApiError('Unable to read account info.', res.status, 'auth');
     const json = (await res.json()) as { email?: string };
-    if (!json.email) throw new GoogleApiError('Account info has no email claim.', 401, 'auth');
+    if (typeof json?.email !== 'string' || !json.email) throw new GoogleApiError('Account info has no email claim.', 401, 'auth');
     return json.email;
   }
 
@@ -302,13 +311,9 @@ export class GoogleCalendarApi implements CalendarApiPort {
     };
     // Incremental pages must resend the same base query (syncToken + paging).
     if (params.syncToken) delete query.timeMin;
-    const res = (await this.request<{
-      items?: GoogleEventResource[];
-      nextPageToken?: string;
-      nextSyncToken?: string;
-    }>(
+    const res = (await this.request(eventsPage,
       'GET',
-      `/calendars/${encodeURIComponent(calendarId)}/events`,
+      `/calendars/${encodeSegment(calendarId)}/events`,
       { query, allowAuthRetry: false }
     )) ?? {};
     return {
@@ -319,13 +324,13 @@ export class GoogleCalendarApi implements CalendarApiPort {
   }
 
   async getEvent(calendarId: string, eventId: string): Promise<GoogleEventResource> {
-    return this.request<GoogleEventResource>('GET', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`);
+    return this.request(eventResource, 'GET', `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`);
   }
 
   async findEventByControlBlockId(calendarId: string, blockId: string): Promise<GoogleEventResource | null> {
-    const res = (await this.request<{ items?: GoogleEventResource[] }>(
+    const res = (await this.request(eventsPage,
       'GET',
-      `/calendars/${encodeURIComponent(calendarId)}/events`,
+      `/calendars/${encodeSegment(calendarId)}/events`,
       {
         query: {
           privateExtendedProperty: `controlBlockId=${blockId}`,
@@ -340,7 +345,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
   }
 
   async insertEvent(calendarId: string, body: Partial<GoogleEventResource>): Promise<GoogleEventResource> {
-    return this.request<GoogleEventResource>('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, {
+    return this.request(eventResource, 'POST', `/calendars/${encodeSegment(calendarId)}/events`, {
       body,
       allowAuthRetry: false,
     });
@@ -352,17 +357,17 @@ export class GoogleCalendarApi implements CalendarApiPort {
     body: Partial<GoogleEventResource>,
     ifMatch?: string
   ): Promise<GoogleEventResource> {
-    return this.request<GoogleEventResource>(
+    return this.request(eventResource,
       'PATCH',
-      `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+      `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`,
       { body, ifMatch, allowAuthRetry: false }
     );
   }
 
   async deleteEvent(calendarId: string, eventId: string): Promise<void> {
-    await this.request<void>(
+    await this.request(empty,
       'DELETE',
-      `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+      `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`,
       { allowAuthRetry: false }
     );
   }
@@ -397,4 +402,9 @@ export function isConflictError(err: unknown): boolean {
 export function isTransientError(err: unknown): boolean {
   if (err instanceof GoogleApiError) return err.kind === 'transient' || err.kind === 'rate_limit';
   return err instanceof TypeError || (err instanceof Error && /network|fetch|socket/i.test(err.message));
+}
+
+function encodeSegment(value: string): string {
+  if (!validSegment(value)) throw new GoogleApiError('Invalid Calendar resource identifier.', 400, 'permanent');
+  return encodeURIComponent(value);
 }

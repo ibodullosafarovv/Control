@@ -8,17 +8,15 @@ import { BrandIcon } from './BrandIcon';
 interface AppSearchInputProps {
   theme: ThemeId;
   placeholder?: string;
-  buttonLabel?: string;
   disableApps?: boolean;
   disableDomains?: boolean;
-  onSelectApp: (appName: string) => void;
+  onSelectApp: (appName: string, appPath?: string) => void;
   onSelectDomain?: (domain: string) => void;
 }
 
 export const AppSearchInput: React.FC<AppSearchInputProps> = ({
   theme,
   placeholder = 'Search apps & websites to block...',
-  buttonLabel = 'Add',
   disableApps = false,
   disableDomains = false,
   onSelectApp,
@@ -71,9 +69,9 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
     }
   };
 
-  const handlePick = (kind: 'app' | 'domain', value: string) => {
+  const handlePick = (kind: 'app' | 'domain', value: string, appPath?: string) => {
     if (kind === 'app') {
-      onSelectApp(value);
+      onSelectApp(value, appPath);
     } else {
       onSelectDomain?.(value);
     }
@@ -103,7 +101,9 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
             if (e.key === 'Escape') setIsOpen(false);
             if (e.key === 'Enter' && query.trim()) {
               e.preventDefault();
-              if (!disableDomains) handlePick('domain', `${query.trim().replace(/^https?:\/\//, '').split('/')[0]}.com`);
+              // Keep the hostname the person entered. In particular, don't
+              // turn `prac.fsat.io` into `prac.fsat.io.com`.
+              if (!disableDomains) handlePick('domain', query.trim().replace(/^https?:\/\//, '').split('/')[0]);
             }
           }}
           placeholder={placeholder}
@@ -142,7 +142,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                   key={app.path}
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    handlePick('app', app.name);
+                    handlePick('app', app.name, app.path);
                   }}
                   className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-sky-500/10"
                   style={{ color: currentTheme.textPrimary }}

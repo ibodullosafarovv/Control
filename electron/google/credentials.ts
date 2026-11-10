@@ -1,6 +1,8 @@
+import { atomicText, readText } from '../safeFiles';
+import { bool, line, literal, num, optional, shape, stringOf } from '../validation';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
+import { DATA_DIR } from '../platform';
 
 /**
  * OAuth credential storage for Google Calendar.
@@ -51,6 +53,20 @@ export const GOOGLE_SCOPES = [
 ].join(' ');
 
 const CLIENT_ID_PATTERN = /^[0-9a-zA-Z._\-]+\.apps\.googleusercontent\.com$/;
+const base64 = stringOf(1_400_000, /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/);
+const tokenEnvelope = shape<{ v: 1; secure?: boolean; data: string }>({
+  v: literal(1),
+  secure: optional(bool),
+  data: base64,
+});
+const authTokens = shape<AuthTokens>({
+  accessToken: line,
+  refreshToken: optional(line),
+  expiresAt: num,
+  scope: optional(line),
+  tokenType: optional(line),
+  obtainedAt: line,
+});
 
 export function isValidClientId(clientId: string): boolean {
   return typeof clientId === 'string' && CLIENT_ID_PATTERN.test(clientId.trim());
@@ -83,20 +99,20 @@ export class TokenStore {
         this.cache = null;
         return null;
       }
-      const raw = fs.readFileSync(this.filePath);
-      const envelope = JSON.parse(raw.toString('utf-8')) as {
-        v: number;
-        secure?: boolean;
-        data: string;
-      };
+      const raw = readText(this.filePath);
+      const envelope: unknown = JSON.parse(raw);
+      if (!tokenEnvelope(envelope)) {
+        this.cache = null;
+        return null;
+      }
       const buf = Buffer.from(envelope.data, 'base64');
       const plain = this.cipher.decrypt(buf);
       if (!plain) {
         this.cache = null;
         return null;
       }
-      const tokens = JSON.parse(plain.toString('utf-8')) as AuthTokens;
-      if (!tokens || typeof tokens.accessToken !== 'string') {
+      const tokens: unknown = JSON.parse(plain.toString('utf-8'));
+      if (!authTokens(tokens) || !tokens.accessToken) {
         this.cache = null;
         return null;
       }
@@ -111,6 +127,7 @@ export class TokenStore {
 
   save(tokens: AuthTokens): boolean {
     try {
+      if (!authTokens(tokens) || !tokens.accessToken) return false;
       const dir = path.dirname(this.filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       const plain = Buffer.from(JSON.stringify(tokens), 'utf-8');
@@ -121,9 +138,7 @@ export class TokenStore {
         secure: this.cipher.secure,
         data: enc.toString('base64'),
       });
-      const tmp = `${this.filePath}.tmp.${this.now()}`;
-      fs.writeFileSync(tmp, envelope, { mode: 0o600 });
-      fs.renameSync(tmp, this.filePath);
+      atomicText(this.filePath, envelope);
       this.cache = tokens;
       return true;
     } catch (err) {
@@ -157,11 +172,11 @@ export class TokenStore {
  */
 export function resolveClientConfig(
   env: NodeJS.ProcessEnv = process.env,
-  configDir: string = path.join(os.homedir(), '.control-app')
+  configDir: string = DATA_DIR
 ): ClientConfigResult {
   const fileCfg = readConfigFile(configDir);
   const envId = (env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
-  if (envId) {
+  if (isValidClientId(envId)) {
     const envSecret = (env.GOOGLE_OAUTH_CLIENT_SECRET || '').trim() || undefined;
     return {
       config: {
@@ -184,13 +199,13 @@ function readConfigFile(configDir: string): { clientId?: string; clientSecret?: 
   try {
     const file = path.join(configDir, 'google-oauth.json');
     if (!fs.existsSync(file)) return null;
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as {
+    const parsed = JSON.parse(readText(file)) as {
       clientId?: string;
       clientSecret?: string;
     };
     const out: { clientId?: string; clientSecret?: string } = {};
-    if ((parsed.clientId || '').trim()) out.clientId = parsed.clientId!.trim();
-    if ((parsed.clientSecret || '').trim()) out.clientSecret = parsed.clientSecret!.trim();
+    if (parsed.clientId && isValidClientId(parsed.clientId)) out.clientId = parsed.clientId!.trim();
+    if (line(parsed.clientSecret) && parsed.clientSecret.trim()) out.clientSecret = parsed.clientSecret!.trim();
     return out.clientId || out.clientSecret ? out : null;
   } catch (err) {
     console.warn('[gcal] Failed to read google-oauth.json:', err instanceof Error ? err.message : err);
@@ -200,14 +215,14 @@ function readConfigFile(configDir: string): { clientId?: string; clientSecret?: 
 
 /** Remove the stored OAuth client (id + secret). Idempotent; env-provided config is unaffected. */
 export function clearClientConfig(
-  configDir: string = path.join(os.homedir(), '.control-app')
+  configDir: string = DATA_DIR
 ): { success: boolean; error?: string; removed?: boolean } {
   try {
     const file = path.join(configDir, 'google-oauth.json');
     if (!fs.existsSync(file)) return { success: true, removed: false };
     let existing: Record<string, unknown> = {};
     try {
-      existing = JSON.parse(fs.readFileSync(file, 'utf-8')) || {};
+      existing = JSON.parse(readText(file)) || {};
     } catch {
       existing = {};
     }
@@ -217,7 +232,7 @@ export function clearClientConfig(
     if (Object.keys(existing).length === 0) {
       fs.unlinkSync(file);
     } else {
-      fs.writeFileSync(file, JSON.stringify(existing, null, 2), { mode: 0o600 });
+      atomicText(file, JSON.stringify(existing, null, 2));
     }
     return { success: true, removed: had };
   } catch (err) {
@@ -228,7 +243,7 @@ export function clearClientConfig(
 /** Persist a user-supplied client id (main process only; never sent back to the renderer beyond a boolean). */
 export function saveClientConfig(
   clientId: string,
-  configDir: string = path.join(os.homedir(), '.control-app'),
+  configDir: string = DATA_DIR,
   clientSecret?: string
 ): { success: boolean; error?: string } {
   if (!isValidClientId(clientId)) {
@@ -239,7 +254,7 @@ export function saveClientConfig(
     const file = path.join(configDir, 'google-oauth.json');
     let existing: Record<string, unknown> = {};
     try {
-      if (fs.existsSync(file)) existing = JSON.parse(fs.readFileSync(file, 'utf-8')) || {};
+      if (fs.existsSync(file)) existing = JSON.parse(readText(file)) || {};
     } catch {
       existing = {};
     }
@@ -250,7 +265,7 @@ export function saveClientConfig(
       if (clientSecret.trim()) existing.clientSecret = clientSecret.trim();
       else delete existing.clientSecret;
     }
-    fs.writeFileSync(file, JSON.stringify(existing, null, 2), { mode: 0o600 });
+    atomicText(file, JSON.stringify(existing, null, 2));
     return { success: true };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : String(err) };

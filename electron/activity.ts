@@ -1,15 +1,18 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
+import type { ChildProcess } from 'child_process';
+import { IS_WINDOWS } from './platform';
 
 /**
  * Optional frontmost-app tracker (feature 1: automatic time tracking).
  *
- * Off by default. When enabled it samples the frontmost application name
- * every SAMPLE_INTERVAL_MS and reports change-points to a listener. The
+ * Off by default. When enabled it reports change-points to a listener. The
  * renderer owns persistence (caps + retention live in storage.ts).
  *
- * Implementation note: reading the frontmost app uses `System Events` via
- * osascript, which prompts for Automation permission on first use — one
- * reason this stays behind an explicit settings toggle.
+ * macOS reads the frontmost app with one `osascript` call every 30 s. Windows
+ * starts a single long-lived PowerShell helper that reads the foreground
+ * window every 5 s. Spawning `powershell.exe` on every sample (the previous
+ * implementation) cost 0.5–1.5 s of .NET startup and generated a storm of
+ * short-lived processes.
  */
 export interface ActivityPoint {
   /** Epoch ms of the sample. */
@@ -18,10 +21,50 @@ export interface ActivityPoint {
   app: string;
 }
 
-const SAMPLE_INTERVAL_MS = 30_000;
+const MAC_SAMPLE_INTERVAL_MS = 30_000;
 const OSASCRIPT_TIMEOUT_MS = 8_000;
+const WINDOWS_SAMPLE_INTERVAL_MS = 5_000;
+const WINDOWS_RESTART_DELAY_MS = 15_000;
 
-function readFrontmostApp(): Promise<string | null> {
+/** Win32 foreground-window lookup; prints the friendly app description. */
+const WINDOWS_FOREGROUND_STREAM_SCRIPT = [
+  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+  "$ErrorActionPreference = 'SilentlyContinue'",
+  'Add-Type -TypeDefinition @\'',
+  'using System;',
+  'using System.Runtime.InteropServices;',
+  'public static class ControlForeground {',
+  '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
+  '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);',
+  '}',
+  "'@",
+  '$last = ""',
+  '$parentPid = 0',
+  'if ($env:CONTROL_PARENT_PID) { [int]::TryParse($env:CONTROL_PARENT_PID, [ref]$parentPid) | Out-Null }',
+  'while ($true) {',
+  '  if ($parentPid -gt 0 -and -not (Get-Process -Id $parentPid -ErrorAction SilentlyContinue)) { break }',
+  '  $handle = [ControlForeground]::GetForegroundWindow()',
+  '  $name = ""',
+  '  if ($handle -ne [IntPtr]::Zero) {',
+  '    $targetPid = [uint32]0',
+  '    [void][ControlForeground]::GetWindowThreadProcessId($handle, [ref]$targetPid)',
+  '    if ($targetPid -ne 0) {',
+  '      $process = Get-Process -Id $targetPid -ErrorAction SilentlyContinue',
+  '      if ($process) {',
+  '        if ($process.Description) { $name = $process.Description } else { $name = $process.ProcessName }',
+  '      }',
+  '    }',
+  '  }',
+  '  if ($name -and $name -ne $last) {',
+  '    $last = $name',
+  '    [Console]::Out.WriteLine($name)',
+  '    [Console]::Out.Flush()',
+  '  }',
+  `  Start-Sleep -Milliseconds ${WINDOWS_SAMPLE_INTERVAL_MS}`,
+  '}',
+].join('\n');
+
+function readFrontmostAppMac(): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(
       'osascript',
@@ -40,12 +83,15 @@ function readFrontmostApp(): Promise<string | null> {
 }
 
 export class ActivityTracker {
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private macTimer: ReturnType<typeof setInterval> | null = null;
+  private windowsChild: ChildProcess | null = null;
+  private windowsRestartTimer: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
   private lastApp: string | null = null;
   private listener: ((point: ActivityPoint) => void) | null = null;
 
   get running(): boolean {
-    return this.timer !== null;
+    return this.started;
   }
 
   setListener(listener: ((point: ActivityPoint) => void) | null): void {
@@ -53,26 +99,49 @@ export class ActivityTracker {
   }
 
   start(): void {
-    if (this.timer) return;
-    void this.sample();
-    this.timer = setInterval(() => {
-      void this.sample();
-    }, SAMPLE_INTERVAL_MS);
-    if (typeof this.timer === 'object' && this.timer !== null) {
-      (this.timer as unknown as { unref?: () => void }).unref?.();
+    if (this.started) return;
+    this.started = true;
+    if (IS_WINDOWS) {
+      this.startWindowsStream();
+      return;
+    }
+
+    void this.sampleMac();
+    this.macTimer = setInterval(() => {
+      void this.sampleMac();
+    }, MAC_SAMPLE_INTERVAL_MS);
+    if (typeof this.macTimer === 'object' && this.macTimer !== null) {
+      (this.macTimer as unknown as { unref?: () => void }).unref?.();
     }
   }
 
   stop(): void {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
+    this.started = false;
+    if (this.macTimer) {
+      clearInterval(this.macTimer);
+      this.macTimer = null;
+    }
+    if (this.windowsRestartTimer) {
+      clearTimeout(this.windowsRestartTimer);
+      this.windowsRestartTimer = null;
+    }
+    if (this.windowsChild) {
+      try {
+        this.windowsChild.kill();
+      } catch {
+        /* already gone */
+      }
+      this.windowsChild = null;
     }
     this.lastApp = null;
   }
 
-  private async sample(): Promise<void> {
-    const app = await readFrontmostApp().catch(() => null);
+  private async sampleMac(): Promise<void> {
+    const app = await readFrontmostAppMac().catch(() => null);
+    this.emitIfChanged(app);
+  }
+
+  private emitIfChanged(app: string | null | undefined): void {
     if (!app) return;
     if (app === this.lastApp) return;
     this.lastApp = app;
@@ -81,6 +150,57 @@ export class ActivityTracker {
     } catch {
       /* listener must never break the poller */
     }
+  }
+
+  private startWindowsStream(): void {
+    if (!this.started || this.windowsChild) return;
+
+    const child = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        WINDOWS_FOREGROUND_STREAM_SCRIPT,
+      ],
+      {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        env: { ...process.env, CONTROL_PARENT_PID: String(process.pid) },
+      }
+    );
+
+    this.windowsChild = child;
+    let buffer = '';
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      buffer += chunk;
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        this.emitIfChanged(line.trim());
+      }
+    });
+
+    child.on('error', () => {
+      if (this.windowsChild === child) this.windowsChild = null;
+      this.scheduleWindowsRestart();
+    });
+    child.on('close', () => {
+      if (this.windowsChild === child) this.windowsChild = null;
+      this.scheduleWindowsRestart();
+    });
+  }
+
+  private scheduleWindowsRestart(): void {
+    if (!this.started || this.windowsRestartTimer) return;
+    this.windowsRestartTimer = setTimeout(() => {
+      this.windowsRestartTimer = null;
+      this.startWindowsStream();
+    }, WINDOWS_RESTART_DELAY_MS);
+    this.windowsRestartTimer.unref?.();
   }
 }
 

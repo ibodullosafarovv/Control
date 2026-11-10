@@ -1,22 +1,26 @@
 {
   "name": "control",
   "version": "1.0.0",
-  "description": "Personal Study & Control System for macOS",
+  "description": "Personal Study & Control System for macOS and Windows",
   "main": "dist-electron/electron/main.js",
   "scripts": {
-    "dev:vite": "vite",
-    "build:vite": "vite build",
-    "build:electron": "rm -rf dist-electron && tsc -p tsconfig.electron.json",
-    "build": "vite build && npm run build:electron",
+    "dev:vite": "vite --configLoader runner",
+    "build:vite": "vite build --configLoader runner",
+    "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
+    "build": "npm run build:vite && npm run build:electron",
     "icons": "bash scripts/build-icons.sh",
     "widgets:build": "bash macos/ControlWidgets/bundle.sh",
     "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "test": "vitest run",
     "start": "electron .",
     "dev": "npm run build && electron .",
     "package:mac": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac --dir",
     "package:dmg": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac dmg",
     "package": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac",
+    "package:win": "npm run build && electron-builder --win --x64",
+    "package:win:dir": "npm run build && electron-builder --win --dir --x64",
     "install:app": "npm run package:mac && bash scripts/install-app.sh"
   },
   "build": {
@@ -31,8 +35,58 @@
       "icon": "build/AppIcon.icns",
       "extendInfo": {
         "CFBundleIconName": "AppIcon"
-      }
+      },
+      "extraResources": [
+        {
+          "from": "build/Assets.car",
+          "to": "Assets.car"
+        },
+        {
+          "from": "build/widgets",
+          "to": "widgets",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ]
     },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Control"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "protocols": [
+      {
+        "name": "Control",
+        "schemes": [
+          "control"
+        ]
+      }
+    ],
     "dmg": {
       "window": {
         "width": 660,
@@ -62,17 +116,6 @@
       "logo.png",
       "package.json"
     ],
-    "extraResources": [
-      {
-        "from": "build/Assets.car",
-        "to": "Assets.car"
-      },
-      {
-        "from": "build/widgets",
-        "to": "widgets",
-        "filter": ["**/*"]
-      }
-    ],
     "afterPack": "scripts/embed-widget.js",
     "directories": {
       "output": "release"
@@ -93,11 +136,13 @@
     "control",
     "study",
     "macos",
+    "windows",
     "productivity"
   ],
   "author": "Antigravity",
   "license": "MIT",
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tailwindcss/vite": "^4.3.3",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^26.3.0",
@@ -106,8 +151,12 @@
     "@vitejs/plugin-react": "^6.1.0",
     "electron": "^44.0.0",
     "electron-builder": "^26.0.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.4.26",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1",
     "vite": "^8.2.2",
     "vitest": "^5.0.3"
   },

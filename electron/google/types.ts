@@ -29,8 +29,8 @@ export interface GoogleEventResource {
   iCalUID?: string;
   transparency?: string;
   visibility?: string;
-  guestsCanInviteOthers?: string;
-  locked?: string;
+  guestsCanInviteOthers?: boolean;
+  locked?: boolean;
   hangoutLink?: string;
   organizer?: { email?: string; displayName?: string; self?: boolean };
   attendees?: Array<{ email?: string; displayName?: string; responseStatus?: string }>;

@@ -1,4 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ListChecks,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  TimerReset,
+} from 'lucide-react';
 import { ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import appIconLight from '../assets/icon-light.png';
@@ -7,27 +17,36 @@ import appIconDark from '../assets/icon-dark.png';
 interface SetupWizardProps {
   theme: ThemeId;
   onComplete: (name: string) => void;
+  initialName?: string;
+  onDismiss?: () => void;
 }
 
-/**
- * First-run setup wizard. Shown once on fresh installs (setupCompleted=false)
- * before the main interface — asks for the name used across greetings,
- * the opening experience, and session summaries.
- */
-export const SetupWizard: React.FC<SetupWizardProps> = ({ theme, onComplete }) => {
+const STEPS = [
+  { label: 'Welcome', icon: Sparkles },
+  { label: 'How it works', icon: Target },
+  { label: 'Make it yours', icon: Check },
+];
+
+/** A short, first-run introduction shown before the main workspace. */
+export const SetupWizard: React.FC<SetupWizardProps> = ({
+  theme,
+  onComplete,
+  initialName = '',
+  onDismiss,
+}) => {
   const currentTheme = THEMES[theme] || THEMES.serika;
   const isDark = currentTheme.isDark;
   const appIcon = isDark ? appIconDark : appIconLight;
-  const [name, setName] = useState('');
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState(initialName);
   const inputRef = useRef<HTMLInputElement>(null);
+  const trimmed = name.trim().slice(0, 40);
 
   useEffect(() => {
-    inputRef.current?.focus();
-    console.log('[Setup] First-run wizard displayed');
-  }, []);
+    if (step === 2) window.setTimeout(() => inputRef.current?.focus(), 180);
+  }, [step]);
 
-  const trimmed = name.trim().slice(0, 40);
-  const handleDone = () => {
+  const finish = () => {
     if (!trimmed) {
       inputRef.current?.focus();
       return;
@@ -35,100 +54,223 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ theme, onComplete }) =
     onComplete(trimmed);
   };
 
-  return (
-    <div
-      data-theme-mode={isDark ? 'dark' : 'light'}
-      className="flex items-center justify-center h-screen overflow-hidden font-semibold transition-colors duration-300 relative"
-      style={{ backgroundColor: currentTheme.bgPrimary, color: currentTheme.textPrimary }}
-    >
-      {/* Background Ambient Aura Glow Lights */}
-      <div
-        className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full pointer-events-none ambient-orb-1 opacity-60"
-        style={{
-          background: isDark
-            ? 'radial-gradient(circle, rgba(56, 189, 248, 0.15) 0%, rgba(56, 189, 248, 0) 70%)'
-            : 'radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(56, 189, 248, 0) 70%)',
-        }}
-      />
-      <div
-        className="absolute -bottom-32 -right-32 w-[500px] h-[500px] rounded-full pointer-events-none ambient-orb-2 opacity-60"
-        style={{
-          background: isDark
-            ? 'radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, rgba(99, 102, 241, 0) 70%)'
-            : 'radial-gradient(circle, rgba(99, 102, 241, 0.18) 0%, rgba(99, 102, 241, 0) 70%)',
-        }}
-      />
+  const next = () => setStep((current) => Math.min(current + 1, STEPS.length - 1));
+  const back = () => setStep((current) => Math.max(current - 1, 0));
 
-      <div className="relative z-10 w-full max-w-md px-6">
-        <div
-          className="p-8 rounded-3xl liquid-glass-elevated border shadow-2xl space-y-6"
-          style={{ borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)' }}
-        >
-          <div className="flex flex-col items-center text-center space-y-3">
-            <img
-              src={appIcon}
-              alt="Control"
-              className="w-14 h-14 rounded-2xl object-cover shadow-lg"
-            />
-            <div className="space-y-1">
-              <h1
-                className="text-lg font-bold tracking-tight"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                Welcome to Control
-              </h1>
-              <p className="text-xs font-medium" style={{ color: currentTheme.textMuted }}>
-                Your personal study & control system. One quick thing before we start —
+  return (
+    <main
+      data-theme-mode={isDark ? 'dark' : 'light'}
+      className="setup-shell h-screen overflow-hidden font-semibold relative"
+      style={{ backgroundColor: currentTheme.bgPrimary, color: currentTheme.textPrimary }}
+      aria-label="Welcome to Control"
+    >
+      <div className="setup-grid" aria-hidden="true" />
+      <div className="setup-glow setup-glow-one" aria-hidden="true" />
+      <div className="setup-glow setup-glow-two" aria-hidden="true" />
+
+      <section className="setup-frame">
+        <header className="setup-header window-drag-region">
+          <div className="flex items-center gap-3">
+            <img src={appIcon} alt="" className="w-10 h-10 rounded-xl object-cover shadow-lg" />
+            <div>
+              <p className="text-[15px] font-extrabold tracking-tight">Control</p>
+              <p className="text-[11px]" style={{ color: currentTheme.textMuted }}>
+                Your focus workspace
               </p>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label
-              htmlFor="setup-name"
-              className="block text-[11px] font-mono uppercase tracking-wider font-bold text-sky-500"
+          {onDismiss ? (
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="setup-text-button"
+              style={{ color: currentTheme.textMuted }}
             >
-              What should we call you?
-            </label>
-            <input
-              id="setup-name"
-              ref={inputRef}
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleDone()}
-              placeholder="Your name"
-              maxLength={40}
-              className="w-full px-4 py-3 rounded-xl liquid-glass-input border text-sm font-semibold outline-none"
-              style={{ color: currentTheme.textPrimary }}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p className="text-[11px] font-medium" style={{ color: currentTheme.textMuted }}>
-              Used in your greetings and session summaries. You can change it anytime in
-              Settings.
-            </p>
-          </div>
+              Close introduction
+            </button>
+          ) : step < 2 && (
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="setup-text-button"
+              style={{ color: currentTheme.textMuted }}
+            >
+              Skip tour
+            </button>
+          )}
+        </header>
 
-          <button
-            onClick={handleDone}
-            disabled={!trimmed}
-            className="w-full px-4 py-3 rounded-xl text-sm font-bold text-white cursor-pointer disabled:opacity-40 transition-all active:scale-[0.98] hover:brightness-110"
-            style={{ backgroundColor: '#007aff' }}
-          >
-            Start Controlling →
-          </button>
+        <div className="setup-content" key={step}>
+          {step === 0 && (
+            <div className="setup-panel setup-enter">
+              <div className="setup-eyebrow" style={{ color: currentTheme.accent }}>
+                <Sparkles size={14} /> A calmer way to get things done
+              </div>
+              <h1 className="setup-title">
+                Decide what matters.
+                <br />
+                <span style={{ color: currentTheme.accent }}>Protect the time for it.</span>
+              </h1>
+              <p className="setup-lede" style={{ color: currentTheme.textMuted }}>
+                Tasks, plans, and focus sessions in one place.
+              </p>
+
+              <div className="setup-feature-row">
+                <Feature icon={ListChecks} label="Choose a task" detail="Know exactly what comes next" />
+                <Feature icon={TimerReset} label="Start a session" detail="Work in a clear, timed sprint" />
+                <Feature icon={ShieldCheck} label="Stay protected" detail="Keep distracting apps out" />
+              </div>
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="setup-panel setup-enter">
+              <div className="setup-eyebrow" style={{ color: currentTheme.accent }}>
+                <Target size={14} /> Your first focused block
+              </div>
+              <h1 className="setup-title setup-title-small">Three steps. One clear outcome.</h1>
+              <p className="setup-lede" style={{ color: currentTheme.textMuted }}>
+                You can fine-tune everything later. For now, this is all you need to begin.
+              </p>
+
+              <div className="setup-workflow">
+                <WorkflowItem
+                  number="01"
+                  title="Add what you want to finish"
+                  detail="Capture a task in seconds, then choose it for your session."
+                  color={currentTheme.accent}
+                />
+                <WorkflowItem
+                  number="02"
+                  title="Pick a focus mode"
+                  detail="Use Deep Work, Study, or create a mode with your own boundaries."
+                  color={currentTheme.accent}
+                />
+                <WorkflowItem
+                  number="03"
+                  title="Press start—and let Control help"
+                  detail="The timer, progress, and optional distraction blocking work together."
+                  color={currentTheme.accent}
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="setup-panel setup-panel-name setup-enter">
+              <div className="setup-finish-icon" style={{ color: currentTheme.accent }}>
+                <Check size={24} strokeWidth={2.5} />
+              </div>
+              <div className="text-center">
+                <h1 className="setup-title setup-title-small">Let’s make Control yours.</h1>
+                <p className="setup-lede mx-auto" style={{ color: currentTheme.textMuted }}>
+                  What should we call you?
+                </p>
+              </div>
+
+              <div className="w-full max-w-sm">
+                <label htmlFor="setup-name" className="sr-only">
+                  Your name
+                </label>
+                <input
+                  id="setup-name"
+                  ref={inputRef}
+                  type="text"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onKeyDown={(event) => event.key === 'Enter' && finish()}
+                  placeholder="Your name"
+                  maxLength={40}
+                  className="setup-name-input"
+                  style={{ color: currentTheme.textPrimary, borderColor: `${currentTheme.accent}66` }}
+                  autoComplete="name"
+                />
+                <p className="mt-3 text-center text-[11px]" style={{ color: currentTheme.textMuted }}>
+                  Used only for greetings and summaries. Change it anytime in Settings.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
-        <p
-          className="mt-4 text-center text-[11px] font-medium"
-          style={{ color: currentTheme.textMuted }}
-        >
-          Everything lives locally — sessions, tasks, and your Obsidian vault.
+        <footer className="setup-footer">
+          <div className="setup-progress" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
+            {STEPS.map((item, index) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => setStep(index)}
+                className={`setup-progress-step ${index === step ? 'is-current' : ''} ${index < step ? 'is-done' : ''}`}
+                aria-label={`Go to ${item.label}`}
+                aria-current={index === step ? 'step' : undefined}
+                style={index <= step ? { backgroundColor: currentTheme.accent } : undefined}
+              />
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {step > 0 && (
+              <button type="button" onClick={back} className="setup-secondary-button">
+                <ArrowLeft size={16} /> Back
+              </button>
+            )}
+            {step < 2 ? (
+              <button
+                type="button"
+                onClick={next}
+                className="setup-primary-button"
+                style={{ backgroundColor: currentTheme.accent }}
+              >
+                {step === 0 ? 'Show me around' : 'Personalize Control'} <ArrowRight size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={finish}
+                disabled={!trimmed}
+                className="setup-primary-button disabled:opacity-40 disabled:cursor-not-allowed"
+                style={{ backgroundColor: currentTheme.accent }}
+              >
+                Enter Control <ArrowRight size={16} />
+              </button>
+            )}
+          </div>
+        </footer>
+
+        <p className="setup-privacy" style={{ color: currentTheme.textMuted }}>
+          <ShieldCheck size={13} /> Your tasks and sessions stay on this device.
         </p>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
+
+const Feature: React.FC<{
+  icon: React.ComponentType<{ size?: number }>;
+  label: string;
+  detail: string;
+}> = ({ icon: Icon, label, detail }) => (
+  <div className="setup-feature">
+    <span className="setup-feature-icon"><Icon size={19} /></span>
+    <strong>{label}</strong>
+    <small>{detail}</small>
+  </div>
+);
+
+const WorkflowItem: React.FC<{ number: string; title: string; detail: string; color: string }> = ({
+  number,
+  title,
+  detail,
+  color,
+}) => (
+  <div className="setup-workflow-item">
+    <span className="setup-workflow-number" style={{ color }}>{number}</span>
+    <div>
+      <h2>{title}</h2>
+      <p>{detail}</p>
+    </div>
+  </div>
+);
 
 export default SetupWizard;

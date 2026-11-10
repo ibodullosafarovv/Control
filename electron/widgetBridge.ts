@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock } from '../src/types';
+import { DATA_DIR, IS_MAC } from './platform';
 
 /**
  * Bridges the app's state to the native macOS WidgetKit widgets.
@@ -13,7 +14,7 @@ import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock 
  * both sides in sync.
  */
 
-const STATE_DIR = path.join(os.homedir(), '.control-app');
+const STATE_DIR = DATA_DIR;
 const STATE_FILE = path.join(STATE_DIR, 'widget-state.json');
 
 /**
@@ -279,10 +280,22 @@ export function buildWidgetState(data: ControlAppData): WidgetState {
 }
 
 /** Atomically write the widget snapshot. Never throws — widgets are best-effort. */
+let lastWrittenSignature: string | null = null;
+
 export function writeWidgetState(data: ControlAppData): boolean {
   try {
-    if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
     const state = buildWidgetState(data);
+    // `updatedAt` changes on every build, so it must not force a rewrite on
+    // its own. If the payload is otherwise identical and the file still
+    // exists, the 15s widget poller can skip the disk entirely (idle Macs were
+    // rewriting two files per poll).
+    const { updatedAt: _updatedAt, ...stable } = state;
+    const signature = JSON.stringify(stable);
+    if (lastWrittenSignature === signature && fs.existsSync(STATE_FILE)) {
+      return true;
+    }
+
+    if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
     const contents = JSON.stringify(state, null, 2);
     const tmp = `${STATE_FILE}.tmp.${Date.now()}`;
     fs.writeFileSync(tmp, contents, 'utf-8');
@@ -293,7 +306,7 @@ export function writeWidgetState(data: ControlAppData): boolean {
     // source to read from.
     try {
       const containerDir = path.dirname(WIDGET_CONTAINER_FILE);
-      if (fs.existsSync(containerDir)) {
+      if (IS_MAC && fs.existsSync(containerDir)) {
         const containerTmp = `${WIDGET_CONTAINER_FILE}.tmp.${Date.now()}`;
         fs.writeFileSync(containerTmp, contents, 'utf-8');
         fs.renameSync(containerTmp, WIDGET_CONTAINER_FILE);
@@ -301,6 +314,7 @@ export function writeWidgetState(data: ControlAppData): boolean {
     } catch (err) {
       console.warn('Failed to mirror widget state into the widget container:', err);
     }
+    lastWrittenSignature = signature;
     return true;
   } catch (err) {
     console.warn('Failed to write widget state:', err);

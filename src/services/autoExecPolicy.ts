@@ -1,4 +1,5 @@
-import { ControlAppData, ScheduleBlock, StudyMode } from '../types';
+import { ControlAppData, ScheduleBlock, ScheduleBlockKind, StudyMode } from '../types';
+import { blockKindOf } from './scheduleBlockKind';
 
 /**
  * Automatic study-day execution policy (pure, no Electron/Node APIs).
@@ -44,6 +45,8 @@ export interface PolicyOccurrence {
   startTime: string;
   endTime: string;
   modeId: string;
+  /** Task entries start sessions; reminders only send a notification. */
+  kind: ScheduleBlockKind;
   startAtMs: number;
   endAtMs: number;
   notifyAtMs: number;
@@ -97,9 +100,16 @@ export function getAutoExecSettings(data: ControlAppData): {
 function isEligible(block: ScheduleBlock, modes: StudyMode[]): boolean {
   if (block.allDay) return false;
   if (block.status !== 'proposed' && block.status !== 'approved' && block.status !== 'synced') return false;
+  if (!TIME_RE.test(block.startTime || '') || !TIME_RE.test(block.endTime || '')) return false;
+
+  const kind = blockKindOf(block);
+  // Events are calendar-only: no session, no notification.
+  if (kind === 'event') return false;
+  // Reminders don't run a timer and don't need a mode — they only notify.
+  if (kind === 'reminder') return true;
+  // Tasks need an enabled timer and a real mode to auto-run.
   if (block.timerEnabled === false) return false;
   if (!block.modeId || !modes.some((m) => m.id === block.modeId)) return false;
-  if (!TIME_RE.test(block.startTime || '') || !TIME_RE.test(block.endTime || '')) return false;
   return true;
 }
 
@@ -130,10 +140,11 @@ export function computeOccurrences(
         key: occurrenceKey(block.id, date, block.startTime),
         blockId: block.id,
         date,
-        title: block.modeName || 'Scheduled session',
+        title: block.modeName || (blockKindOf(block) === 'reminder' ? 'Reminder' : 'Scheduled session'),
         startTime: block.startTime,
         endTime: block.endTime,
         modeId: block.modeId,
+        kind: blockKindOf(block),
         startAtMs,
         endAtMs,
         notifyAtMs: startAtMs - notifyLeadMinutes * 60 * 1000,
@@ -153,9 +164,11 @@ export function dueActions(
   nowMs: number
 ): DueKind[] {
   const out: DueKind[] = [];
+  // Reminders only ever notify: they never start or end a Control session.
+  const reminder = occ.kind === 'reminder';
   if (!rec) {
     if (nowMs >= occ.notifyAtMs && nowMs < occ.startAtMs) out.push('notify');
-    if (nowMs >= occ.startAtMs && nowMs - occ.startAtMs <= MISSED_START_GRACE_MS && nowMs < occ.endAtMs) {
+    if (!reminder && nowMs >= occ.startAtMs && nowMs - occ.startAtMs <= MISSED_START_GRACE_MS && nowMs < occ.endAtMs) {
       out.push('start');
     }
     return out;
@@ -163,6 +176,7 @@ export function dueActions(
   if (rec.skippedAt || rec.error) return out;
   if (!rec.notifiedAt && nowMs >= occ.notifyAtMs && nowMs < occ.startAtMs) out.push('notify');
   if (
+    !reminder &&
     !rec.startedAt &&
     nowMs >= occ.startAtMs &&
     nowMs - occ.startAtMs <= MISSED_START_GRACE_MS &&
@@ -170,7 +184,7 @@ export function dueActions(
   ) {
     out.push('start');
   }
-  if (rec.startedAt && !rec.endedAt && nowMs >= occ.endAtMs) out.push('end');
+  if (!reminder && rec.startedAt && !rec.endedAt && nowMs >= occ.endAtMs) out.push('end');
   return out;
 }
 
@@ -183,6 +197,9 @@ export function missedSkipReason(
   rec: StoredOccurrence | undefined,
   nowMs: number
 ): string | null {
+  // Reminders have no start action to miss — the notification either fired
+  // inside its lead window or it didn't.
+  if (occ.kind === 'reminder') return null;
   if (!rec) {
     if (nowMs - occ.startAtMs > MISSED_START_GRACE_MS) return 'missed';
     return null;
@@ -217,4 +234,10 @@ export function pruneKeys(
 export function reminderBody(title: string, leadMinutes: number): string {
   const unit = leadMinutes === 1 ? 'minute' : 'minutes';
   return `Time to lock in. ${title} starts in ${leadMinutes} ${unit}.`;
+}
+
+/** Neutral notification body for a `reminder` planner entry. */
+export function reminderEntryBody(title: string, leadMinutes: number): string {
+  const unit = leadMinutes === 1 ? 'minute' : 'minutes';
+  return `Reminder: ${title} starts in ${leadMinutes} ${unit}.`;
 }

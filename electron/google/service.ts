@@ -1,5 +1,7 @@
-import { BrowserWindow, ipcMain, safeStorage, shell } from 'electron';
-import * as os from 'os';
+import { bounded } from '../validation';
+import { googleApplyMutations, googleSyncStatus } from '../ipcModels';
+import { validatedHandle } from '../validatedIpc';
+import { BrowserWindow, safeStorage, shell } from 'electron';
 import * as path from 'path';
 import {
   ControlAppData,
@@ -28,6 +30,7 @@ import { SyncStateStore } from './state';
 import { appendDiagLine, readDiagTail } from './diagnostics';
 import { SyncEngine } from './syncEngine';
 import { EnginePorts, SyncLogger, emptySyncState } from './types';
+import { DATA_DIR } from '../platform';
 
 /**
  * Electron-facing façade for Google Calendar sync.
@@ -125,7 +128,7 @@ export class GoogleSyncService {
   >();
 
   constructor(private readonly opts: GoogleSyncServiceOptions) {
-    this.dataDir = opts.dataDir ?? path.join(os.homedir(), '.control-app');
+    this.dataDir = opts.dataDir ?? DATA_DIR;
     this.env = opts.env ?? process.env;
     const cipher = makeSafeStorageCipher();
 
@@ -173,7 +176,7 @@ export class GoogleSyncService {
       },
       getDefaultMode: () => {
         const mode = this.opts.getData().modes?.[0];
-        return mode ? { id: mode.id, name: mode.name, icon: mode.icon, color: mode.color } : null;
+        return mode ? { id: mode.id, name: mode.name, icon: mode.icon || 'Shield', color: mode.color || '#38bdf8' } : null;
       },
       onStateSaved: () => this.pushStatus(),
     };
@@ -250,9 +253,8 @@ export class GoogleSyncService {
 
   pushStatus(): void {
     const status = this.getStatus();
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(GOOGLE_CHANNELS.statusPush, status);
-    }
+    const win = this.opts.getWindow();
+    if (win && !win.isDestroyed() && googleSyncStatus(status)) win.webContents.send(GOOGLE_CHANNELS.statusPush, status);
   }
 
   // ── IPC ──────────────────────────────────────────────────────────────────
@@ -261,9 +263,9 @@ export class GoogleSyncService {
     if (this.ipcRegistered) return;
     this.ipcRegistered = true;
 
-    ipcMain.handle(GOOGLE_CHANNELS.getStatus, () => this.getStatus());
+    validatedHandle(GOOGLE_CHANNELS.getStatus, () => this.getStatus());
 
-    ipcMain.handle(GOOGLE_CHANNELS.getClientState, () => {
+    validatedHandle(GOOGLE_CHANNELS.getClientState, () => {
       const cfg = this.clientConfig();
       const out: { configured: boolean; source?: string; hasSecret?: boolean } = {
         configured: !!cfg.config,
@@ -273,7 +275,7 @@ export class GoogleSyncService {
       return out;
     });
 
-    ipcMain.handle(GOOGLE_CHANNELS.setClientId, (_e, clientId: string, clientSecret?: string) => {
+    validatedHandle(GOOGLE_CHANNELS.setClientId, (clientId: string, clientSecret?: string) => {
       const previousId = this.clientConfig().config?.clientId;
       const res = saveClientConfig(
         String(clientId || ''),
@@ -291,33 +293,33 @@ export class GoogleSyncService {
       return res;
     });
 
-    ipcMain.handle(GOOGLE_CHANNELS.clearClientId, () => {
+    validatedHandle(GOOGLE_CHANNELS.clearClientId, () => {
       const res = clearClientConfig(this.dataDir);
       appendDiagLine(this.dataDir, 'client cleared', `removed=${!!res.removed}`);
       this.pushStatus();
       return res;
     });
 
-    ipcMain.handle(GOOGLE_CHANNELS.connect, () => this.connect());
+    validatedHandle(GOOGLE_CHANNELS.connect, () => this.connect());
 
-    ipcMain.handle(
+    validatedHandle(
       GOOGLE_CHANNELS.disconnect,
-      (_e, options?: { removeSyncedEvents?: boolean }) => this.disconnect(options)
+      (options?: { removeSyncedEvents?: boolean }) => this.disconnect(options)
     );
 
-    ipcMain.handle(GOOGLE_CHANNELS.listCalendars, () => this.listCalendars());
+    validatedHandle(GOOGLE_CHANNELS.listCalendars, () => this.listCalendars());
 
-    ipcMain.handle(GOOGLE_CHANNELS.selectCalendar, (_e, calendarId: string) =>
+    validatedHandle(GOOGLE_CHANNELS.selectCalendar, (calendarId: string) =>
       this.selectCalendar(String(calendarId || ''))
     );
 
-    ipcMain.handle(GOOGLE_CHANNELS.syncNow, (_e, options?: { full?: boolean }) =>
+    validatedHandle(GOOGLE_CHANNELS.syncNow, (options?: { full?: boolean }) =>
       this.syncNow(options)
     );
 
     // Sanitized snapshot for troubleshooting: status + event log, never tokens
     // or credential values (see diagnostics.ts redaction).
-    ipcMain.handle(GOOGLE_CHANNELS.getDiagnostics, () => {
+    validatedHandle(GOOGLE_CHANNELS.getDiagnostics, () => {
       const cfg = this.clientConfig();
       return {
         generatedAt: new Date().toISOString(),
@@ -331,20 +333,19 @@ export class GoogleSyncService {
       };
     });
 
-    ipcMain.handle(
+    validatedHandle(
       GOOGLE_CHANNELS.applyChanges,
-      (_e, result: GoogleApplyResult, requestId: string) => {
-        const waiter = this.applyWaiters.get(String(requestId));
-        if (waiter) {
-          this.applyWaiters.delete(String(requestId));
-          clearTimeout(waiter.timer);
-          waiter.resolve(result ?? { success: false, error: 'Empty apply result.' });
-        }
+      (result: GoogleApplyResult, requestId: string) => {
+        const waiter = this.applyWaiters.get(requestId);
+        if (!waiter) return false;
+        this.applyWaiters.delete(requestId);
+        clearTimeout(waiter.timer);
+        waiter.resolve(result);
         return true;
       }
     );
 
-    ipcMain.handle(GOOGLE_CHANNELS.notifyOnline, () => {      if (this.offline) {
+    validatedHandle(GOOGLE_CHANNELS.notifyOnline, () => {      if (this.offline) {
         this.offline = false;
         this.pushStatus();
         if (this.isConnected()) this.scheduleSync(500);
@@ -548,6 +549,7 @@ export class GoogleSyncService {
     if (!win || win.isDestroyed()) {
       return { success: false, error: 'The app window is not available.' };
     }
+    if (!bounded(mutations) || !googleApplyMutations(mutations)) return { success: false, error: 'Invalid calendar changes.' };
     this.applyingRemote = true;
     try {
       return await new Promise<GoogleApplyResult>((resolve) => {

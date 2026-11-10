@@ -1,3 +1,4 @@
+import { readText, atomicText } from '../safeFiles';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -33,11 +34,15 @@ export function appendDiagLine(dataDir: string, event: string, detail = ''): voi
     const dir = path.dirname(file);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const line = `[${new Date().toISOString()}] ${event}${detail ? ` ${redactSecrets(detail)}` : ''}\n`;
-    fs.appendFileSync(file, line.slice(0, 2000));
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) return;
+    const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_WRONLY | fs.constants.O_APPEND |
+      (fs.constants.O_NOFOLLOW || 0) | fs.constants.O_NONBLOCK, 0o600);
+    try { fs.writeSync(fd, line.slice(0, 2000)); } finally { fs.closeSync(fd); }
     if (fs.statSync(file).size > MAX_BYTES) {
       // Keep the newest half; may cut mid-line at the boundary (cosmetic only).
-      const content = fs.readFileSync(file, 'utf-8');
-      fs.writeFileSync(file, content.slice(-Math.floor(MAX_BYTES / 2)));
+      const content = readText(file, MAX_BYTES + 8000);
+      atomicText(file, content.slice(-Math.floor(MAX_BYTES / 2)));
     }
   } catch {
     /* diagnostics must never break sync */
@@ -48,7 +53,7 @@ export function readDiagTail(dataDir: string, maxLines = 200): string {
   try {
     const file = diagLogPath(dataDir);
     if (!fs.existsSync(file)) return '(no diagnostics recorded yet)';
-    const tail = fs.readFileSync(file, 'utf-8').split('\n').slice(-maxLines).join('\n');
+    const tail = readText(file, MAX_BYTES + 8000).split('\n').slice(-maxLines).join('\n');
     return redactSecrets(tail);
   } catch {
     return '(unreadable diagnostics log)';

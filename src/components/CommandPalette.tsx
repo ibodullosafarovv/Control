@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Search, CheckSquare, Timer, Shield, Calendar, Sliders, BarChart3, Settings,
+  Search, CheckSquare, Timer, Calendar, Sliders, BarChart3, Settings,
   Moon, Sun, Play, Plus, Volume2, Sparkles, X, ArrowRight, StickyNote
 } from 'lucide-react';
 import { StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { shortcutLabel } from '../services/platform';
 import { NavTab } from './Header';
 
 interface CommandPaletteProps {
@@ -61,74 +62,58 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-tasks',
       category: 'Navigation',
-      title: 'Go to Tasks & Control Studio',
-      subtitle: 'Primary task queue & control launchpad [1]',
+      title: 'Tasks',
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
       action: () => { onSelectTab('tasks'); onClose(); },
-      badge: '⌘1',
+      badge: shortcutLabel('1'),
     },
     {
       id: 'nav-timer',
       category: 'Navigation',
-      title: 'Go to Control Timer',
-      subtitle: 'Active session countdown & controls [2]',
+      title: 'Timer',
       icon: <Timer className="w-4 h-4 text-emerald-500" />,
       action: () => { onSelectTab('timer'); onClose(); },
-      badge: '⌘2',
-    },
-    {
-      id: 'nav-shield',
-      category: 'Navigation',
-      title: 'Go to Distraction Shield',
-      subtitle: 'macOS DNS blocker configuration [3]',
-      icon: <Shield className="w-4 h-4 text-amber-500" />,
-      action: () => { onSelectTab('blocker'); onClose(); },
-      badge: '⌘3',
+      badge: shortcutLabel('2'),
     },
     {
       id: 'nav-planner',
       category: 'Navigation',
-      title: 'Go to Day Planner',
-      subtitle: 'Deterministic schedule optimizer [4]',
+      title: 'Planner',
       icon: <Calendar className="w-4 h-4 text-violet-500" />,
       action: () => { onSelectTab('planner'); onClose(); },
-      badge: '⌘4',
+      badge: shortcutLabel('3'),
     },
     {
       id: 'nav-modes',
       category: 'Navigation',
-      title: 'Go to Study Modes Manager',
-      subtitle: 'Customize durations, cycles & blocklists [5]',
+      title: 'Modes',
       icon: <Sliders className="w-4 h-4 text-pink-500" />,
       action: () => { onSelectTab('modes'); onClose(); },
-      badge: '⌘5',
+      badge: shortcutLabel('4'),
     },
     {
       id: 'nav-history',
       category: 'Navigation',
-      title: 'Go to Analytics & History',
-      subtitle: 'Lifetime deep work statistics & streaks [6]',
+      title: 'Stats',
       icon: <BarChart3 className="w-4 h-4 text-cyan-500" />,
       action: () => { onSelectTab('history'); onClose(); },
-      badge: '⌘6',
+      badge: shortcutLabel('5'),
     },
     {
       id: 'nav-settings',
       category: 'Navigation',
-      title: 'Go to Preferences & Appearance',
-      subtitle: 'Liquid glass themes, audio cues & backup [8]',
+      title: 'Settings',
       icon: <Settings className="w-4 h-4 text-zinc-400" />,
       action: () => { onSelectTab('settings'); onClose(); },
-      badge: '⌘8',
+      badge: shortcutLabel('7'),
     },
     {
       id: 'nav-notes',
       category: 'Navigation',
-      title: 'Go to Notes',
-      subtitle: 'Quick captures filed by task & mode [7]',
+      title: 'Notes',
       icon: <StickyNote className="w-4 h-4 text-amber-500" />,
       action: () => { onSelectTab('notes'); onClose(); },
-      badge: '⌘7',
+      badge: shortcutLabel('6'),
     },
 
     // 2. Study Modes Quick Launch
@@ -136,7 +121,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       id: `mode-${m.id}`,
       category: 'Modes' as const,
       title: `Start ${m.name}`,
-      subtitle: `${m.workDuration}m Control · ${m.breakDuration}m Rest`,
+      subtitle: `${m.blocklist.length} sites · ${(m.blockedApps || []).length} apps blocked`,
       icon: <Play className="w-4 h-4 text-emerald-500 fill-current" />,
       action: () => {
         const uncompleted = tasks.filter((t) => !t.completed);
@@ -152,7 +137,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       id: `theme-${t.id}`,
       category: 'Themes' as const,
       title: `Switch Theme: ${t.name}`,
-      subtitle: `${t.isDark ? 'Dark / Cyber' : 'Light / Frosted'} Liquid Glass Palette`,
       icon: t.isDark ? <Moon className="w-4 h-4 text-sky-400" /> : <Sun className="w-4 h-4 text-amber-500" />,
       action: () => {
         onChangeTheme(t.id);
@@ -165,8 +149,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     ...tasks.filter((t) => !t.completed).map((t) => ({
       id: `task-${t.id}`,
       category: 'Tasks' as const,
-      title: `Control on: ${t.title}`,
-      subtitle: 'Launch with current default control mode',
+      title: `Start: ${t.title}`,
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
       action: () => {
         onStartSession(modes[0], [t.id]);
@@ -250,7 +233,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command, task, theme, soundscape, or study mode..."
+            placeholder="Search commands, tasks, or themes…"
             className="flex-1 bg-transparent text-base font-semibold outline-none placeholder-zinc-500"
             style={{ color: currentTheme.textPrimary }}
           />
@@ -295,7 +278,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     className="text-xs"
                     style={{ color: currentTheme.textSecondary }}
                   >
-                    Add new task and start control session immediately
+                    Add a task and start now
                   </span>
                 </div>
               </div>

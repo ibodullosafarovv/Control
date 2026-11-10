@@ -1,3 +1,4 @@
+import { atomicText as atomicWriteFile, vaultChild, readText, selectVault, openableVaultPath } from './safeFiles';
 import { dialog, BrowserWindow, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -39,7 +40,7 @@ function formatDate(isoString?: string): string {
 // ── Minimal local frontmatter reader (avoids a circular import with
 //    plannerMarkdown.ts, which imports sanitizeFilename from this file) ──────
 function readFrontmatter(raw: string): { data: Record<string, string>; body: string } {
-  const data: Record<string, string> = {};
+  const data: Record<string, string> = Object.create(null);
   if (!raw.startsWith('---')) return { data, body: raw };
   const lines = raw.split('\n');
   let i = 1;
@@ -55,7 +56,9 @@ function readFrontmatter(raw: string): { data: Record<string, string>; body: str
     let value = line.slice(idx + 1).trim();
     if (value.startsWith('"')) {
       try {
-        value = JSON.parse(value);
+        const decoded: unknown = JSON.parse(value);
+        if (typeof decoded !== 'string') continue;
+        value = decoded;
       } catch {
         value = value.replace(/^"|"$/g, '');
       }
@@ -99,18 +102,13 @@ export function sanitizeFolderLeaf(name: string): string {
   return clean.slice(0, 80);
 }
 
-function atomicWriteFile(filePath: string, content: string): void {
-  const tmp = `${filePath}.tmp.${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  fs.writeFileSync(tmp, content, 'utf-8');
-  fs.renameSync(tmp, filePath);
-}
 
 export function resolveTasksFolder(config: ObsidianConfig): string {  const vault = (config.vaultPath || '').trim().replace(/\/+$/, '');
   if (!vault) return '';
   const rawLeaf = (config.folderName || '').trim();
   const leaf = !rawLeaf || rawLeaf === 'Control Tasks' ? 'Tasks' : sanitizeFolderLeaf(rawLeaf);
-  if (path.basename(vault) === leaf) return vault;
-  const resolved = path.resolve(vault, 'Control', leaf);
+  if (path.basename(vault) === leaf) return vaultChild(vault);
+  const resolved = vaultChild(vault, 'Control', leaf);
   if (!resolved.startsWith(path.resolve(vault) + path.sep)) return path.resolve(vault, 'Control', 'Tasks');
   return resolved;
 }
@@ -120,9 +118,9 @@ function legacyCandidateFolders(config: ObsidianConfig, targetDir: string): Arra
   if (!vault) return [];
   const rawLeaf = sanitizeFolderLeaf((config.folderName || '').trim());
   const candidates = new Map<string, boolean>();
-  candidates.set(path.join(vault, 'Control Tasks'), true); // created by older builds
-  const custom = rawLeaf && rawLeaf !== 'Tasks' ? path.resolve(vault, rawLeaf) : '';
-  if (custom && custom.startsWith(path.resolve(vault) + path.sep) && custom !== path.join(vault, 'Control Tasks')) {
+  candidates.set(vaultChild(vault, 'Control Tasks'), true); // created by older builds
+  const custom = rawLeaf && rawLeaf !== 'Tasks' ? vaultChild(vault, rawLeaf) : '';
+  if (custom && custom.startsWith(path.resolve(vault) + path.sep) && custom !== vaultChild(vault, 'Control Tasks')) {
     candidates.set(custom, false);
   }
   return Array.from(candidates, ([dir, isAppDefault]) => ({ dir, isAppDefault })).filter(
@@ -148,12 +146,12 @@ function migrateLegacyFolders(config: ObsidianConfig, targetDir: string): void {
         const src = path.join(legacy, f);
         try {
           let s: fs.Stats | null = null;
-          try { s = fs.statSync(src); } catch { continue; }
+          try { s = fs.lstatSync(src); } catch { continue; }
           if (!s.isFile()) continue;
           if (!f.toLowerCase().endsWith('.md')) continue;
           if (!isAppDefault) {
             if (!f.toLowerCase().endsWith('.md')) continue;
-            const head = fs.readFileSync(src, 'utf-8').slice(0, 2000);
+            const head = readText(src).slice(0, 2000);
             if (!head.includes('control/task') && !head.includes('control/index')) continue;
           }
           const dest = path.join(targetDir, f);
@@ -190,12 +188,13 @@ export class ObsidianManager {
 
   async selectDirectory(window?: BrowserWindow | null): Promise<{ canceled: boolean; filePaths: string[] }> {
     try {
-      const result = await dialog.showOpenDialog(window || undefined as any, {
+      const options: Electron.OpenDialogOptions = {
         title: 'Select Obsidian Vault or Tasks Folder',
         buttonLabel: 'Choose Folder',
         properties: ['openDirectory', 'createDirectory'],
-      });
-      return { canceled: result.canceled, filePaths: result.filePaths };
+      };
+      const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+      return { canceled: result.canceled, filePaths: result.canceled ? [] : result.filePaths.map(selectVault) };
     } catch (err) {
       console.error('Error selecting directory:', err);
       return { canceled: true, filePaths: [] };
@@ -204,23 +203,13 @@ export class ObsidianManager {
 
   async openPath(targetPath: string): Promise<{ success: boolean; error?: string }> {
     try {
-      if (typeof targetPath !== 'string' || !targetPath.trim()) {
-        return { success: false, error: 'Invalid path' };
+      if (!openableVaultPath(targetPath)) return { success: false, error: 'Choose a markdown file or folder in the selected vault.' };
+      if (fs.statSync(targetPath).isDirectory()) {
+        // macOS treats some directories (including .app bundles) as launchable packages.
+        shell.showItemInFolder(targetPath);
+        return { success: true };
       }
-      const resolved = path.resolve(targetPath.trim());
-      if (!fs.existsSync(resolved)) {
-        return { success: false, error: 'Path does not exist' };
-      }
-      // Constrain to markdown files, directories, and calendar exports —
-      // prevents opening arbitrary executables via IPC.
-      const lower = resolved.toLowerCase();
-      let isDir = false;
-      try { isDir = fs.statSync(resolved).isDirectory(); } catch { isDir = false; }
-      const allowed = isDir || lower.endsWith('.md') || lower.endsWith('.ics');
-      if (!allowed) {
-        return { success: false, error: 'Only markdown files, folders, and calendar files can be opened' };
-      }
-      const errorMsg = await shell.openPath(resolved);
+      const errorMsg = await shell.openPath(targetPath);
       if (errorMsg) {
         return { success: false, error: errorMsg };
       }
@@ -303,7 +292,7 @@ export class ObsidianManager {
         const fp = path.join(dir, f);
         let raw: string;
         try {
-          raw = fs.readFileSync(fp, 'utf-8');
+          raw = readText(fp);
         } catch {
           continue;
         }
@@ -382,7 +371,7 @@ export class ObsidianManager {
       const desiredName = new Map<string, string>();
       const usedNames = new Set<string>();
       for (const task of tasksToSync) {
-        const base = (sanitizeFilename(task.title).slice(0, 70) || task.id).slice(0, 70);
+        const base = (sanitizeFilename(task.title).slice(0, 70) || sanitizeFilename(task.id) || 'task').slice(0, 70);
         let name = `${base}.md`;
         if (usedNames.has(name.toLowerCase()) && !hasDateSuffix(task.title)) {
           const suffix = formatDateSuffix(task.createdAt);
@@ -392,11 +381,11 @@ export class ObsidianManager {
           }
         }
         if (usedNames.has(name.toLowerCase())) {
-          name = `${base.slice(0, 58)}-${task.id.slice(-6)}.md`;
+          name = `${base.slice(0, 58)}-${sanitizeFilename(task.id.slice(-6))}.md`;
         }
         let bump = 2;
         while (usedNames.has(name.toLowerCase())) {
-          name = `${base.slice(0, 54)}-${task.id.slice(-6)}-${bump}.md`;
+          name = `${base.slice(0, 54)}-${sanitizeFilename(task.id.slice(-6))}-${bump}.md`;
           bump++;
         }
         usedNames.add(name.toLowerCase());
@@ -414,7 +403,7 @@ export class ObsidianManager {
           if (!f.toLowerCase().endsWith('.md')) continue;
           const fp = path.join(targetDir, f);
           try {
-            const raw = fs.readFileSync(fp, 'utf-8');
+            const raw = readText(fp);
             const fm = readFrontmatter(raw.slice(0, 3000));
             if (fm.data.type === 'control/index') continue;
             const hasCheckbox = raw.split('\n').some((line) => CHECKBOX_RE.test(line));
@@ -444,7 +433,7 @@ export class ObsidianManager {
           let existingUserNotes = '';
           if (notesSourcePath) {
             try {
-              const existingContent = fs.readFileSync(notesSourcePath, 'utf-8');
+              const existingContent = readText(notesSourcePath);
               const notesIdx = existingContent.indexOf('## Notes\n');
               if (notesIdx !== -1) {
                 existingUserNotes = existingContent.substring(notesIdx + 9).trim();
@@ -557,16 +546,9 @@ export class ObsidianManager {
         atomicWriteFile(consolidatedFilePath, masterLines.join('\n'));
       }
 
-      // 3. Garbage-collect app-owned notes that no longer correspond to a task
-      //    (renamed titles, deleted tasks, excluded completed). Notes without
-      //    Control frontmatter are only touched if they carry a checkbox —
-      //    those are part of the two-way system via a filename-derived id.
+      // 3. Garbage-collect app-owned notes for tasks that no longer exist.
+      //    Notes without Control frontmatter are never deleted automatically.
       const allTaskIds = new Set(tasks.map((t) => t.id));
-      const desiredPaths = new Set(
-        wantsIndividual
-          ? Array.from(desiredName.values()).map((n) => path.join(targetDir, n))
-          : []
-      );
       let fileIds: string[] = [];
       if (wantsIndividual) {
         fileIds = tasksToSync.map((t) => t.id);
@@ -577,14 +559,13 @@ export class ObsidianManager {
           const fp = path.join(targetDir, f);
           let content: string;
           try {
-            content = fs.readFileSync(fp, 'utf-8');
+            content = readText(fp);
           } catch {
             continue;
           }
           const fm = readFrontmatter(content.slice(0, 3000));
           const isIndex = fm.data.type === 'control/index';
-          const hasCheckbox = content.split('\n').some((line) => CHECKBOX_RE.test(line));
-          const isAppTagged = content.slice(0, 1500).includes('control/task');
+          const isAppTagged = fm.data.type === 'control/task';
           if (isIndex) {
             if (!wantsConsolidated) {
               try {
@@ -595,7 +576,7 @@ export class ObsidianManager {
             }
             continue;
           }
-          if (!fm.data.id) continue; // never delete user/hand-made notes automatically
+          if (!fm.data.id || !isAppTagged) continue; // never delete user/hand-made notes automatically
           const id: string = fm.data.id as string;
           // Delete only when the task no longer exists. A known task whose
           // filename drifted (rename) is kept — export already wrote the new
@@ -654,7 +635,7 @@ export class ObsidianManager {
           error: 'No Obsidian vault or folder path selected.',
         };
       }
-      const targetDir = path.join(vault, 'Control', 'Notes');
+      const targetDir = vaultChild(vault, 'Control', 'Notes');
       if (!fs.existsSync(targetDir)) {
         fs.mkdirSync(targetDir, { recursive: true });
       }
@@ -671,7 +652,7 @@ export class ObsidianManager {
         if (fs.existsSync(filePath)) {
           let existing = '';
           try {
-            existing = fs.readFileSync(filePath, 'utf-8');
+            existing = readText(filePath);
           } catch {
             existing = '';
           }

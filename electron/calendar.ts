@@ -1,4 +1,4 @@
-import * as fs from 'fs';
+import { atomicText } from './safeFiles';
 import * as path from 'path';
 import * as os from 'os';
 import { shell } from 'electron';
@@ -15,7 +15,7 @@ export class CalendarManager {
       const filename = `control-schedule-${safeDate}.ics`;
       const filePath = path.join(downloadsDir, filename);
 
-      fs.writeFileSync(filePath, icsContent, 'utf-8');
+      atomicText(filePath, icsContent);
 
       // Optionally trigger macOS Calendar app open (no shell — fixed argv)
       shell.openPath(filePath).catch((err: unknown) => console.warn('Could not auto-open calendar file:', err));

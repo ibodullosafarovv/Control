@@ -28,6 +28,21 @@ describe('load migrations (user-testing round)', () => {
     ]);
   });
 
+  it('keeps the saved blocklist readable by removing redundant common subdomains', () => {
+    const out = normalizeData(
+      store({
+        modes: [
+          {
+            ...INITIAL_APP_DATA.modes[0],
+            id: 'm1',
+            blocklist: ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'docs.youtube.com'],
+          },
+        ],
+      })
+    );
+    expect(out.modes[0].blocklist).toEqual(['youtube.com', 'docs.youtube.com']);
+  });
+
   it('B-17: repairs a dangling defaultModeId to the first surviving mode', () => {
     const out = normalizeData(
       store({

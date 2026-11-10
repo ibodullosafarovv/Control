@@ -4,16 +4,15 @@ import {
   Coffee, ArrowLeft, Maximize2, Minimize2, Check, Sparkles, ChevronDown, ChevronUp, AppWindow
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState } from '../types';
+import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
 import { THEMES } from '../styles/themes';
 import { sound } from '../services/sound';
-import { blockerClient } from '../services/blockerClient';
-import { resolveWorkCompletion, isLongBreakCycle } from '../services/sessionFlow';
+import { resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
 
 interface ActiveSessionViewProps {
   sessionState: ActiveSessionState;
   allTasks: TaskItem[];
-  modes?: Array<{ id: string; name: string; workDuration: number; breakDuration: number; longBreakDuration: number; longBreakInterval: number; blocklist: string[]; blockedApps: string[]; blockingStrategy: ActiveSessionState['blockingStrategy'] }>;
+  modes?: StudyMode[];
   onSwitchModeForRemaining?: (modeId: string) => void;
   onUpdateSessionState: (updated: ActiveSessionState) => void;
   onUpdateTask: (task: TaskItem) => void;
@@ -27,6 +26,11 @@ interface ActiveSessionViewProps {
   onAddTask: (title: string, modeId?: string) => TaskItem;
   onAddQueueTask?: (title: string) => TaskItem;
   onAddExistingTaskToQueue?: (taskId: string) => void;
+  /** Authoritative enforcement state from the main-process coordinator. */
+  blockingActive?: boolean;
+  blockingError?: string | null;
+  /** False while another tab is showing; global shortcuts must not fire. */
+  isVisible?: boolean;
   onFinishSession: (sessionSummary: ControlSession) => void;
   onCancelSession: () => void;
   onRequestLeave: () => void;
@@ -37,6 +41,8 @@ interface ActiveSessionViewProps {
    * session to end (scheduled end time). Triggers the normal completion path.
    */
   externalFinishSignal?: number;
+  externalFinishSessionId?: string | null;
+  scheduledEndAt?: number;
 }
 
 export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
@@ -50,25 +56,32 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   onAddTask,
   onAddQueueTask,
   onAddExistingTaskToQueue,
+  blockingActive = false,
+  blockingError,
+  isVisible = true,
   onFinishSession,
   onCancelSession,
   onRequestLeave,
   theme,
   settings,
   externalFinishSignal,
+  externalFinishSessionId,
+  scheduledEndAt,
 }) => {
   const currentTheme = THEMES[theme] || THEMES.serika;
   const isDark = currentTheme.isDark;
 
-  const [isMuted, setIsMuted] = useState<boolean>(!settings.soundEnabled);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
   const [showTaskList, setShowTaskList] = useState<boolean>(false);
   const [showExistingSelector, setShowExistingSelector] = useState<boolean>(false);
   const [quickTaskInput, setQuickTaskInput] = useState<string>('');
-  const [blockerActive, setBlockerActive] = useState<boolean>(false);
 
   // Derive current seconds left accurately from timestamps
   const calculateSecondsLeft = useCallback(() => {
+    if (scheduledEndAt && Number.isFinite(scheduledEndAt)) {
+      return Math.max(0, Math.ceil((scheduledEndAt - Date.now()) / 1000));
+    }
     if (sessionState.isPaused && sessionState.pauseStartedAt) {
       const elapsedBeforePause = Math.floor(
         (sessionState.pauseStartedAt - sessionState.phaseStartTime - sessionState.totalPauseSecondsThisPhase * 1000) / 1000
@@ -80,7 +93,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       (Date.now() - sessionState.phaseStartTime - sessionState.totalPauseSecondsThisPhase * 1000) / 1000
     );
     return Math.max(0, sessionState.phaseDurationSeconds - Math.max(0, elapsed));
-  }, [sessionState]);
+  }, [sessionState, scheduledEndAt]);
 
   const [secondsLeft, setSecondsLeft] = useState<number>(calculateSecondsLeft());
 
@@ -93,12 +106,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   // Audio helper
   const playSound = useCallback((type: 'work' | 'break' | 'complete' | 'tick') => {
     if (isMuted) return;
-    const vol = settings.soundVolume || 0.7;
+    const vol = 0.7;
     if (type === 'work') sound.playChime(vol);
     else if (type === 'break') sound.playBowl(vol);
     else if (type === 'complete') sound.playComplete(vol);
     else if (type === 'tick') sound.playTick(vol * 0.4);
-  }, [isMuted, settings.soundVolume]);
+  }, [isMuted]);
 
   // Tasks in this session
   const sessionTasks = sessionState.taskIds
@@ -119,62 +132,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     (t) => !t.completed && !sessionState.taskIds.includes(t.id) && !sessionState.completedTaskIds.includes(t.id)
   );
 
-  // Blocker synchronization (generation-guarded: stale stop/start pairs are dropped)
-  const blockerGenRef = React.useRef(0);
-  useEffect(() => {
-    const gen = ++blockerGenRef.current;
-    const handleBlocker = async () => {
-      // Per-session override (schedule templates) wins over mode rules.
-      // `false` suppresses enforcement for the whole session; `true` enforces
-      // when the mode actually has something to enforce.
-      const modeWantsBlock =
-        !sessionState.isChillMode && sessionState.blockingStrategy !== 'none';
-      const shouldEnforce = sessionState.blockingOverride ?? modeWantsBlock;
-      const hasWebBlocks =
-        shouldEnforce && sessionState.blocklist.length > 0;
-      const hasAppBlocks =
-        shouldEnforce && (sessionState.blockedApps || []).length > 0;
-
-      if (
-        !shouldEnforce ||
-        sessionState.isChillMode ||
-        sessionState.blockingStrategy === 'none' ||
-        (!hasWebBlocks && !hasAppBlocks)
-      ) {
-        await blockerClient.stopBlocking();
-        await blockerClient.stopAppBlocking();
-        setBlockerActive(false);
-        return;
-      }
-
-      if (sessionState.phase === 'work') {
-        const res = await blockerClient.startBlocking(sessionState.blocklist, sessionState.blockingStrategy);
-        if (gen !== blockerGenRef.current) return;
-        if (hasAppBlocks) {
-          await blockerClient.startAppBlocking(sessionState.blockedApps || []);
-        } else {
-          await blockerClient.stopAppBlocking();
-        }
-        if (gen !== blockerGenRef.current) return;
-        setBlockerActive(res.success);
-      } else if (sessionState.allowBreakWebsites === false && shouldEnforce && (hasWebBlocks || hasAppBlocks)) {
-        // B-08: modes that lock breaks keep Shield armed through rest.
-        setBlockerActive(true);
-      } else {
-        await blockerClient.stopBlocking();
-        await blockerClient.stopAppBlocking();
-        setBlockerActive(false);
-      }
-    };
-
-    void handleBlocker().catch(() => undefined);
-
-    return () => {
-      blockerGenRef.current++;
-      void blockerClient.stopBlocking().catch(() => undefined);
-      void blockerClient.stopAppBlocking().catch(() => undefined);
-    };
-  }, [sessionState.phase, sessionState.blocklist, sessionState.blockingStrategy, sessionState.isChillMode, sessionState.blockedApps, sessionState.blockingOverride]);
+  // Blocking is owned by App/main. This view is display-only so unmounting or
+  // switching tabs can never disarm the shield.
 
   const accumulatedWorkSecondsRef = React.useRef<number>(sessionState.accumulatedWorkSeconds || 0);
 
@@ -216,15 +175,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     }
 
     document.title = `${sessionState.isPaused ? '⏸ ' : ''}${timeStr} — ${currentTask ? currentTask.title : sessionState.modeName}`;
-  }, [secondsLeft, currentTask?.title, remainingSessionTasks.length, sessionState.isPaused, sessionState.modeName]);
+  }, [secondsLeft, currentTask, remainingSessionTasks.length, sessionState.isPaused, sessionState.modeName]);
 
   // Complete session summary
   // D1 fix: caller passes the final completed-cycle count so a full run
   // records totalCycles (not totalCycles-1) and finishedEarly=false.
   const completeSession = useCallback(
     (status: 'completed' | 'cancelled', completedCyclesOverride?: number) => {
-      blockerClient.stopBlocking();
-      blockerClient.stopAppBlocking();
+      // App owns the single declarative stop path.
 
       // B-05: honest yearbook — sub-minute work records 0, never a free minute.
       const rawMins = Math.round(accumulatedWorkSecondsRef.current / 60);
@@ -236,7 +194,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       const skipped = (sessionState as unknown as { skippedPhases?: number }).skippedPhases || 0;
       // D1: use override when completing the final work phase; D3: cumulative pause.
       const finalCompletedCycles = completedCyclesOverride ?? sessionState.completedCyclesCount;
-      const totalPauseAll = (sessionState.totalPauseSecondsAllPhases ?? 0) + sessionState.totalPauseSecondsThisPhase;
+      const livePause = sessionState.isPaused && sessionState.pauseStartedAt
+        ? Math.max(0, Math.floor((Date.now() - sessionState.pauseStartedAt) / 1000)) : 0;
+      const totalPauseAll = (sessionState.totalPauseSecondsAllPhases ?? 0) + sessionState.totalPauseSecondsThisPhase + livePause;
 
       const summary: ControlSession = {
         id: sessionState.id,
@@ -280,7 +240,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     progressTask && typeof progressTask.cycles === 'number' && progressTask.cycles > 0
       ? Math.max(progressTask.cycles, overallCurrent)
       : sessionState.totalCycles;
-  const cyclesPart = sessionState.isChillMode ? 'Chill Mode' : `Cycle ${overallCurrent} / ${overallTotal}`;
 
   // ── Cycle-boundary leave lock ──────────────────────────────────────────
   // Pausing is always allowed, but a task may not be LEFT mid-cycle: Finish
@@ -322,11 +281,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   // re-renders can never complete the session twice.
   const finishSignalSeen = React.useRef(0);
   useEffect(() => {
-    if ((externalFinishSignal || 0) > finishSignalSeen.current) {
+    if (externalFinishSessionId === sessionState.id && (externalFinishSignal || 0) > finishSignalSeen.current) {
       finishSignalSeen.current = externalFinishSignal || 0;
       completeSession('completed');
     }
-  }, [externalFinishSignal, completeSession]);
+  }, [externalFinishSignal, externalFinishSessionId, sessionState.id, completeSession]);
 
   // Complete current task without stopping the timer!
   // S-02: when a target count exists and progress is partial, confirm.
@@ -423,12 +382,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         return;
       }
 
+      const completedTask = cycleTaskId ? allTasks.find((t) => t.id === cycleTaskId) : null;
+      const breakMins = resolveTaskBreakMinutes(completedTask, undefined, sessionState.breakDurationMins);
       const breakSecs = isLongBreakCycle(
         sessionState.completedCyclesCount + 1,
         sessionState.totalCycles,
         sessionState.longBreakInterval || 0,
         sessionState.longBreakDurationMins || 0,
-        sessionState.breakDurationMins
+        breakMins
       ) * 60;
       const isLong = (sessionState.longBreakInterval || 0) > 0 && (sessionState.longBreakDurationMins || 0) > 0 && ((sessionState.completedCyclesCount + 1) % (sessionState.longBreakInterval || 1) === 0);
       playSound('break');
@@ -464,7 +425,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       });
     } else {
       const nextCycle = sessionState.currentCycle + 1;
-      const workSecs = sessionState.workDurationMins * 60;
       playSound('work');
 
       const cycleTaskId = sessionState.taskIds[nextCycle - 1];
@@ -475,6 +435,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       const nextActiveId = (!isCycleTaskDone && cycleTaskId)
         ? cycleTaskId
         : (remainingSessionTasks.find((t) => t.id !== cycleTaskId)?.id || sessionState.activeTaskId);
+      const nextTask = nextActiveId ? allTasks.find((t) => t.id === nextActiveId) : null;
+      const nextWorkMins = resolveTaskWorkMinutes(nextTask, undefined, sessionState.workDurationMins);
+      const workSecs = nextWorkMins * 60;
 
       if (window.controlAPI?.sendNotification) {
         const upcomingTask = cycleTaskId ? allTasks.find((t) => t.id === cycleTaskId) : null;
@@ -499,6 +462,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         phase: 'work',
         currentCycle: nextCycle,
         activeTaskId: nextActiveId,
+        workDurationMins: nextWorkMins,
         accumulatedWorkSeconds: accumulatedWorkSecondsRef.current,
         phaseStartTime: Date.now(),
         phaseDurationSeconds: workSecs,
@@ -521,7 +485,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   useEffect(() => { lastTickRef.current = Date.now(); }, [sessionState.phase, sessionState.phaseStartTime, sessionState.isPaused]);
   // Tick interval
   useEffect(() => {
-    if (sessionState.isPaused) return;
+    if (sessionState.isPaused && !scheduledEndAt) return;
     lastTickRef.current = Date.now();
 
     const interval = setInterval(() => {
@@ -531,14 +495,16 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       const remaining = calculateSecondsLeft();
       setSecondsLeft(remaining);
 
-      if ((sessionState.phase === 'work' || sessionState.phase === 'chill') && delta > 0) {
+      if (!sessionState.isPaused && (sessionState.phase === 'work' || sessionState.phase === 'chill') && delta > 0) {
         accumulatedWorkSecondsRef.current += delta;
 
         // Persist the live counter into session state periodically so the
         // accumulated control time survives tab switches / view remounts.
+        // 30s is enough for crash recovery; heavier intervals would mean a
+        // full data.json rewrite every few seconds (SSD wear + disk storm).
         const latest = sessionStateRef.current;
         const prevPersisted = latest.accumulatedWorkSeconds || 0;
-        if (accumulatedWorkSecondsRef.current - prevPersisted >= 5) {
+        if (accumulatedWorkSecondsRef.current - prevPersisted >= 30) {
           // Merge dwell atomically to avoid last-writer-wins with a second timer.
           const dwell = { ...(latest.taskDwellSeconds || {}) };
           if (sessionState.phase === 'work' && currentTask) {
@@ -554,14 +520,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         }
       }
 
-      if (remaining <= 0) {
+      if (remaining <= 0 && !scheduledEndAt) {
         clearInterval(interval);
         handlePhaseComplete();
       }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [sessionState.isPaused, sessionState.phase, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask?.id]);
+  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask]);
 
   // Dwell is merged atomically in the main tick above (no second timer).
 
@@ -577,7 +543,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         pauseStartedAt: null,
         accumulatedWorkSeconds: accumulatedWorkSecondsRef.current,
         totalPauseSecondsThisPhase: sessionState.totalPauseSecondsThisPhase + pauseDuration,
-        totalPauseSecondsAllPhases: (sessionState.totalPauseSecondsAllPhases ?? 0) + pauseDuration,
       });
     } else {
       onUpdateSessionState({
@@ -608,10 +573,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     return cleanup;
   }, [togglePause, handleCompleteCurrentTask, attemptFinish]);
 
-  // Keyboard Shortcuts
+  // Keyboard Shortcuts (only while the timer tab is visible; the view stays
+  // mounted on other tabs so timer/phase transitions keep running).
   useEffect(() => {
+    if (!isVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+      const target = e.target as HTMLElement | null;
+      if (['INPUT', 'TEXTAREA'].includes(target?.tagName || '') || target?.isContentEditable) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -632,7 +600,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePause, handleSkipPhase, attemptFinish, attemptLeave]);
+  }, [togglePause, handleSkipPhase, attemptFinish, attemptLeave, isVisible]);
 
   // Add quick task mid-session
   const handleAddQuickTask = (e: React.FormEvent) => {
@@ -683,6 +651,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       ? (sessionState.phaseDurationSeconds - secondsLeft) / sessionState.phaseDurationSeconds
       : 0;
 
+  const phaseColor = sessionState.phase === 'work'
+    ? currentTheme.accent
+    : sessionState.phase === 'chill'
+    ? currentTheme.danger
+    : currentTheme.success;
+
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
@@ -694,13 +668,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   };
 
   return (
-    <div className="relative flex-1 flex flex-col justify-between items-center px-6 py-6 max-w-5xl mx-auto w-full select-none motion-blur-in overflow-hidden">
-      {/* Ambient background glow orbs */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl pointer-events-none ambient-orb-1" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none ambient-orb-2" />
-
+    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center px-6 py-6 max-w-5xl mx-auto w-full select-none motion-blur-in overflow-y-auto">
       {/* 1. Top Bar Controls */}
-      <div className="w-full flex items-center justify-between z-10">
+      <div className="window-drag-region w-full flex items-center justify-between z-10">
         <div className="flex items-center space-x-2">
           <button
             onClick={attemptLeave}
@@ -709,7 +679,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             style={{ color: cycleInFlight ? currentTheme.textMuted : currentTheme.textSecondary }}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Exit Session [Esc]</span>
+            <span>Exit</span>
           </button>
           {leaveBlockedFlash && (
             <span
@@ -734,25 +704,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           >
             {sessionState.modeName}
           </span>
-          <span 
-            className="text-xs font-mono"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            · {cyclesPart}
-          </span>
+          {!sessionState.isChillMode && (
+            <span className="flex items-center gap-2" title={`Cycle ${overallCurrent} of ${overallTotal}`}>
+              <progress className="control-progress w-12 h-1.5" max={overallTotal} value={overallCurrent} aria-label="Current cycle" />
+              <span className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
+                {overallCurrent}/{overallTotal}
+              </span>
+            </span>
+          )}
         </div>
 
         {/* Right Aux Controls */}
         <div className="flex items-center space-x-2">
-          <button
-            onClick={() => setIsMuted(!isMuted)}
-            className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
-            style={{ color: currentTheme.textSecondary }}
-            title={isMuted ? 'Unmute Cues [M]' : 'Mute Cues [M]'}
-          >
-            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
           <button
             onClick={toggleFullScreen}
             className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
@@ -764,95 +727,61 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         </div>
       </div>
 
-      {/* 2. Hero Center Area (Giant Liquid Glass Timer + Active Task Spotlight) */}
-      <div className="flex flex-col items-center justify-center my-auto w-full max-w-2xl text-center space-y-6 z-10">
-        {/* Phase Pill */}
+      <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center gap-5 z-10">
         <div
-          className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-widest liquid-glass border"
-          style={{
-            borderColor:
-              sessionState.phase === 'work'
-                ? 'rgba(56, 189, 248, 0.4)'
-                : sessionState.phase === 'chill'
-                ? 'rgba(244, 63, 94, 0.4)'
-                : 'rgba(52, 211, 153, 0.4)',
-            color:
-              sessionState.phase === 'work'
-                ? '#0ea5e9'
-                : sessionState.phase === 'chill'
-                ? '#f43f5e'
-                : '#10b981',
-          }}
+          className="control-eyebrow inline-flex items-center gap-2"
+          style={{ color: sessionState.isPaused ? currentTheme.textSecondary : phaseColor }}
         >
-          <span
-            className={`w-2 h-2 rounded-full ${!sessionState.isPaused ? 'animate-ping' : ''}`}
-            style={{
-              backgroundColor:
-                sessionState.phase === 'work'
-                  ? '#0ea5e9'
-                  : sessionState.phase === 'chill'
-                  ? '#f43f5e'
-                  : '#10b981',
-            }}
-          />
-          <span>
-            {sessionState.isPaused
-              ? 'PAUSED'
-              : sessionState.phase === 'work'
-              ? 'CONTROL PERIOD'
-              : sessionState.phase === 'chill' || sessionState.isChillMode
-              ? 'CHILL MODE'
-              : 'REST BREAK'}
-          </span>
+          <span className="control-session-dot" data-paused={sessionState.isPaused} aria-hidden="true" />
+          {sessionState.isPaused
+            ? 'Paused'
+            : sessionState.phase === 'work'
+            ? 'Control period'
+            : sessionState.phase === 'chill' || sessionState.isChillMode
+            ? 'Chill mode'
+            : 'Rest break'}
         </div>
 
-        {/* Priority 1: Giant Crisp Rubik Semibold Timer Display */}
-        <div className={`relative flex flex-col items-center transition-transform duration-500 ${!sessionState.isPaused ? 'timer-halo-pulse' : ''}`}>
+        <div className="control-dial flex w-full flex-col items-center gap-4 py-5">
           <span
-            className="font-mono text-8xl sm:text-9xl font-bold tracking-tighter tabular-nums select-all cursor-default"
-            style={{
-              textShadow: !sessionState.isPaused
-                ? isDark
-                  ? '0 0 50px rgba(56, 189, 248, 0.25)'
-                  : '0 0 40px rgba(56, 189, 248, 0.15)'
-                : 'none',
-              color: sessionState.isPaused ? currentTheme.textMuted : currentTheme.textPrimary,
-            }}
+            className="control-display text-[clamp(76px,15vh,144px)] select-all cursor-default"
+            style={{ color: sessionState.isPaused ? currentTheme.textSecondary : currentTheme.textPrimary }}
           >
             {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
           </span>
-
-          {/* Smooth Liquid Glass Progress Bar */}
-          <div 
-            className="w-72 sm:w-96 h-1.5 rounded-full overflow-hidden mt-6 shadow-inner"
-            style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
+          <progress
+            className="control-progress h-1.5 w-3/4 max-w-96"
+            style={{ '--control-accent': phaseColor } as React.CSSProperties}
+            max={1}
+            value={Math.min(1, Math.max(0, progressRatio))}
+            aria-label="Session phase progress"
+          />
+          <button
+            onClick={() => setIsMuted((muted) => !muted)}
+            className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
+            style={{ color: currentTheme.textSecondary }}
+            title={isMuted ? 'Unmute Cues [M]' : 'Mute Cues [M]'}
+            aria-label={isMuted ? 'Unmute timer cues' : 'Mute timer cues'}
           >
-            <div
-              className="h-full rounded-full transition-all duration-300 ease-linear shadow-[0_0_12px_rgba(56,189,248,0.8)]"
-              style={{
-                width: `${Math.min(100, Math.max(0, progressRatio * 100))}%`,
-                backgroundColor: sessionState.phase === 'work' ? currentTheme.accent : currentTheme.success,
-              }}
-            />
-          </div>
+            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
         </div>
 
-        {/* Priority 2: CURRENT ACTIVE TASK SPOTLIGHT */}
-        <div className="w-full max-w-xl p-5 rounded-3xl liquid-glass-elevated space-y-3 shadow-2xl">
+        <div className="task-target w-full p-5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-bold flex items-center space-x-1.5">
               <Sparkles className="w-3.5 h-3.5 text-sky-500" />
               <span>
                 {sessionState.isChillMode
-                  ? 'CURRENT CONTROL TARGET'
-                  : `CYCLE ${overallCurrent} OF ${overallTotal} TARGET`}
+                  ? 'CURRENT TASK'
+                  : `CYCLE ${overallCurrent} OF ${overallTotal}`}
               </span>
             </span>
             <span 
               className="text-[11px] font-mono"
               style={{ color: currentTheme.textMuted }}
             >
-              {remainingSessionTasks.length} remaining in queue
+              {remainingSessionTasks.length} remaining
             </span>
           </div>
 
@@ -878,7 +807,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           ) : (
             <div className="text-emerald-500 text-sm font-semibold flex items-center justify-center space-x-2 py-1">
               <CheckCircle2 className="w-4 h-4" />
-              <span>All queue tasks completed! Excellent work!</span>
+              <span>All queue tasks done</span>
             </div>
           )}
           {currentTask?.targetCount != null && (
@@ -900,7 +829,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
           {modes && modes.length > 0 && (
             <div className="text-[11px] font-mono flex items-center gap-2" style={{ color: currentTheme.textSecondary }}>
-              <span>Mode locked ({sessionState.modeName}) — applies to remaining cycles:</span>
+              <span>Next cycles</span>
               <select
                 className="px-2 py-1 rounded-lg text-xs cursor-pointer"
                 value={sessionState.modeId}
@@ -908,7 +837,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                 title="Switch mode for remaining cycles (current cycle keeps its timer)"
               >
                 {modes.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name} ({m.workDuration}/{m.breakDuration})</option>
+                  <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
               </select>
             </div>
@@ -929,7 +858,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               onClick={() => setShowTaskList(!showTaskList)}
               className="text-sky-500 hover:underline flex items-center space-x-1 cursor-pointer"
             >
-              <span>{showTaskList ? 'Hide Queue' : 'View Full Queue'}</span>
+              <span>{showTaskList ? 'Hide queue' : 'Queue'}</span>
               {showTaskList ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -1047,15 +976,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
         {/* Priority 3: Distraction Shield Status Badge */}
         <div className="flex flex-col items-center space-y-2">
-          {blockerActive ? (
+          {blockingActive ? (
             <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-semibold shadow-[0_0_12px_rgba(52,211,153,0.2)]">
               <Shield className="w-3.5 h-3.5" />
-              <span>Distraction Shield Active ({sessionState.blocklist.length} domains protected)</span>
+              <span>Shield on · {sessionState.blocklist.length} sites</span>
             </div>
           ) : sessionState.isChillMode ? (
             <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-semibold">
               <Coffee className="w-3.5 h-3.5" />
-              <span>Chill Mode — No Restrictions</span>
+              <span>Shield off</span>
             </div>
           ) : sessionState.phase !== 'work' ? (
             <div
@@ -1063,7 +992,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               style={{ color: currentTheme.textSecondary }}
             >
               <Coffee className="w-3.5 h-3.5" />
-              <span>{sessionState.allowBreakWebsites === false ? 'Break Time — Shield still armed' : 'Break Time — Distractions temporarily unlocked'}</span>
+              <span>{sessionState.allowBreakWebsites === false ? 'Shield on during break' : 'Shield paused during break'}</span>
             </div>
           ) : (
             <div 
@@ -1075,10 +1004,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             </div>
           )}
 
-          {blockerActive && (sessionState.blockedApps || []).length > 0 && (
+          {blockingActive && (sessionState.blockedApps || []).length > 0 && (
             <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 text-[11px] font-semibold">
               <AppWindow className="w-3.5 h-3.5" />
-              <span>App Lockdown Active ({(sessionState.blockedApps || []).length} apps force-quit)</span>
+              <span>App lock · {(sessionState.blockedApps || []).length} apps</span>
+            </div>
+          )}
+
+          {blockingError && (
+            <div
+              className="max-w-md text-center text-[10px] font-medium text-amber-500/90 px-3"
+              title={blockingError}
+            >
+              {blockingError}
             </div>
           )}
         </div>
@@ -1098,12 +1036,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             {sessionState.isPaused ? (
               <>
                 <Play className="w-4 h-4 fill-current" />
-                <span>Resume [Space]</span>
+                <span>Resume</span>
               </>
             ) : (
               <>
                 <Pause className="w-4 h-4 fill-current" />
-                <span>Pause [Space]</span>
+                <span>Pause</span>
               </>
             )}
           </button>
@@ -1125,7 +1063,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             title={cycleLockReason || 'Finish Session Early [F]'}
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Finish [F]</span>
+            <span>Finish</span>
           </button>
         </div>
 

@@ -37,6 +37,48 @@ export function isSingleBlockMode(cycles: number | undefined | null, isChillMode
   return (cycles ?? 1) <= 1;
 }
 
+/** Session timing defaults when neither the task nor a legacy mode supplies it. */
+export const DEFAULT_WORK_MINUTES = 25;
+export const DEFAULT_BREAK_MINUTES = 5;
+export const DEFAULT_CYCLES = 1;
+
+function positiveMinutes(value: unknown): number | undefined {
+  const n = typeof value === 'number' ? value : parseInt(String(value), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(1440, Math.floor(n)) : undefined;
+}
+
+function breakMinutes(value: unknown): number | undefined {
+  const n = typeof value === 'number' ? value : parseInt(String(value), 10);
+  return Number.isFinite(n) && n >= 0 ? Math.min(1440, Math.floor(n)) : undefined;
+}
+
+/**
+ * Focus length for a task's control block. Precedence:
+ * explicit override → task choice → legacy mode value → built-in default.
+ */
+export function resolveTaskWorkMinutes(
+  task: { workMinutes?: number } | null | undefined,
+  override?: number,
+  legacyModeWorkMinutes?: number
+): number {
+  return positiveMinutes(override)
+    ?? positiveMinutes(task?.workMinutes)
+    ?? positiveMinutes(legacyModeWorkMinutes)
+    ?? DEFAULT_WORK_MINUTES;
+}
+
+/** Break length after a task's control block (0 is a valid "no break"). */
+export function resolveTaskBreakMinutes(
+  task: { breakMinutes?: number } | null | undefined,
+  override?: number,
+  legacyModeBreakMinutes?: number
+): number {
+  return breakMinutes(override)
+    ?? breakMinutes(task?.breakMinutes)
+    ?? breakMinutes(legacyModeBreakMinutes)
+    ?? DEFAULT_BREAK_MINUTES;
+}
+
 /** Clamp a user-chosen cycle count into the supported range. */
 export function clampCycles(value: unknown, fallback = 1): number {
   const n = typeof value === 'number' ? Math.floor(value) : parseInt(String(value), 10);

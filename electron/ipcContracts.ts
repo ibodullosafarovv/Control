@@ -1,0 +1,128 @@
+import * as m from './ipcModels';
+import { apps, bool, bounded, calendarId, date, dictionary, domains, id, integer, leaf, line,
+  list, nullable, optional, shape, str, stringOf, type Guard } from './validation';
+import { canUseVault, localPath } from './safeFiles';
+import { isValidCompanionCommand } from './companion';
+import type { IpcActionResult, ObsidianConfig, GoogleSyncStatus, BlockerStatus } from '../src/types';
+
+function endpoint<A extends unknown[], R>(
+  inputs: { [K in keyof A]: Guard<A[K]> }, output: Guard<R>, failure: (reason: string) => NoInfer<R>
+) {
+  const accepts = (args: unknown[]): args is A => args.length <= inputs.length && bounded(args) &&
+    inputs.every((g, i) => g(args[i]));
+  return { accepts, output, failure };
+}
+
+const fail = (error: string) => ({ success: false, error });
+const op = <A extends unknown[]>(...args: { [K in keyof A]: Guard<A[K]> }) =>
+  endpoint(args, m.plannerMdOpResult, fail);
+const actionResult: Guard<IpcActionResult> = (v): v is IpcActionResult =>
+  m.plannerMdOpResult(v) && (v.success || typeof v.error === 'string');
+const action = <A extends unknown[]>(...args: { [K in keyof A]: Guard<A[K]> }) =>
+  endpoint(args, actionResult, error => ({ success: false, error }));
+const flag = <A extends unknown[]>(...args: { [K in keyof A]: Guard<A[K]> }) =>
+  endpoint(args, bool, () => false);
+const vault: Guard<string> = (v): v is string => localPath(v) && canUseVault(v);
+const config: Guard<ObsidianConfig> = (v): v is ObsidianConfig => m.obsidianConfig(v) && vault(v.vaultPath);
+const blocks = list(m.scheduleBlock, 10_000);
+const index = integer(0, 100_000);
+const syncFailure = (error: string) => ({ ...fail(error), syncedCount: 0, createdCount: 0, updatedCount: 0, folder: '' });
+const templateResult = shape({ success: bool, error: optional(str), template: optional(m.plannerTemplate) });
+const webFailure = (lastError: string): BlockerStatus => ({
+  isActive: false, strategy: 'none', blockedCount: 0, blockedDomains: [], selfControlAvailable: false,
+  hostsManageable: false, verified: false, lastError,
+});
+const appFailure = () => ({ isActive: false, blockedApps: [], blockedCount: 0 });
+const sessionFailure = (error: string) => ({
+  ...fail(error), active: false, changed: false, blocker: webFailure(error), appBlocker: appFailure(),
+});
+const googleFailure = (lastError: string): GoogleSyncStatus => ({
+  available: false, configured: false, connected: false, needsReauth: false, phase: 'error', syncing: false,
+  pendingOps: 0, conflictCount: 0, importedCount: 0, pushedCount: 0, insecureStorage: false, lastError,
+});
+const clientState = shape({ configured: bool, source: optional(line), hasSecret: optional(bool) });
+const diagnostics = shape({ generatedAt: line, client: clientState, status: m.googleSyncStatus, log: str });
+
+/** Wire inventory. Every registration and every preload invoke must use a key here. */
+export const contracts = {
+  'control:getData': endpoint([], nullable(m.controlAppData), () => null),
+  'control:saveData': flag(m.controlAppData),
+  'control:startBlocking': op(domains, m.blockingStrategy),
+  'control:stopBlocking': op(),
+  'control:getBlockerStatus': endpoint([], m.blockerStatus, webFailure),
+  'control:startAppBlocking': op(apps),
+  'control:stopAppBlocking': op(),
+  'control:getAppBlockerStatus': endpoint([], m.appBlockerStatus, appFailure),
+  'control:syncSessionBlocking': endpoint([m.sessionBlockingRequest], m.sessionBlockingResult, sessionFailure),
+  'control:stopSessionBlocking': endpoint([], m.sessionBlockingResult, sessionFailure),
+  'control:getBlockerHelperStatus': endpoint([], m.blockerHelperStatus, () => ({ installed: false, ready: false, path: '' })),
+  'control:installBlockerHelper': op(),
+  'control:removeBlockerHelper': op(),
+  'control:searchInstalledApps': endpoint([stringOf(200)], list(m.installedAppInfo), () => []),
+  'control:updateTraySession': action(m.traySessionInfo),
+  'control:updateTray': action(line, optional(line), optional(line)),
+  'control:sendNotification': action(stringOf(120), stringOf(500)),
+  'control:setMinimalWindow': action(bool),
+  'control:setDockIconAppearance': action(bool),
+  'control:setLaunchAtLogin': flag(bool),
+  'control:openSelfControl': op(domains, integer(1, 1440)),
+  'control:activitySetEnabled': endpoint([bool], shape({ success: bool, running: optional(bool), error: optional(str) }), fail),
+  'control:openQuickNote': op(),
+  'control:saveQuickNote': endpoint([stringOf(20000)], shape({ success: bool, note: optional(m.note), error: optional(str) }), fail),
+  'control:syncToGoogleCalendar': endpoint([blocks, m.googleCalendarConfig], shape({
+    success: bool, syncedCount: index, error: optional(str), icsFallback: optional(bool),
+  }), error => ({ ...fail(error), syncedCount: 0 })),
+  'control:exportToIcs': endpoint([blocks], shape({ success: bool, filePath: optional(localPath), error: optional(str) }), fail),
+  'control:selectDirectory': endpoint([], shape({ canceled: bool, filePaths: list(localPath, 1) }), () => ({ canceled: true, filePaths: [] })),
+  'control:syncToObsidian': endpoint([list(m.taskItem), list(m.studyMode), config], m.obsidianSyncResult, syncFailure),
+  'control:tasksMdRead': endpoint([config], m.tasksMdReadResult, error => ({ ...fail(error), folder: '', tasks: [] })),
+  'control:syncNotesToObsidian': endpoint([list(m.note), list(m.noteFolder), config], m.obsidianSyncResult, syncFailure),
+  'control:openPath': op(localPath),
+  'control:getCompanionCommand': endpoint([], nullable(isValidCompanionCommand), () => null),
+  'control:acknowledgeCompanionCommand': flag(id),
+  'control:getPurposeSessionRequest': endpoint([], nullable(m.purposeSessionRequest), () => null),
+  'control:acknowledgePurposeSessionRequest': flag(id),
+  'control:requestQuit': action(),
+  'control:confirmQuit': action(),
+  'control:minimizeToTray': action(),
+  'control:plannerMdStatus': endpoint([vault], m.plannerMdStatus, error => ({
+    enabled: false, rootPath: '', templatesDir: '', daysDir: '', error,
+  })),
+  'control:plannerMdListTemplates': endpoint([vault], list(m.plannerTemplate), () => []),
+  'control:plannerMdReadDay': endpoint([vault, date], nullable(m.dayMarkdownPlan), () => null),
+  'control:plannerMdApplyTemplate': endpoint([vault, leaf, date, dictionary(stringOf(4096), k => /^[\w-]{1,80}$/.test(k), 100)], m.applyTemplateResult, fail),
+  'control:plannerMdCreateTemplate': endpoint([vault, leaf, str], templateResult, fail),
+  'control:plannerMdSaveDayAsTemplate': endpoint([vault, date, leaf], templateResult, fail),
+  'control:plannerMdDuplicateTemplate': endpoint([vault, leaf, leaf], templateResult, fail),
+  'control:plannerMdWriteTemplate': endpoint([vault, leaf, str], templateResult, fail),
+  'control:plannerMdDeleteTemplate': op(vault, leaf),
+  'control:plannerMdToggleTask': endpoint([vault, date, index, bool], m.applyTemplateResult, fail),
+  'control:plannerMdUpdateTaskTitle': endpoint([vault, date, index, line], m.applyTemplateResult, fail),
+  'control:plannerMdOpenFile': op(localPath),
+  'control:plannerMdReadTemplate': endpoint([vault, leaf], shape({ success: bool, error: optional(str), content: optional(str) }), fail),
+  'control:plannerMdUpdateDaySchedule': endpoint([vault, date, str], shape({ success: bool, error: optional(str), path: optional(localPath) }), fail),
+  'control:autoExec:getStatus': endpoint([optional(date)], m.autoExecStatus, () => ({
+    enabled: false, notifyLeadMinutes: 0, notificationsSupported: false, now: new Date().toISOString(), occurrences: [],
+  })),
+  'control:autoExec:notifyStatus': endpoint([], shape({ supported: bool }), () => ({ supported: false })),
+  'control:autoExec:startResult': flag(m.autoExecStartResult, id),
+  'control:autoExec:endResult': flag(m.autoExecEndResult, id),
+  'control:google:getStatus': endpoint([], m.googleSyncStatus, googleFailure),
+  'control:google:getClientState': endpoint([], clientState, () => ({ configured: false })),
+  'control:google:setClientId': op(stringOf(256, /^[\w.-]+\.apps\.googleusercontent\.com$/), optional(line)),
+  'control:google:clearClientId': endpoint([], shape({ success: bool, removed: optional(bool), error: optional(str) }), fail),
+  'control:google:connect': endpoint([], m.googleConnectResult, fail),
+  'control:google:disconnect': endpoint([optional(shape({ removeSyncedEvents: optional(bool) }))], m.googleDisconnectResult, fail),
+  'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
+  'control:google:selectCalendar': op(calendarId),
+  'control:google:syncNow': endpoint([optional(shape({ full: optional(bool) }))], m.googleSyncNowResult, fail),
+  'control:google:applyChanges': flag(m.googleApplyResult, id),
+  'control:google:notifyOnline': flag(),
+  'control:google:getDiagnostics': endpoint([], diagnostics, error => ({
+    generatedAt: new Date().toISOString(), client: { configured: false }, status: googleFailure(error), log: '',
+  })),
+};
+
+export type Channel = keyof typeof contracts;
+export type Args<C extends Channel> = typeof contracts[C]['accepts'] extends (v: unknown[]) => v is (infer A extends unknown[]) ? A : never;
+export type Reply<C extends Channel> = typeof contracts[C]['output'] extends Guard<infer R> ? R : never;

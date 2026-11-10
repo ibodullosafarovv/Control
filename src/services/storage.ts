@@ -1,4 +1,4 @@
-import { ControlAppData, BlockerStatus, AppBlockerStatus, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, TraySessionInfo, StudyMode, ActiveSessionState } from '../types';
+import { IpcActionResult, ControlAppData, BlockerStatus, AppBlockerStatus, BlockerHelperStatus, SessionBlockingRequest, SessionBlockingResult, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, TraySessionInfo, StudyMode, ActiveSessionState } from '../types';
 import { INITIAL_APP_DATA } from './defaultData';
 import { dropOrphanFolderIds, sanitizeModeFolders } from './modeFolders';
 import { repairBlocklist } from './domains';
@@ -10,6 +10,17 @@ const ACTIVITY_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ACTIVITY_SAMPLES = 3000;
 const MAX_DISTRACTIONS = 1000;
 const MAX_NOTES = 2000;
+
+/** Runtime blocking expands common subdomains from an apex domain, so keeping
+ * both entries only makes mode configuration noisy. Preserve a subdomain when
+ * its apex was not selected explicitly. */
+function collapseRedundantDomainVariants(domains: string[]): string[] {
+  const configured = new Set(domains);
+  return domains.filter((domain) => {
+    const match = /^(?:www|m|mobile)\.(.+)$/i.exec(domain);
+    return !match || !configured.has(match[1]);
+  });
+}
 
 /** Keep well-formed recent samples; the tracker logs change-points only. */
 function sanitizeActivitySamples(raw: unknown): ActivitySample[] {
@@ -102,8 +113,12 @@ function migrateModes(modes: StudyMode[]): StudyMode[] {
     }
     const out: StudyMode = {
       ...m,
-      blocklist: repaired.list,
+      blocklist: collapseRedundantDomainVariants(repaired.list),
       blockedApps: Array.isArray(m.blockedApps) ? m.blockedApps : [],
+      allowlist: collapseRedundantDomainVariants(repairBlocklist(m.allowlist).list),
+      allowedApps: Array.isArray(m.allowedApps) ? m.allowedApps : [],
+      websiteRestrictionMode: m.websiteRestrictionMode === 'allowlist' ? 'allowlist' : 'blocklist',
+      appRestrictionMode: m.appRestrictionMode === 'allowlist' ? 'allowlist' : 'blocklist',
     };
     // B-16: a mode NAMED Break/Rest with no blocking configured is rest,
     // not control — it must never accrue control minutes in History/Stats.
@@ -195,7 +210,7 @@ function migrateActiveSession(session: ActiveSessionState | null | undefined): A
 }
 
 export interface ControlElectronAPI {
-  getData: () => Promise<ControlAppData>;
+  getData: () => Promise<ControlAppData | null>;
   saveData: (data: ControlAppData) => Promise<boolean>;
   startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
   stopBlocking: () => Promise<{ success: boolean; error?: string }>;
@@ -203,10 +218,15 @@ export interface ControlElectronAPI {
   startAppBlocking: (apps: string[]) => Promise<{ success: boolean; error?: string }>;
   stopAppBlocking: () => Promise<{ success: boolean; error?: string }>;
   getAppBlockerStatus: () => Promise<AppBlockerStatus>;
-  updateTraySession: (info: TraySessionInfo) => Promise<void>;
-  updateTray: (text: string, title?: string, tooltip?: string) => Promise<void>;
-  sendNotification: (title: string, body: string) => Promise<void>;
-  setMinimalWindow: (isMinimal: boolean) => Promise<void>;
+  syncSessionBlocking?: (request: SessionBlockingRequest) => Promise<SessionBlockingResult>;
+  stopSessionBlocking?: () => Promise<SessionBlockingResult>;
+  getBlockerHelperStatus?: () => Promise<BlockerHelperStatus>;
+  installBlockerHelper?: () => Promise<{ success: boolean; error?: string }>;
+  removeBlockerHelper?: () => Promise<{ success: boolean; error?: string }>;
+  updateTraySession: (info: TraySessionInfo) => Promise<IpcActionResult>;
+  updateTray: (text: string, title?: string, tooltip?: string) => Promise<IpcActionResult>;
+  sendNotification: (title: string, body: string) => Promise<IpcActionResult>;
+  setMinimalWindow: (isMinimal: boolean) => Promise<IpcActionResult>;
   syncToGoogleCalendar: (blocks: ScheduleBlock[], config: GoogleCalendarConfig) => Promise<{ success: boolean; syncedCount: number; error?: string }>;
   exportToIcs: (blocks: ScheduleBlock[]) => Promise<{ success: boolean; filePath?: string; error?: string }>;
   setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
@@ -301,7 +321,6 @@ function richness(d: ControlAppData | null): number {
 
 export class StorageService {
   private inMemoryData: ControlAppData = INITIAL_APP_DATA;
-  private isLoaded = false;
   private saveQueue: Promise<boolean> = Promise.resolve(true);
 
   async loadData(): Promise<ControlAppData> {
@@ -343,27 +362,29 @@ export class StorageService {
       }
     }
     this.inMemoryData = normalized;
-    this.isLoaded = true;
     return this.inMemoryData;
   }
 
   async saveData(data: ControlAppData): Promise<boolean> {
     this.inMemoryData = data;
     const task = this.saveQueue.then(async () => {
-      try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
-      } catch (e) {
-        console.warn('Failed to save to localStorage', e);
-      }
-
+      // Electron owns the file store. Mirroring every save into localStorage
+      // as well duplicated the write (and JSON.stringify) on every timer tick
+      // and activity sample; localStorage is only the web-app fallback.
       if (window.controlAPI) {
         try {
           return await window.controlAPI.saveData(data);
         } catch (err) {
           console.warn('Error saving through controlAPI', err);
+          return false;
         }
       }
 
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn('Failed to save to localStorage', e);
+      }
       return true;
     });
     this.saveQueue = task.then(() => true, () => true);

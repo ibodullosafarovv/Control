@@ -5,7 +5,6 @@
 
 class SoundService {
   private ctx: AudioContext | null = null;
-  private isUnlocked = false;
 
   constructor() {
     this.setupUnlockListeners();
@@ -27,11 +26,7 @@ class SoundService {
   public unlock() {
     const ctx = this.getContext();
     if (ctx && ctx.state === 'suspended') {
-      ctx.resume().then(() => {
-        this.isUnlocked = true;
-      }).catch(() => {});
-    } else {
-      this.isUnlocked = true;
+      ctx.resume().catch(() => {});
     }
   }
 

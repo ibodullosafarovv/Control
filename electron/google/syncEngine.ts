@@ -733,6 +733,7 @@ export class SyncEngine {
     const items: TaggedEvent[] = [];
     let pageToken: string | undefined;
     let nextSyncToken: string | undefined;
+    const seenPages = new Set<string>();
     do {
       const res = await this.ports.api.listEvents(calendarId, {
         syncToken: params.syncToken,
@@ -742,7 +743,11 @@ export class SyncEngine {
         showDeleted: true,
         maxResults: 250,
       });
-      for (const event of res.items || []) items.push({ calendarId, event });
+      if (items.length + res.items.length > 100_000 || (res.nextPageToken && seenPages.has(res.nextPageToken))) {
+        throw new Error('Invalid or oversized event listing.');
+      }
+      if (res.nextPageToken) seenPages.add(res.nextPageToken);
+      for (const event of res.items) items.push({ calendarId, event });
       pageToken = res.nextPageToken;
       if (!pageToken && res.nextSyncToken) nextSyncToken = res.nextSyncToken;
     } while (pageToken);

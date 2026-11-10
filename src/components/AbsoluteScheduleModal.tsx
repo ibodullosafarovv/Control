@@ -101,16 +101,19 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
     }));
   };
 
-  const existingOnDate = plans[date]?.blocks || [];
+  const existingOnDate = useMemo(() => plans[date]?.blocks || [], [plans, date]);
   const replaceInfo = useMemo(() => partitionForReplace(existingOnDate), [existingOnDate]);
 
   const unresolved = template.tasks.filter((t) => {
     const res = resolutions[t.order];
-    return !modeOverrides[t.order] && !res?.modeId;
+    const needsMode = t.kind === 'task' || !!t.modeRef;
+    return needsMode && !modeOverrides[t.order] && !res?.modeId;
   });
+  const hasTasks = template.tasks.some((t) => t.kind === 'task');
+  const fatalParseErrors = parseErrors.filter((e) => e.field !== 'Time' && e.field !== 'Mode');
 
   const blocked =
-    result.errors.length > 0 || unresolved.length > 0 || isSubmitting || modes.length === 0;
+    fatalParseErrors.length > 0 || result.errors.length > 0 || unresolved.length > 0 || isSubmitting || (hasTasks && modes.length === 0);
   const needsReplaceAck = applyMode === 'replace' && existingOnDate.length > 0 && !replaceAck;
   const canConfirm =
     !blocked && result.blocks.length > 0 && !(applyMode === 'replace' && existingOnDate.length > 0 && !replaceAck);
@@ -153,8 +156,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
               Apply {template.title}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: currentTheme.textSecondary }}>
-              Fixed clock times on the target date
-              {template.hasDatePlaceholder ? ' · fills {{date}}' : ''}. Nothing is created until you confirm.
+              Fixed clock times · nothing is created until you confirm.
             </p>
           </div>
           <button
@@ -167,7 +169,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
           </button>
         </div>
 
-        {modes.length === 0 && (
+        {hasTasks && modes.length === 0 && (
           <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-[11px] text-rose-400">
             No control modes are defined — create one before applying a template.
           </div>
@@ -206,7 +208,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
             </label>
             <p className="text-xs px-1 py-1.5" style={{ color: currentTheme.textPrimary }}>
               {result.blocks.length > 0
-                ? `${result.blocks.length} tasks · ${result.totalMinutes} min total`
+                ? `${result.blocks.length} entries · ${result.totalMinutes} min total`
                 : '—'}
             </p>
           </div>
@@ -237,14 +239,15 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
 
         <div className="space-y-2">
           <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>
-            Tasks
+            Entries
           </span>
           {template.tasks.map((t) => {
             const res = resolutions[t.order];
             const override = modeOverrides[t.order];
             const effectiveModeId = override || res?.modeId || '';
             const preview = result.blocks[t.order];
-            const broken = !effectiveModeId;
+            const needsMode = t.kind === 'task' || !!t.modeRef;
+            const broken = needsMode && !effectiveModeId;
             return (
               <div
                 key={t.order}
@@ -252,8 +255,13 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                 style={broken ? undefined : { borderColor: border }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold truncate" style={{ color: currentTheme.textPrimary }}>
-                    {t.title || <span className="opacity-50">(untitled)</span>}
+                  <span className="min-w-0 flex items-center gap-2">
+                    <span className="text-xs font-bold truncate" style={{ color: currentTheme.textPrimary }}>
+                      {t.title || <span className="opacity-50">(untitled)</span>}
+                    </span>
+                    <span className="text-[9px] uppercase font-bold tracking-wide opacity-60 shrink-0" style={{ color: currentTheme.textSecondary }}>
+                      {t.kind}
+                    </span>
                   </span>
                   <span className="flex items-center space-x-1 shrink-0" title="Fix the event time without editing the file">
                     <input
@@ -285,7 +293,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                 </div>
                 <div className="flex items-center space-x-2">
                   <span className="text-[11px] shrink-0" style={{ color: currentTheme.textSecondary }}>
-                    Mode
+                    Mode{t.kind === 'task' ? '' : ' (optional)'}
                   </span>
                   <select
                     value={effectiveModeId}

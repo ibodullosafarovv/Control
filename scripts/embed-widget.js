@@ -21,6 +21,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export default async function afterPack(context) {
+  // WidgetKit only exists on macOS; Windows/Linux packaging must not try to
+  // locate or codesign a .appex.
+  if (context.electronPlatformName !== 'darwin' || process.platform !== 'darwin') {
+    console.log('[embed-widget] skipped (not a macOS build)');
+    return;
+  }
+
   const appOutDir = context.appOutDir; // e.g. release/mac-arm64
   const appName = context.packager.appInfo.productFilename; // "Control"
 

@@ -3,9 +3,9 @@ import {
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2, 
   Clock, CheckCircle2, ArrowLeft, RefreshCw, Sparkles, X, Edit3,
   CalendarCheck, ListPlus, Flame, MoveRight, PanelLeft, Check, FolderSync,
-  Layers, Target, FileText
+  Layers, Target, FileText, Bell
 } from 'lucide-react';
-import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, DayPlan, GoogleCalendarConfig, TaskItem, ObsidianConfig } from '../types';
+import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, GoogleCalendarConfig, TaskItem, ObsidianConfig } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
@@ -29,10 +29,13 @@ import {
   toLocalDateStr,
 } from '../services/calendarGrid';
 import { useGoogleSyncStatus } from '../services/googleSync';
-import { clampCycles, fitCyclesToDuration, sessionWallMinutes } from '../services/sessionFlow';
+import { clampCycles, fitCyclesToDuration, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES } from '../services/sessionFlow';
 import { DayPlanMarkdownView } from './DayPlanMarkdownView';
 import { groupModesByFolder } from '../services/modeFolders';
-import { ModeViewToggle, useModeViewPref } from './ModeViewToggle';
+import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
+import { ModeViewToggle } from './ModeViewToggle';
+import { useModeViewPref } from './useModeViewPref';
+import { usePlannerBlocks } from '../features/planner/usePlannerBlocks';
 
 interface PlannerViewProps {
   modes: StudyMode[];
@@ -50,19 +53,6 @@ interface PlannerViewProps {
   theme: ThemeId;
   onObsidianSynced?: (at: string) => void;
   dailyGoalMinutes?: number;
-}
-
-/** Fields mirrored to Google Calendar — used to detect real block edits. */
-function calendarFieldsUnchanged(a: ScheduleBlock, b: ScheduleBlock): boolean {
-  return (
-    (a.modeName || '') === (b.modeName || '') &&
-    a.date === b.date &&
-    a.startTime === b.startTime &&
-    a.endTime === b.endTime &&
-    !!a.allDay === !!b.allDay &&
-    (a.description || '') === (b.description || '') &&
-    (a.location || '') === (b.location || '')
-  );
 }
 
 // Format 24h HH:mm to Apple-style 12h "9 AM" or "9:30 AM"
@@ -229,8 +219,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     };
   }, []);
 
-  const existingPlan = plans[selectedDate];
-  const [blocks, setBlocks] = useState<ScheduleBlock[]>(existingPlan?.blocks || []);
+  const { blocks, persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate, onSavePlan });
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   // Google Calendar sync chip (status lives in the main process)
@@ -261,8 +250,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [blockStartTime, setBlockStartTime] = useState('09:00');
   const [blockEndTime, setBlockEndTime] = useState('10:00');
   const [blockModeId, setBlockModeId] = useState<string>('');
+  const [blockKind, setBlockKind] = useState<ScheduleBlockKind>('task');
   const [blockCycles, setBlockCycles] = useState<number>(1);
-  const [selectedTaskId, setSelectedTaskId] = useState<string>('');
 
   // Schedule-cycles modal: split one task into per-cycle planner blocks, each
   // individually movable, each linked back to the task.
@@ -339,44 +328,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
   }, [hourHeight]);
 
-  // Sync state when selectedDate changes
+  // Keep the mini month following date navigation.
   useEffect(() => {
-    const p = plans[selectedDate];
-    setBlocks(p?.blocks || []);
     setMiniCalendarMonth(new Date(selectedDate + 'T00:00:00'));
-  }, [selectedDate, plans]);
-
-  // Persist blocks for a specific date to DayPlan.
-  // Blocks whose calendar-relevant content changed get a fresh updatedAt —
-  // the Google Calendar sync engine uses it to decide when a historical
-  // (pre-connect) event was explicitly edited by the user.
-  const persistBlocksForDate = (date: string, updatedBlocks: ScheduleBlock[]) => {
-    const plan = plans[date];
-    const prevBlocks = plan?.blocks || (date === selectedDate ? blocks : []);
-    const prevById = new Map(prevBlocks.map((b) => [b.id, b]));
-    const nowIso = new Date().toISOString();
-    const stampedBlocks = updatedBlocks.map((b) => {
-      const prev = prevById.get(b.id);
-      if (prev && calendarFieldsUnchanged(prev, b)) return b;
-      return {
-        ...b,
-        createdAt: prev?.createdAt ?? b.createdAt ?? nowIso,
-        updatedAt: nowIso,
-      };
-    });
-    const updatedPlan: DayPlan = {
-      date,
-      goals: plan?.goals || [],
-      timeWindows: plan?.timeWindows || [],
-      blocks: stampedBlocks,
-      isApproved: true,
-      updatedAt: nowIso,
-    };
-    if (date === selectedDate) {
-      setBlocks(stampedBlocks);
-    }
-    onSavePlan(date, updatedPlan);
-  };
+  }, [selectedDate]);
 
   // ── Drag & drop (move / resize / create / Alt-copy) ──────────────────────
   // Pointer-based: press-and-hold slightly, then drag. A plain click (no
@@ -472,8 +427,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       return { ...b, startTime, endTime, workDuration: wall, breakDuration: 0 };
     }
     const mode = modes.find((m) => m.id === b.modeId);
-    const w = Math.max(1, b.workDuration || mode?.workDuration || 25);
-    const brk = Math.max(0, b.breakDuration ?? mode?.breakDuration ?? 5);
+    const task = b.taskId ? tasks?.find((t) => t.id === b.taskId) : null;
+    const w = Math.max(1, b.workDuration || resolveTaskWorkMinutes(task, undefined, mode?.workDuration));
+    const brk = Math.max(0, b.breakDuration ?? resolveTaskBreakMinutes(task, undefined, mode?.breakDuration));
     const dur = Math.max(0, (eH * 60 + eM) - (sH * 60 + sM));
     const cycles = fitCyclesToDuration(dur, w, brk);
     const wall = sessionWallMinutes(w, brk, cycles);
@@ -551,11 +507,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setBlockDate(date);
     setBlockStartTime(minutesToHHMM(start));
     setBlockEndTime(minutesToHHMM(end));
-    // Planning never forces a mode: a fresh block is a plain time block unless
-    // the user deliberately picks a mode tile below.
+    // Planning never forces a mode: a fresh block is a plain task unless the
+    // user deliberately picks a mode tile below. Event/reminder can be chosen
+    // in the modal when the entry should not enter the task queue.
     setBlockModeId('');
+    setBlockKind('task');
     setBlockCycles(1);
-    setSelectedTaskId('');
     setIsEditModalOpen(true);
   };
 
@@ -819,8 +776,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setBlockStartTime(block.startTime);
     setBlockEndTime(block.endTime);
     setBlockModeId(block.modeId);
+    setBlockKind(blockKindOf(block));
     setBlockCycles(block.cycles || 1);
-    setSelectedTaskId('');
     setIsEditModalOpen(true);
   };
 
@@ -835,38 +792,56 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const handleSaveModalBlock = () => {
     const chosenMode = modes.find((m) => m.id === blockModeId);
     const noMode = !chosenMode;
-    const finalTitle = blockTitle.trim() || chosenMode?.name || 'Planned block';
+    const isTaskEntry = blockKind === 'task';
+    const finalTitle =
+      blockTitle.trim() ||
+      chosenMode?.name ||
+      (blockKind === 'reminder' ? 'Reminder' : blockKind === 'event' ? 'Event' : 'Planned task');
     const targetDate = blockDate || selectedDate;
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
     const editingBlock = editingBlockId ? targetDateBlocks.find((b) => b.id === editingBlockId) : null;
-    const isCycleBlock = !!editingBlock?.taskId;
+    const isCycleBlock = isTaskEntry && !!editingBlock?.taskId;
 
-    const cycles = isCycleBlock ? 1 : noMode ? 1 : clampCycles(blockCycles, 1);
+    const cycles = !isTaskEntry ? 1 : isCycleBlock ? 1 : noMode ? 1 : clampCycles(blockCycles, 1);
     const isChill = !!chosenMode?.isChillMode;
-    const multi = !noMode && cycles > 1 && !isChill;
-    // The calendar event is the WALL interval [start,end). With no mode it is
-    // just that range (no timer). With a mode, a single cycle is honest
-    // (work = exactly the planned length, so the timer matches the estimate);
-    // multi-cycle blocks adopt the mode's shape so plan and timer agree.
+    const multi = isTaskEntry && !noMode && cycles > 1 && !isChill;
+    // The calendar event is the WALL interval [start,end). With no mode (or a
+    // calendar-only entry) it is just that range (no timer). With a mode, a
+    // single cycle is honest (work = exactly the planned length, so the timer
+    // matches the estimate); multi-cycle blocks adopt the mode's shape so
+    // plan and timer agree.
     const singleWall = Math.max(1, hhmmToMinutes(blockEndTime) - hhmmToMinutes(blockStartTime));
-    const workDuration = noMode ? 0 : multi ? chosenMode!.workDuration : singleWall;
-    const breakDuration = noMode ? 0 : multi ? chosenMode!.breakDuration : 0;
+    const editingTask = editingBlock?.taskId ? tasks?.find((t) => t.id === editingBlock.taskId) : null;
+    const workDuration = !isTaskEntry || noMode
+      ? 0
+      : multi
+        ? resolveTaskWorkMinutes(editingTask, undefined, chosenMode!.workDuration)
+        : singleWall;
+    const breakDuration = !isTaskEntry || noMode
+      ? 0
+      : multi
+        ? resolveTaskBreakMinutes(editingTask, undefined, chosenMode!.breakDuration)
+        : 0;
     const wall = multi ? sessionWallMinutes(workDuration, breakDuration, cycles) : singleWall;
     const effectiveEnd = multi
       ? minutesToHHMM(Math.min(24 * 60 - 1, hhmmToMinutes(blockStartTime) + wall))
       : blockEndTime;
 
     // Preserve a template's timer-off rest block when its mode is unchanged;
-    // switching a free block to a mode turns the timer back on.
+    // switching a free block to a mode turns the timer back on. Calendar-only
+    // entries never run a timer.
     const editingHadMode = !!editingBlock?.modeId;
-    const timerEnabled = noMode
+    const timerEnabled = !isTaskEntry
       ? false
-      : editingHadMode
-        ? editingBlock?.timerEnabled
-        : undefined;
+      : noMode
+        ? false
+        : editingHadMode
+          ? editingBlock?.timerEnabled
+          : undefined;
 
     const modeFields = {
+      kind: blockKind,
       modeId: chosenMode?.id || '',
       modeName: finalTitle,
       modeIcon: chosenMode?.icon || '',
@@ -917,17 +892,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const editorMode = modes.find((m) => m.id === blockModeId);
   const editorIsChill = !!editorMode?.isChillMode;
 
+  const editorTask = editingBlockId ? blocks.find((b) => b.id === editingBlockId)?.taskId : undefined;
+  const editorTaskItem = editorTask ? tasks?.find((t) => t.id === editorTask) : null;
+  const editorWorkMinutes = resolveTaskWorkMinutes(editorTaskItem, undefined, editorMode?.workDuration);
+  const editorBreakMinutes = resolveTaskBreakMinutes(editorTaskItem, undefined, editorMode?.breakDuration);
+
   const editorEndForCycles = (startTime: string, cycles: number): string => {
-    const w = Math.max(1, editorMode?.workDuration ?? 25);
-    const b = Math.max(0, editorMode?.breakDuration ?? 5);
+    const w = editorWorkMinutes;
+    const b = editorBreakMinutes;
     return minutesToHHMM(
       Math.min(24 * 60 - 1, hhmmToMinutes(startTime) + sessionWallMinutes(w, b, Math.max(1, cycles)))
     );
   };
 
   const editorCyclesForRange = (startTime: string, endTime: string): number => {
-    const w = Math.max(1, editorMode?.workDuration ?? 25);
-    const b = Math.max(0, editorMode?.breakDuration ?? 5);
+    const w = editorWorkMinutes;
+    const b = editorBreakMinutes;
     return fitCyclesToDuration(Math.max(0, hhmmToMinutes(endTime) - hhmmToMinutes(startTime)), w, b);
   };
 
@@ -939,11 +919,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const handleEditorStartChange = (value: string) => {
     setBlockStartTime(value);
-    if (editorMode && blockCycles > 1 && !editorIsChill) setBlockEndTime(editorEndForCycles(value, blockCycles));
+    if (blockKind === 'task' && editorMode && blockCycles > 1 && !editorIsChill) {
+      setBlockEndTime(editorEndForCycles(value, blockCycles));
+    }
   };
 
   const handleEditorEndChange = (value: string) => {
-    if (editorMode && blockCycles > 1 && !editorIsChill) {
+    if (blockKind === 'task' && editorMode && blockCycles > 1 && !editorIsChill) {
       const next = editorCyclesForRange(blockStartTime, value);
       setBlockCycles(next);
       setBlockEndTime(editorEndForCycles(blockStartTime, next));
@@ -954,10 +936,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const handleEditorModeChange = (modeId: string) => {
     setBlockModeId(modeId);
+    if (blockKind !== 'task') return;
     const m = modes.find((x) => x.id === modeId);
     if (m && !m.isChillMode && blockCycles > 1) {
-      const w = Math.max(1, m.workDuration);
-      const b = Math.max(0, m.breakDuration);
+      const task = editingBlockId ? blocks.find((b) => b.id === editingBlockId)?.taskId : undefined;
+      const taskItem = task ? tasks?.find((t) => t.id === task) : null;
+      const w = resolveTaskWorkMinutes(taskItem, undefined, m.workDuration);
+      const b = resolveTaskBreakMinutes(taskItem, undefined, m.breakDuration);
       setBlockEndTime(
         minutesToHHMM(Math.min(24 * 60 - 1, hhmmToMinutes(blockStartTime) + sessionWallMinutes(w, b, blockCycles)))
       );
@@ -968,11 +953,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     e.stopPropagation();
     // S-13: confirm downstream effects instead of silent delete.
     const bits: string[] = [];
+    const kind = blockKindOf(block);
     if (block.googleCalendarEventId) bits.push('linked Google event');
-    if (block.timerEnabled !== false) bits.push('scheduled auto-run');
-    if (block.taskId) bits.push('its link to the task cycle');
-    else bits.push('mirrored task');
-    if (!confirm(`Delete "${block.modeName}" (${block.startTime}–${block.endTime})?\n\nThis also removes: ${bits.join(', ')}. Completed mirrored tasks are kept.`)) return;
+    if (kind === 'task' && block.timerEnabled !== false) bits.push('scheduled auto-run');
+    if (kind === 'reminder') bits.push('its reminder notification');
+    if (kind === 'task') {
+      if (block.taskId) bits.push('its link to the task cycle');
+      else bits.push('mirrored task');
+    }
+    const suffix = bits.length ? ` This also removes ${bits.join(', ')}.` : '';
+    const keepNote = kind === 'task' ? ' Completed mirrored tasks are kept.' : '';
+    if (!confirm(`Delete "${block.modeName}" (${block.startTime}–${block.endTime})?${suffix}${keepNote}`)) return;
     const targetDate = block.date || selectedDate;
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
@@ -1107,7 +1098,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const taskMode = task.modeId ? modes.find((m) => m.id === task.modeId) : undefined;
     // "Estimated time" of the task: its estimate, else the mode's wall, else 45.
     const estimate = task.estimateMinutes && task.estimateMinutes > 0 ? task.estimateMinutes : undefined;
-    const duration = estimate ?? taskMode?.workDuration ?? 45;
+    const duration = estimate ?? resolveTaskWorkMinutes(task, undefined, taskMode?.workDuration);
     const plan = taskCyclePlan(task);
 
     // Find first free slot after 09:00 as the suggested first cycle start.
@@ -1128,7 +1119,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     // free-form block by default; picking a mode opts into cycles + timer.
     setCycleModalModeId(taskMode?.id || '');
     setCycleModalCount(Math.max(1, plan.remaining));
-    setCycleModalGap(Math.max(0, taskMode?.breakDuration ?? 7));
+    setCycleModalGap(resolveTaskBreakMinutes(task, undefined, taskMode?.breakDuration));
     setCycleModalDuration(duration);
     setCycleModalStart(minutesToHHMM(candidateStartMins));
   };
@@ -1160,6 +1151,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         date: selectedDate,
         startTime: minutesToHHMM(start),
         endTime: minutesToHHMM(end),
+        kind: 'task',
         modeId: '',
         modeName: stripDateSuffix(task.title),
         modeIcon: '',
@@ -1183,7 +1175,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     const plan = taskCyclePlan(task);
     const count = Math.max(1, Math.min(12, cycleModalCount));
-    const work = Math.max(1, taskMode.workDuration);
+    const work = resolveTaskWorkMinutes(task, undefined, taskMode.workDuration);
     const gap = Math.max(0, cycleModalGap);
     let cursor = hhmmToMinutes(cycleModalStart);
 
@@ -1196,6 +1188,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       newBlocks.push({
         id: `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         date: selectedDate,
+        kind: 'task',
         startTime: minutesToHHMM(cursor),
         endTime: minutesToHHMM(endMins),
         modeId: taskMode.id,
@@ -1203,8 +1196,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           plan.total > 1
             ? `${stripDateSuffix(task.title)} · Cycle ${idx}/${plan.total}`
             : stripDateSuffix(task.title),
-        modeIcon: taskMode.icon,
-        modeColor: taskMode.color,
+        modeIcon: taskMode.icon || 'Shield',
+        modeColor: taskMode.color || '#38bdf8',
         // One honest cycle per block: the event spans exactly the work block.
         workDuration: work,
         breakDuration: 0,
@@ -1238,7 +1231,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const handleSyncToObsidian = async () => {
     if (!obsidianConfig || !obsidianConfig.vaultPath) {
       setSyncFeedback({
-        message: 'Obsidian sync folder is not set. Configure it in Preferences (⌘,).',
+        message: 'Obsidian sync folder is not set. Configure it in Settings.',
         type: 'info',
       });
       return;
@@ -1276,7 +1269,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       return acc + Math.max(0, (eH * 60 + eM) - (sH * 60 + sM));
     }, 0);
   }, [blocks]);
-  const totalControlMinutesScheduled = totalWallMinutesScheduled;
   const totalWorkMinutesScheduled = useMemo(() => {
     return blocks.reduce((acc, b) => acc + (b.cycles || 1) * (b.workDuration || 0), 0);
   }, [blocks]);
@@ -1376,12 +1368,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const allDayBlocks = useMemo(() => visibleBlocks.filter((b) => b.allDay), [visibleBlocks]);
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden select-none motion-blur-in">
+    <div data-onboarding-target="planner-board" className="flex-1 flex flex-col h-full overflow-hidden select-none motion-blur-in">
       {/* =========================================================================
           APPLE CALENDAR TOP TOOLBAR
           ========================================================================= */}
       <div 
-        className="px-6 py-2.5 border-b flex items-center justify-between z-20 liquid-glass shrink-0"
+        className="window-drag-region px-6 py-2.5 border-b flex items-center justify-between z-20 liquid-glass shrink-0"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)' }}
       >
         {/* Left: Back button + Sidebar toggle + Date Controls */}
@@ -1401,7 +1393,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               isSidebarOpen ? 'bg-sky-500/15 text-sky-400 border-sky-500/30' : 'liquid-glass hover:bg-white/10'
             }`}
             style={{ color: isSidebarOpen ? undefined : currentTheme.textSecondary }}
-            title="Toggle Calendar Sidebar (⌘⌥S)"
+            title="Toggle Calendar Sidebar"
           >
             <PanelLeft className="w-4 h-4" />
           </button>
@@ -1528,7 +1520,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <Clock className="w-3.5 h-3.5 text-sky-400" />
             <span title={`Wall ${totalWallMinutesScheduled}m (control work ${totalWorkMinutesScheduled}m + breaks/gaps)`}>{Math.round(totalWallMinutesScheduled / 60 * 10) / 10}h wall · {Math.round(totalWorkMinutesScheduled / 60 * 10) / 10}h work</span>
             <span className="opacity-40">·</span>
-            <span>{blocks.length} {blocks.length === 1 ? 'session' : 'sessions'}</span>
+            <span>{blocks.length} {blocks.length === 1 ? 'entry' : 'entries'}</span>
           </div>
 
           {/* Google Calendar sync status chip */}
@@ -1744,7 +1736,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         className="text-[10px] font-mono opacity-60"
                         style={{ color: currentTheme.textSecondary }}
                       >
-                        {mode.workDuration}m
+                        {mode.blocklist.length + (mode.blockedApps?.length || 0)} blocked
                       </span>
                     </div>
                     </React.Fragment>
@@ -1827,7 +1819,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           className="text-[10px] font-mono block opacity-60"
                           style={{ color: tMode.color || currentTheme.accent }}
                         >
-                          {tMode.name} · {tMode.workDuration}m
+                          {tMode.name} · {tMode.blocklist.length + (tMode.blockedApps?.length || 0)} blocked
                           {(() => {
                             const plan = taskCyclePlan(t);
                             if (plan.total <= 1) return null;
@@ -1843,6 +1835,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                       <button
                         onClick={() => handleScheduleTask(t)}
+                        data-onboarding-task-id={t.id}
                         className="p-1.5 rounded-xl bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 text-[11px] font-bold transition-all active:scale-90 cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
                         title="Arrange this task's cycles in the day (one movable block per cycle)"
                       >
@@ -1993,6 +1986,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   const height = Math.max(2, Math.min(Math.max(DAY_MIN_EVENT_HEIGHT, naturalHeight), horizonHeight));
 
                   const mode = modes.find((m) => m.id === block.modeId);
+                  const kind = blockKindOf(block);
+                  const canStart = kind === 'task' && block.timerEnabled !== false && !!mode;
                   const blockColor = block.modeColor || mode?.color || currentTheme.accent;
                   const place = dayLayout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
                   const narrow = place.width < 1;
@@ -2052,19 +2047,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (block.timerEnabled === false || !mode) return;
+                                if (!canStart || !mode) return;
                                 onStartBlockInTimer(mode, block);
                               }}
-                              disabled={block.timerEnabled === false || !mode}
+                              disabled={!canStart}
                               className={`p-1 rounded-lg transition-all shadow-sm ${
-                                block.timerEnabled === false
+                                !canStart
                                   ? 'bg-white/5 text-current opacity-30 cursor-not-allowed'
                                   : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 active:scale-90 cursor-pointer'
                               }`}
                               title={
-                                block.timerEnabled === false
-                                  ? 'Timer is disabled for this session (template setting)'
-                                  : 'Start Control Session Now'
+                                kind !== 'task'
+                                  ? 'Calendar-only entry — no timer runs'
+                                  : block.timerEnabled === false
+                                    ? 'Timer is disabled for this session (template setting)'
+                                    : 'Start Control Session Now'
                               }
                             >
                               <Play className="w-2.5 h-2.5 fill-current" />
@@ -2083,8 +2080,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center space-x-1.5">
-                            {block.modeIcon || mode ? (
-                              <DynamicIcon name={block.modeIcon || mode!.icon} className="w-3.5 h-3.5" style={{ color: blockColor }} />
+                            {kind === 'reminder' ? (
+                              <Bell className="w-3.5 h-3.5 shrink-0" style={{ color: blockColor }} />
+                            ) : kind === 'event' ? (
+                              <CalendarIcon className="w-3.5 h-3.5 shrink-0" style={{ color: blockColor }} />
+                            ) : block.modeIcon || mode ? (
+                              <DynamicIcon name={block.modeIcon || mode!.icon || 'Shield'} className="w-3.5 h-3.5" style={{ color: blockColor }} />
                             ) : (
                               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: blockColor }} />
                             )}
@@ -2108,19 +2109,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (block.timerEnabled === false || !mode) return;
+                              if (!canStart || !mode) return;
                               onStartBlockInTimer(mode, block);
                             }}
-                            disabled={block.timerEnabled === false || !mode}
+                            disabled={!canStart}
                             className={`p-1.5 rounded-xl transition-all shadow-sm ${
-                              block.timerEnabled === false
+                              !canStart
                                 ? 'bg-white/5 text-current opacity-30 cursor-not-allowed'
                                 : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 active:scale-90 cursor-pointer'
                             }`}
                             title={
-                              block.timerEnabled === false
-                                ? 'Timer is disabled for this session (template setting)'
-                                : 'Start Control Session Now'
+                              kind !== 'task'
+                                ? 'Calendar-only entry — no timer runs'
+                                : block.timerEnabled === false
+                                  ? 'Timer is disabled for this session (template setting)'
+                                  : 'Start Control Session Now'
                             }
                           >
                             <Play className="w-3 h-3 fill-current" />
@@ -2146,11 +2149,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               color: blockColor,
                             }}
                           >
-                            {block.cycleIndex != null
-                              ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' ✓' : ''}`
-                              : mode
-                                ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
-                                : 'Planned time'}
+                            {kind === 'reminder'
+                              ? 'Reminder'
+                              : kind === 'event'
+                                ? 'Event'
+                                : block.cycleIndex != null
+                                  ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' ✓' : ''}`
+                                  : mode
+                                    ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
+                                    : 'Planned task'}
                           </span>
                         </div>
                       )}
@@ -2565,7 +2572,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         const plan = taskCyclePlan(task);
         const m = modes.find((x) => x.id === cycleModalModeId);
         const noMode = !m;
-        const work = Math.max(1, m?.workDuration ?? 25);
+        const work = resolveTaskWorkMinutes(task, undefined, m?.workDuration);
         const count = Math.max(1, Math.min(12, cycleModalCount));
         const gap = Math.max(0, cycleModalGap);
         const freeDuration = Math.max(1, Math.min(24 * 60, Math.round(cycleModalDuration) || 60));
@@ -2617,8 +2624,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     ? ` — ${plan.done} of ${plan.total} cycles done, ${Math.max(0, plan.total - plan.done)} left.`
                     : ''}{' '}
                 {noMode
-                  ? 'No mode needed — this is just time on your calendar.'
-                  : 'Each block below is one cycle, linked to the task and movable to its own time.'}
+                  ? 'Calendar time only — no timer.'
+                  : 'Each block is one cycle; drag to reschedule.'}
               </p>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -2637,7 +2644,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </option>
                     {modes.map((mm) => (
                       <option key={mm.id} value={mm.id} className="bg-neutral-900 text-neutral-200">
-                        {mm.name} ({mm.workDuration}m / {mm.breakDuration}m)
+                        {mm.name}
                       </option>
                     ))}
                   </select>
@@ -2790,7 +2797,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="text-sm font-bold tracking-tight"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  {editingBlockId ? 'Edit Control Block' : 'Schedule Control Block'}
+                  {editingBlockId ? 'Edit Day Plan Item' : 'Add to Day Plan'}
                 </h2>
               </div>
               <button 
@@ -2803,16 +2810,60 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </div>
 
             <div className="space-y-3.5">
+              {/* Entry kind: task vs calendar-only event/reminder */}
+              <div>
+                <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
+                  What is this?
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { kind: 'task' as const, label: 'Task', hint: 'Task queue', Icon: CheckCircle2 },
+                    { kind: 'event' as const, label: 'Event', hint: 'Calendar only', Icon: CalendarIcon },
+                    { kind: 'reminder' as const, label: 'Reminder', hint: 'Notification', Icon: Bell },
+                  ]).map(({ kind, label, hint, Icon }) => {
+                    const selected = blockKind === kind;
+                    return (
+                      <button
+                        key={kind}
+                        type="button"
+                        onClick={() => setBlockKind(kind)}
+                        className={`px-2 py-2 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                          selected ? 'bg-sky-500/20 border-sky-500/50 shadow-sm' : 'liquid-glass border hover:bg-white/5'
+                        }`}
+                        title={
+                          kind === 'task'
+                            ? 'Appears in Tasks; runs the Control timer and blocking when a mode is chosen.'
+                            : kind === 'event'
+                              ? 'Calendar only — no task, no timer, no notification.'
+                              : 'Sends a reminder notification — no task and no timer.'
+                        }
+                      >
+                        <Icon className="w-3.5 h-3.5" style={{ color: selected ? '#38bdf8' : currentTheme.textSecondary }} />
+                        <span className="text-[11px] font-bold" style={{ color: currentTheme.textPrimary }}>{label}</span>
+                        <span className="text-[9px] font-mono opacity-60" style={{ color: currentTheme.textSecondary }}>{hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] mt-1.5 leading-relaxed" style={{ color: currentTheme.textMuted }}>
+                  {blockKind === 'task'
+                    ? 'Creates a task; pick a mode to run the timer and blocking.'
+                    : blockKind === 'event'
+                      ? 'Calendar only; no task or timer.'
+                      : 'Sends a notification; no task or timer.'}
+                </p>
+              </div>
+
               {/* Event Title */}
               <div>
                 <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                  Control Event Title
+                  Title
                 </label>
                 <input
                   type="text"
                   value={blockTitle}
                   onChange={(e) => setBlockTitle(e.target.value)}
-                  placeholder="e.g. Proofs & Problem Set, SAT Reading Practice..."
+                  placeholder={blockKind === 'event' ? 'e.g. Dentist, Team meeting…' : blockKind === 'reminder' ? 'e.g. Submit assignment…' : 'e.g. Proofs & Problem Set, SAT Reading Practice...'}
                   className="w-full px-3.5 py-2.5 rounded-2xl liquid-glass-input border text-xs font-semibold outline-none"
                   style={{ color: currentTheme.textPrimary }}
                   autoFocus
@@ -2823,7 +2874,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1 gap-2">
                   <label className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    Control Calendar / Study Mode
+                    {blockKind === 'task' ? 'Control Mode (optional)' : 'Color / Mode (optional)'}
                   </label>
                   <ModeViewToggle view={blockModeView} onChange={setBlockModeView} theme={theme} />
                 </div>
@@ -2882,7 +2933,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             {m.name}
                           </span>
                           <span className="text-[10px] font-mono block opacity-60" style={{ color: currentTheme.textSecondary }}>
-                            {m.workDuration}m / {m.breakDuration}m
+                            {m.blocklist.length + (m.blockedApps?.length || 0)} blocked
                           </span>
                         </div>
                       </button>
@@ -2937,18 +2988,28 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {/* Cycles ↔ duration (R-04): locked together so the planned event
                   can never claim a length the session will not run. Hidden for
                   mode-less blocks, which have no timer at all. */}
-              {!editorMode && (
+              {blockKind === 'task' && !editorMode && (
                 <div className="p-2.5 rounded-xl liquid-glass border text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
                   <span className="font-bold" style={{ color: currentTheme.textPrimary }}>No mode.</span>{' '}
-                  This is just planned time — it shows on the calendar and as a task (without a mode),
-                  but starts no timer and blocks nothing. Set any start and end you like.
+                  This is just planned time — it shows on the calendar and in Tasks, but starts no
+                  timer and blocks nothing. Set any start and end you like.
                 </div>
               )}
-              {editorMode && !editorIsChill && (() => {
+              {blockKind !== 'task' && (
+                <div className="p-2.5 rounded-xl liquid-glass border text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
+                  <span className="font-bold" style={{ color: currentTheme.textPrimary }}>
+                    {blockKind === 'reminder' ? 'Reminder only.' : 'Calendar only.'}
+                  </span>{' '}
+                  {blockKind === 'reminder'
+                    ? 'A native notification is sent before it starts. No task is created and no timer or blocking runs.'
+                    : 'No task is created and no timer or blocking runs. A mode only tints the calendar entry.'}
+                </div>
+              )}
+              {blockKind === 'task' && editorMode && !editorIsChill && (() => {
                 const editingBlk = editingBlockId ? blocks.find((b) => b.id === editingBlockId) : null;
                 const isCycleBlock = !!editingBlk?.taskId;
-                const w = Math.max(1, editorMode?.workDuration ?? 25);
-                const b = Math.max(0, editorMode?.breakDuration ?? 0);
+                const w = editorWorkMinutes;
+                const b = editorBreakMinutes;
                 if (isCycleBlock) {
                   return (
                     <div className="p-2.5 rounded-xl liquid-glass border text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
@@ -2992,8 +3053,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </div>
                     <p className="text-[10px] font-mono leading-relaxed" style={{ color: currentTheme.textMuted }}>
                       {blockCycles > 1
-                        ? `${blockCycles} × ${w}m focus + ${blockCycles - 1} × ${b}m break = ${sessionWallMinutes(w, b, blockCycles)}m. The event is snapped to this exact wall and the timer runs exactly this long.`
-                        : `One honest cycle: the event's ${Math.max(1, hhmmToMinutes(blockEndTime) - hhmmToMinutes(blockStartTime))}m is one control block — no trailing break. The timer runs exactly this long.`}
+                        ? `${blockCycles} × ${w}m focus + ${blockCycles - 1} × ${b}m break = ${sessionWallMinutes(w, b, blockCycles)}m.`
+                        : `One cycle: ${Math.max(1, hhmmToMinutes(blockEndTime) - hhmmToMinutes(blockStartTime))}m, no trailing break.`}
                     </p>
                   </div>
                 );
