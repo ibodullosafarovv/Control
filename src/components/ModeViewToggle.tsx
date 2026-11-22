@@ -12,7 +12,7 @@ interface ModeViewToggleProps {
 
 /** Small segmented grid/list switcher matching the app's pill language. */
 export const ModeViewToggle: React.FC<ModeViewToggleProps> = ({ view, onChange, theme }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const btn = (active: boolean) =>
     `p-1.5 rounded-lg transition-all cursor-pointer ${

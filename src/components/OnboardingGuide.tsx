@@ -55,7 +55,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
   onFinish,
   onClose,
 }) => {
-  const colors = THEMES[theme] || THEMES.serika;
+  const colors = THEMES[theme];
   const content = CONTENT[step];
   const Icon = content.icon;
 

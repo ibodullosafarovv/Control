@@ -1,12 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { THEMES } from '../styles/themes';
 import { shortcutLabel } from '../services/platform';
-import type { ThemeId } from '../types';
-
-const VALID_THEMES = new Set<string>([
-  'moder', 'soft_paper', 'lavender', 'matcha', 'sunset', 'abyss', 'paper',
-  'serika', 'carbon', 'nord', 'emerald', 'dracula', 'mocha',
-]);
+import { normalizeThemeId } from '../services/themeId';
 
 /**
  * Standalone quick-capture window (opened with ?capture=1 from the global
@@ -20,10 +15,8 @@ export const QuickCapture: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
-  const themeParam = new URLSearchParams(window.location.search).get('theme');
-  const themeId: ThemeId =
-    themeParam && VALID_THEMES.has(themeParam) ? (themeParam as ThemeId) : 'serika';
-  const t = THEMES[themeId] || THEMES.serika;
+  const themeId = normalizeThemeId(new URLSearchParams(window.location.search).get('theme'));
+  const t = THEMES[themeId];
 
   useEffect(() => {
     areaRef.current?.focus();

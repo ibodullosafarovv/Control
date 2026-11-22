@@ -49,7 +49,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   onBackToLauncher,
   theme,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const folders = modeFolders || [];
   const folderNameById = new Map(folders.map((f) => [f.id, f.name]));

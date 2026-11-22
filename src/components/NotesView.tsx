@@ -68,7 +68,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   onOpenAll,
   theme,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const folders = noteFolders || [];
   const modeNameById = new Map(modes.map((m) => [m.id, m.name]));

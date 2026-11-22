@@ -104,7 +104,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onObsidianSynced,
   dailyGoalMinutes = 120,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   // Folder-grouped mode ordering shared by the checklist and block selector.

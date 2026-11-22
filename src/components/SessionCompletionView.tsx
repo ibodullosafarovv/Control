@@ -17,9 +17,9 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
   onReturnToLauncher,
   onViewHistory,
   onViewTasks,
-  theme = 'serika',
+  theme = 'dark',
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const totalTasks = session.tasksTotal || 0;

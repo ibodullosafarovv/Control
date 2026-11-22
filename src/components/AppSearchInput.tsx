@@ -22,7 +22,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
   onSelectApp,
   onSelectDomain,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<BlockSearchResult>({ apps: [], domains: [] });

@@ -5,6 +5,7 @@ import { repairBlocklist } from './domains';
 import { isBreakTitle } from './scheduleTemplates';
 import type { ActivitySample, DistractionEvent, ControlSession, Note, NoteFolder } from '../types';
 import { migrateLegacyFieldNames } from './legacyFields';
+import { normalizeThemeId } from './themeId';
 
 const ACTIVITY_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ACTIVITY_SAMPLES = 3000;
@@ -250,7 +251,7 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
   const normalized: ControlAppData = {
     ...INITIAL_APP_DATA,
     ...raw,
-    settings: { ...INITIAL_APP_DATA.settings, ...(raw.settings || {}) },
+    settings: { ...INITIAL_APP_DATA.settings, ...raw.settings, theme: normalizeThemeId(raw.settings?.theme) },
     modes: dropOrphanFolderIds(rawModes, modeFolders),
     modeFolders,
     activitySamples: sanitizeActivitySamples(

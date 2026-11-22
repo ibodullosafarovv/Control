@@ -64,7 +64,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   obsidianConfig,
   onObsidianSynced,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [isSyncingObsidian, setIsSyncingObsidian] = useState(false);

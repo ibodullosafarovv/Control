@@ -29,7 +29,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
   theme,
   activeSessionName,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   // Random quote per opening

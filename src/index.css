@@ -109,16 +109,11 @@
 [data-section="modes"] { --section-accent: var(--control-modes-accent); }
 [data-section="notes"] { --section-accent: var(--control-notes-accent); }
 
-.control-workspace {
-  --workspace-accent: var(--section-accent, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--workspace-accent) 9%, transparent), transparent 200px);
-}
-
 .control-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  min-height: 52px;
+  min-height: 50px;
   padding-inline: 14px;
   -webkit-app-region: drag;
 }
@@ -807,4 +802,4 @@
 
 .control-integration-tabs { display:flex; gap:8px; flex-wrap:wrap; }
 .control-integration-tabs button { padding:8px 12px; border:1px solid var(--control-border); border-radius:10px; color:var(--control-secondary); font-size:13px; cursor:pointer; }
-.control-integration-tabs button[aria-current] { background:var(--control-accent); color:var(--control-on-accent); }
+.control-integration-tabs button:is([aria-current], [aria-pressed="true"]) { background:var(--control-accent); color:var(--control-on-accent); }

@@ -94,7 +94,7 @@ function makeData(blocks: ScheduleBlock[], enabled = true): ControlAppData {
     tasks: [],
     activeSession: null,
     settings: {
-      theme: 'serika', soundEnabled: true, soundVolume: 0.5, launchAtLogin: false,
+      theme: 'dark', soundEnabled: true, soundVolume: 0.5, launchAtLogin: false,
       autoStartBreaks: true, autoStartWork: true, defaultModeId: 'm1',
       blockingEnabled: false, blockingStrategy: 'none',
       googleCalendar: { connected: false, calendarId: 'primary' },

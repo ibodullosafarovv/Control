@@ -96,6 +96,19 @@ describe('privileged payloads', () => {
     expect(contracts['control:saveQuickNote'].accepts(['x'.repeat(20_001)])).toBe(false);
   });
 
+  it.each([
+    ['moder', 'light'],
+    ['paper', 'light'],
+    ['serika', 'dark'],
+    ['dracula', 'dark'],
+  ])('migrates the %s palette to %s before validating the snapshot', (before, after) => {
+    const legacy = { ...INITIAL_APP_DATA, settings: { ...INITIAL_APP_DATA.settings, theme: before } };
+    const data = decodeStore(legacy);
+    expect(data?.settings.theme).toBe(after);
+    expect(data?.tasks).toEqual(legacy.tasks);
+    expect(contracts['control:saveData'].accepts([data])).toBe(true);
+  });
+
   it('validates a snapshot after legacy migrations and before accepting a save', () => {
     const data = structuredClone(INITIAL_APP_DATA);
     expect(contracts['control:saveData'].accepts([data])).toBe(true);

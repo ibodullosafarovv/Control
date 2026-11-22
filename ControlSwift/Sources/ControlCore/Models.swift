@@ -602,7 +602,7 @@ public struct UserSettings: Codable, Hashable {
     public var autoExecute: AutoExecuteConfig?
 
     public init(todayPriority: TodayPriority? = nil, userName: String = "", setupCompleted: Bool = false,
-                theme: String = "serika", soundEnabled: Bool = true, soundVolume: Double = 0.7,
+                theme: String = "dark", soundEnabled: Bool = true, soundVolume: Double = 0.7,
                 launchAtLogin: Bool = true, autoStartBreaks: Bool = true, autoStartWork: Bool = false,
                 defaultModeId: String = "mode-deep-work", blockingEnabled: Bool = true,
                 blockingStrategy: String = "dynamic_hosts", dailyGoalMinutes: Int = 120,
@@ -610,7 +610,7 @@ public struct UserSettings: Codable, Hashable {
                 obsidian: ObsidianConfig? = nil, minimalModeOnControl: Bool = true,
                 reducedMotion: Bool = false, dyslexicFont: Bool = false, autoExecute: AutoExecuteConfig? = nil) {
         self.todayPriority = todayPriority; self.userName = userName; self.setupCompleted = setupCompleted
-        self.theme = theme; self.soundEnabled = soundEnabled; self.soundVolume = soundVolume
+        self.theme = Self.canonicalTheme(theme); self.soundEnabled = soundEnabled; self.soundVolume = soundVolume
         self.launchAtLogin = launchAtLogin; self.autoStartBreaks = autoStartBreaks; self.autoStartWork = autoStartWork
         self.defaultModeId = defaultModeId; self.blockingEnabled = blockingEnabled
         self.blockingStrategy = blockingStrategy; self.dailyGoalMinutes = dailyGoalMinutes
@@ -619,12 +619,19 @@ public struct UserSettings: Codable, Hashable {
         self.dyslexicFont = dyslexicFont; self.autoExecute = autoExecute
     }
 
+    private static func canonicalTheme(_ value: String) -> String {
+        switch value {
+        case "light", "moder", "soft_paper", "lavender", "matcha", "paper": return "light"
+        default: return "dark"
+        }
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         todayPriority = c.optional(.todayPriority)
         userName = c.string(.userName)
         setupCompleted = c.value(.setupCompleted, false)
-        theme = c.string(.theme, "serika")
+        theme = Self.canonicalTheme(c.string(.theme))
         soundEnabled = c.value(.soundEnabled, true)
         soundVolume = c.value(.soundVolume, 0.7)
         launchAtLogin = c.value(.launchAtLogin, true)
@@ -889,7 +896,7 @@ public enum DefaultData {
     }
 
     public static var settings: UserSettings {
-        UserSettings(userName: "", setupCompleted: false, theme: "serika", soundEnabled: true,
+        UserSettings(userName: "", setupCompleted: false, theme: "dark", soundEnabled: true,
                      soundVolume: 0.7, launchAtLogin: true, autoStartBreaks: true, autoStartWork: false,
                      defaultModeId: "mode-deep-work", blockingEnabled: true,
                      blockingStrategy: "dynamic_hosts", dailyGoalMinutes: 120,

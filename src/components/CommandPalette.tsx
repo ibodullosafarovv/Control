@@ -22,7 +22,7 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  category: 'Modes' | 'Navigation' | 'Themes' | 'Tasks' | 'Actions';
+  category: 'Modes' | 'Navigation' | 'Appearance' | 'Tasks' | 'Actions';
   title: string;
   subtitle?: string;
   icon: React.ReactNode;
@@ -41,7 +41,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onStartSession,
   onAddTask,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [query, setQuery] = useState('');
@@ -132,17 +132,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       badge: 'Launch',
     })),
 
-    // 3. Themes
+    // 3. Appearance
     ...Object.values(THEMES).map((t) => ({
       id: `theme-${t.id}`,
-      category: 'Themes' as const,
-      title: `Switch Theme: ${t.name}`,
+      category: 'Appearance' as const,
+      title: `Use ${t.name} Appearance`,
       icon: t.isDark ? <Moon className="w-4 h-4 text-sky-400" /> : <Sun className="w-4 h-4 text-amber-500" />,
       action: () => {
         onChangeTheme(t.id);
         onClose();
       },
-      badge: theme === t.id ? 'Active' : 'Theme',
+      badge: theme === t.id ? 'Active' : 'Appearance',
     })),
 
     // 5. Existing Active Tasks
@@ -233,7 +233,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search commands, tasks, or themes…"
+            placeholder="Search commands or tasks…"
             className="flex-1 bg-transparent text-base font-semibold outline-none placeholder-zinc-500"
             style={{ color: currentTheme.textPrimary }}
           />

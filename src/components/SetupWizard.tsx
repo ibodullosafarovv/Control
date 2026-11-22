@@ -34,7 +34,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   initialName = '',
   onDismiss,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const appIcon = isDark ? appIconDark : appIconLight;
   const [step, setStep] = useState(0);

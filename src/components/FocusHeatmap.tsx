@@ -8,7 +8,7 @@ const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 const sameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 
 export function FocusHeatmap({ sessions, theme, goalMinutes }: { sessions: ControlSession[]; theme: ThemeId; goalMinutes: number }) {
-  const colors = THEMES[theme] || THEMES.serika;
+  const colors = THEMES[theme];
   const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }, []);
   const [month, setMonth] = useState(() => monthStart(today));
   const [selected, setSelected] = useState<string | null>(null);

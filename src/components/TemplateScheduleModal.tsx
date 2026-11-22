@@ -56,7 +56,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
 
   const [date, setDate] = useState(initialDate);
   const [startTime, setStartTime] = useState(template.defaultStart || '09:00');

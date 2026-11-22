@@ -56,7 +56,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
 
   const [date, setDate] = useState(initialDate);
   const [variables, setVariables] = useState<Record<string, string>>({});

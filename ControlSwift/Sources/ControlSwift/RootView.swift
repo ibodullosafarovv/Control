@@ -11,7 +11,6 @@ struct RootView: View {
     private var theme: Theme { store.theme }
 
     var body: some View {
-        let accent = theme.sectionAccent(for: store.selectedTab)
         ZStack {
             theme.bgPrimary.ignoresSafeArea()
 
@@ -21,10 +20,6 @@ struct RootView: View {
                         .zIndex(1)
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(alignment: .top) {
-                            LinearGradient(colors: [accent.opacity(0.09), .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 200)
-                        }
                 }
                 .transition(.opacity)
             } else {
@@ -174,7 +169,7 @@ private struct ControlHeader: View {
             }
             .frame(height: geometry.size.height)
         }
-        .frame(height: 52)
+        .frame(height: 50)
     }
 
     private func action(_ icon: String, help: String, perform: @escaping () -> Void) -> some View {
@@ -230,8 +225,8 @@ private struct ControlNavigationPill: View {
                     }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
         .background { selectionPill }
         .coordinateSpace(name: barSpace)
         .onPreferenceChange(NavigationTabFrames.self) { tabFrames = $0 }
@@ -274,7 +269,7 @@ private struct ControlNavigationPill: View {
                 let stretch = abs(verticalTravel) / 12
 
                 Capsule()
-                    .fill(theme.sectionAccent(for: tab).opacity(drag == nil ? 0.18 : 0.23))
+                    .fill(theme.navigationAccent(for: tab).opacity(drag == nil ? 0.22 : 0.28))
                     .frame(width: frame.width * (1 - stretch * 0.10),
                            height: frame.height * (1 + stretch * 0.23))
                     .position(x: center - origin.x, y: frame.midY - origin.y)
@@ -306,7 +301,7 @@ private struct ControlNavigationPill: View {
         return Button { store.selectedTab = tab } label: {
             HStack(spacing: 5) {
                 ReactIcon(name: icon(tab), size: 16)
-                    .foregroundStyle(selected ? theme.sectionAccent(for: tab) : theme.textSecondary)
+                    .foregroundStyle(theme.navigationAccent(for: tab))
                 if showsLabels {
                     Text(tab.title)
                         .font(.system(size: 13, weight: selected ? .semibold : .medium))
@@ -319,7 +314,7 @@ private struct ControlNavigationPill: View {
                 }
             }
             .padding(.horizontal, 9)
-            .frame(height: 32)
+            .frame(height: 30)
             .contentShape(Capsule())
         }
         .buttonStyle(NavigationTabPressStyle(reduceMotion: reduceMotion))

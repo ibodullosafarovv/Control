@@ -36,7 +36,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onBackToTasks,
   theme,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const goalMinutes = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
 

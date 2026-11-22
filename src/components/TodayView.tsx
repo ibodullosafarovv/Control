@@ -22,7 +22,7 @@ interface Props {
 }
 
 export function TodayView({ data, theme, activeSession, isStarting, onNavigate, onPriority, onUpdateTask, onSavePlan, onStart }: Props) {
-  const colors = THEMES[theme] || THEMES.serika;
+  const colors = THEMES[theme];
   const [now, setNow] = useState(new Date());
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
   const date = localDayKey(now);

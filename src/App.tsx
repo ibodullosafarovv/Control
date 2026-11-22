@@ -6,7 +6,6 @@ import {
   Note,
   NoteFolder,
   ControlSession,
-  ThemeId,
   UserSettings,
   DayPlan,
   ActiveSessionState,
@@ -17,6 +16,7 @@ import {
 import { INITIAL_APP_DATA } from './services/defaultData';
 import { storage } from './services/storage';
 import { THEMES } from './styles/themes';
+import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
@@ -70,14 +70,14 @@ export const App: React.FC = () => {
   // Default to tasks powerhouse view
   const [activeTab, setActiveTab] = useState<NavTab>('tasks');
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
-  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'themes' | 'obsidian' | 'calendar' | null>(null);
+  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'appearance' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
     if (!preferencesSection) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreferencesSection(null); };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [preferencesSection]);
-  const [theme, setTheme] = useState<ThemeId>('serika');
+  const theme = data.settings.theme;
 
   const workspaceRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -134,8 +134,6 @@ export const App: React.FC = () => {
       );
       setData(stored);
       plannerMd.setVaultPath(stored.settings.obsidian?.vaultPath || '');
-      const activeTheme = stored.settings.theme || 'serika';
-      setTheme(activeTheme);
       setSelectedLauncherModeId(
         stored.modes.some((m) => m.id === stored.settings.defaultModeId)
           ? stored.settings.defaultModeId
@@ -198,7 +196,7 @@ export const App: React.FC = () => {
   }, []);
 
   // Sync theme mode globally to documentElement for full DOM CSS theme awareness
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   useEffect(() => {
     const mode = currentTheme.isDark ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme-mode', mode);
@@ -1385,7 +1383,6 @@ export const App: React.FC = () => {
 
   const handleSaveSettings = (settings: UserSettings) => {
     updateAndPersistData((prev) => ({ ...prev, settings }));
-    setTheme(settings.theme);
     plannerMd.setVaultPath(settings.obsidian?.vaultPath || '');
   };
 
@@ -1412,10 +1409,8 @@ export const App: React.FC = () => {
   };
 
   const handleImportBackup = (imported: ControlAppData) => {
-    persistData(imported);
-    if (imported.settings?.theme) {
-      setTheme(imported.settings.theme);
-    }
+    const theme = normalizeThemeId(imported.settings.theme);
+    persistData({ ...imported, settings: { ...imported.settings, theme } });
   };
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-7 for Tabs)
@@ -1534,7 +1529,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <main ref={workspaceRef} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
+      <main ref={workspaceRef} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
@@ -1802,7 +1797,6 @@ export const App: React.FC = () => {
             onBackToTasks={() => setActiveTab('tasks')}
             onOpenPlanner={() => setActiveTab('planner')}
             theme={theme}
-            onChangeTheme={setTheme}
           />
         )}
 
@@ -1817,7 +1811,7 @@ export const App: React.FC = () => {
             <Suspense fallback={<WorkspaceLoading />}>
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
-                onBackToTasks={() => setPreferencesSection(null)} onOpenPlanner={() => { setPreferencesSection(null); setActiveTab('planner'); }} theme={theme} onChangeTheme={setTheme} section={preferencesSection} />
+                onBackToTasks={() => setPreferencesSection(null)} onOpenPlanner={() => { setPreferencesSection(null); setActiveTab('planner'); }} theme={theme} section={preferencesSection} />
             </Suspense>
           </div>
         </div>
@@ -1845,10 +1839,7 @@ export const App: React.FC = () => {
         modes={data.modes}
         tasks={data.tasks}
         theme={theme}
-        onChangeTheme={(newTheme) => {
-          setTheme(newTheme);
-          handleSaveSettings({ ...data.settings, theme: newTheme });
-        }}
+        onChangeTheme={(theme) => handleSaveSettings({ ...data.settings, theme })}
         onStartSession={handleStartSession}
         onAddTask={handleAddTask}
       />

@@ -176,7 +176,7 @@ export const activeSessionState = shape<T.ActiveSessionState>({
   sourceBlockDate: optional(str),
 });
 
-export const themeId = literal('moder', 'soft_paper', 'lavender', 'matcha', 'sunset', 'abyss', 'paper', 'serika', 'carbon', 'nord', 'emerald', 'dracula', 'mocha');
+export const themeId = literal('light', 'dark');
 
 export const googleCalendarConfig = shape<T.GoogleCalendarConfig>({
   connected: bool,

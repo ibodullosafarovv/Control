@@ -56,7 +56,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
   onClose,
   onSave,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isNew = !initialName;
   const [name, setName] = useState(initialName);
   const [content, setContent] = useState(initialContent);

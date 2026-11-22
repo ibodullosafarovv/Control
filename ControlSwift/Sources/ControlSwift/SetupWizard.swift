@@ -214,25 +214,10 @@ struct SetupWizard: View {
                 .foregroundStyle(theme.textMuted)
 
             VStack(spacing: 8) {
-                FieldLabel(text: "Theme")
-                HStack(spacing: 6) {
-                    ForEach(Themes.all) { candidate in
-                        Button {
-                            store.setTheme(candidate.id)
-                        } label: {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(candidate.accent)
-                                .frame(width: 24, height: 24)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .stroke(store.data.settings.theme == candidate.id ? theme.textPrimary : theme.border,
-                                                lineWidth: store.data.settings.theme == candidate.id ? 2 : 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help(candidate.name)
-                    }
-                }
+                FieldLabel(text: "Color scheme")
+                AppearancePicker()
+                    .labelsHidden()
+                    .frame(maxWidth: 200)
             }
             .padding(.top, 4)
         }

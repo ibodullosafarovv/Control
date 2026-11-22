@@ -105,7 +105,7 @@ export const INITIAL_TASKS: TaskItem[] = [
 export const INITIAL_SETTINGS: UserSettings = {
   userName: '',
   setupCompleted: false,
-  theme: 'serika',
+  theme: 'dark',
   soundEnabled: true,
   soundVolume: 0.7,
   launchAtLogin: true,

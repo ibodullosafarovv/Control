@@ -3,6 +3,7 @@ import { controlAppData } from './ipcModels';
 import { ControlAppData } from '../src/types';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 import { migrateLegacyFieldNames } from '../src/services/legacyFields';
+import { normalizeThemeId } from '../src/services/themeId';
 
 export function decodeStore(raw: unknown): ControlAppData | null {
   if (!isRecord(raw) || !bounded(raw)) return null;
@@ -18,6 +19,7 @@ export function decodeStore(raw: unknown): ControlAppData | null {
   const data = {
     ...INITIAL_APP_DATA, ...raw,
     settings: { ...defaults, ...settings,
+      theme: normalizeThemeId(settings.theme),
       googleCalendar: isRecord(settings.googleCalendar)
         ? { ...defaults.googleCalendar, ...settings.googleCalendar } : settings.googleCalendar ?? defaults.googleCalendar,
       obsidian: isRecord(settings.obsidian)

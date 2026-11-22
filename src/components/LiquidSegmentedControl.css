@@ -137,8 +137,21 @@
 .liquid-segmented__surface { display: contents; }
 
 .control-header {
+  --control-tasks-accent: #235fd6;
+  --control-timer-accent: #c43d52;
+  --control-planner-accent: #047e62;
+  --control-modes-accent: #743dce;
+  --control-notes-accent: #a85c04;
   --liquid-toolbar-surface: color-mix(in srgb, var(--control-surface) 76%, transparent);
   --liquid-toolbar-edge: inset 0 0 0 1px var(--control-border), inset 0 1px 0 #ffffff18, 0 1px 4px #0001;
+}
+
+[data-theme-mode="dark"] .control-header {
+  --control-tasks-accent: #70aaff;
+  --control-timer-accent: #ff8193;
+  --control-planner-accent: #46dfb4;
+  --control-modes-accent: #c49bff;
+  --control-notes-accent: #ffc05b;
 }
 
 .liquid-segmented[data-navigation] {
@@ -153,9 +166,9 @@
 
 [data-navigation] .liquid-segmented__surface {
   display: block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--liquid-toolbar-surface, var(--liquid-base));
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: var(--liquid-toolbar-surface);
   box-shadow: var(--liquid-toolbar-edge);
   backdrop-filter: blur(18px) saturate(145%);
   transform: translateY(var(--liquid-lift, 0px));
@@ -172,7 +185,7 @@
   right: auto;
   inline-size: var(--liquid-width, 0px);
   border: 0;
-  background: color-mix(in srgb, var(--liquid-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--liquid-accent) 22%, transparent);
   box-shadow: none;
   transform:
     translateX(var(--liquid-offset, 0px))
@@ -184,11 +197,11 @@
 }
 
 [data-navigation][data-dragging] .liquid-segmented__blob {
-  background: color-mix(in srgb, var(--liquid-accent) 23%, transparent);
+  background: color-mix(in srgb, var(--liquid-accent) 28%, transparent);
 }
 
 [data-navigation] .liquid-segmented__option {
-  min-block-size: 32px;
+  min-block-size: 30px;
   padding: 0 9px;
   gap: 5px;
   color: var(--control-secondary);
@@ -203,20 +216,13 @@
 }
 
 [data-navigation] .liquid-segmented__option[aria-current] { font-weight: 600; }
-[data-navigation] .liquid-segmented__option[aria-current] .liquid-segmented__icon { color: var(--liquid-tint); }
+[data-navigation] .liquid-segmented__icon { color: var(--liquid-tint); }
 
-[data-navigation] .liquid-segmented__option:focus-visible { outline: none; }
-[data-navigation] .liquid-segmented__option:focus-visible::after {
-  content: '';
-  position: absolute;
-  inset-block-end: 2px;
-  inset-inline: 0;
-  width: 8px;
-  height: 2px;
-  margin-inline: auto;
-  border-radius: 2px;
-  background: currentColor;
+[data-navigation] .liquid-segmented__option:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, currentColor 16%, transparent);
 }
+
 [data-navigation]:not([data-dragging], [data-motion-reduced]) .liquid-segmented__option:active { transform: scale(.9); }
 [data-navigation][data-motion-reduced] :is(.liquid-segmented__surface, .liquid-segmented__option) { transition: none; }
 

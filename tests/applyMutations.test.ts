@@ -43,7 +43,7 @@ function makeData(plans: Record<string, DayPlan>): ControlAppData {
     tasks: [],
     activeSession: null,
     settings: {
-      theme: 'serika',
+      theme: 'dark',
       soundEnabled: true,
       soundVolume: 0.5,
       launchAtLogin: false,

@@ -1,6 +1,16 @@
 import XCTest
 @testable import ControlCore
 
+final class UserSettingsTests: XCTestCase {
+    func testSavedPalettesKeepTheirLightOrDarkAppearance() throws {
+        for (before, after) in [("paper", "light"), ("dracula", "dark"), ("light", "light"), ("dark", "dark")] {
+            let data = Data(#"{"theme":"\#(before)"}"#.utf8)
+            let settings = try JSONDecoder().decode(UserSettings.self, from: data)
+            XCTAssertEqual(settings.theme, after)
+        }
+    }
+}
+
 final class SessionRulesTests: XCTestCase {
     func testSingleCycleCompletesWithoutTrailingBreak() {
         XCTAssertTrue(SessionRules.resolveWorkCompletion(completedCyclesCount: 0, totalCycles: 1))

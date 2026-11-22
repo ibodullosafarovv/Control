@@ -397,7 +397,7 @@ function createMainWindow() {
     ...(IS_MAC
       ? {
           titleBarStyle: 'hiddenInset' as const,
-          trafficLightPosition: { x: 18, y: 19 },
+          trafficLightPosition: { x: 18, y: 18 },
         }
       : {}),
     ...(IS_WINDOWS ? { autoHideMenuBar: true } : {}),

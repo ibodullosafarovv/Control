@@ -68,7 +68,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   externalFinishSessionId,
   scheduledEndAt,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [isMuted, setIsMuted] = useState<boolean>(false);

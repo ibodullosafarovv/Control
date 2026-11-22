@@ -342,9 +342,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             GlassCard {
                 VStack(alignment: .leading, spacing: 14) {
-                    SectionHeader("Themes", subtitle: "\(Themes.all.count) hand-tuned light and dark palettes.")
-                    themeGrid(title: "LIGHT", themes: Themes.all.filter { !$0.isDark })
-                    themeGrid(title: "DARK", themes: Themes.all.filter(\.isDark))
+                    SectionHeader("Color scheme")
+                    AppearancePicker()
+                        .labelsHidden()
+                        .frame(maxWidth: 240)
                 }
             }
 
@@ -361,61 +362,6 @@ struct SettingsView: View {
                 }
             }
         }
-    }
-
-    private func themeGrid(title: String, themes: [Theme]) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title)
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .tracking(0.9)
-                .foregroundStyle(theme.textMuted)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 8)], spacing: 8) {
-                ForEach(themes) { item in
-                    let selected = store.data.settings.theme == item.id
-                    Button {
-                        store.setTheme(item.id)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack(spacing: 5) {
-                                Text(item.name)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(item.textPrimary)
-                                    .lineLimit(1)
-                                Spacer(minLength: 2)
-                                if selected {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(item.accent)
-                                }
-                            }
-                            HStack(spacing: 4) {
-                                swatch(item.bgPrimary)
-                                swatch(item.bgCard)
-                                swatch(item.accent)
-                                swatch(item.success)
-                                Spacer()
-                                Text(item.isDark ? "Dark" : "Light")
-                                    .font(.system(size: 8.5, design: .monospaced))
-                                    .foregroundStyle(item.textMuted)
-                            }
-                        }
-                        .padding(10)
-                        .background(item.bgPrimary)
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(selected ? item.accent : Color.black.opacity(0.12), lineWidth: selected ? 2 : 1))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func swatch(_ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 2, style: .continuous)
-            .fill(color)
-            .frame(width: 14, height: 8)
-            .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
     }
 
     // MARK: - Integrations

@@ -11,7 +11,7 @@ interface HeaderProps {
   onSelectTab: (tab: NavTab) => void;
   activeSession: ActiveSessionState | null;
   reducedMotion?: boolean;
-  onOpenPreferences: (section: 'settings' | 'themes' | 'obsidian') => void;
+  onOpenPreferences: (section: 'settings' | 'appearance' | 'obsidian') => void;
   onOpenCommandPalette: () => void;
 }
 

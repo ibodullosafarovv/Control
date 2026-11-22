@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  Moon, Power, ArrowLeft, Download, Upload, Sun, Sparkles, Check,
+  Moon, Power, ArrowLeft, Download, Upload, Sun,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
   Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell
 } from 'lucide-react';
@@ -24,8 +24,7 @@ interface SettingsViewProps {
   onImportBackup: (data: ControlAppData) => void;
   onBackToTasks: () => void;
   theme: ThemeId;
-  onChangeTheme: (themeId: ThemeId) => void;
-  section?: 'settings' | 'themes' | 'obsidian' | 'calendar';
+  section?: 'settings' | 'appearance' | 'obsidian' | 'calendar';
   onOpenPlanner?: () => void;
 }
 
@@ -38,13 +37,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onImportBackup,
   onBackToTasks,
   theme,
-  onChangeTheme,
   section = 'settings',
   onOpenPlanner,
 }) => {
-  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation' | 'data'>(section === 'themes' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation' | 'data'>(section === 'appearance' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [isSyncingObsidian, setIsSyncingObsidian] = useState(false);
@@ -478,9 +476,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     reader.readAsText(file);
   };
 
-  const lightThemes = Object.values(THEMES).filter((t) => !t.isDark);
-  const darkThemes = Object.values(THEMES).filter((t) => t.isDark);
-
   return (
     <div className="flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
       {/* Header */}
@@ -521,125 +516,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}>Google Calendar</button>
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}>Obsidian</button>
         </nav>}
-        {settingsTab === 'appearance' && <>
-        {/* Section 1: Visual Themes (Light & Dark Suites) */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-sky-500" />
-              <span 
-                className="font-bold text-sm"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                Themes ({Object.keys(THEMES).length})
-              </span>
-            </div>
-          </div>
-
-          {/* Light Themes Collection */}
-          <div className="space-y-2.5">
-            <div className="flex items-center space-x-1.5 text-xs font-mono font-bold uppercase tracking-wider text-amber-500">
-              <Sun className="w-3.5 h-3.5" />
-              <span>Light</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-              {lightThemes.map((t) => {
-                const isSelected = theme === t.id;
+        {settingsTab === 'appearance' && (
+          <fieldset className="p-6 rounded-3xl liquid-glass border">
+            <legend className="px-2 font-bold text-sm">Color scheme</legend>
+            <div className="control-integration-tabs">
+              {Object.values(THEMES).map(({ id, name, isDark }) => {
+                const Icon = isDark ? Moon : Sun;
                 return (
                   <button
-                    key={t.id}
-                    onClick={() => {
-                      onChangeTheme(t.id);
-                      handleUpdate({ theme: t.id });
-                    }}
-                    className={`p-3.5 rounded-2xl border flex flex-col justify-between text-left transition-all cursor-pointer relative shadow-sm ${
-                      isSelected ? 'ring-2 ring-sky-500 scale-[1.03] shadow-md' : 'hover:scale-[1.01]'
-                    }`}
-                    style={{
-                      backgroundColor: t.bgPrimary,
-                      borderColor: isSelected ? t.accent : 'rgba(0,0,0,0.1)',
-                    }}
+                    key={id}
+                    type="button"
+                    aria-pressed={theme === id}
+                    className="inline-flex items-center gap-2"
+                    onClick={() => handleUpdate({ theme: id })}
                   >
-                    {isSelected && (
-                      <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-sky-500 text-white flex items-center justify-center text-[10px]">
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-
-                    <div>
-                      <span className="text-xs font-bold block" style={{ color: t.textPrimary }}>
-                        {t.name}
-                      </span>
-                      <span className="text-[10px] font-mono opacity-70 block mt-0.5" style={{ color: t.textSecondary }}>
-                        Light
-                      </span>
-                    </div>
-
-                    <div className="flex items-center space-x-1.5 mt-3 pt-2 border-t border-black/5">
-                      <span className="w-3.5 h-2 rounded-full border border-black/10" style={{ backgroundColor: t.bgCard }} />
-                      <span className="w-3.5 h-2 rounded-full" style={{ backgroundColor: t.accent }} />
-                      <span className="w-3.5 h-2 rounded-full" style={{ backgroundColor: t.success }} />
-                    </div>
+                    <Icon size={15} aria-hidden="true" />
+                    {name}
                   </button>
                 );
               })}
             </div>
-          </div>
-
-          {/* Dark Themes Collection */}
-          <div className="space-y-2.5 pt-2">
-            <div className="flex items-center space-x-1.5 text-xs font-mono font-bold uppercase tracking-wider text-sky-400">
-              <Moon className="w-3.5 h-3.5" />
-              <span>Dark</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-3">
-              {darkThemes.map((t) => {
-                const isSelected = theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      onChangeTheme(t.id);
-                      handleUpdate({ theme: t.id });
-                    }}
-                    className={`p-3.5 rounded-2xl border flex flex-col justify-between text-left transition-all cursor-pointer relative shadow-sm ${
-                      isSelected ? 'ring-2 ring-sky-400 scale-[1.03] shadow-md' : 'hover:scale-[1.01]'
-                    }`}
-                    style={{
-                      backgroundColor: t.bgSecondary,
-                      borderColor: isSelected ? t.accent : 'rgba(255,255,255,0.1)',
-                    }}
-                  >
-                    {isSelected && (
-                      <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-sky-400 text-black flex items-center justify-center text-[10px] font-bold">
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-
-                    <div>
-                      <span className="text-xs font-bold block" style={{ color: t.textPrimary }}>
-                        {t.name}
-                      </span>
-                      <span className="text-[10px] font-mono opacity-70 block mt-0.5" style={{ color: t.textSecondary }}>
-                        Dark
-                      </span>
-                    </div>
-
-                    <div className="flex items-center space-x-1.5 mt-3 pt-2 border-t border-white/5">
-                      <span className="w-3.5 h-2 rounded-full border border-white/10" style={{ backgroundColor: t.bgCard }} />
-                      <span className="w-3.5 h-2 rounded-full" style={{ backgroundColor: t.accent }} />
-                      <span className="w-3.5 h-2 rounded-full" style={{ backgroundColor: t.success }} />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        </>}
+          </fieldset>
+        )}
         {settingsTab === 'appearance' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
           <div className="space-y-3">

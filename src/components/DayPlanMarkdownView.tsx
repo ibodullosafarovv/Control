@@ -48,7 +48,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
   plans,
   onGenerateSchedule,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [status, setStatus] = useState<PlannerMdStatus | null>(null);

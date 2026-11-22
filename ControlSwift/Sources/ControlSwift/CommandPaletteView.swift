@@ -87,12 +87,12 @@ struct CommandPaletteView: View {
         for item in Themes.all {
             result.append(PaletteItem(
                 id: "theme-\(item.id)",
-                category: "Themes",
-                title: "Switch Theme: \(item.name)",
+                category: "Appearance",
+                title: "Use \(item.name) Appearance",
                 subtitle: nil,
                 icon: item.isDark ? "moon" : "sun",
                 color: item.isDark ? Color(hex: "#38bdf8") : Color(hex: "#f59e0b"),
-                badge: store.data.settings.theme == item.id ? "Active" : "Theme"
+                badge: store.data.settings.theme == item.id ? "Active" : "Appearance"
             ) {
                 store.setTheme(item.id)
                 close()

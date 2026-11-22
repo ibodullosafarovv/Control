@@ -29,7 +29,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
   onSessionShieldToggle,
   sessionBlockingError,
 }) => {
-  const currentTheme = THEMES[theme] || THEMES.serika;
+  const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [status, setStatus] = useState<BlockerStatus>({
