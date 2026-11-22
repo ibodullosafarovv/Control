@@ -191,7 +191,6 @@ private struct ControlNavigationPill: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Namespace private var barSpace
     @Namespace private var dragSpace
     @GestureState private var drag: DragGesture.Value?
@@ -230,7 +229,6 @@ private struct ControlNavigationPill: View {
         .background { selectionPill }
         .coordinateSpace(name: barSpace)
         .onPreferenceChange(NavigationTabFrames.self) { tabFrames = $0 }
-        .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
         .offset(y: verticalTravel)
         .animation(reduceMotion ? nil : .interactiveSpring(response: 0.30, dampingFraction: 0.78), value: verticalTravel)
         .modifier(NavigationReleaseHop(trigger: pillReleases, reduceMotion: reduceMotion))
