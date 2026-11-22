@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segmentBlend, segmentPosition, stepSegmentSpring } from '../src/components/liquidSegmentedMotion';
+import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring } from '../src/components/liquidSegmentedMotion';
 
 describe('liquid segmented motion', () => {
   it('maps pointer fractions to equal segment centers and clamps both ends', () => {
@@ -8,6 +8,15 @@ describe('liquid segmented motion', () => {
     expect(segmentPosition(0.75, 1)).toBe(0);
     expect(Math.round(segmentPosition(0.32, 3))).toBe(0);
     expect(Math.round(segmentPosition(0.34, 3))).toBe(1);
+  });
+
+  it('tracks unequal tab widths, including right-to-left layouts', () => {
+    expect([-10, 20, 47, 50, 75, 112, 140, 240].map(x =>
+      positionAtTabCenters(x, [20, 75, 140]),
+    )).toEqual([0, 0, 27 / 55, 30 / 55, 1, 1 + 37 / 65, 2, 2]);
+    expect(positionAtTabCenters(105, [140, 75, 20])).toBeCloseTo(35 / 65);
+    expect(positionAtTabCenters(200, [50])).toBe(0);
+    expect(positionAtTabCenters(0, [])).toBeNull();
   });
 
   it('uses adjacent colors continuously across boundaries and reversals', () => {

@@ -11,6 +11,24 @@ export function segmentPosition(fraction: number, count: number) {
   return clampPosition(fraction * count - 0.5, count);
 }
 
+/** Map the pointer to an interpolated index using the rendered tab centers. */
+export function positionAtTabCenters(x: number, centers: readonly number[]) {
+  if (centers.length === 0) return null;
+  const direction = centers[0] > centers[centers.length - 1] ? -1 : 1;
+  const pointer = x * direction;
+  if (pointer <= centers[0] * direction) return 0;
+
+  for (let index = 1; index < centers.length; index++) {
+    const end = centers[index] * direction;
+    if (pointer <= end) {
+      const start = centers[index - 1] * direction;
+      return index - 1 + (pointer - start) / (end - start);
+    }
+  }
+
+  return centers.length - 1;
+}
+
 export function segmentBlend(position: number, count: number) {
   const clamped = clampPosition(position, count);
   const left = Math.floor(clamped);

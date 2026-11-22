@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { CheckSquare, Timer, Calendar, Sliders, Settings, Search, StickyNote } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
-import { IS_MAC, shortcutLabel } from '../services/platform';
+import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
 export type NavTab = 'tasks' | 'launcher' | 'timer' | 'modes' | 'planner' | 'blocker' | 'history' | 'settings' | 'notes';
@@ -47,10 +47,6 @@ export function Header({
 
   return (
     <header className="control-header window-drag-region relative z-40 shrink-0">
-      {IS_MAC && <div className="w-16 shrink-0" />}
-      <button type="button" className="control-settings-button" onClick={() => onOpenPreferences('settings')} aria-label="Open settings" title="Settings">
-        <Settings size={19} aria-hidden="true" />
-      </button>
 
       <LiquidSegmentedControl
         navigation
@@ -63,10 +59,11 @@ export function Header({
       />
 
       <div className="control-header-actions">
-        <button onClick={onOpenCommandPalette} className="control-search" aria-label="Search">
+        <button type="button" onClick={onOpenCommandPalette} aria-label="Search" title={`Search (${shortcutLabel('K')})`}>
           <Search size={16} aria-hidden="true" />
-          <span className="hidden lg:inline">Search</span>
-          <kbd>{shortcutLabel('K')}</kbd>
+        </button>
+        <button type="button" onClick={() => onOpenPreferences('settings')} aria-label="Open settings" title={`Settings (${shortcutLabel(',')})`}>
+          <Settings size={16} aria-hidden="true" />
         </button>
       </div>
     </header>

@@ -111,22 +111,53 @@
 
 .control-workspace {
   --workspace-accent: var(--section-accent, transparent);
-  background:
-    linear-gradient(90deg, transparent, color-mix(in srgb, var(--workspace-accent) 52%, transparent), transparent) top / 100% 2px no-repeat,
-    linear-gradient(180deg, color-mix(in srgb, var(--workspace-accent) 9%, transparent), transparent 200px);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--workspace-accent) 9%, transparent), transparent 200px);
 }
 
 .control-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: clamp(12px, 2vw, 28px);
-  min-height: 60px;
-  padding-inline: 16px;
+  min-height: 52px;
+  padding-inline: 14px;
+  -webkit-app-region: drag;
 }
 
+.control-header .control-nav { grid-column: 2; }
+
+.control-header-actions {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--liquid-toolbar-surface);
+  box-shadow: var(--liquid-toolbar-edge);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-app-region: no-drag;
+}
+
+.control-header-actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--control-secondary);
+  cursor: pointer;
+}
+
+.control-header-actions button:hover,
+.control-header-actions button:focus-visible {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+@media (max-width: 1099px) {
+  .control-nav .liquid-segmented__label { display: none; }
+}
 
 .control-wordmark,
-.control-header-actions,
 .control-profile,
 .control-profile-trigger {
   display: flex;
@@ -140,7 +171,6 @@
   white-space: nowrap;
 }
 
-.control-search,
 .control-icon-button,
 .control-quiet-button {
   display: inline-flex;
@@ -163,37 +193,18 @@
   color: var(--control-on-accent);
 }
 
-.control-header button:not(.liquid-segmented__option, [aria-current]):hover,
 .control-quiet-button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--control-accent) 10%, transparent);
   color: inherit;
 }
 
-.control-nav .liquid-segmented__option {
-  min-block-size: 32px;
-  padding-inline: 10px;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.control-nav .liquid-segmented__icon {
-  color: color-mix(in srgb, var(--liquid-tint) 65%, currentColor);
-}
-
-.control-header-actions { margin-left: auto; }
-.control-search, .control-quiet-button { border-color: var(--control-border); }
-.control-search kbd { font-size: 11px; }
+.control-quiet-button { border-color: var(--control-border); }
 .control-icon-button { width: 34px; padding-inline: 0; }
 .control-quiet-button:disabled { opacity: .55; cursor: wait; }
 .control-profile { padding-left: 8px; border-left: 1px solid var(--control-border); }
 .control-profile button { cursor: pointer; border-radius: 8px; }
 .control-profile-trigger { padding: 3px 5px; color: var(--control-secondary); font-size: 12px; }
 .control-profile input { width: 70px; min-width: 0; border-bottom: 1px solid currentColor; font-size: 13px; }
-
-@media (max-width: 900px) {
-  .control-header { gap: 12px; }
-  .control-header-actions { gap: 4px; }
-}
 
 .control-avatar {
   display: grid;
@@ -765,8 +776,6 @@
 .control-preferences-dialog > div { max-height:min(85vh, 900px); }
 @media (max-width: 760px) {
   .control-wordmark { display: none; }
-  .control-nav .liquid-segmented__option { gap: 0; }
-  .control-nav .liquid-segmented__label { display: none; }
 }
 
 @keyframes control-menu-enter { from { opacity:0; transform:translate(-7px, -7px) scale(.97); } to { opacity:1; transform:translate(0, 0) scale(1); } }
@@ -785,9 +794,6 @@
 [data-reduced-motion="true"] .control-preferences-tabs button { transition:none; }
 .control-preferences-tabs { position:sticky; top:0; z-index:2; background:var(--control-surface); }
 
-.control-nav { position:absolute; left:50%; transform:translateX(-50%); }
-@media (max-width: 760px) { .control-nav { position:relative; transform:none; left:auto; margin-inline:auto; } }
-
 /* Preferences navigation stays visible as sections grow. */
 .control-preferences-layout { display:grid; grid-template-columns: 150px minmax(0, 1fr); gap:24px; align-items:start; }
 .control-preferences-tabs { position:sticky; top:0; display:flex; flex-direction:column; gap:4px; }
@@ -802,6 +808,3 @@
 .control-integration-tabs { display:flex; gap:8px; flex-wrap:wrap; }
 .control-integration-tabs button { padding:8px 12px; border:1px solid var(--control-border); border-radius:10px; color:var(--control-secondary); font-size:13px; cursor:pointer; }
 .control-integration-tabs button[aria-current] { background:var(--control-accent); color:var(--control-on-accent); }
-
-.control-settings-button { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; color:var(--control-secondary); cursor:pointer; }
-.control-settings-button:hover, .control-settings-button:focus-visible { background:color-mix(in srgb, var(--control-accent) 10%, var(--control-surface)); color:var(--control-accent); }

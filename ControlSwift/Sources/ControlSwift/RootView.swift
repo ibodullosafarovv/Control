@@ -18,16 +18,12 @@ struct RootView: View {
             if store.data.settings.setupCompleted {
                 VStack(spacing: 0) {
                     ControlHeader()
+                        .zIndex(1)
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(alignment: .top) {
                             LinearGradient(colors: [accent.opacity(0.09), .clear], startPoint: .top, endPoint: .bottom)
                                 .frame(height: 200)
-                        }
-                        .overlay(alignment: .top) {
-                            LinearGradient(colors: [.clear, accent.opacity(0.52), .clear], startPoint: .leading, endPoint: .trailing)
-                                .frame(height: 2)
-                                .allowsHitTesting(false)
                         }
                 }
                 .transition(.opacity)
@@ -159,152 +155,169 @@ struct RootView: View {
 private struct ControlHeader: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Namespace private var navigationSpace
-    @GestureState private var dragX: CGFloat?
-    @State private var tabFrames: [AppTab: CGRect] = [:]
-    @State private var hoveredTab: AppTab?
-    @State private var settingsHovered = false
-    @State private var searchHovered = false
-
-    private let tabs: [AppTab] = [.tasks, .timer, .planner, .modes, .notes]
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
-                HStack(spacing: min(28, max(12, geometry.size.width * 0.02))) {
-                    Color.clear.frame(width: 64)
-                    Button { store.showSettings = true } label: {
-                        ReactIcon(name: "Settings", size: 19)
-                            .frame(width: 36, height: 36)
-                            .foregroundStyle(settingsHovered ? theme.accent : theme.textSecondary)
-                            .background(settingsHovered ? theme.accent.opacity(0.1) : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { settingsHovered = $0 }
-                    .accessibilityLabel("Open settings")
-                    .help("Settings")
-                    Spacer()
-                    Button { store.showCommandPalette = true } label: {
-                        HStack(spacing: 7) {
-                            ReactIcon(name: "Search", size: 16)
-                            if geometry.size.width >= 1024 { Text("Search").font(.system(size: 13, weight: .bold)) }
-                            Text("⌘K").font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        }
-                        .foregroundStyle(theme.textSecondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(searchHovered ? theme.accent.opacity(0.1) : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { searchHovered = $0 }
-                    .accessibilityLabel("Search")
+            ZStack(alignment: .trailing) {
+                ControlNavigationPill(showsLabels: geometry.size.width >= 1100)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity)
+
+                HStack(spacing: 2) {
+                    action("Search", help: "Search (⌘K)") { store.showCommandPalette = true }
+                    action("Settings", help: "Settings (⌘,)") { store.showSettings = true }
                 }
-                .padding(.horizontal, 16)
-                navigationBar
+                .padding(3)
+                .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
+                .padding(.trailing, 14)
             }
-            .frame(width: geometry.size.width, height: 59)
+            .frame(height: geometry.size.height)
         }
-        .frame(height: 60)
+        .frame(height: 52)
     }
 
-    private var previewTab: AppTab {
-        dragX.flatMap(nearestTab) ?? store.selectedTab
+    private func action(_ icon: String, help: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            ReactIcon(name: icon, size: 16)
+                .frame(width: 32, height: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.textSecondary)
+        .accessibilityLabel(icon)
+        .help(help)
+    }
+}
+
+private struct ControlNavigationPill: View {
+    let showsLabels: Bool
+
+    @EnvironmentObject private var store: ControlStore
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Namespace private var barSpace
+    @Namespace private var dragSpace
+    @GestureState private var drag: DragGesture.Value?
+    @State private var tabFrames: [AppTab: CGRect] = [:]
+    @State private var pillReleases = 0
+    @State private var highlightReleases = 0
+
+    private let tabs: [AppTab] = [.tasks, .timer, .planner, .modes, .notes]
+
+    private var reduceMotion: Bool {
+        systemReduceMotion || store.data.settings.reducedMotion
     }
 
-    private var navigationBar: some View {
-        HStack(spacing: 3) {
+    private var verticalTravel: CGFloat {
+        guard !reduceMotion, let drag else { return 0 }
+        let travel = drag.translation.height
+        return 12 * travel / (24 + abs(travel))
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
             ForEach(tabs) { tab in
                 tabButton(tab)
                     .background {
                         GeometryReader { geometry in
                             Color.clear.preference(
                                 key: NavigationTabFrames.self,
-                                value: [tab: geometry.frame(in: .named(navigationSpace))]
+                                value: [tab: geometry.frame(in: .named(barSpace))]
                             )
                         }
                     }
             }
         }
-        .padding(4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
         .background { selectionPill }
-        .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
-        .contentShape(Capsule())
-        .coordinateSpace(name: navigationSpace)
+        .coordinateSpace(name: barSpace)
         .onPreferenceChange(NavigationTabFrames.self) { tabFrames = $0 }
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 5, coordinateSpace: .named(navigationSpace))
-                .updating($dragX) { value, position, _ in
-                    position = value.location.x
-                }
-                .onEnded { value in
-                    if let tab = nearestTab(value.location.x) { store.selectedTab = tab }
-                }
-        )
+        .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
+        .offset(y: verticalTravel)
+        .animation(reduceMotion ? nil : .interactiveSpring(response: 0.30, dampingFraction: 0.78), value: verticalTravel)
+        .modifier(NavigationReleaseHop(trigger: pillReleases, reduceMotion: reduceMotion))
+        .contentShape(Rectangle())
+        .coordinateSpace(name: dragSpace)
+        .highPriorityGesture(sectionDrag)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Workspace navigation")
+        .accessibilityLabel("Control navigation")
+    }
+
+    private var sectionDrag: some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named(dragSpace))
+            .updating($drag) { value, state, _ in state = value }
+            .onEnded { value in
+                if !reduceMotion {
+                    if abs(value.translation.height) > abs(value.translation.width) {
+                        pillReleases += 1
+                    } else {
+                        highlightReleases += 1
+                    }
+                }
+                if let tab = nearestTab(value.location.x) { store.selectedTab = tab }
+            }
     }
 
     private var selectionPill: some View {
-        let tab = previewTab
-        let animate = !reduceMotion && !store.data.settings.reducedMotion
+        let tab = drag.flatMap { nearestTab($0.location.x) } ?? store.selectedTab
+
         return GeometryReader { geometry in
             if let frame = tabFrames[tab] {
-                let halfWidth = frame.width / 2
-                let firstX = halfWidth + 4
-                let lastX = max(firstX, geometry.size.width - firstX)
-                let centerX = min(max(dragX ?? frame.midX, firstX), lastX)
-                let accent = theme.sectionAccent(for: tab)
+                let origin = geometry.frame(in: .named(barSpace)).origin
+                let centers = tabFrames.values.map(\.midX)
+                let cursorX = reduceMotion ? frame.midX : drag?.location.x ?? frame.midX
+                let center = min(max(cursorX, centers.min() ?? frame.midX), centers.max() ?? frame.midX)
+                let stretch = abs(verticalTravel) / 12
+
                 Capsule()
-                    .fill(dragX == nil ? accent : accent.opacity(theme.isDark ? 0.3 : 0.18))
-                    .frame(width: frame.width, height: frame.height)
-                    .position(x: centerX, y: frame.midY)
-                    .animation(animate && dragX == nil ? .easeOut(duration: 0.24) : nil, value: centerX)
-                    .animation(animate && dragX == nil ? .easeOut(duration: 0.24) : nil, value: frame)
+                    .fill(theme.sectionAccent(for: tab).opacity(drag == nil ? 0.28 : 0.30))
+                    .frame(width: frame.width * (1 - stretch * 0.10),
+                           height: frame.height * (1 + stretch * 0.23))
+                    .position(x: center - origin.x, y: frame.midY - origin.y)
+                    .modifier(NavigationReleaseHop(trigger: highlightReleases, reduceMotion: reduceMotion))
             }
         }
+        .animation(reduceMotion ? nil : .interactiveSpring(response: 0.24, dampingFraction: 0.9), value: drag?.location)
+        .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.85), value: tab)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private func nearestTab(_ x: CGFloat) -> AppTab? {
-        tabs.filter { tabFrames[$0] != nil }.min {
-            abs((tabFrames[$0]?.midX ?? 0) - x) < abs((tabFrames[$1]?.midX ?? 0) - x)
-        }
+        tabs.compactMap { tab in tabFrames[tab].map { (tab, abs($0.midX - x)) } }
+            .min { $0.1 < $1.1 }?.0
     }
 
     private func tabButton(_ tab: AppTab) -> some View {
-        let accent = theme.sectionAccent(for: tab)
         let selected = store.selectedTab == tab
-        let settled = selected && dragX == nil
-        let hovered = hoveredTab == tab && dragX == nil
-        let foreground = settled ? theme.sectionAccentText :
-            previewTab == tab || hovered ? accent : theme.textSecondary
+        let session = tab == .timer ? store.activeSession : nil
 
         return Button { store.selectedTab = tab } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 ReactIcon(name: icon(tab), size: 16)
-                    .foregroundStyle(settled ? theme.sectionAccentText : accent)
-                Text(tab.title).font(.system(size: 13, weight: .bold))
-                if tab == .timer, let session = store.activeSession {
+                    .foregroundStyle(theme.sectionAccent(for: tab))
+                if showsLabels {
+                    Text(tab.title)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected || drag != nil ? theme.textPrimary : theme.textSecondary)
+                }
+                if let session {
                     Circle().fill(session.isPaused ? theme.warning : theme.success)
                         .frame(width: 5, height: 5)
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 9)
             .frame(height: 32)
-            .background(hovered && !selected ? accent.opacity(0.13) : .clear, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .onHover { hoveredTab = $0 ? tab : nil }
+        .buttonStyle(NavigationTabPressStyle(reduceMotion: reduceMotion))
+        .help(tab.title)
         .accessibilityLabel(tab.title)
+        .accessibilityValue(session.map { $0.isPaused ? "Session paused" : "Session in progress" } ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -316,6 +329,36 @@ private struct ControlHeader: View {
         case .modes: return "Sliders"
         case .notes: return "StickyNote"
         case .history: return "BarChart3"
+        }
+    }
+}
+
+private struct NavigationTabPressStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.9 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.16, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
+private struct NavigationReleaseHop: ViewModifier {
+    let trigger: Int
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14, *) {
+            content.keyframeAnimator(initialValue: CGFloat.zero, trigger: trigger) { view, offset in
+                view.offset(y: reduceMotion ? 0 : offset)
+            } keyframes: { offset in
+                MoveKeyframe(offset)
+                CubicKeyframe(-9, duration: 0.12)
+                CubicKeyframe(2, duration: 0.14)
+                CubicKeyframe(0, duration: 0.11)
+            }
+        } else {
+            content
         }
     }
 }

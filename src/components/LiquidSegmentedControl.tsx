@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
-import { segmentBlend, segmentPosition, stepSegmentSpring } from './liquidSegmentedMotion';
+import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring } from './liquidSegmentedMotion';
 import './LiquidSegmentedControl.css';
 
 export interface LiquidSegment<Value extends string | number> {
@@ -62,8 +62,19 @@ export function LiquidSegmentedControl<Value extends string | number>({
   const group = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const blob = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-  const drag = useRef<{ id: number; clientX: number; time: number } | null>(null);
+  const tabLayout = useRef<{ centers: number[]; widths: number[] }>({ centers: [], widths: [] });
+  const releaseHop = useRef<Animation | null>(null);
+  const drag = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    clientX: number;
+    time: number;
+    started: boolean;
+    pressedIndex: number;
+  } | null>(null);
   const motion = useRef({
     position: Math.max(0, selected),
     velocity: 0,
@@ -73,41 +84,57 @@ export function LiquidSegmentedControl<Value extends string | number>({
     time: 0,
   });
 
+  const positionAtX = useCallback((clientX: number) => {
+    const element = track.current;
+    if (!element) return null;
+    if (!navigation) return positionAtPointer(element, clientX, count);
+    return positionAtTabCenters(clientX - element.getBoundingClientRect().left, tabLayout.current.centers);
+  }, [count, navigation]);
+
   const paint = useCallback(() => {
     const element = blob.current;
     if (!element || !count) return;
     const { position, stretch } = motion.current;
     const { left, right, mix } = segmentBlend(position, count);
     // Position and all accent treatments are painted from the same frame.
-    element.style.setProperty('--liquid-offset', `${position * 100}%`);
-    element.style.setProperty('--liquid-stretch', String(reduceMotion ? 0 : stretch));
+    if (navigation) {
+      const { centers, widths } = tabLayout.current;
+      if (centers.length !== count) return;
+      const center = centers[left] + (centers[right] - centers[left]) * mix;
+      const width = widths[left] + (widths[right] - widths[left]) * mix;
+      element.style.setProperty('--liquid-offset', `${center - width / 2}px`);
+      element.style.setProperty('--liquid-width', `${width}px`);
+    } else {
+      element.style.setProperty('--liquid-offset', `${position * 100}%`);
+      element.style.setProperty('--liquid-stretch', String(reduceMotion ? 0 : stretch));
+    }
     element.style.setProperty('--liquid-from', segments[left].color);
     element.style.setProperty('--liquid-to', segments[right].color);
     element.style.setProperty('--liquid-mix', `${mix * 100}%`);
-  }, [count, reduceMotion, segments]);
+  }, [count, navigation, reduceMotion, segments]);
 
   const animate = useCallback(() => {
     const state = motion.current;
-    if (state.target < 0 && !drag.current) {
+    if (state.target < 0 && !drag.current?.started) {
       if (state.frame !== null) cancelAnimationFrame(state.frame);
       state.frame = null;
       state.stretch = 0;
       return;
     }
     if (reduceMotion) {
-      if (!drag.current) state.position = state.target;
+      if (!drag.current?.started) state.position = state.target;
       state.velocity = 0;
       state.stretch = 0;
       paint();
       return;
     }
     if (state.frame !== null) return;
-    if (state.velocity === 0 && state.stretch === 0 && (drag.current || state.position === state.target)) return;
+    if (state.velocity === 0 && state.stretch === 0 && (drag.current?.started || state.position === state.target)) return;
 
     function tick(time: number) {
       const seconds = Math.max(0, (time - state.time) / 1000);
       state.time = time;
-      if (!drag.current) {
+      if (!drag.current?.started) {
         const next = stepSegmentSpring(state, state.target, seconds);
         state.position = next.position;
         state.velocity = next.velocity;
@@ -117,9 +144,9 @@ export function LiquidSegmentedControl<Value extends string | number>({
         }
       }
 
-      const stretchTarget = Math.min(Math.abs(state.velocity) * 0.009, 0.11);
+      const stretchTarget = navigation ? 0 : Math.min(Math.abs(state.velocity) * 0.009, 0.11);
       state.stretch = stretchTarget + (state.stretch - stretchTarget) * Math.exp(-seconds * 20);
-      if (drag.current) state.velocity *= Math.exp(-seconds * 17);
+      if (drag.current?.started) state.velocity *= Math.exp(-seconds * 17);
       if (Math.abs(state.velocity) < 0.02 && state.stretch < 0.001) {
         state.velocity = 0;
         state.stretch = 0;
@@ -127,13 +154,13 @@ export function LiquidSegmentedControl<Value extends string | number>({
       paint();
 
       const moving = state.velocity !== 0 || state.stretch !== 0
-        || (!drag.current && state.position !== state.target);
+        || (!drag.current?.started && state.position !== state.target);
       state.frame = moving ? requestAnimationFrame(tick) : null;
     }
 
     state.time = performance.now();
     state.frame = requestAnimationFrame(tick);
-  }, [paint, reduceMotion]);
+  }, [navigation, paint, reduceMotion]);
 
   useLayoutEffect(() => {
     const state = motion.current;
@@ -151,21 +178,37 @@ export function LiquidSegmentedControl<Value extends string | number>({
   useLayoutEffect(() => {
     const element = track.current;
     if (!element) return;
-    const syncToPointer = () => {
-      if (!drag.current) return;
-      const position = positionAtPointer(element, drag.current.clientX, count);
-      if (position === null) return;
-      motion.current.position = position;
+    const syncLayout = () => {
+      if (navigation) {
+        const tabs = buttons.current.slice(0, count);
+        tabLayout.current = {
+          centers: tabs.map(button => button ? button.offsetLeft + button.offsetWidth / 2 : 0),
+          widths: tabs.map(button => button?.offsetWidth ?? 0),
+        };
+      }
+      if (drag.current?.started) {
+        const position = positionAtX(drag.current.clientX);
+        if (position !== null) motion.current.position = reduceMotion && navigation ? Math.round(position) : position;
+      }
       paint();
     };
-    const observer = new ResizeObserver(syncToPointer);
+    syncLayout();
+    const observer = new ResizeObserver(syncLayout);
     observer.observe(element);
-    window.addEventListener('resize', syncToPointer);
+    if (navigation) {
+      buttons.current.slice(0, count).forEach(button => { if (button) observer.observe(button); });
+    }
+    window.addEventListener('resize', syncLayout);
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', syncToPointer);
+      window.removeEventListener('resize', syncLayout);
     };
-  }, [count, paint]);
+  }, [count, navigation, paint, positionAtX, reduceMotion]);
+
+  useLayoutEffect(() => {
+    if (reduceMotion) releaseHop.current?.cancel();
+    return () => releaseHop.current?.cancel();
+  }, [reduceMotion]);
 
   function commit(index: number) {
     buttons.current[index]?.focus({ preventScroll: true });
@@ -176,6 +219,8 @@ export function LiquidSegmentedControl<Value extends string | number>({
   function finishDrag(element: HTMLElement, pointerId: number) {
     drag.current = null;
     delete element.dataset.dragging;
+    element.style.removeProperty('--liquid-travel');
+    element.style.removeProperty('--liquid-lift');
     if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
     motion.current.velocity = 0;
     animate();
@@ -183,12 +228,27 @@ export function LiquidSegmentedControl<Value extends string | number>({
 
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
     if (!event.isPrimary || event.button !== 0 || drag.current || !track.current) return;
-    const position = positionAtPointer(track.current, event.clientX, count);
+    const position = positionAtX(event.clientX);
     if (position === null) return;
+    const option = (event.target as Element).closest('button');
+    const pressedIndex = option ? buttons.current.indexOf(option) : -1;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      clientX: event.clientX,
+      time: event.timeStamp,
+      started: !navigation,
+      pressedIndex,
+    };
+    if (navigation) {
+      releaseHop.current?.cancel();
+      if (pressedIndex >= 0) buttons.current[pressedIndex]?.focus({ preventScroll: true });
+      return;
+    }
     event.currentTarget.dataset.dragging = 'true';
-    drag.current = { id: event.pointerId, clientX: event.clientX, time: event.timeStamp };
     motion.current.position = position;
     motion.current.velocity = 0;
     buttons.current[selected < 0 ? Math.round(position) : selected]?.focus({ preventScroll: true });
@@ -197,11 +257,26 @@ export function LiquidSegmentedControl<Value extends string | number>({
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
-    if (!active || active.id !== event.pointerId || !track.current) return;
-    const position = positionAtPointer(track.current, event.clientX, count);
+    if (!active || active.id !== event.pointerId) return;
+    const position = positionAtX(event.clientX);
     if (position === null) return;
+    const dx = event.clientX - active.startX;
+    const dy = event.clientY - active.startY;
+    if (!active.started) {
+      if (Math.hypot(dx, dy) < 5) return;
+      active.started = true;
+      event.currentTarget.dataset.dragging = 'true';
+    }
+
     const state = motion.current;
-    if (position !== state.position) {
+    if (navigation) {
+      const lift = reduceMotion ? 0 : 12 * dy / (24 + Math.abs(dy));
+      event.currentTarget.style.setProperty('--liquid-lift', `${lift}px`);
+      event.currentTarget.style.setProperty('--liquid-travel', String(Math.abs(lift) / 12));
+      state.position = reduceMotion ? Math.round(position) : position;
+      state.velocity = 0;
+      paint();
+    } else if (position !== state.position) {
       const seconds = Math.max(0.008, (event.timeStamp - active.time) / 1000);
       const speed = Math.min(Math.abs(position - state.position) / seconds, 18);
       state.velocity = state.velocity * 0.3 + speed * 0.7;
@@ -213,11 +288,30 @@ export function LiquidSegmentedControl<Value extends string | number>({
   }
 
   function handlePointerUp(event: PointerEvent<HTMLElement>) {
-    if (drag.current?.id !== event.pointerId) return;
-    const position = track.current && positionAtPointer(track.current, event.clientX, count);
-    if (position !== null) motion.current.position = position;
+    const active = drag.current;
+    if (!active || active.id !== event.pointerId) return;
+    const position = positionAtX(event.clientX);
+    if (active.started && position !== null) {
+      motion.current.position = reduceMotion && navigation ? Math.round(position) : position;
+      paint();
+    }
     finishDrag(event.currentTarget, event.pointerId);
+
+    if (!active.started) {
+      if (active.pressedIndex >= 0) commit(active.pressedIndex);
+      return;
+    }
     if (position !== null) commit(Math.round(position));
+    if (navigation && !reduceMotion) {
+      const vertical = Math.abs(event.clientY - active.startY) > Math.abs(event.clientX - active.startX);
+      const element = vertical ? surface.current : blob.current;
+      releaseHop.current = element?.animate([
+        { translate: '0 0', offset: 0 },
+        { translate: '0 -9px', offset: 0.32 },
+        { translate: '0 2px', offset: 0.71 },
+        { translate: '0 0', offset: 1 },
+      ], { duration: 370, easing: 'ease-in-out' }) ?? null;
+    }
   }
 
   function handlePointerCancel(event: PointerEvent<HTMLElement>) {
@@ -256,42 +350,47 @@ export function LiquidSegmentedControl<Value extends string | number>({
       role={navigation ? undefined : 'radiogroup'}
       aria-label={label}
       data-selected={selected >= 0 || undefined}
+      data-navigation={navigation || undefined}
+      data-motion-reduced={reduceMotion || undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
     >
-      <div ref={track} className="liquid-segmented__track" style={{ '--liquid-count': count } as CSSProperties}>
-        <div className="liquid-segmented__tints" aria-hidden="true">
-          {segments.map(segment => (
-            <span key={segment.value} style={{ '--liquid-tint': segment.color } as CSSProperties} />
+      <div ref={surface} className="liquid-segmented__surface">
+        <div ref={track} className="liquid-segmented__track" style={{ '--liquid-count': count } as CSSProperties}>
+          {!navigation && <div className="liquid-segmented__tints" aria-hidden="true">
+            {segments.map(segment => (
+              <span key={segment.value} style={{ '--liquid-tint': segment.color } as CSSProperties} />
+            ))}
+          </div>}
+          <div ref={blob} className="liquid-segmented__blob" aria-hidden="true" />
+          {segments.map((segment, index) => (
+            <button
+              key={segment.value}
+              ref={element => { buttons.current[index] = element; }}
+              className="liquid-segmented__option"
+              type="button"
+              role={navigation ? undefined : 'radio'}
+              aria-checked={navigation ? undefined : index === selected}
+              aria-current={navigation && index === selected ? 'page' : undefined}
+              aria-label={segment.label}
+              title={navigation ? segment.label : undefined}
+              aria-description={segment.description}
+              tabIndex={navigation || index === Math.max(0, selected) ? 0 : -1}
+              style={{ '--liquid-tint': segment.color } as CSSProperties}
+              onKeyDown={event => handleKeyDown(event, index)}
+              onClick={event => {
+                // Pointer selection is handled once, at the end of capture.
+                if (event.detail === 0) commit(index);
+              }}
+            >
+              {segment.icon && <span className="liquid-segmented__icon" aria-hidden="true">{segment.icon}</span>}
+              <span className="liquid-segmented__label">{segment.label}</span>
+            </button>
           ))}
         </div>
-        <div ref={blob} className="liquid-segmented__blob" aria-hidden="true" />
-        {segments.map((segment, index) => (
-          <button
-            key={segment.value}
-            ref={element => { buttons.current[index] = element; }}
-            className="liquid-segmented__option"
-            type="button"
-            role={navigation ? undefined : 'radio'}
-            aria-checked={navigation ? undefined : index === selected}
-            aria-current={navigation && index === selected ? 'page' : undefined}
-            aria-label={segment.label}
-            aria-description={segment.description}
-            tabIndex={navigation || index === Math.max(0, selected) ? 0 : -1}
-            style={{ '--liquid-tint': segment.color } as CSSProperties}
-            onKeyDown={event => handleKeyDown(event, index)}
-            onClick={event => {
-              // Pointer selection is handled once, at the end of capture.
-              if (event.detail === 0) commit(index);
-            }}
-          >
-            {segment.icon && <span className="liquid-segmented__icon" aria-hidden="true">{segment.icon}</span>}
-            <span className="liquid-segmented__label">{segment.label}</span>
-          </button>
-        ))}
       </div>
     </Container>
   );
