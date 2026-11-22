@@ -4,6 +4,9 @@
   "description": "Personal Study & Control System for macOS and Windows",
   "main": "dist-electron/electron/main.js",
   "scripts": {
+    "swift:test": "bash scripts/build-swift.sh test",
+    "swift:build": "bash scripts/build-swift.sh app",
+    "swift:package": "bash scripts/build-swift.sh dmg",
     "dev:vite": "vite --configLoader runner",
     "build:vite": "vite build --configLoader runner",
     "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",

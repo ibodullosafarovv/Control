@@ -38,6 +38,9 @@ import { useModeViewPref } from './useModeViewPref';
 import { usePlannerBlocks } from '../features/planner/usePlannerBlocks';
 
 interface PlannerViewProps {
+  autoStartEnabled?: boolean;
+  initialTaskId?: string | null;
+  onInitialTaskHandled?: () => void;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
   sessions?: ControlSession[];
@@ -71,6 +74,9 @@ function formatTimeRange12h(startTime: string, endTime: string): string {
 }
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
+  autoStartEnabled = true,
+  initialTaskId,
+  onInitialTaskHandled,
   modes,
   modeFolders,
   sessions,
@@ -1124,6 +1130,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setCycleModalStart(minutesToHHMM(candidateStartMins));
   };
 
+  // Open the existing scheduler when arriving from a task.
+  useEffect(() => {
+    if (!initialTaskId) return;
+    const task = tasks.find((item) => item.id === initialTaskId && !item.completed);
+    if (task) handleScheduleTask(task);
+    onInitialTaskHandled?.();
+    // The request is consumed once; subsequent planner edits must not reopen it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTaskId]);
+
   // Confirm the cycle picker: creates ONE movable block per cycle, all linked
   // to the task (taskId) so starting any of them credits the task, shows
   // "cycle x of z", and marks exactly that cycle done in the planner.
@@ -1221,7 +1237,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     persistBlocksForDate(selectedDate, [...blocks, ...newBlocks]);
     setSyncFeedback({
-      message: `Scheduled ${newBlocks.length} cycle${newBlocks.length === 1 ? '' : 's'} for "${stripDateSuffix(task.title)}" — drag each to its own time. Blocking starts automatically when a cycle's time arrives.`,
+      message: `Scheduled ${newBlocks.length} cycle${newBlocks.length === 1 ? '' : 's'} for "${stripDateSuffix(task.title)}" — drag each to its own time. ${autoStartEnabled ? "Sessions start automatically while Control is open." : "Start each session manually in Planner."}`,
       type: 'success',
     });
     setCycleModalTask(null);
@@ -2625,7 +2641,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     : ''}{' '}
                 {noMode
                   ? 'Calendar time only — no timer.'
-                  : 'Each block is one cycle; drag to reschedule.'}
+                  : `Each block is one cycle; drag to reschedule. ${autoStartEnabled ? 'Starts automatically while Control is open.' : 'Start manually from Planner.'}`} 
               </p>
 
               <div className="grid grid-cols-2 gap-2.5">

@@ -25,7 +25,8 @@ interface SettingsViewProps {
   onBackToTasks: () => void;
   theme: ThemeId;
   onChangeTheme: (themeId: ThemeId) => void;
-  section?: 'settings' | 'themes' | 'obsidian';
+  section?: 'settings' | 'themes' | 'obsidian' | 'calendar';
+  onOpenPlanner?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -39,8 +40,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   onChangeTheme,
   section = 'settings',
+  onOpenPlanner,
 }) => {
-  const [settingsTab, setSettingsTab] = useState<'general' | 'calendar' | 'automation'>('general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation' | 'data'>(section === 'themes' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
+  const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
   const currentTheme = THEMES[theme] || THEMES.serika;
   const isDark = currentTheme.isDark;
 
@@ -490,7 +493,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={onBackToTasks}
             className="p-2 rounded-xl liquid-glass border transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            title="Back to Tasks"
+            aria-label="Close settings" title="Close settings"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -499,21 +502,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="text-2xl font-bold tracking-tight"
               style={{ color: currentTheme.textPrimary }}
             >
-              {section === 'themes' ? 'Themes' : section === 'obsidian' ? 'Obsidian sync' : 'Settings'}
+              Settings
             </h1>
           </div>
         </div>
       </div>
 
-      {section === 'settings' && (
+      <div className="control-preferences-layout">
+      {(
         <nav className="control-preferences-tabs" aria-label="Settings sections">
-          {([['general', 'General'], ['calendar', 'Calendar'], ['automation', 'Automation']] as const).map(([id, label]) => (
+          {([['general', 'General'], ['appearance', 'Appearance'], ['integrations', 'Integrations'], ['automation', 'Automation'], ['data', 'Data']] as const).map(([id, label]) => (
             <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}>{label}</button>
           ))}
         </nav>
       )}
-      <div key={section === 'settings' ? settingsTab : section} className="space-y-6 control-preferences-content">
-        {section === 'themes' && <>
+      <div key={settingsTab} className="space-y-6 control-preferences-content">
+        {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
+          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}>Google Calendar</button>
+          <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}>Obsidian</button>
+        </nav>}
+        {settingsTab === 'appearance' && <>
         {/* Section 1: Visual Themes (Light & Dark Suites) */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-6">
           <div className="flex items-center justify-between">
@@ -632,12 +640,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         </>}
-        {section === 'settings' && settingsTab === 'general' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+        {settingsTab === 'appearance' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
           <div className="space-y-3">
             <div
               className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
-              onClick={() => handleUpdate({ reducedMotion: !settings.reducedMotion })}
+              
             >
               <div>
                 <span 
@@ -656,14 +664,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <input
                 type="checkbox"
                 checked={!!settings.reducedMotion}
-                onChange={() => {}}
+                onChange={(e) => handleUpdate({ reducedMotion: e.target.checked })}
+                aria-label="Reduce animations and motion"
                 className="accent-sky-500 w-4 h-4 cursor-pointer"
               />
             </div>
 
             <div
               className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
-              onClick={() => handleUpdate({ dyslexicFont: !settings.dyslexicFont })}
+              
             >
               <div>
                 <span 
@@ -682,7 +691,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <input
                 type="checkbox"
                 checked={!!settings.dyslexicFont}
-                onChange={() => {}}
+                onChange={(e) => handleUpdate({ dyslexicFont: e.target.checked })}
+                aria-label="Dyslexia-friendly typography"
                 className="accent-sky-500 w-4 h-4 cursor-pointer"
               />
             </div>
@@ -690,7 +700,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         }
-        {section === 'obsidian' && <>
+        {settingsTab === 'integrations' && integrationTab === 'obsidian' && <>
         {/* Section 4: Obsidian Markdown Tasks Sync */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-5">
           <div className="flex items-center justify-between">
@@ -707,7 +717,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Obsidian Markdown Tasks Sync
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold border border-purple-500/30">
-                    Vault Sync
+                    {obsidianConfig.enabled && obsidianConfig.vaultPath ? 'Enabled' : 'Not connected'}
                   </span>
                 </div>
                 <p 
@@ -724,6 +734,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <input
                 type="checkbox"
                 checked={obsidianConfig.enabled}
+                aria-label="Enable Obsidian sync"
                 onChange={(e) => handleUpdateObsidian({ enabled: e.target.checked })}
                 className="sr-only peer"
               />
@@ -963,7 +974,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         </>}
-        {section === 'settings' && settingsTab === 'calendar' && <>
+        {settingsTab === 'integrations' && integrationTab === 'calendar' && <>
         {/* Section 5: Google Calendar Two-Way Sync */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-5">
           <div className="flex items-center justify-between">
@@ -980,7 +991,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Google Calendar
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 font-bold border border-sky-500/30">
-                    Two-way
+                    {!gcalApi ? 'Unavailable' : googleStatus.connected ? 'Connected' : 'Not connected'}
                   </span>
                 </div>
                 <p
@@ -1364,8 +1375,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         </>}
-        {section === 'settings' && settingsTab === 'automation' && <>
-        {/* Section 7: Automatic Control Execution */}
+        {settingsTab === 'automation' && <>
+        {/* Section 7: Start planned sessions automatically */}
         <div className="p-6 rounded-3xl liquid-glass border space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
@@ -1375,7 +1386,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 <div className="flex items-center space-x-2">
                   <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-                    Automatic Control Execution
+                    Start planned sessions automatically
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30">
                     Scheduler
@@ -1390,6 +1401,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <input
                 type="checkbox"
                 checked={autoExecute.enabled}
+                aria-label="Start planned sessions automatically"
                 onChange={(e) => handleUpdateAutoExecute({ enabled: e.target.checked })}
                 className="sr-only peer"
               />
@@ -1444,7 +1456,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
 
-              <div className="p-4 rounded-2xl liquid-glass-card border space-y-2">
+              <details className="p-4 rounded-2xl liquid-glass-card border space-y-2">
+                <summary className="cursor-pointer text-xs font-semibold">Today’s execution status</summary>
+                {onOpenPlanner && <button type="button" onClick={onOpenPlanner} className="control-quiet-button">Open Planner</button>}
                 <span className="text-[11px] font-mono uppercase tracking-wider font-bold opacity-70" style={{ color: currentTheme.textSecondary }}>
                   Today{execStatus ? '' : ' (open the desktop app to load status)'}
                 </span>
@@ -1495,7 +1509,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </span>
                   </div>
                 ))}
-              </div>
+              </details>
 
               <p className="text-[10px] leading-relaxed opacity-70" style={{ color: currentTheme.textSecondary }}>
                 Runs while Control is open, even minimized. Manual sessions take priority; starts
@@ -1505,7 +1519,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
         </>}
-        {section === 'settings' && settingsTab === 'general' && <>
+        {settingsTab === 'general' && <>
         <div className="p-4 rounded-2xl liquid-glass border flex flex-wrap items-center justify-between gap-4 text-xs">
           <label className="flex items-center gap-2 cursor-pointer" style={{ color: currentTheme.textPrimary }}>
             <Power className="w-4 h-4" />
@@ -1516,12 +1530,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               window.controlAPI?.setLaunchAtLogin(enabled);
             }} className="accent-sky-500" />
           </label>
+
+        </div>
+        </>}
+        {settingsTab === 'data' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+          <h2 className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Backup and restore</h2>
+          <p className="text-xs" style={{ color: currentTheme.textSecondary }}>Export your Control data as a JSON backup, or restore from a previous backup.</p>
           <div className="flex items-center gap-3" style={{ color: currentTheme.textSecondary }}>
             <button onClick={onExportBackup} className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Download className="w-3.5 h-3.5" /> Export backup</button>
             <label className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Upload className="w-3.5 h-3.5" /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="hidden" /></label>
           </div>
-        </div>
-        </>}
+        </div>}
+      </div>
       </div>
     </div>
   );

@@ -69,7 +69,8 @@ export const App: React.FC = () => {
   }, [isLoaded, introReady, reduceIntroMotion]);
   // Default to tasks powerhouse view
   const [activeTab, setActiveTab] = useState<NavTab>('tasks');
-  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'themes' | 'obsidian' | null>(null);
+  const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
+  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'themes' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
     if (!preferencesSection) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreferencesSection(null); };
@@ -1497,6 +1498,18 @@ export const App: React.FC = () => {
     );
   }
 
+  const notesViewProps = {
+    notes: data.notes || [],
+    noteFolders: data.noteFolders || [],
+    modes: data.modes,
+    obsidianConfig: data.settings.obsidian,
+    onSaveNotes: handleSaveNotes,
+    onSaveFolders: handleSaveNoteFolders,
+    onSaveNotesAndFolders: handleSaveNotesAndFolders,
+    onBackToTasks: () => setActiveTab('tasks'),
+    theme,
+  };
+
   return (
     <div
       data-theme-mode={currentTheme.isDark ? 'dark' : 'light'}
@@ -1516,18 +1529,22 @@ export const App: React.FC = () => {
         onSelectTab={setActiveTab}
         activeSession={activeSession}
         theme={theme}
-        userName={data.settings.userName}
         onOpenPreferences={setPreferencesSection}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Main Content Workspace */}
-      <main ref={workspaceRef} className="flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
+      <main ref={workspaceRef} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
           <TasksView
             tasks={data.tasks}
+            notesPanel={
+              <Suspense fallback={null}>
+                <NotesView {...notesViewProps} onOpenAll={() => setActiveTab('notes')} />
+              </Suspense>
+            }
             modes={data.modes}
             modeFolders={data.modeFolders}
             sessions={data.sessions}
@@ -1575,7 +1592,7 @@ export const App: React.FC = () => {
               handleStartSession(mode, taskIds, cycles !== undefined ? { cycles } : undefined);
             }}
             isStartingSession={isStartingSession}
-            onOpenPlanner={() => setActiveTab('planner')}
+            onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); setActiveTab('planner'); }}
             preferredModeId={onboardingGuideStep === 'tasks' ? onboardingCreatedMode?.id : undefined}
             userName={data.settings.userName}
             theme={theme}
@@ -1699,6 +1716,9 @@ export const App: React.FC = () => {
         {/* Tab 4: Day Planner & Smart Calendar */}
         {activeTab === 'planner' && (
           <PlannerView
+            autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
+            initialTaskId={plannerTaskId}
+            onInitialTaskHandled={() => setPlannerTaskId(null)}
             modes={data.modes}
             modeFolders={data.modeFolders}
             sessions={data.sessions}
@@ -1720,7 +1740,7 @@ export const App: React.FC = () => {
               });
             }}
             onBackToLauncher={() => setActiveTab('tasks')}
-            onOpenSettings={() => setActiveTab('settings')}
+            onOpenSettings={() => setPreferencesSection('calendar')}
             calendarConfig={data.settings.googleCalendar}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1779,35 +1799,24 @@ export const App: React.FC = () => {
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onBackToTasks={() => setActiveTab('tasks')}
+            onOpenPlanner={() => setActiveTab('planner')}
             theme={theme}
             onChangeTheme={setTheme}
           />
         )}
 
         {/* Notes */}
-        {activeTab === 'notes' && (
-          <NotesView
-            notes={data.notes || []}
-            noteFolders={data.noteFolders || []}
-            modes={data.modes}
-            obsidianConfig={data.settings.obsidian}
-            onSaveNotes={handleSaveNotes}
-            onSaveFolders={handleSaveNoteFolders}
-            onSaveNotesAndFolders={handleSaveNotesAndFolders}
-            onBackToTasks={() => setActiveTab('tasks')}
-            theme={theme}
-          />
-        )}
+        {activeTab === 'notes' && <NotesView {...notesViewProps} />}
         </Suspense>
       </main>
 
       {preferencesSection && (
         <div className="control-preferences-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreferencesSection(null); }}>
-          <div className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label={preferencesSection === 'obsidian' ? 'Obsidian sync' : preferencesSection === 'themes' ? 'Themes' : 'Settings'}>
+          <div className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label="Settings">
             <Suspense fallback={<WorkspaceLoading />}>
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
-                onBackToTasks={() => setPreferencesSection(null)} theme={theme} onChangeTheme={setTheme} section={preferencesSection} />
+                onBackToTasks={() => setPreferencesSection(null)} onOpenPlanner={() => { setPreferencesSection(null); setActiveTab('planner'); }} theme={theme} onChangeTheme={setTheme} section={preferencesSection} />
             </Suspense>
           </div>
         </div>

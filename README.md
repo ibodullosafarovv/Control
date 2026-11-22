@@ -94,6 +94,33 @@ Tasks require an existing Control mode. Events and reminders do not. Open **Day 
 
 ## Build from source
 
+### Native Swift version (macOS)
+
+The SwiftUI version lives in `ControlSwift/` and requires Xcode with Swift 5.9
+or later and macOS 13 or later. Build commands work without npm dependencies:
+
+```bash
+bash scripts/build-swift.sh test  # core tests
+bash scripts/build-swift.sh app   # release/swift/Control Swift.app
+bash scripts/build-swift.sh dmg   # release/Control-Swift-1.0.0-arm64.dmg
+```
+
+Equivalent npm commands are `swift:test`, `swift:build`, and `swift:package`.
+Builds target the current Mac's architecture and are ad-hoc signed, not notarized.
+The bundle includes the optional hosts helper and its installer scripts; building
+does not install the helper or change system blocking rules.
+
+Copy **Control Swift.app** to `~/Applications` to run the native app alongside
+the Electron release. Native data lives in
+`~/Library/Application Support/ControlSwift/data.json`; set
+`CONTROL_SWIFT_DATA_DIR` to override it. On first launch, the native app imports
+the existing Electron data without modifying its source. The two apps do not
+sync subsequent edits. Avoid running focus sessions in both at once.
+
+The native bundle does not yet include the Electron release's desktop widgets.
+
+### Electron version
+
 Requires Node.js and npm. Windows installers can be built from macOS, Windows, or Linux; Wine is not required because electron-builder edits Windows resources in pure JavaScript.
 
 ```bash

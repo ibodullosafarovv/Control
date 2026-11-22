@@ -88,21 +88,29 @@
 @media (prefers-reduced-motion:reduce) { .onboarding-guide,.onboarding-highlight { animation:none; } }
 
 /* Workspace navigation and focus surfaces */
+[data-section="tasks"] { --section-light: #1d4ed8; --section-dark: #60a5fa; }
+[data-section="timer"] { --section-light: #be185d; --section-dark: #fb7185; }
+[data-section="planner"] { --section-light: #0f766e; --section-dark: #2dd4bf; }
+[data-section="modes"] { --section-light: #6d28d9; --section-dark: #c4b5fd; }
+[data-section="notes"] { --section-light: #92400e; --section-dark: #fbbf24; }
+[data-section] { --section-accent: var(--section-light); --section-on-accent: #fff; }
+[data-theme-mode="dark"] [data-section] { --section-accent: var(--section-dark); --section-on-accent: #101620; }
+
+.control-workspace {
+  --workspace-accent: var(--section-accent, transparent);
+  background:
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--workspace-accent) 52%, transparent), transparent) top / 100% 2px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--workspace-accent) 9%, transparent), transparent 200px);
+}
+
 .control-header {
   display: flex;
   align-items: center;
   gap: clamp(12px, 2vw, 28px);
   min-height: 60px;
   padding-inline: 16px;
-  border-bottom: 1px solid var(--control-border);
-  background: var(--control-surface);
 }
 
-/* Drag the window from empty header space while preserving controls. */
-.window-drag-region { -webkit-app-region: drag; }
-.window-drag-region :is(button, input, textarea, select, a, [role="button"], [contenteditable="true"], .control-account-menu) {
-  -webkit-app-region: no-drag;
-}
 
 .control-wordmark,
 .control-nav,
@@ -139,7 +147,6 @@
   white-space: nowrap;
 }
 
-.control-nav button[aria-current],
 .control-icon-button[aria-current] {
   background: var(--control-accent);
   color: var(--control-on-accent);
@@ -154,12 +161,29 @@
 .control-nav {
   gap: 3px;
   padding: 4px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--control-secondary) 8%, var(--control-surface));
 }
 
-.control-nav button { min-height: 32px; border-radius: 999px; }
+.control-nav button { position: relative; z-index: 1; min-height: 32px; border-radius: 999px; touch-action: none; user-select: none; }
+.control-nav button:not([aria-current]) svg { color: var(--section-accent); }
+.control-nav button:not([aria-current]):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--section-accent) 13%, transparent);
+  color: var(--section-accent);
+}
+.control-nav button[aria-current] { color: var(--section-on-accent); }
+.control-nav button:focus-visible { outline: 2px solid var(--section-accent); outline-offset: 2px; }
+.control-nav-indicator {
+  position: absolute;
+  inset-block: 4px;
+  left: 0;
+  width: var(--nav-selection-width, 0px);
+  translate: var(--nav-selection-x, 0px) 0;
+  border-radius: 999px;
+  background: var(--section-accent);
+  pointer-events: none;
+  transition: translate 280ms cubic-bezier(.22, 1, .36, 1), width 280ms cubic-bezier(.22, 1, .36, 1), background-color 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) { .control-nav-indicator { transition: none; } }
+[data-reduced-motion="true"] .control-nav-indicator { transform: none !important; transition: none !important; }
 
 .control-header-actions { margin-left: auto; }
 .control-search, .control-quiet-button { border-color: var(--control-border); }
@@ -204,8 +228,18 @@
   padding: clamp(20px, 3vw, 36px);
   border: 1px solid var(--control-border);
   border-radius: 18px;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--control-accent) 12%, var(--control-surface)), var(--control-surface) 75%);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--section-accent, var(--control-accent)) 12%, var(--control-surface)), var(--control-surface) 75%);
 }
+
+.task-hero .control-eyebrow { color: var(--section-accent, var(--control-accent)); }
+
+.control-notes-panel {
+  border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
+  background: linear-gradient(115deg, color-mix(in srgb, var(--section-accent) 10%, var(--control-surface)), var(--control-surface) 75%);
+}
+
+.control-notes-panel h2,
+.control-notes-panel .control-quiet-button svg { color: var(--section-accent); }
 
 .control-eyebrow {
   color: var(--control-accent);
@@ -753,4 +787,22 @@
 .control-preferences-tabs { position:sticky; top:0; z-index:2; background:var(--control-surface); }
 
 .control-nav { position:absolute; left:50%; transform:translateX(-50%); }
-@media (max-width: 760px) { .control-nav { position:static; transform:none; margin-inline:auto; } }
+@media (max-width: 760px) { .control-nav { position:relative; transform:none; left:auto; margin-inline:auto; } }
+
+/* Preferences navigation stays visible as sections grow. */
+.control-preferences-layout { display:grid; grid-template-columns: 150px minmax(0, 1fr); gap:24px; align-items:start; }
+.control-preferences-tabs { position:sticky; top:0; display:flex; flex-direction:column; gap:4px; }
+.control-preferences-tabs button { flex:none; text-align:left; }
+.control-preferences-content { min-width:0; }
+@media (max-width: 620px) {
+  .control-preferences-layout { display:block; }
+  .control-preferences-tabs { position:static; flex-direction:row; overflow-x:auto; margin-bottom:20px; }
+  .control-preferences-tabs button { white-space:nowrap; }
+}
+
+.control-integration-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+.control-integration-tabs button { padding:8px 12px; border:1px solid var(--control-border); border-radius:10px; color:var(--control-secondary); font-size:13px; cursor:pointer; }
+.control-integration-tabs button[aria-current] { background:var(--control-accent); color:var(--control-on-accent); }
+
+.control-settings-button { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; color:var(--control-secondary); cursor:pointer; }
+.control-settings-button:hover, .control-settings-button:focus-visible { background:color-mix(in srgb, var(--control-accent) 10%, var(--control-surface)); color:var(--control-accent); }

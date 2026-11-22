@@ -20,6 +20,7 @@ import { useModeViewPref } from './useModeViewPref';
 
 interface TasksViewProps {
   tasks: TaskItem[];
+  notesPanel: React.ReactNode;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
   sessions?: ControlSession[];
@@ -34,7 +35,7 @@ interface TasksViewProps {
   onStartStandaloneSession: (mode: StudyMode, selectedTaskIds: string[], cycles?: number) => void;
   /** True while auth/blocking is starting; prevents duplicate start flows. */
   isStartingSession?: boolean;
-  onOpenPlanner?: () => void;
+  onOpenPlanner?: (taskId?: string) => void;
   preferredModeId?: string;
   userName?: string;
   theme: ThemeId;
@@ -43,6 +44,7 @@ interface TasksViewProps {
 
 export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
+  notesPanel,
   modes,
   modeFolders,
   sessions,
@@ -383,7 +385,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none tab-fade-in">
-      <div className="flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-4xl mx-auto w-full min-w-0 space-y-6">
+      <div className="flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-6xl mx-auto w-full min-w-0 space-y-6">
         <header className="window-drag-region space-y-3">
           <div className="task-hero">
             <p className="control-eyebrow">{dateStr}</p>
@@ -397,7 +399,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {onOpenPlanner && <button onClick={onOpenPlanner} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
+            {onOpenPlanner && <button onClick={() => onOpenPlanner()} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
             {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{obsidianFeedback || (isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian')}</button>}
           </div>
         </header>
@@ -446,6 +448,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <span>Add Task</span>
           </button>
         </form>
+
+        {notesPanel}
 
         {/* SECTION 1b: DUE FOR REVIEW (spaced repetition) */}
         {dueForReview.length > 0 && (
@@ -601,7 +605,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             setEditEstimate(task.estimateMinutes?.toString() || '');
                             setEditTargetCount(task.targetCount?.toString() || '');
                           }}
-                          className="text-sm font-semibold truncate cursor-pointer hover:opacity-80"
+                          className="min-w-0 wrap-anywhere text-sm font-semibold cursor-pointer hover:opacity-80"
                           style={{ color: currentTheme.textPrimary }}
                           title="Double click to edit"
                         >
@@ -637,6 +641,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       <Play className="w-2.5 h-2.5 fill-current" />
                       <span>Start</span>
                     </button>
+
+                    {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
 
                     <details className="task-row-options relative">
                       <summary aria-label={`More options for ${stripDateSuffix(task.title)}`} className="cursor-pointer px-2 py-1 text-lg leading-none">···</summary>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus, Trash2, ArrowLeft, X, FolderPlus, Folder, ChevronDown, Pencil,
   StickyNote, Link2, Zap, Check, FolderSync, Palette,
@@ -34,6 +35,7 @@ interface NotesViewProps {
   onSaveFolders: (folders: NoteFolder[]) => void;
   onSaveNotesAndFolders: (notes: Note[], folders: NoteFolder[]) => void;
   onBackToTasks: () => void;
+  onOpenAll?: () => void;
   theme: ThemeId;
 }
 
@@ -63,6 +65,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   onSaveFolders,
   onSaveNotesAndFolders,
   onBackToTasks,
+  onOpenAll,
   theme,
 }) => {
   const currentTheme = THEMES[theme] || THEMES.serika;
@@ -266,7 +269,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
     window.controlAPI?.openQuickNote().catch(() => undefined);
   };
 
-  const groups = groupNotesByFolder(notes, folders);
+  const groups = onOpenAll ? [] : groupNotesByFolder(notes, folders);
   const showGroupHeaders = folders.length > 0;
   const dimmed = (id: string) => (draggingNoteId === id ? { opacity: 0.4 } : undefined);
 
@@ -362,7 +365,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const editingNote = editingNoteId && !isCreating ? notes.find((n) => n.id === editingNoteId) : null;
 
-  return (
+  const fullView = !onOpenAll && (
     <div className="flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
       {/* Header */}
       <div
@@ -723,98 +726,140 @@ export const NotesView: React.FC<NotesViewProps> = ({
           </div>
         );
       })()}
-
-      {/* Note editor modal */}
-      {editingNoteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-          <div onClick={closeEditor} className="absolute inset-0 bg-transparent transition-opacity" />
-          <div
-            className="relative w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 rounded-3xl border animate-modal-in shadow-2xl z-10 space-y-4"
-            style={{
-              backgroundColor: isDark ? '#0c0e16' : '#ffffff',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500">
-                {isCreating ? 'New note' : 'Edit note'}
-              </span>
-              <button onClick={closeEditor} className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {!isCreating && editingNote && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
-                <span>Created {formatDateTime(editingNote.createdAt)}</span>
-                {editingNote.taskTitle && <span title={`Task id: ${editingNote.taskId || '—'}`}>Task: {editingNote.taskTitle}</span>}
-                {editingNote.modeName && <span>Mode: {editingNote.modeName}</span>}
-              </div>
-            )}
-
-            <textarea
-              autoFocus
-              value={draftContent}
-              onChange={(e) => setDraftContent(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveEditor();
-                if (e.key === 'Escape') closeEditor();
-              }}
-              placeholder="Write it down… (Markdown supported)"
-              rows={10}
-              className="w-full px-4 py-3 rounded-2xl liquid-glass-input text-sm outline-none resize-y"
-              style={{ color: currentTheme.textPrimary }}
-            />
-
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
-                Folder
-              </label>
-              <select
-                value={draftFolderId}
-                onChange={(e) => setDraftFolderId(e.target.value)}
-                className="px-3 py-2 rounded-xl liquid-glass-input text-xs outline-none cursor-pointer"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                <option value="">Ungrouped</option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>{f.name}</option>
-                ))}
-              </select>
-              <span className="flex-1" />
-              {!isCreating && (
-                <button
-                  onClick={() => handleDeleteNote(editingNoteId)}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold hover:text-rose-500 cursor-pointer flex items-center gap-1.5"
-                  style={{ color: currentTheme.textMuted }}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete</span>
-                </button>
-              )}
-              <button
-                onClick={closeEditor}
-                className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={saveEditor}
-                disabled={!draftContent.trim()}
-                className="px-5 py-2 rounded-xl font-bold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
-                style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Save {shortcutLabel('↵')}</span>
-              </button>
-            </div>
-            <p className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
-              {shortcutLabel('↵')} saves · markdown supported · origin YAML is added on Obsidian export
-            </p>
-          </div>
-        </div>
-      )}
     </div>
+  );
+
+  const editor = editingNoteId && (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none"
+      data-theme-mode={isDark ? 'dark' : 'light'}
+    >
+      <div onClick={closeEditor} className="absolute inset-0 bg-transparent transition-opacity" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isCreating ? 'New note' : 'Edit note'}
+        className="relative w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 rounded-3xl border animate-modal-in shadow-2xl z-10 space-y-4"
+        style={{
+          backgroundColor: isDark ? '#0c0e16' : '#ffffff',
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
+        }}
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500">
+            {isCreating ? 'New note' : 'Edit note'}
+          </span>
+          <button onClick={closeEditor} aria-label="Close note editor" className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {!isCreating && editingNote && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
+            <span>Created {formatDateTime(editingNote.createdAt)}</span>
+            {editingNote.taskTitle && <span title={`Task id: ${editingNote.taskId || '—'}`}>Task: {editingNote.taskTitle}</span>}
+            {editingNote.modeName && <span>Mode: {editingNote.modeName}</span>}
+          </div>
+        )}
+
+        <textarea
+          autoFocus
+          aria-label="Note content"
+          value={draftContent}
+          onChange={(e) => setDraftContent(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveEditor();
+            if (e.key === 'Escape') closeEditor();
+          }}
+          placeholder="Write it down… (Markdown supported)"
+          rows={10}
+          className="w-full px-4 py-3 rounded-2xl liquid-glass-input text-sm outline-none resize-y"
+          style={{ color: currentTheme.textPrimary }}
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
+            Folder
+          </label>
+          <select
+            value={draftFolderId}
+            onChange={(e) => setDraftFolderId(e.target.value)}
+            className="px-3 py-2 rounded-xl liquid-glass-input text-xs outline-none cursor-pointer"
+            style={{ color: currentTheme.textPrimary }}
+          >
+            <option value="">Ungrouped</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
+          <span className="flex-1" />
+          {!isCreating && (
+            <button
+              onClick={() => handleDeleteNote(editingNoteId)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold hover:text-rose-500 cursor-pointer flex items-center gap-1.5"
+              style={{ color: currentTheme.textMuted }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          )}
+          <button
+            onClick={closeEditor}
+            className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            style={{ color: currentTheme.textSecondary }}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={saveEditor}
+            disabled={!draftContent.trim()}
+            className="px-5 py-2 rounded-xl font-bold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
+            style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Save {shortcutLabel('↵')}</span>
+          </button>
+        </div>
+        <p className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
+          {shortcutLabel('↵')} saves · markdown supported · origin YAML is added on Obsidian export
+        </p>
+      </div>
+    </div>
+  );
+
+  const recentNotes = onOpenAll ? [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3) : [];
+
+  return (
+    <>
+      {onOpenAll ? (
+        <section aria-labelledby="overview-notes-heading" data-section="notes" className="control-notes-panel rounded-2xl border p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="overview-notes-heading" className="flex items-center gap-2 text-sm font-bold">
+              <StickyNote size={16} aria-hidden="true" /> Notes
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={onOpenAll} className="control-quiet-button">View all</button>
+              <button type="button" onClick={openCreate} className="control-quiet-button">
+                <Plus size={15} aria-hidden="true" /> New note
+              </button>
+            </div>
+          </div>
+          {recentNotes.length > 0 ? (
+            <ul className="grid gap-2 sm:grid-cols-3">
+              {recentNotes.map((note) => (
+                <li key={note.id} className="min-w-0">
+                  <button type="button" onClick={() => openEdit(note)} className="h-full w-full rounded-xl border border-(--control-border) p-3 text-left cursor-pointer hover:bg-(--section-accent)/10">
+                    <span className="line-clamp-2 wrap-anywhere text-xs leading-relaxed">{notePreview(note)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-(--control-secondary)">No notes yet.</p>
+          )}
+        </section>
+      ) : fullView}
+      {editor && (onOpenAll ? createPortal(editor, document.body) : editor)}
+    </>
   );
 };
