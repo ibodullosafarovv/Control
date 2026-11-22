@@ -1,4 +1,12 @@
-# Control
+<div align="center">
+
+<img src="assets/control-banner.svg" alt="Control — Focus without friction" width="100%" />
+
+**A local-first focus and planning workspace for macOS and Windows.**
+
+[Features](#features) · [Install](#install) · [Getting started](#getting-started) · [Build from source](#build-from-source) · [Privacy](#data-and-privacy)
+
+</div>
 
 A personal study and deep-work app for macOS and Windows. Tasks, timed sessions, website and app blocking, day planning, and progress live in one local workspace.
 
