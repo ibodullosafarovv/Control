@@ -24,11 +24,11 @@ struct Theme: Identifiable, Equatable {
     func sectionAccent(for tab: AppTab) -> Color {
         let palette: (light: String, dark: String)
         switch tab {
-        case .tasks: palette = ("#1d4ed8", "#60a5fa")
-        case .timer: palette = ("#be185d", "#fb7185")
-        case .planner: palette = ("#0f766e", "#2dd4bf")
-        case .modes: palette = ("#6d28d9", "#c4b5fd")
-        case .notes: palette = ("#92400e", "#fbbf24")
+        case .tasks: palette = ("#41658f", "#91b6e1")
+        case .timer: palette = ("#a15048", "#e39b8e")
+        case .planner: palette = ("#326f5b", "#79c1a6")
+        case .modes: palette = ("#6e558f", "#bda6dc")
+        case .notes: palette = ("#815d24", "#d7b575")
         case .history: return .clear
         }
         return Color(hex: isDark ? palette.dark : palette.light)

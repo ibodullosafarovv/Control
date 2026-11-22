@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring } from '../src/components/liquidSegmentedMotion';
+import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring, tabIndexAtX } from '../src/components/liquidSegmentedMotion';
 
 describe('liquid segmented motion', () => {
   it('maps pointer fractions to equal segment centers and clamps both ends', () => {
@@ -17,6 +17,18 @@ describe('liquid segmented motion', () => {
     expect(positionAtTabCenters(105, [140, 75, 20])).toBeCloseTo(35 / 65);
     expect(positionAtTabCenters(200, [50])).toBe(0);
     expect(positionAtTabCenters(0, [])).toBeNull();
+  });
+
+  it('commits the tab under a drop even at the wide tab’s edge', () => {
+    const centers = [20, 85, 150];
+    const widths = [32, 94, 32];
+    expect(tabIndexAtX(40, centers, widths)).toBe(1);
+    expect(tabIndexAtX(132, centers, widths)).toBe(1);
+    expect(tabIndexAtX(133.75, centers, widths)).toBe(2);
+    expect(tabIndexAtX(3, centers, widths)).toBeNull();
+    expect(tabIndexAtX(170, centers, widths)).toBeNull();
+    expect(tabIndexAtX(40, [...centers].reverse(), [...widths].reverse())).toBe(1);
+    expect(tabIndexAtX(8, [], [])).toBeNull();
   });
 
   it('uses adjacent colors continuously across boundaries and reversals', () => {

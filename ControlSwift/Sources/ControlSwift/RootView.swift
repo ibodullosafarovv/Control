@@ -250,6 +250,7 @@ private struct ControlNavigationPill: View {
         DragGesture(minimumDistance: 5, coordinateSpace: .named(dragSpace))
             .updating($drag) { value, state, _ in state = value }
             .onEnded { value in
+                guard let tab = dropTab(at: value.location.x) else { return }
                 if !reduceMotion {
                     if abs(value.translation.height) > abs(value.translation.width) {
                         pillReleases += 1
@@ -257,12 +258,12 @@ private struct ControlNavigationPill: View {
                         highlightReleases += 1
                     }
                 }
-                if let tab = nearestTab(value.location.x) { store.selectedTab = tab }
+                store.selectedTab = tab
             }
     }
 
     private var selectionPill: some View {
-        let tab = drag.flatMap { nearestTab($0.location.x) } ?? store.selectedTab
+        let tab = drag.flatMap { dropTab(at: $0.location.x) } ?? store.selectedTab
 
         return GeometryReader { geometry in
             if let frame = tabFrames[tab] {
@@ -273,7 +274,7 @@ private struct ControlNavigationPill: View {
                 let stretch = abs(verticalTravel) / 12
 
                 Capsule()
-                    .fill(theme.sectionAccent(for: tab).opacity(drag == nil ? 0.28 : 0.30))
+                    .fill(theme.sectionAccent(for: tab).opacity(drag == nil ? 0.18 : 0.23))
                     .frame(width: frame.width * (1 - stretch * 0.10),
                            height: frame.height * (1 + stretch * 0.23))
                     .position(x: center - origin.x, y: frame.midY - origin.y)
@@ -286,9 +287,16 @@ private struct ControlNavigationPill: View {
         .accessibilityHidden(true)
     }
 
-    private func nearestTab(_ x: CGFloat) -> AppTab? {
-        tabs.compactMap { tab in tabFrames[tab].map { (tab, abs($0.midX - x)) } }
-            .min { $0.1 < $1.1 }?.0
+    private func dropTab(at x: CGFloat) -> AppTab? {
+        guard let firstEdge = tabFrames.values.map(\.minX).min(),
+              let lastEdge = tabFrames.values.map(\.maxX).max(),
+              (firstEdge...lastEdge).contains(x)
+        else { return nil }
+
+        return tabs.compactMap { tab in
+            tabFrames[tab].map { (tab, abs($0.midX - x) - $0.width / 2) }
+        }
+        .min { $0.1 < $1.1 }?.0
     }
 
     private func tabButton(_ tab: AppTab) -> some View {
@@ -298,7 +306,7 @@ private struct ControlNavigationPill: View {
         return Button { store.selectedTab = tab } label: {
             HStack(spacing: 5) {
                 ReactIcon(name: icon(tab), size: 16)
-                    .foregroundStyle(theme.sectionAccent(for: tab))
+                    .foregroundStyle(selected ? theme.sectionAccent(for: tab) : theme.textSecondary)
                 if showsLabels {
                     Text(tab.title)
                         .font(.system(size: 13, weight: selected ? .semibold : .medium))

@@ -90,18 +90,18 @@
 /* Workspace navigation and focus surfaces */
 :root,
 [data-theme-mode="light"] {
-  --control-tasks-accent: #1d4ed8;
-  --control-timer-accent: #be185d;
-  --control-planner-accent: #0f766e;
-  --control-modes-accent: #6d28d9;
-  --control-notes-accent: #92400e;
+  --control-tasks-accent: #41658f;
+  --control-timer-accent: #a15048;
+  --control-planner-accent: #326f5b;
+  --control-modes-accent: #6e558f;
+  --control-notes-accent: #815d24;
 }
 [data-theme-mode="dark"] {
-  --control-tasks-accent: #60a5fa;
-  --control-timer-accent: #fb7185;
-  --control-planner-accent: #2dd4bf;
-  --control-modes-accent: #c4b5fd;
-  --control-notes-accent: #fbbf24;
+  --control-tasks-accent: #91b6e1;
+  --control-timer-accent: #e39b8e;
+  --control-planner-accent: #79c1a6;
+  --control-modes-accent: #bda6dc;
+  --control-notes-accent: #d7b575;
 }
 [data-section="tasks"] { --section-accent: var(--control-tasks-accent); }
 [data-section="timer"] { --section-accent: var(--control-timer-accent); }

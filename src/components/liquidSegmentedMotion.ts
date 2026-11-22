@@ -29,6 +29,27 @@ export function positionAtTabCenters(x: number, centers: readonly number[]) {
   return centers.length - 1;
 }
 
+/** Resolve a drop by tab bounds. Gaps belong to the closest edge. */
+export function tabIndexAtX(x: number, centers: readonly number[], widths: readonly number[]) {
+  if (centers.length === 0) return null;
+  const last = centers.length - 1;
+  const start = Math.min(centers[0] - widths[0] / 2, centers[last] - widths[last] / 2);
+  const end = Math.max(centers[0] + widths[0] / 2, centers[last] + widths[last] / 2);
+  if (x < start || x > end) return null;
+
+  let closest = 0;
+  let distance = Infinity;
+  for (let index = 0; index < centers.length; index++) {
+    const edgeDistance = Math.abs(x - centers[index]) - widths[index] / 2;
+    if (edgeDistance <= 0) return index;
+    if (edgeDistance < distance) {
+      closest = index;
+      distance = edgeDistance;
+    }
+  }
+  return closest;
+}
+
 export function segmentBlend(position: number, count: number) {
   const clamped = clampPosition(position, count);
   const left = Math.floor(clamped);

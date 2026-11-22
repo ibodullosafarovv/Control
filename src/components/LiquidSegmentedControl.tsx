@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
-import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring } from './liquidSegmentedMotion';
+import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring, tabIndexAtX } from './liquidSegmentedMotion';
 import './LiquidSegmentedControl.css';
 
 export interface LiquidSegment<Value extends string | number> {
@@ -90,6 +90,13 @@ export function LiquidSegmentedControl<Value extends string | number>({
     if (!navigation) return positionAtPointer(element, clientX, count);
     return positionAtTabCenters(clientX - element.getBoundingClientRect().left, tabLayout.current.centers);
   }, [count, navigation]);
+
+  const dropIndexAtX = useCallback((clientX: number) => {
+    const element = track.current;
+    if (!element) return null;
+    const { centers, widths } = tabLayout.current;
+    return tabIndexAtX(clientX - element.getBoundingClientRect().left, centers, widths);
+  }, []);
 
   const paint = useCallback(() => {
     const element = blob.current;
@@ -188,7 +195,11 @@ export function LiquidSegmentedControl<Value extends string | number>({
       }
       if (drag.current?.started) {
         const position = positionAtX(drag.current.clientX);
-        if (position !== null) motion.current.position = reduceMotion && navigation ? Math.round(position) : position;
+        if (position !== null) {
+          motion.current.position = reduceMotion && navigation
+            ? dropIndexAtX(drag.current.clientX) ?? selected
+            : position;
+        }
       }
       paint();
     };
@@ -203,7 +214,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
       observer.disconnect();
       window.removeEventListener('resize', syncLayout);
     };
-  }, [count, navigation, paint, positionAtX, reduceMotion]);
+  }, [count, dropIndexAtX, navigation, paint, positionAtX, reduceMotion, selected]);
 
   useLayoutEffect(() => {
     if (reduceMotion) releaseHop.current?.cancel();
@@ -273,7 +284,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
       const lift = reduceMotion ? 0 : 12 * dy / (24 + Math.abs(dy));
       event.currentTarget.style.setProperty('--liquid-lift', `${lift}px`);
       event.currentTarget.style.setProperty('--liquid-travel', String(Math.abs(lift) / 12));
-      state.position = reduceMotion ? Math.round(position) : position;
+      state.position = reduceMotion ? dropIndexAtX(event.clientX) ?? selected : position;
       state.velocity = 0;
       paint();
     } else if (position !== state.position) {
@@ -290,20 +301,27 @@ export function LiquidSegmentedControl<Value extends string | number>({
   function handlePointerUp(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
+    const dx = event.clientX - active.startX;
+    const dy = event.clientY - active.startY;
+    const moved = active.started || Math.hypot(dx, dy) >= 5;
     const position = positionAtX(event.clientX);
-    if (active.started && position !== null) {
-      motion.current.position = reduceMotion && navigation ? Math.round(position) : position;
+    const dropIndex = navigation
+      ? dropIndexAtX(event.clientX)
+      : position === null ? null : Math.round(position);
+    if (moved && position !== null && !reduceMotion) {
+      motion.current.position = position;
       paint();
     }
     finishDrag(event.currentTarget, event.pointerId);
 
-    if (!active.started) {
-      if (active.pressedIndex >= 0) commit(active.pressedIndex);
+    if (!moved) {
+      if (active.pressedIndex >= 0 && active.pressedIndex === dropIndex) commit(active.pressedIndex);
       return;
     }
-    if (position !== null) commit(Math.round(position));
+    if (dropIndex === null) return;
+    commit(dropIndex);
     if (navigation && !reduceMotion) {
-      const vertical = Math.abs(event.clientY - active.startY) > Math.abs(event.clientX - active.startX);
+      const vertical = Math.abs(dy) > Math.abs(dx);
       const element = vertical ? surface.current : blob.current;
       releaseHop.current = element?.animate([
         { translate: '0 0', offset: 0 },
