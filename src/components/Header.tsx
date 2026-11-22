@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import { useMemo } from 'react';
 import { CheckSquare, Timer, Calendar, Sliders, Settings, Search, StickyNote } from 'lucide-react';
-import { ThemeId, ActiveSessionState } from '../types';
+import type { ActiveSessionState } from '../types';
 import { IS_MAC, shortcutLabel } from '../services/platform';
+import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
 export type NavTab = 'tasks' | 'launcher' | 'timer' | 'modes' | 'planner' | 'blocker' | 'history' | 'settings' | 'notes';
 
@@ -9,7 +10,7 @@ interface HeaderProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   activeSession: ActiveSessionState | null;
-  theme: ThemeId;
+  reducedMotion?: boolean;
   onOpenPreferences: (section: 'settings' | 'themes' | 'obsidian') => void;
   onOpenCommandPalette: () => void;
 }
@@ -22,31 +23,27 @@ const navigation = [
   { id: 'notes', label: 'Notes', icon: StickyNote },
 ] as const;
 
-export const Header: React.FC<HeaderProps> = ({
-  activeTab, onSelectTab, activeSession, onOpenPreferences, onOpenCommandPalette,
-}) => {
-  const navRef = useRef<HTMLElement>(null);
-  const selectedTab = activeTab === 'launcher' ? 'tasks' : activeTab;
-  const hasSelection = navigation.some(({ id }) => id === selectedTab);
-
-  useLayoutEffect(() => {
-    const nav = navRef.current;
-    const selected = nav?.querySelector<HTMLButtonElement>('button[aria-current="page"]');
-    if (!nav || !selected) return;
-
-    const positionIndicator = () => {
-      const navRect = nav.getBoundingClientRect();
-      const selectedRect = selected.getBoundingClientRect();
-      nav.style.setProperty('--nav-selection-x', `${selectedRect.left - navRect.left}px`);
-      nav.style.setProperty('--nav-selection-width', `${selectedRect.width}px`);
+export function Header({
+  activeTab, onSelectTab, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,
+}: HeaderProps) {
+  const activePage = activeTab === 'launcher' ? 'tasks' : activeTab;
+  const selectedPage = navigation.find(({ id }) => id === activePage)?.id ?? null;
+  const sessionPaused = activeSession?.isPaused ?? null;
+  const segments = useMemo(() => navigation.map(({ id, label, icon: Icon }) => {
+    const showStatus = id === 'timer' && sessionPaused !== null;
+    return {
+      value: id,
+      label,
+      color: `var(--control-${id}-accent)`,
+      description: showStatus ? (sessionPaused ? 'Session paused' : 'Session in progress') : undefined,
+      icon: (
+        <>
+          <Icon size={16} />
+          {showStatus && <span className="control-session-dot" data-paused={sessionPaused} />}
+        </>
+      ),
     };
-
-    positionIndicator();
-    const resizeObserver = new ResizeObserver(positionIndicator);
-    resizeObserver.observe(nav);
-    resizeObserver.observe(selected);
-    return () => resizeObserver.disconnect();
-  }, [selectedTab]);
+  }), [sessionPaused]);
 
   return (
     <header className="control-header window-drag-region relative z-40 shrink-0">
@@ -55,26 +52,15 @@ export const Header: React.FC<HeaderProps> = ({
         <Settings size={19} aria-hidden="true" />
       </button>
 
-      <nav ref={navRef} className="control-nav" aria-label="Control navigation">
-        {hasSelection && <span aria-hidden="true" className="control-nav-indicator" data-section={selectedTab} />}
-        {navigation.map(({ id, label, icon: Icon }) => {
-          const selected = selectedTab === id;
-          return (
-            <button key={id} type="button" data-section={id} onClick={() => onSelectTab(id)} aria-current={selected ? 'page' : undefined}>
-              <Icon size={16} aria-hidden="true" />
-              {label}
-              {id === 'timer' && activeSession && (
-                <span
-                  className="control-session-dot"
-                  role="img"
-                  aria-label={activeSession.isPaused ? 'Session paused' : 'Session in progress'}
-                  data-paused={activeSession.isPaused}
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <LiquidSegmentedControl
+        navigation
+        className="control-nav"
+        aria-label="Control navigation"
+        segments={segments}
+        value={selectedPage}
+        onChange={onSelectTab}
+        reducedMotion={reducedMotion}
+      />
 
       <div className="control-header-actions">
         <button onClick={onOpenCommandPalette} className="control-search" aria-label="Search">
@@ -82,8 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="hidden lg:inline">Search</span>
           <kbd>{shortcutLabel('K')}</kbd>
         </button>
-
       </div>
     </header>
   );
-};
+}

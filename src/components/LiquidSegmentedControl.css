@@ -1,0 +1,135 @@
+.liquid-segmented {
+  --liquid-text: light-dark(#202538, #f5f6fc);
+  --liquid-base: light-dark(#f8f9fc, #20232c);
+
+  color-scheme: light dark;
+  display: inline-grid;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: 3px;
+  border: 1px solid light-dark(#20253826, #c9d3fa2b);
+  border-radius: 9999px;
+  background: var(--liquid-base);
+  color: var(--liquid-text);
+  box-shadow: inset 0 1px 2px light-dark(#20253814, #0005);
+  overflow: clip;
+  cursor: pointer;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+:where([data-theme-mode="light"]) .liquid-segmented { color-scheme: light; }
+:where([data-theme-mode="dark"]) .liquid-segmented { color-scheme: dark; }
+
+.liquid-segmented[data-dragging] { cursor: grabbing; }
+
+.liquid-segmented:not([data-selected], [data-dragging]) .liquid-segmented__blob {
+  visibility: hidden;
+}
+
+.liquid-segmented__track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--liquid-count), minmax(0, 1fr));
+  isolation: isolate;
+}
+
+.liquid-segmented__tints {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: inherit;
+  border-radius: 9999px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.liquid-segmented__tints > span {
+  border-inline: 0.5px solid transparent;
+  background: color-mix(in srgb, var(--liquid-tint) 12%, transparent) padding-box;
+}
+
+.liquid-segmented__blob {
+  --liquid-direction: 1;
+  --liquid-accent: color-mix(in oklab, var(--liquid-from, #619ff5), var(--liquid-to, #619ff5) var(--liquid-mix, 0%));
+  /* Keep a legible label surface as the accent moves under neighboring labels. */
+  --liquid-fill: light-dark(
+    color-mix(in srgb, var(--liquid-accent) 38%, white),
+    color-mix(in srgb, var(--liquid-accent) 34%, #10121a)
+  );
+
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(100% / var(--liquid-count));
+  box-sizing: border-box;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--liquid-accent) 42%, transparent);
+  background:
+    linear-gradient(
+      light-dark(#fff5, #ffffff20),
+      transparent 55%,
+      light-dark(#24213a08, #0002)
+    ),
+    color-mix(in srgb, var(--liquid-fill) 95%, transparent);
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, var(--liquid-accent) 26%, #ffffff38),
+    0 2px 4px color-mix(in srgb, var(--liquid-accent) 26%, #17192624);
+  transform:
+    translateX(calc(var(--liquid-offset, 0%) * var(--liquid-direction)))
+    scale(calc(1 + var(--liquid-stretch, 0)), calc(1 - var(--liquid-stretch, 0) * 0.38));
+  pointer-events: none;
+}
+
+.liquid-segmented__blob:dir(rtl) { --liquid-direction: -1; }
+
+.liquid-segmented__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-inline-size: 0;
+  min-block-size: 1.75rem;
+  padding: 0.15em 1.15em;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: inherit;
+}
+
+.liquid-segmented__label {
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.liquid-segmented__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.liquid-segmented__option:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+@media (forced-colors: active) {
+  .liquid-segmented__blob {
+    border: 2px solid Highlight;
+    forced-color-adjust: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .liquid-segmented__option { color: ButtonText; }
+}

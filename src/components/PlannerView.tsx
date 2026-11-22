@@ -34,10 +34,20 @@ import { DayPlanMarkdownView } from './DayPlanMarkdownView';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
 import { ModeViewToggle } from './ModeViewToggle';
+import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
 import { useModeViewPref } from './useModeViewPref';
 import { usePlannerBlocks } from '../features/planner/usePlannerBlocks';
 
+type CalendarView = 'day' | 'week' | 'plan';
+
+const calendarViews: readonly LiquidSegment<CalendarView>[] = [
+  { value: 'day', label: 'Day', color: '#488ff5' },
+  { value: 'week', label: 'Week', color: '#9a6df0' },
+  { value: 'plan', label: 'Plan', color: '#ea8438' },
+];
+
 interface PlannerViewProps {
+  reducedMotion?: boolean;
   autoStartEnabled?: boolean;
   initialTaskId?: string | null;
   onInitialTaskHandled?: () => void;
@@ -74,6 +84,7 @@ function formatTimeRange12h(startTime: string, endTime: string): string {
 }
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
+  reducedMotion,
   autoStartEnabled = true,
   initialTaskId,
   onInitialTaskHandled,
@@ -176,7 +187,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   }, [todayStr]);
 
   // View switch: 'day', 'week', or 'plan' (Markdown day plan)
-  const [calendarView, setCalendarView] = useState<'day' | 'week' | 'plan'>('day');
+  const [calendarView, setCalendarView] = useState<CalendarView>('day');
 
   // Sidebar visibility toggle
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -1489,41 +1500,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
         </div>
 
-        {/* Center: Apple Segmented View Switcher: [ Day | Week | Plan ] */}
-        <div className="hidden md:flex items-center p-1 rounded-xl liquid-glass border">
-          <button
-            onClick={() => setCalendarView('day')}
-            className={`px-4 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              calendarView === 'day'
-                ? 'bg-sky-500 text-white shadow-sm'
-                : 'hover:bg-white/5 opacity-70 hover:opacity-100'
-            }`}
-            style={{ color: calendarView === 'day' ? '#ffffff' : currentTheme.textPrimary }}
-          >
-            Day
-          </button>
-          <button
-            onClick={() => setCalendarView('week')}
-            className={`px-4 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              calendarView === 'week'
-                ? 'bg-sky-500 text-white shadow-sm'
-                : 'hover:bg-white/5 opacity-70 hover:opacity-100'
-            }`}
-            style={{ color: calendarView === 'week' ? '#ffffff' : currentTheme.textPrimary }}
-          >
-            Week
-          </button>
-          <button
-            onClick={() => setCalendarView('plan')}
-            className={`px-4 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              calendarView === 'plan'
-                ? 'bg-sky-500 text-white shadow-sm'
-                : 'hover:bg-white/5 opacity-70 hover:opacity-100'
-            }`}
-            style={{ color: calendarView === 'plan' ? '#ffffff' : currentTheme.textPrimary }}
-          >
-            Plan
-          </button>
+        <div className="hidden md:block">
+          <LiquidSegmentedControl
+            aria-label="Planner view"
+            segments={calendarViews}
+            value={calendarView}
+            onChange={setCalendarView}
+            reducedMotion={reducedMotion}
+          />
         </div>
 
         {/* Right: Actions (Google/Obsidian sync) */}

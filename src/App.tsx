@@ -1528,7 +1528,7 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         activeSession={activeSession}
-        theme={theme}
+        reducedMotion={data.settings.reducedMotion}
         onOpenPreferences={setPreferencesSection}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
@@ -1716,6 +1716,7 @@ export const App: React.FC = () => {
         {/* Tab 4: Day Planner & Smart Calendar */}
         {activeTab === 'planner' && (
           <PlannerView
+            reducedMotion={data.settings.reducedMotion}
             autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
             initialTaskId={plannerTaskId}
             onInitialTaskHandled={() => setPlannerTaskId(null)}
