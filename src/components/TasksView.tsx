@@ -384,8 +384,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   });
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none tab-fade-in">
-      <div className="flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-6xl mx-auto w-full min-w-0 space-y-6">
+    <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none tab-fade-in">
+      <div className="control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-6xl mx-auto w-full min-w-0 space-y-6">
         <header className="window-drag-region space-y-3">
           <div className="task-hero">
             <p className="control-eyebrow">{dateStr}</p>

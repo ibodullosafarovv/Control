@@ -109,11 +109,39 @@
 [data-section="modes"] { --section-accent: var(--control-modes-accent); }
 [data-section="notes"] { --section-accent: var(--control-notes-accent); }
 
+.control-shell {
+  --control-toolbar-height: 50px;
+}
+
+.control-workspace {
+  padding-block-start: var(--control-toolbar-height);
+}
+
+/* Keep the initial content clear of the toolbar while letting it scroll underneath. */
+.control-workspace > .control-scroll-under-toolbar {
+  margin-block-start: calc(-1 * var(--control-toolbar-height));
+}
+
+.control-workspace > .control-scroll-inset,
+.control-workspace > .control-scroll-under-toolbar > .control-scroll-inset,
+.control-workspace > .control-scroll-under-toolbar > .session-workspace {
+  padding-block-start: calc(var(--control-toolbar-height) + 1.5rem);
+}
+
+@media (min-width: 640px) {
+  .control-workspace > .control-scroll-inset,
+  .control-workspace > .control-scroll-under-toolbar > .control-scroll-inset {
+    padding-block-start: calc(var(--control-toolbar-height) + 2rem);
+  }
+}
+
 .control-header {
+  position: absolute;
+  inset: 0 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  min-height: 50px;
+  min-height: var(--control-toolbar-height);
   padding-inline: 14px;
   -webkit-app-region: drag;
 }

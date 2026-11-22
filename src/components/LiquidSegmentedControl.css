@@ -166,6 +166,10 @@
 [data-navigation] .liquid-segmented__surface {
   display: block;
   padding: 3px 10px;
+  border-radius: 9999px;
+  background: var(--liquid-toolbar-surface);
+  box-shadow: var(--liquid-toolbar-edge);
+  backdrop-filter: blur(18px) saturate(145%);
   transform: translateY(var(--liquid-lift, 0px));
   transition: transform 240ms cubic-bezier(.2, .8, .3, 1.12);
 }
@@ -223,7 +227,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .control-header { --liquid-toolbar-surface: var(--control-surface); }
-  .control-header-actions { backdrop-filter: none; }
+  [data-navigation] .liquid-segmented__surface, .control-header-actions { backdrop-filter: none; }
 }
 
 @media (forced-colors: active) {

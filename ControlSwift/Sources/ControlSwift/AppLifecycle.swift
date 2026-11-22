@@ -27,6 +27,7 @@ final class ControlAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         for window in NSApp.windows where window.canBecomeMain {
             window.delegate = self
             window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
             window.titleVisibility = .hidden
             window.isMovableByWindowBackground = true
         }

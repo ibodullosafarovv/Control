@@ -46,7 +46,7 @@ export function Header({
   }), [sessionPaused]);
 
   return (
-    <header className="control-header window-drag-region relative z-40 shrink-0">
+    <header className="control-header window-drag-region z-40">
 
       <LiquidSegmentedControl
         navigation

@@ -1508,7 +1508,7 @@ export const App: React.FC = () => {
   return (
     <div
       data-theme-mode={currentTheme.isDark ? 'dark' : 'light'}
-      className="flex flex-col h-screen overflow-hidden font-semibold transition-colors duration-300 relative"
+      className="control-shell flex flex-col h-screen overflow-hidden font-semibold transition-colors duration-300 relative"
       style={{
         backgroundColor: currentTheme.bgPrimary,
         color: currentTheme.textPrimary,
@@ -1529,7 +1529,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <main ref={workspaceRef} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
+      <main ref={workspaceRef} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
@@ -1603,7 +1603,7 @@ export const App: React.FC = () => {
           <div
             className={
               activeTab === 'timer'
-                ? 'flex-1 flex flex-col overflow-hidden min-h-0'
+                ? 'control-scroll-under-toolbar flex-1 flex flex-col overflow-hidden min-h-0'
                 : 'hidden'
             }
           >
