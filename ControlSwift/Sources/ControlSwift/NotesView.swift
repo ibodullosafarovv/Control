@@ -473,7 +473,7 @@ struct NotesOverviewPanel: View {
                 .fill(theme.bgCard)
                 .overlay {
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(LinearGradient(colors: [accent.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .trailing))
+                        .fill(theme.navigationAccent(for: .notes).opacity(0.22))
                 }
         }
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(accent.opacity(0.35)))

@@ -88,6 +88,11 @@
 @media (prefers-reduced-motion:reduce) { .onboarding-guide,.onboarding-highlight { animation:none; } }
 
 /* Workspace navigation and focus surfaces */
+:root {
+  --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
+  --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
+}
+
 :root,
 [data-theme-mode="light"] {
   --control-tasks-accent: #41658f;
@@ -257,14 +262,14 @@
   padding: clamp(20px, 3vw, 36px);
   border: 1px solid var(--control-border);
   border-radius: 18px;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--section-accent, var(--control-accent)) 12%, var(--control-surface)), var(--control-surface) 75%);
+  background: color-mix(in srgb, var(--control-tasks-navigation-accent) 22%, var(--control-surface));
 }
 
 .task-hero .control-eyebrow { color: var(--section-accent, var(--control-accent)); }
 
 .control-notes-panel {
   border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
-  background: linear-gradient(115deg, color-mix(in srgb, var(--section-accent) 10%, var(--control-surface)), var(--control-surface) 75%);
+  background: color-mix(in srgb, var(--control-notes-navigation-accent) 22%, var(--control-surface));
 }
 
 .control-notes-panel h2,

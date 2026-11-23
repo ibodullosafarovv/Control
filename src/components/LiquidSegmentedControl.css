@@ -137,11 +137,11 @@
 }
 
 .control-header {
-  --control-tasks-accent: oklch(68.5% 0.169 237.323);
+  --control-tasks-accent: var(--control-tasks-navigation-accent);
   --control-timer-accent: oklch(69.6% 0.17 162.48);
   --control-planner-accent: oklch(60.6% 0.25 292.717);
   --control-modes-accent: oklch(65.6% 0.241 354.308);
-  --control-notes-accent: oklch(76.9% 0.188 70.08);
+  --control-notes-accent: var(--control-notes-navigation-accent);
   --liquid-toolbar-surface: color-mix(in srgb, var(--control-surface) 76%, transparent);
   --liquid-toolbar-edge: inset 0 0 0 1px var(--control-border), inset 0 1px 0 #ffffff18, 0 1px 4px #0001;
 }

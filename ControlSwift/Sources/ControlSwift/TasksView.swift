@@ -100,7 +100,7 @@ struct TasksView: View {
             }
             .padding(min(36, max(20, viewportWidth * 0.03)))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(stops: [.init(color: accent.opacity(0.12), location: 0), .init(color: .clear, location: 0.75)], startPoint: .leading, endPoint: .trailing))
+            .background(theme.navigationAccent(for: .tasks).opacity(0.22))
             .background(theme.bgCard)
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.border, lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 18))
