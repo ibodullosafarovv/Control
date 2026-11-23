@@ -1609,7 +1609,6 @@ export const App: React.FC = () => {
         '--control-surface': currentTheme.bgCard,
         '--control-border': currentTheme.border,
         '--control-secondary': currentTheme.textSecondary,
-        '--control-muted': currentTheme.textMuted,
         '--control-accent-hover': currentTheme.accentHover,
         colorScheme: currentTheme.isDark ? 'dark' : 'light',
         '--control-accent': currentTheme.accent,

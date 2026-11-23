@@ -47,15 +47,17 @@ enum AppIcon {
 
 private struct CardHoverLift: ViewModifier {
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var isHovered = false
 
     let restingShadowOpacity: Double
     let restingShadowRadius: CGFloat
     let restingShadowY: CGFloat
+    let reducedMotion: Bool
     let onHoverChange: (Bool) -> Void
 
     func body(content: Content) -> some View {
+        let reduceMotion = systemReduceMotion || reducedMotion
         let isLifted = isHovered && !reduceMotion
         let hoverShadowOpacity = theme.isDark ? 0.10 : 0.06
 
@@ -79,12 +81,14 @@ extension View {
         restingShadowOpacity: Double = 0,
         restingShadowRadius: CGFloat = 0,
         restingShadowY: CGFloat = 0,
+        reducedMotion: Bool = false,
         onHoverChange: @escaping (Bool) -> Void = { _ in }
     ) -> some View {
         modifier(CardHoverLift(
             restingShadowOpacity: restingShadowOpacity,
             restingShadowRadius: restingShadowRadius,
             restingShadowY: restingShadowY,
+            reducedMotion: reducedMotion,
             onHoverChange: onHoverChange
         ))
     }

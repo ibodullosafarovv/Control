@@ -509,7 +509,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       id={`control-task-${task.id}`}
                       tabIndex={-1}
                       {...dragProps(task)}
-                      className="task-queue-row group"
+                      className="task-queue-row liquid-glass-card group cursor-grab active:cursor-grabbing"
                       style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">

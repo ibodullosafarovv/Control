@@ -108,7 +108,7 @@ struct TasksView: View {
         .padding(WorkspaceMetrics.panelGap)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            theme.navigationAccent(for: .tasks).opacity(0.08).background(theme.bgCard)
+            theme.navigationAccent(for: .tasks).opacity(0.22).background(theme.bgCard)
         }
         .overlay {
             RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius)
@@ -161,7 +161,7 @@ struct TasksView: View {
             ZStack(alignment: .leading) {
                 if newTitle.isEmpty {
                     Text("Add a task…")
-                        .foregroundStyle(theme.textMuted)
+                        .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                         .allowsHitTesting(false)
                 }
@@ -386,7 +386,7 @@ struct TasksView: View {
             Button { start(task) } label: {
                 Label("Start", systemImage: "play.fill")
             }
-            .buttonStyle(QuietButtonStyle(emphasis: theme.sectionAccent(for: .tasks)))
+            .buttonStyle(QuietButtonStyle(emphasis: theme.textPrimary))
             .accessibilityLabel("Start focus on \(task.title)")
             .disabled(store.activeSession != nil)
 
@@ -436,13 +436,21 @@ struct TasksView: View {
         }
         .padding(.horizontal, WorkspaceMetrics.rowGap)
         .padding(.vertical, WorkspaceMetrics.smallGap)
-        .background(theme.bgCard, in: RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius))
+        .background(
+            theme.bgCard.opacity(theme.isDark ? 0.7 : 0.9),
+            in: RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius)
-                .strokeBorder(hoveredTaskID == task.id ? theme.accent.opacity(0.45) : theme.border)
+                .strokeBorder(theme.border)
                 .allowsHitTesting(false)
         }
-        .onHover {
+        .cardHoverLift(
+            restingShadowOpacity: theme.isDark ? 0.16 : 0.03,
+            restingShadowRadius: 10,
+            restingShadowY: 4,
+            reducedMotion: store.data.settings.reducedMotion
+        ) {
             if $0 {
                 hoveredTaskID = task.id
             } else if hoveredTaskID == task.id {

@@ -138,9 +138,9 @@
 
 .control-header {
   --control-tasks-accent: var(--control-tasks-navigation-accent);
-  --control-timer-accent: var(--control-timer-navigation-accent);
-  --control-planner-accent: var(--control-planner-navigation-accent);
-  --control-modes-accent: var(--control-modes-navigation-accent);
+  --control-timer-accent: oklch(69.6% 0.17 162.48);
+  --control-planner-accent: oklch(60.6% 0.25 292.717);
+  --control-modes-accent: oklch(65.6% 0.241 354.308);
   --control-notes-accent: var(--control-notes-navigation-accent);
   --control-history-accent: var(--control-secondary);
   --liquid-toolbar-surface: color-mix(in srgb, var(--control-surface) 76%, transparent);

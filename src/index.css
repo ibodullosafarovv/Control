@@ -88,6 +88,11 @@
 @media (prefers-reduced-motion:reduce) { .onboarding-guide,.onboarding-highlight { animation:none; } }
 
 /* Workspace navigation and focus surfaces */
+:root {
+  --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
+  --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
+}
+
 :root,
 [data-theme-mode="light"] {
   --control-tasks-accent: #41658f;
@@ -95,11 +100,6 @@
   --control-planner-accent: #326f5b;
   --control-modes-accent: #6e558f;
   --control-notes-accent: #815d24;
-  --control-tasks-navigation-accent: #17658c;
-  --control-timer-navigation-accent: #18745a;
-  --control-planner-navigation-accent: #6646ad;
-  --control-modes-navigation-accent: #a53570;
-  --control-notes-navigation-accent: #805817;
 }
 [data-theme-mode="dark"] {
   --control-tasks-accent: #91b6e1;
@@ -107,11 +107,6 @@
   --control-planner-accent: #79c1a6;
   --control-modes-accent: #bda6dc;
   --control-notes-accent: #d7b575;
-  --control-tasks-navigation-accent: #75c7f1;
-  --control-timer-navigation-accent: #70d5ac;
-  --control-planner-navigation-accent: #bbabf8;
-  --control-modes-navigation-accent: #eea1cb;
-  --control-notes-navigation-accent: #edbc72;
 }
 [data-section="tasks"] { --section-accent: var(--control-tasks-accent); }
 [data-section="timer"] { --section-accent: var(--control-timer-accent); }
@@ -289,7 +284,7 @@
   padding: var(--control-space-6);
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius-panel);
-  background: color-mix(in srgb, var(--control-tasks-navigation-accent) 8%, var(--control-surface));
+  background: color-mix(in srgb, var(--control-tasks-navigation-accent) 22%, var(--control-surface));
 }
 
 .task-hero-copy {
@@ -330,8 +325,8 @@
 .task-dashboard-notes ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 
 .control-notes-panel {
-  border-color: var(--control-border);
-  background: color-mix(in srgb, var(--control-notes-navigation-accent) 7%, var(--control-surface));
+  border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
+  background: color-mix(in srgb, var(--control-notes-navigation-accent) 22%, var(--control-surface));
 }
 
 .control-notes-panel h2,
@@ -362,7 +357,7 @@
 }
 
 .task-composer-input:focus { outline: none; }
-.task-composer-input::placeholder { color: var(--control-muted); opacity: 1; }
+.task-composer-input::placeholder { color: var(--control-secondary); opacity: 1; }
 
 .task-mode-picker,
 .task-primary-button,
@@ -417,15 +412,14 @@
 }
 
 .task-queue-row { padding-inline: var(--control-space-3); }
-.task-queue-row:hover,
-.task-queue-row:focus-within { border-color: color-mix(in srgb, var(--control-accent) 35%, var(--control-border)); }
+.task-queue-row:has(.task-row-options[open]) { position: relative; z-index: 1; }
 .task-queue-row:focus { outline: 2px solid var(--control-accent); outline-offset: 2px; }
 .task-row-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .task-row-actions .control-quiet-button { border-color: transparent; }
 
 .task-start-button {
-  background: color-mix(in srgb, var(--section-accent) 12%, transparent);
-  color: var(--section-accent);
+  background: light-dark(rgba(0, 0, 0, .06), rgba(255, 255, 255, .1));
+  color: inherit;
 }
 
 .task-start-button:hover:not(:disabled),

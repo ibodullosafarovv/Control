@@ -474,13 +474,13 @@ struct NotesOverviewPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(theme.textPrimary)
         .background {
-            theme.navigationAccent(for: .notes).opacity(0.07)
+            theme.navigationAccent(for: .notes).opacity(0.22)
                 .background(theme.bgCard, in: RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius))
                 .clipShape(RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius))
         }
         .overlay {
             RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius)
-                .strokeBorder(theme.border)
+                .strokeBorder(accent.opacity(0.35))
                 .allowsHitTesting(false)
         }
         .sheet(item: $editor) { item in

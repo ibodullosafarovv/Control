@@ -48,16 +48,14 @@ struct Theme: Identifiable, Equatable {
     }
 
     func navigationAccent(for tab: AppTab) -> Color {
-        let palette: (light: String, dark: String)
         switch tab {
-        case .tasks: palette = ("#17658c", "#75c7f1")
-        case .timer: palette = ("#18745a", "#70d5ac")
-        case .planner: palette = ("#6646ad", "#bbabf8")
-        case .modes: palette = ("#a53570", "#eea1cb")
-        case .notes: palette = ("#805817", "#edbc72")
+        case .tasks: return Color(hex: "#00a6f4")
+        case .timer: return Color(hex: "#00bc7d")
+        case .planner: return Color(hex: "#8e51ff")
+        case .modes: return Color(hex: "#f6339a")
+        case .notes: return Color(hex: "#fe9a00")
         case .history: return textSecondary
         }
-        return Color(hex: isDark ? palette.dark : palette.light)
     }
 }
 
@@ -94,8 +92,8 @@ extension Color {
 
 enum Themes {
     static let all: [Theme] = [
-        Theme(id: "light", name: "Light", isDark: false, bgPrimary: Color(hex: "#f8fafc"), bgSecondary: Color(hex: "#f1f5f9"), bgCard: Color(hex: "#ffffff"), border: Color(rgba: "rgba(15, 23, 42, 0.08)"), textPrimary: Color(hex: "#090d16"), textSecondary: Color(hex: "#475569"), textMuted: Color(hex: "#56667a"), accent: Color(hex: "#2563eb"), accentHover: Color(hex: "#1d4ed8"), accentText: Color(hex: "#ffffff"), success: Color(hex: "#059669"), warning: Color(hex: "#d97706"), danger: Color(hex: "#e11d48")),
-        Theme(id: "dark", name: "Dark", isDark: true, bgPrimary: Color(hex: "#08090e"), bgSecondary: Color(hex: "#0f1118"), bgCard: Color(hex: "#151824"), border: Color(rgba: "rgba(255, 255, 255, 0.08)"), textPrimary: Color(hex: "#f8fafc"), textSecondary: Color(hex: "#94a3b8"), textMuted: Color(hex: "#8898b0"), accent: Color(hex: "#38bdf8"), accentHover: Color(hex: "#0ea5e9"), accentText: Color(hex: "#08090e"), success: Color(hex: "#34d399"), warning: Color(hex: "#fbbf24"), danger: Color(hex: "#f43f5e")),
+        Theme(id: "light", name: "Light", isDark: false, bgPrimary: Color(hex: "#f8fafc"), bgSecondary: Color(hex: "#f1f5f9"), bgCard: Color(hex: "#ffffff"), border: Color(rgba: "rgba(15, 23, 42, 0.08)"), textPrimary: Color(hex: "#090d16"), textSecondary: Color(hex: "#475569"), textMuted: Color(hex: "#94a3b8"), accent: Color(hex: "#2563eb"), accentHover: Color(hex: "#1d4ed8"), accentText: Color(hex: "#ffffff"), success: Color(hex: "#059669"), warning: Color(hex: "#d97706"), danger: Color(hex: "#e11d48")),
+        Theme(id: "dark", name: "Dark", isDark: true, bgPrimary: Color(hex: "#08090e"), bgSecondary: Color(hex: "#0f1118"), bgCard: Color(hex: "#151824"), border: Color(rgba: "rgba(255, 255, 255, 0.08)"), textPrimary: Color(hex: "#f8fafc"), textSecondary: Color(hex: "#94a3b8"), textMuted: Color(hex: "#64748b"), accent: Color(hex: "#38bdf8"), accentHover: Color(hex: "#0ea5e9"), accentText: Color(hex: "#08090e"), success: Color(hex: "#34d399"), warning: Color(hex: "#fbbf24"), danger: Color(hex: "#f43f5e")),
     ]
 
     static func theme(id: String) -> Theme {
