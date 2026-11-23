@@ -5,10 +5,13 @@ import ControlCore
 struct RootView: View {
     @EnvironmentObject private var store: ControlStore
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @StateObject private var quickCaptureWindow = QuickCaptureWindowController()
     @State private var settingsContentHeight: CGFloat = 362
 
     private var theme: Theme { store.theme }
+
+    private var reduceMotion: Bool { systemReduceMotion || store.data.settings.reducedMotion }
 
     var body: some View {
         ZStack {
@@ -85,14 +88,14 @@ struct RootView: View {
                         .padding(.bottom, 24)
                 }
                 .allowsHitTesting(false)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
                 .zIndex(30)
             }
         }
         .ignoresSafeArea(.container, edges: .top)
         .font(.system(size: 14, weight: .semibold))
-        .animation(.easeInOut(duration: store.data.settings.reducedMotion ? 0 : 0.2), value: store.showLeaveLock)
-        .animation(.easeInOut(duration: store.data.settings.reducedMotion ? 0 : 0.2), value: store.toast)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.showLeaveLock)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.toast)
         .environment(\.theme, theme)
         .preferredColorScheme(theme.isDark ? .dark : .light)
         .tint(theme.accent)
@@ -152,32 +155,29 @@ private struct ControlHeader: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .trailing) {
-                navigationPill(showsLabels: geometry.size.width >= 1100)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity)
+        ZStack(alignment: .trailing) {
+            navigationPill
+                .fixedSize()
+                .frame(maxWidth: .infinity)
 
-                HStack(spacing: 2) {
-                    action("Search", help: "Search (⌘K)") { store.showCommandPalette = true }
-                    action("Settings", help: "Settings (⌘,)") { store.showSettings = true }
-                }
-                .padding(3)
-                .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
-                .padding(.trailing, 14)
+            HStack(spacing: 2) {
+                action("Search", help: "Search (⌘K)") { store.showCommandPalette = true }
+                action("Settings", help: "Settings (⌘,)") { store.showSettings = true }
             }
-            .frame(height: geometry.size.height)
+            .padding(3)
+            .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
+            .padding(.trailing, 14)
         }
         .frame(height: 50)
     }
 
-    private func navigationPill(showsLabels: Bool) -> some View {
+    private var navigationPill: some View {
         ControlSegmentedPill(
-            options: [AppTab.tasks, .timer, .planner, .modes, .notes],
+            options: [AppTab.tasks, .timer, .planner, .modes, .notes, .history],
             selection: $store.selectedTab,
             accessibilityTitle: "Control navigation",
             reducedMotion: store.data.settings.reducedMotion,
-            title: { $0.title },
+            title: { $0 == .history ? "Stats" : $0.title },
             tint: theme.navigationAccent(for:),
             status: { tab in
                 guard tab == .timer, let session = store.activeSession else { return "" }
@@ -187,7 +187,7 @@ private struct ControlHeader: View {
             HStack(spacing: 5) {
                 ReactIcon(name: icon(tab), size: 16)
                     .foregroundStyle(theme.navigationAccent(for: tab))
-                if showsLabels { Text(tab.title) }
+                Text(tab == .history ? "Stats" : tab.title)
                 if tab == .timer, let session = store.activeSession {
                     Circle().fill(session.isPaused ? theme.warning : theme.success)
                         .frame(width: 5, height: 5)
@@ -211,7 +211,7 @@ private struct ControlHeader: View {
     private func action(_ icon: String, help: String, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             ReactIcon(name: icon, size: 16)
-                .frame(width: 32, height: 30)
+                .frame(width: 34, height: WorkspaceMetrics.controlHeight)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

@@ -6,6 +6,8 @@ import ControlCore
 struct TasksView: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @FocusState private var composerFocused: Bool
 
     @State private var newTitle = ""
     @State private var showNewTask = false
@@ -42,17 +44,17 @@ struct TasksView: View {
         GeometryReader { geometry in
         ZStack {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: WorkspaceMetrics.panelGap) {
                 header(viewportWidth: geometry.size.width)
-                quickAdd
-                NotesOverviewPanel()
-
-                if !reviewsDue.isEmpty {
-                    reviewsSection
+                if geometry.size.width >= WorkspaceMetrics.twoColumnWidth {
+                    HStack(alignment: .top, spacing: WorkspaceMetrics.panelGap) {
+                        taskQueue
+                        NotesOverviewPanel().frame(width: WorkspaceMetrics.notesColumnWidth)
+                    }
+                } else {
+                    taskQueue
+                    NotesOverviewPanel()
                 }
-
-                tasksSection
-                if !completed.isEmpty { completedSection }
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 32)
@@ -81,97 +83,139 @@ struct TasksView: View {
         }
     }
 
+    private var taskQueue: some View {
+        VStack(alignment: .leading, spacing: WorkspaceMetrics.sectionGap) {
+            quickAdd
+            if !reviewsDue.isEmpty { reviewsSection }
+            tasksSection
+            if !completed.isEmpty { completedSection }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func header(viewportWidth: CGFloat) -> some View {
-        let accent = theme.sectionAccent(for: .tasks)
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(dateLabel.uppercased())
-                    .font(.system(size: 11, weight: .heavy))
-                    .tracking(1.2)
-                    .foregroundStyle(accent)
-                Text("\(store.greeting.capitalized), \(store.displayName).")
-                    .font(.system(size: min(64, max(34, viewportWidth * 0.043)), weight: .heavy))
-                    .tracking(-1.2)
-                    .foregroundStyle(theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("\(store.todayMinutes) / \(store.data.settings.dailyGoalMinutes) min focused · \(completed.count) tasks done")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.textSecondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: WorkspaceMetrics.sectionGap) {
+                greeting(viewportWidth: viewportWidth)
+                Spacer(minLength: 0)
+                headerActions
             }
-            .padding(min(36, max(20, viewportWidth * 0.03)))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.navigationAccent(for: .tasks).opacity(0.22))
-            .background(theme.bgCard)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.border, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-
-            HStack(spacing: 8) {
-                Button {
-                    store.plannerTaskID = nil
-                    store.selectedTab = .planner
-                } label: { HStack(spacing: 5) { ReactIcon(name: "calendar", size: 15); Text("Plan my day") } }
-                .buttonStyle(QuietButtonStyle())
-
-                if store.data.settings.obsidian?.enabled == true {
-                    Button { store.syncObsidian() } label: {
-                        HStack(spacing: 5) { ReactIcon(name: "folder-sync", size: 15); Text("Sync Obsidian") }
-                    }
-                    .buttonStyle(QuietButtonStyle())
-                }
+            VStack(alignment: .leading, spacing: WorkspaceMetrics.sectionGap) {
+                greeting(viewportWidth: viewportWidth)
+                headerActions
             }
+        }
+        .padding(WorkspaceMetrics.panelGap)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            theme.navigationAccent(for: .tasks).opacity(0.08).background(theme.bgCard)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius)
+                .strokeBorder(theme.border)
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius))
+    }
+
+    private func greeting(viewportWidth: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: WorkspaceMetrics.smallGap) {
+            Text(dateLabel.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.1)
+                .foregroundStyle(theme.sectionAccent(for: .tasks))
+            Text("\(store.greeting.prefix(1).uppercased())\(store.greeting.dropFirst().lowercased()), \(store.displayName).")
+                .font(.system(size: min(40, max(28, viewportWidth * 0.031)), weight: .bold))
+                .tracking(-0.8)
+                .foregroundStyle(theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(store.todayMinutes) of \(store.data.settings.dailyGoalMinutes) min focused today")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(theme.textSecondary)
         }
     }
 
-    private var quickAdd: some View {
-        HStack(spacing: 10) {
-            TextField("Add a task…", text: $newTitle)
-                .textFieldStyle(.plain)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
-                .onSubmit(openNewTask)
-
+    private var headerActions: some View {
+        HStack(spacing: WorkspaceMetrics.smallGap) {
             Button {
-                let modes = store.data.modes
-                guard !modes.isEmpty else { return }
-                let index = modes.firstIndex(where: { $0.id == activeModeID }) ?? -1
-                store.launcherModeID = modes[(index + 1) % modes.count].id
+                store.plannerTaskID = nil
+                store.selectedTab = .planner
             } label: {
-                if let mode = store.data.mode(id: activeModeID) {
-                    HStack(spacing: 6) {
-                        ReactIcon(name: mode.icon ?? "Shield", size: 12)
-                        Text(mode.name).font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundStyle(Color(hex: mode.color ?? "#38bdf8"))
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(theme.bgCard)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
+                HStack(spacing: 5) { ReactIcon(name: "calendar", size: 15); Text("Plan my day") }
             }
-            .buttonStyle(.plain)
-            .help("Click to cycle default mode")
+            .buttonStyle(QuietButtonStyle())
+
+            if store.data.settings.obsidian?.enabled == true {
+                Button { store.syncObsidian() } label: {
+                    HStack(spacing: 5) { ReactIcon(name: "folder-sync", size: 15); Text("Sync Obsidian") }
+                }
+                .buttonStyle(QuietButtonStyle())
+            }
+        }
+        .fixedSize()
+    }
+
+    private var quickAdd: some View {
+        HStack(spacing: WorkspaceMetrics.smallGap) {
+            ZStack(alignment: .leading) {
+                if newTitle.isEmpty {
+                    Text("Add a task…")
+                        .foregroundStyle(theme.textMuted)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+                TextField("", text: $newTitle)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(theme.textPrimary)
+                    .focused($composerFocused)
+                    .accessibilityLabel("New task")
+                    .onSubmit(openNewTask)
+            }
+            .font(.system(size: 14, weight: .medium))
+            .frame(minHeight: WorkspaceMetrics.controlHeight)
+
+            Menu {
+                Picker("Default mode for new tasks", selection: Binding(
+                    get: { activeModeID },
+                    set: { store.launcherModeID = $0 }
+                )) {
+                    ForEach(store.data.modes) { mode in Text(mode.name).tag(mode.id) }
+                }
+            } label: {
+                Text(store.data.mode(id: activeModeID)?.name ?? "Default mode")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, WorkspaceMetrics.smallGap)
+                    .frame(maxWidth: 128, minHeight: WorkspaceMetrics.controlHeight)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel("Default mode for new tasks")
+            .accessibilityValue(store.data.mode(id: activeModeID)?.name ?? "")
+            .help("Choose the default mode for new tasks")
 
             Button(action: openNewTask) {
                 Label("Add Task", systemImage: "plus")
-                    .font(.system(size: 12, weight: .bold))
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .frame(minHeight: 50)
-        .background(theme.bgCard.opacity(theme.isDark ? 0.74 : 0.92))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(theme.isDark ? 0.2 : 0.04), radius: 16, y: 6)
+        .padding(.leading, WorkspaceMetrics.rowGap)
+        .padding([.trailing, .vertical], WorkspaceMetrics.smallGap)
+        .background(theme.bgCard, in: RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius)
+                .strokeBorder(composerFocused ? theme.accent : theme.border)
+                .allowsHitTesting(false)
+        }
     }
 
     private var reviewsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { showReviews.toggle() }
+                withAnimation(systemReduceMotion || store.data.settings.reducedMotion ? nil : .easeInOut(duration: 0.18)) { showReviews.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.triangle.2.circlepath")
@@ -256,23 +300,35 @@ struct TasksView: View {
 
     private var tasksSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("TASKS (\(uncompleted.count))")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .tracking(1)
+            HStack(spacing: WorkspaceMetrics.smallGap) {
+                Text("Tasks")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                Text("\(uncompleted.count)")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundStyle(theme.textSecondary)
-                Spacer()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(theme.bgCard, in: Capsule())
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             if uncompleted.isEmpty {
-                Text("No tasks queued for today. Add a new task above to get started!")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(theme.textMuted)
-                    .frame(maxWidth: .infinity)
-                    .padding(32)
-                    .background(theme.bgCard.opacity(0.55))
-                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(theme.border, lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No tasks queued")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    Text("Add a task above to start planning your work.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(WorkspaceMetrics.panelGap)
+                .overlay {
+                    RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius)
+                        .strokeBorder(theme.border, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
             } else {
                 VStack(spacing: 8) {
                     ForEach(Array(uncompleted.enumerated()), id: \.element.id) { index, task in
@@ -287,21 +343,25 @@ struct TasksView: View {
         HStack(spacing: 12) {
             ReactIcon(name: "grip-vertical", size: 16)
                 .foregroundStyle(theme.textMuted)
-                .opacity(hoveredTaskID == task.id ? 1 : 0)
+                .opacity(hoveredTaskID == task.id ? 1 : 0.75)
+                .accessibilityHidden(true)
             Button {
                 store.toggleTask(task.id)
             } label: {
                 Circle()
-                    .stroke(theme.textMuted.opacity(0.5), lineWidth: 1.4)
-                    .frame(width: 19, height: 19)
+                    .stroke(theme.textSecondary, lineWidth: 1.2)
+                    .frame(width: 18, height: 18)
                     .overlay(
                         Image(systemName: "checkmark")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(theme.success)
-                            .opacity(0)
+                            .foregroundStyle(theme.textPrimary)
+                            .opacity(hoveredTaskID == task.id ? 1 : 0)
                     )
+                    .frame(width: 28, height: WorkspaceMetrics.controlHeight)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Complete \(task.title)")
             .help("Mark done")
 
             VStack(alignment: .leading, spacing: 4) {
@@ -323,20 +383,11 @@ struct TasksView: View {
 
             Spacer(minLength: 8)
 
-            Button {
-                start(task)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "play.fill").font(.system(size: 9))
-                    Text("Start")
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(theme.isDark ? Color.white.opacity(0.1) : Color.black.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            Button { start(task) } label: {
+                Label("Start", systemImage: "play.fill")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(QuietButtonStyle(emphasis: theme.sectionAccent(for: .tasks)))
+            .accessibilityLabel("Start focus on \(task.title)")
             .disabled(store.activeSession != nil)
 
             if task.source != "calendar" {
@@ -375,19 +426,23 @@ struct TasksView: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(theme.textMuted)
-                    .frame(width: 26, height: 26)
+                    .frame(width: WorkspaceMetrics.controlHeight, height: WorkspaceMetrics.controlHeight)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .accessibilityLabel("More options for \(task.title)")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .background(theme.bgCard.opacity(theme.isDark ? 0.7 : 0.9))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(theme.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .cardHoverLift(restingShadowOpacity: theme.isDark ? 0.16 : 0.03, restingShadowRadius: 10, restingShadowY: 4) {
+        .padding(.horizontal, WorkspaceMetrics.rowGap)
+        .padding(.vertical, WorkspaceMetrics.smallGap)
+        .background(theme.bgCard, in: RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: WorkspaceMetrics.rowRadius)
+                .strokeBorder(hoveredTaskID == task.id ? theme.accent.opacity(0.45) : theme.border)
+                .allowsHitTesting(false)
+        }
+        .onHover {
             if $0 {
                 hoveredTaskID = task.id
             } else if hoveredTaskID == task.id {
@@ -414,7 +469,7 @@ struct TasksView: View {
     private var completedSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { showCompleted.toggle() }
+                withAnimation(systemReduceMotion || store.data.settings.reducedMotion ? nil : .easeInOut(duration: 0.18)) { showCompleted.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: showCompleted ? "chevron.down" : "chevron.right")

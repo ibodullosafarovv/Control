@@ -88,11 +88,6 @@
 @media (prefers-reduced-motion:reduce) { .onboarding-guide,.onboarding-highlight { animation:none; } }
 
 /* Workspace navigation and focus surfaces */
-:root {
-  --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
-  --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
-}
-
 :root,
 [data-theme-mode="light"] {
   --control-tasks-accent: #41658f;
@@ -100,6 +95,11 @@
   --control-planner-accent: #326f5b;
   --control-modes-accent: #6e558f;
   --control-notes-accent: #815d24;
+  --control-tasks-navigation-accent: #17658c;
+  --control-timer-navigation-accent: #18745a;
+  --control-planner-navigation-accent: #6646ad;
+  --control-modes-navigation-accent: #a53570;
+  --control-notes-navigation-accent: #805817;
 }
 [data-theme-mode="dark"] {
   --control-tasks-accent: #91b6e1;
@@ -107,6 +107,11 @@
   --control-planner-accent: #79c1a6;
   --control-modes-accent: #bda6dc;
   --control-notes-accent: #d7b575;
+  --control-tasks-navigation-accent: #75c7f1;
+  --control-timer-navigation-accent: #70d5ac;
+  --control-planner-navigation-accent: #bbabf8;
+  --control-modes-navigation-accent: #eea1cb;
+  --control-notes-navigation-accent: #edbc72;
 }
 [data-section="tasks"] { --section-accent: var(--control-tasks-accent); }
 [data-section="timer"] { --section-accent: var(--control-timer-accent); }
@@ -116,10 +121,23 @@
 
 .control-shell {
   --control-toolbar-height: 50px;
+  --control-space-2: 8px;
+  --control-space-3: 12px;
+  --control-space-4: 16px;
+  --control-space-6: 24px;
+  --control-control-height: 34px;
+  --control-radius-control: 8px;
+  --control-radius-row: 12px;
+  --control-radius-panel: 16px;
 }
 
 .control-workspace {
   padding-block-start: var(--control-toolbar-height);
+}
+
+/* Keep focused controls clear of the floating toolbar when scrolling them into view. */
+.control-workspace :is(.control-scroll-under-toolbar, .control-scroll-inset) {
+  scroll-padding-block-start: calc(var(--control-toolbar-height) + var(--control-space-3));
 }
 
 /* Keep the initial content clear of the toolbar while letting it scroll underneath. */
@@ -170,7 +188,7 @@
   display: grid;
   place-items: center;
   width: 32px;
-  height: 30px;
+  height: var(--control-control-height);
   border-radius: 999px;
   color: var(--control-secondary);
   cursor: pointer;
@@ -179,9 +197,14 @@
 .control-header-actions button:hover,
 .control-header-actions button:focus-visible {
   color: var(--control-accent);
+  background: color-mix(in srgb, var(--control-accent) 10%, transparent);
 }
 
-@media (max-width: 1099px) {
+.control-header-actions button:active {
+  background: color-mix(in srgb, var(--control-accent) 18%, transparent);
+}
+
+@media (max-width: 759px) {
   .control-nav .liquid-segmented__label { display: none; }
 }
 
@@ -205,10 +228,10 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 34px;
+  min-height: var(--control-control-height);
   padding-inline: 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--control-radius-control);
   color: var(--control-secondary);
   font-size: 13px;
   font-weight: 700;
@@ -256,24 +279,216 @@
 
 .control-session-dot[data-paused="true"] { background: transparent; border: 1px solid currentColor; }
 
+/* Tasks workspace */
 .task-hero {
-  display: grid;
-  gap: 12px;
-  padding: clamp(20px, 3vw, 36px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--control-space-4);
+  padding: var(--control-space-6);
   border: 1px solid var(--control-border);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--control-tasks-navigation-accent) 22%, var(--control-surface));
+  border-radius: var(--control-radius-panel);
+  background: color-mix(in srgb, var(--control-tasks-navigation-accent) 8%, var(--control-surface));
 }
 
-.task-hero .control-eyebrow { color: var(--section-accent, var(--control-accent)); }
+.task-hero-copy {
+  display: grid;
+  gap: var(--control-space-2);
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.task-hero .control-eyebrow { color: var(--section-accent); }
+
+.task-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-space-2);
+}
+
+.task-hero-summary,
+.task-sync-status {
+  color: var(--control-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.task-dashboard {
+  display: grid;
+  align-items: start;
+  gap: var(--control-space-6);
+}
+
+@media (min-width: 1080px) {
+  .task-dashboard { grid-template-columns: minmax(0, 1fr) 280px; }
+}
+
+.task-queue { display: grid; gap: var(--control-space-4); min-width: 0; }
+.task-dashboard-notes { min-width: 0; }
+.task-dashboard-notes ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 
 .control-notes-panel {
-  border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
-  background: color-mix(in srgb, var(--control-notes-navigation-accent) 22%, var(--control-surface));
+  border-color: var(--control-border);
+  background: color-mix(in srgb, var(--control-notes-navigation-accent) 7%, var(--control-surface));
 }
 
 .control-notes-panel h2,
 .control-notes-panel .control-quiet-button svg { color: var(--section-accent); }
+
+.task-composer,
+.task-queue-row {
+  display: flex;
+  align-items: center;
+  gap: var(--control-space-2);
+  min-width: 0;
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius-row);
+  padding: var(--control-space-2);
+}
+
+.task-composer { padding-inline-start: var(--control-space-3); }
+.task-composer:focus-within { border-color: var(--control-accent); }
+
+.task-composer-input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-control-height);
+  padding-inline: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.task-composer-input:focus { outline: none; }
+.task-composer-input::placeholder { color: var(--control-muted); opacity: 1; }
+
+.task-mode-picker,
+.task-primary-button,
+.task-start-button,
+.task-row-options summary {
+  min-height: var(--control-control-height);
+  border-radius: var(--control-radius-control);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.task-mode-picker {
+  max-width: min(32%, 152px);
+  padding-inline: var(--control-space-2);
+  border: 1px solid var(--control-border);
+  color: var(--control-secondary);
+}
+
+.task-primary-button,
+.task-start-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.task-primary-button { background: var(--control-accent); color: var(--control-on-accent); }
+.task-primary-button:hover:not(:disabled) { background: var(--control-accent-hover); }
+.task-primary-button:active:not(:disabled) { filter: brightness(.9); }
+.task-primary-button:disabled,
+.task-start-button:disabled { opacity: .5; cursor: default; }
+
+.task-section-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--control-space-2);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.task-section-heading span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--control-surface);
+  color: var(--control-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-queue-row { padding-inline: var(--control-space-3); }
+.task-queue-row:hover,
+.task-queue-row:focus-within { border-color: color-mix(in srgb, var(--control-accent) 35%, var(--control-border)); }
+.task-queue-row:focus { outline: 2px solid var(--control-accent); outline-offset: 2px; }
+.task-row-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.task-row-actions .control-quiet-button { border-color: transparent; }
+
+.task-start-button {
+  background: color-mix(in srgb, var(--section-accent) 12%, transparent);
+  color: var(--section-accent);
+}
+
+.task-start-button:hover:not(:disabled),
+.task-row-options summary:hover,
+.task-row-options[open] summary {
+  background: color-mix(in srgb, var(--section-accent) 23%, transparent);
+}
+
+.task-start-button:active:not(:disabled),
+.task-row-options summary:active { background: color-mix(in srgb, var(--section-accent) 32%, transparent); }
+
+.task-check {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 34px;
+  border-radius: var(--control-radius-control);
+  color: var(--control-secondary);
+  cursor: pointer;
+}
+
+.task-check::before {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.task-check svg { opacity: 0; }
+.task-check:is(:hover, :focus-visible) svg { opacity: 1; }
+.task-check:active { background: color-mix(in srgb, var(--control-accent) 15%, transparent); }
+
+.task-queue-empty {
+  display: grid;
+  gap: 4px;
+  padding: var(--control-space-6);
+  border: 1px dashed var(--control-border);
+  border-radius: var(--control-radius-row);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.task-queue-empty p + p {
+  color: var(--control-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.control-task-disclosure {
+  width: fit-content;
+  padding-block: var(--control-space-2);
+  border-radius: var(--control-radius-control);
+  color: var(--control-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.control-eyebrow { color: var(--section-accent, var(--control-accent)); }
 
 .control-eyebrow {
   color: var(--control-accent);
@@ -285,9 +500,9 @@
 
 .task-hero-title {
   overflow-wrap: anywhere;
-  font-size: clamp(34px, 4.3vw, 64px);
-  font-weight: 800;
-  line-height: 1.04;
+  font-size: clamp(28px, 3.1vw, 40px);
+  font-weight: 700;
+  line-height: 1.12;
   letter-spacing: -.025em;
 }
 
@@ -398,7 +613,7 @@
 
   /* Subtle accessible keyboard focus ring */
   :focus-visible {
-    outline: 2px solid rgba(56, 189, 248, 0.7);
+    outline: 2px solid var(--control-accent, light-dark(#2563eb, #38bdf8));
     outline-offset: 2px;
   }
 
@@ -726,7 +941,19 @@
    Accessibility
    ========================================================================= */
 
-/* Reduced motion: disable all CSS animation/transitions & effects */
+@media (prefers-reduced-motion: reduce) {
+  .control-shell *,
+  .control-shell *::before,
+  .control-shell *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .control-shell .liquid-glass-card:hover,
+  .control-shell .liquid-glass-input:focus { transform: none; }
+}
+
+/* Reduced motion: disable CSS animation and transitions for the in-app setting. */
 [data-reduced-motion="true"] *,
 [data-reduced-motion="true"] *::before,
 [data-reduced-motion="true"] *::after {
@@ -760,7 +987,15 @@
   font-family: 'JetBrains Mono', 'Courier New', monospace;
 }
 
-.task-row-options summary { list-style: none; }
+.task-row-options summary {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  color: var(--control-secondary);
+  font-size: 18px;
+  line-height: 1;
+  list-style: none;
+}
 .task-row-options summary::-webkit-details-marker { display: none; }
 .task-row-menu {
   position: absolute;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import {
-  Plus, Check, Trash2, GripVertical, Play, CheckCircle2, Circle,
+  Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
   Shield, X, Sparkles, Layers, Calendar,
   FolderSync, Flame, Target, RotateCcw
 } from 'lucide-react';
@@ -302,7 +302,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const uncompleted = tasks.filter((t) => !t.completed);
   const completed = tasks.filter((t) => t.completed);
 
-  const inProgressTask = uncompleted[0] || null;
   const upNextTasks = uncompleted;
 
   // Spaced-repetition reviews due today or earlier.
@@ -356,7 +355,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const dragHandle = (task: TaskItem) => (
     <button
       type="button"
-      className="shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+      className="grid w-5 min-h-8 place-items-center rounded-md shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
       style={{ color: currentTheme.textMuted }}
       title="Drag to reorder; use arrow keys to move"
       aria-label={`Reorder ${stripDateSuffix(task.title)}`}
@@ -380,10 +379,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
   // ── Time-based greeting ─────────────────────────────────────────────────────
   const getGreeting = () => {
     const h = new Date().getHours();
-    if (h >= 5 && h < 12) return 'Good Morning';
-    if (h >= 12 && h < 17) return 'Good Afternoon';
-    if (h >= 17 && h < 22) return 'Good Evening';
-    return 'Night Owl Mode';
+    if (h >= 5 && h < 12) return 'Good morning';
+    if (h >= 12 && h < 17) return 'Good afternoon';
+    if (h >= 17 && h < 22) return 'Good evening';
+    return 'Night owl mode';
   };
   const dateStr = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -391,407 +390,363 @@ export const TasksView: React.FC<TasksViewProps> = ({
     day: 'numeric',
   });
 
+  const firstName = userName?.trim().split(/\s+/)[0];
+  const greeting = getGreeting();
+
   return (
     <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
       <div className="control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-6xl mx-auto w-full min-w-0 space-y-6">
-        <header className="window-drag-region space-y-3">
-          <div className="task-hero">
+        <header className="task-hero">
+          <div className="task-hero-copy">
             <p className="control-eyebrow">{dateStr}</p>
-            <h1 className="task-hero-title">
-              {`${getGreeting()}, ${(userName || 'IBODULLO').replace(/[^a-zA-Z]+$/i, '').split(' ')[0] || 'Ibodullo'}.`}
-            </h1>
-            <p className="text-xs font-medium" style={{ color: currentTheme.textSecondary }}>
-              {todayMins} / {goalMinutes} min focused · {completed.length} tasks done
+            <h1 className="task-hero-title">{firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}</h1>
+            <p className="task-hero-summary">
+              {todayMins} of {goalMinutes} min focused today
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="task-hero-actions">
             {onOpenPlanner && <button onClick={() => onOpenPlanner()} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
-            {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{obsidianFeedback || (isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian')}</button>}
+            {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian'}</button>}
+            {obsidianFeedback && <span className="task-sync-status" role="status">{obsidianFeedback}</span>}
           </div>
         </header>
 
-        {/* Task creation */}
-        <form onSubmit={handleCreate} data-onboarding-target="task-creator" className="relative flex items-center">
-          <input
-            type="text"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="Add a task…" aria-label="New task"
-            className="w-full pl-4 pr-64 py-3.5 rounded-2xl liquid-glass-input text-sm outline-none shadow-lg font-medium"
-            style={{ color: currentTheme.textPrimary }}
-          />
-
-          {/* Quick mode cycle pill in input bar */}
-          <div className="absolute right-28 flex items-center">
-            <button
-              type="button"
-              onClick={() => {
-                const nextIdx = (modes.findIndex((m) => m.id === selectedModeId) + 1) % modes.length;
-                setSelectedModeId(modes[nextIdx].id);
-              }}
-              className="flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold liquid-glass border hover:scale-[1.02] transition-all cursor-pointer"
-              style={{
-                borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
-                color: selectedMode.color || currentTheme.textPrimary,
-              }}
-              title="Click to cycle default mode (or press Enter when adding task to choose mode)"
-            >
-              <DynamicIcon name={selectedMode.icon || 'Shield'} className="w-3 h-3" />
-              <span className="hidden sm:inline font-bold">{selectedMode.name}</span>
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={!newTitle.trim()}
-            className="absolute right-2 px-4 py-2 rounded-xl text-xs font-bold transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer shadow-md flex items-center space-x-1.5"
-            style={{
-              backgroundColor: currentTheme.accent,
-              color: currentTheme.accentText,
-            }}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Task</span>
-          </button>
-        </form>
-
-        {notesPanel}
-
-        {/* SECTION 1b: DUE FOR REVIEW (spaced repetition) */}
-        {dueForReview.length > 0 && (
-          <details className="space-y-3">
-            <summary className="cursor-pointer text-xs font-semibold" style={{ color: currentTheme.textSecondary }}>Reviews due ({dueForReview.length})</summary>
-            <div className="flex items-center justify-between">
-              <span
-                className="text-xs font-mono uppercase tracking-widest font-semibold"
-                style={{ color: currentTheme.textSecondary }}
+        <div className="task-dashboard">
+          <div className="task-queue">
+            <form onSubmit={handleCreate} data-onboarding-target="task-creator" className="task-composer">
+              <input
+                type="text"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="Add a task…"
+                aria-label="New task"
+                className="task-composer-input"
+              />
+              <select
+                value={selectedMode.id}
+                onChange={(e) => setSelectedModeId(e.target.value)}
+                aria-label="Default mode for new tasks"
+                title={`Default mode: ${selectedMode.name}`}
+                className="task-mode-picker"
               >
-                DUE FOR REVIEW ({dueForReview.length})
-              </span>
-              <span
-                className="text-[11px] font-mono"
-                style={{ color: currentTheme.textMuted }}
-              >
-                grade honestly — intervals adapt
-              </span>
-            </div>
+                {modes.map((mode) => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
+              </select>
+              <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
+                <Plus size={15} aria-hidden="true" />
+                Add Task
+              </button>
+            </form>
 
-            <div className="space-y-2">
-              {dueForReview.map((task) => {
-                const overdue = (task.review?.dueDay || '') < todayKey;
-                return (
-                  <div
-                    key={task.id}
-                    className="p-3.5 rounded-2xl liquid-glass-card border space-y-2.5"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <RotateCcw className="w-3.5 h-3.5 shrink-0 text-violet-500" />
-                      <span
-                        className="text-sm font-semibold truncate flex-1"
-                        style={{ color: currentTheme.textPrimary }}
+            {/* SECTION 1b: DUE FOR REVIEW (spaced repetition) */}
+            {dueForReview.length > 0 && (
+              <details className="space-y-3">
+                <summary className="control-task-disclosure">Reviews due ({dueForReview.length})</summary>
+                <div className="space-y-2">
+                  {dueForReview.map((task) => {
+                    const overdue = (task.review?.dueDay || '') < todayKey;
+                    return (
+                      <div
+                        key={task.id}
+                        className="p-3.5 rounded-2xl liquid-glass-card border space-y-2.5"
                       >
-                        {stripDateSuffix(task.title)}
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono shrink-0 ${overdue ? 'text-amber-500 font-bold' : ''}`}
-                        style={overdue ? undefined : { color: currentTheme.textMuted }}
-                      >
-                        {overdue ? 'overdue' : 'due today'} · ×{task.review?.reps || 0}
-                      </span>
-                      <button
-                        onClick={() => onStartControlWithTask(task)}
-                        disabled={isStartingSession}
-                        className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-1 shrink-0 disabled:opacity-50 disabled:cursor-wait"
-                        style={{
-                          backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-                          color: currentTheme.textPrimary,
-                        }}
-                        title="Start a control session on this review"
-                      >
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        <span>Review</span>
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {GRADES.map((g) => (
-                        <button
-                          key={g.label}
-                          onClick={() => gradeTask(task, g.quality)}
-                          className="flex-1 px-2 py-1.5 rounded-xl liquid-glass border text-[11px] font-bold transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
-                          style={{ color: currentTheme.textSecondary }}
-                          title={`Grade: ${g.label}`}
-                        >
-                          {g.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </details>
-        )}
-
-        {/* SECTION 2: QUEUED TASKS (UP NEXT) */}
-        {true && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span 
-                className="text-xs font-mono uppercase tracking-widest font-semibold"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                TASKS ({upNextTasks.length})
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {upNextTasks.map((task) => (
-                <div
-                  key={task.id}
-                  id={`control-task-${task.id}`}
-                  tabIndex={-1}
-                  {...dragProps(task)}
-                  className="p-3.5 rounded-2xl liquid-glass-card flex items-center justify-between transition-all group cursor-grab active:cursor-grabbing focus:outline-2 focus:outline-sky-400"
-                  style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
-                >
-                  <div className="flex items-center space-x-3 flex-1 min-w-0">
-                    {dragHandle(task)}
-                    <button
-                      onClick={() => handleToggle(task)}
-                      className="w-5 h-5 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                      style={{ borderColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)' }}
-                      title="Mark Done"
-                    >
-                      <Circle className="w-3.5 h-3.5 text-transparent hover:text-emerald-500" />
-                    </button>
-
-                    {editingTaskId === task.id ? (
-                      <div className="flex-1 flex items-center gap-2 min-w-0">
-                        <input
-                          type="text"
-                          value={editTitle}
-                          onChange={(e) => setEditTitle(e.target.value)}
-                          onBlur={() => handleSaveEdit(task)}
-                          onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
-                          autoFocus
-                          className="flex-1 bg-transparent text-sm font-semibold outline-none border-b border-sky-500 min-w-0"
-                          style={{ color: currentTheme.textPrimary }}
-                        />
-                        <input
-                          type="number"
-                          min="1"
-                          max="1440"
-                          value={editEstimate}
-                          onChange={(e) => setEditEstimate(e.target.value)}
-                          onBlur={() => handleSaveEdit(task)}
-                          onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
-                          placeholder="est m"
-                          className="w-14 bg-transparent text-xs font-mono outline-none border-b border-sky-500 text-center shrink-0"
-                          style={{ color: currentTheme.textPrimary }}
-                          title="Estimated minutes for this task"
-                        />
-                        <input
-                          type="number"
-                          min="1"
-                          max="10000"
-                          value={editTargetCount}
-                          onChange={(e) => setEditTargetCount(e.target.value)}
-                          onBlur={() => handleSaveEdit(task)}
-                          onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
-                          placeholder="Qs"
-                          className="w-14 bg-transparent text-xs font-mono outline-none border-b border-emerald-500 text-center shrink-0"
-                          style={{ color: currentTheme.textPrimary }}
-                          title="Question/item target (e.g. 50)"
-                        />
+                        <div className="flex items-center gap-2 min-w-0">
+                          <RotateCcw className="w-3.5 h-3.5 shrink-0 text-violet-500" />
+                          <span
+                            className="text-sm font-semibold truncate flex-1"
+                            style={{ color: currentTheme.textPrimary }}
+                          >
+                            {stripDateSuffix(task.title)}
+                          </span>
+                          <span
+                            className={`text-[10px] font-mono shrink-0 ${overdue ? 'text-amber-500 font-bold' : ''}`}
+                            style={overdue ? undefined : { color: currentTheme.textMuted }}
+                          >
+                            {overdue ? 'overdue' : 'due today'} · ×{task.review?.reps || 0}
+                          </span>
+                          <button
+                            onClick={() => onStartControlWithTask(task)}
+                            disabled={isStartingSession}
+                            className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-1 shrink-0 disabled:opacity-50 disabled:cursor-wait"
+                            style={{
+                              backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+                              color: currentTheme.textPrimary,
+                            }}
+                            title="Start a control session on this review"
+                          >
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            <span>Review</span>
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {GRADES.map((g) => (
+                            <button
+                              key={g.label}
+                              onClick={() => gradeTask(task, g.quality)}
+                              className="flex-1 px-2 py-1.5 rounded-xl liquid-glass border text-[11px] font-bold transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                              style={{ color: currentTheme.textSecondary }}
+                              title={`Grade: ${g.label}`}
+                            >
+                              {g.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    ) : (
-                      <div className="flex items-center space-x-2 flex-1 min-w-0">
-                        <span
-                          onDoubleClick={() => {
-                            setEditingTask(task);
-                            setEditTitle(stripDateSuffix(task.title));
-                            setEditEstimate(task.estimateMinutes?.toString() || '');
-                            setEditTargetCount(task.targetCount?.toString() || '');
+                    );
+                  })}
+                </div>
+              </details>
+            )}
+
+            <section aria-labelledby="task-queue-heading" className="space-y-3">
+                <h2 id="task-queue-heading" className="task-section-heading">
+                  Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
+                </h2>
+
+                <div className="space-y-2">
+                  {upNextTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      id={`control-task-${task.id}`}
+                      tabIndex={-1}
+                      {...dragProps(task)}
+                      className="task-queue-row group"
+                      style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
+                    >
+                      <div className="flex items-center space-x-3 flex-1 min-w-0">
+                        {dragHandle(task)}
+                        <button
+                          onClick={() => handleToggle(task)}
+                          className="task-check"
+                          aria-label={`Complete ${stripDateSuffix(task.title)}`}
+                          title="Mark done"
+                        >
+                          <Check size={12} aria-hidden="true" />
+                        </button>
+
+                        {editingTaskId === task.id ? (
+                          <div className="flex-1 flex items-center gap-2 min-w-0">
+                            <input
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              onBlur={() => handleSaveEdit(task)}
+                              onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
+                              autoFocus
+                              className="flex-1 bg-transparent text-sm font-semibold outline-none border-b border-sky-500 min-w-0"
+                              style={{ color: currentTheme.textPrimary }}
+                            />
+                            <input
+                              type="number"
+                              min="1"
+                              max="1440"
+                              value={editEstimate}
+                              onChange={(e) => setEditEstimate(e.target.value)}
+                              onBlur={() => handleSaveEdit(task)}
+                              onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
+                              placeholder="est m"
+                              className="w-14 bg-transparent text-xs font-mono outline-none border-b border-sky-500 text-center shrink-0"
+                              style={{ color: currentTheme.textPrimary }}
+                              title="Estimated minutes for this task"
+                            />
+                            <input
+                              type="number"
+                              min="1"
+                              max="10000"
+                              value={editTargetCount}
+                              onChange={(e) => setEditTargetCount(e.target.value)}
+                              onBlur={() => handleSaveEdit(task)}
+                              onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
+                              placeholder="Qs"
+                              className="w-14 bg-transparent text-xs font-mono outline-none border-b border-emerald-500 text-center shrink-0"
+                              style={{ color: currentTheme.textPrimary }}
+                              title="Question/item target (e.g. 50)"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex items-center space-x-2 flex-1 min-w-0">
+                            <span
+                              onDoubleClick={() => {
+                                setEditingTask(task);
+                                setEditTitle(stripDateSuffix(task.title));
+                                setEditEstimate(task.estimateMinutes?.toString() || '');
+                                setEditTargetCount(task.targetCount?.toString() || '');
+                              }}
+                              className="min-w-0 wrap-anywhere text-sm font-semibold cursor-pointer hover:opacity-80"
+                              style={{ color: currentTheme.textPrimary }}
+                              title="Double click to edit"
+                            >
+                              {stripDateSuffix(task.title)}
+                            </span>
+
+                            {dueForReview.some((review) => review.id === task.id) && <span className="text-xs text-violet-500 shrink-0">Review due</span>}
+
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Actions: Reorder, Fast Control, Delete */}
+                      <div className="task-row-actions">
+
+                        <button
+                          onClick={() => {
+                            const targetMode = task.modeId ? modes.find((m) => m.id === task.modeId) || selectedMode : selectedMode;
+                            onStartStandaloneSession(targetMode, [task.id]);
                           }}
-                          className="min-w-0 wrap-anywhere text-sm font-semibold cursor-pointer hover:opacity-80"
-                          style={{ color: currentTheme.textPrimary }}
-                          title="Double click to edit"
+                          disabled={isStartingSession}
+                          className="task-start-button"
+                          aria-label={`Start focus on ${stripDateSuffix(task.title)}`}
+                          title={
+                            (task.cyclesCompleted || 0) > 0 && task.cycles
+                              ? `Resume — ${task.cyclesCompleted}/${task.cycles} cycles done, starting at cycle ${(task.cyclesCompleted || 0) + 1}`
+                              : 'Control on this task next'
+                          }
+                        >
+                          <Play className="w-2.5 h-2.5 fill-current" />
+                          <span>Start</span>
+                        </button>
+
+                        {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
+
+                        <details className="task-row-options relative">
+                          <summary aria-label={`More options for ${stripDateSuffix(task.title)}`} title="More task options">···</summary>
+                          <div className="task-row-menu">
+                            {task.spazioProjectId && (
+                              <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
+                            )}
+                            <button type="button" className="control-quiet-button" onClick={() => { setEditingTask(task); setEditTitle(stripDateSuffix(task.title)); setEditEstimate(task.estimateMinutes?.toString() || ''); setEditTargetCount(task.targetCount?.toString() || ''); }}>Edit task</button>
+                            {task.modeId && (() => {
+                              const tMode = modes.find((m) => m.id === task.modeId);
+                              if (!tMode) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setTaskForModeChange(task);
+                                  }}
+                                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-mono border transition-all hover:scale-105 cursor-pointer shrink-0"
+                                  style={{
+                                    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                                    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+                                    color: tMode.color || currentTheme.accent,
+                                  }}
+                                  title="Assigned mode (click to switch)"
+                                >
+                                  <DynamicIcon name={tMode.icon || 'Shield'} className="w-2.5 h-2.5" />
+                                  <span>{tMode.name}</span>
+                                </button>
+                              );
+                            })()}
+                            {typeof task.cycles === 'number' && task.cycles > 1 && (
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono shrink-0 text-sky-400"
+                                style={{
+                                  backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.12)',
+                                }}
+                                title={
+                                  (task.cyclesCompleted || 0) > 0
+                                    ? `${task.cyclesCompleted}/${task.cycles} control blocks done — starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}`
+                                    : `${task.cycles} control blocks — chosen when this task was created`
+                                }
+                              >
+                                {(task.cyclesCompleted || 0) > 0
+                                  ? `${task.cyclesCompleted}/${task.cycles} ✓`
+                                  : `×${task.cycles}`}
+                              </span>
+                            )}
+                            {renderEstActual(task)}
+                            {task.review && (
+                              <span
+                                className="font-mono text-[10px] shrink-0 text-violet-500"
+                                title={`Repeats every ${task.review.intervalDays}d`}
+                              >
+                                ↻
+                              </span>
+                            )}                    {!task.review && (
+                          <button
+                            onClick={() => onUpdateTask(startReviewing(task, todayKey), task)}
+                            className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                            style={{ color: currentTheme.textMuted }}
+                            title="Repeat as a review task (spaced repetition)"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => onDeleteTask(task.id)}
+                          className="p-1.5 rounded-lg hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          style={{ color: currentTheme.textMuted }}
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                  ))}
+
+                  {upNextTasks.length === 0 && (
+                    <div className="task-queue-empty">
+                      <p>No tasks queued</p>
+                      <p>Add a task above to start planning your work.</p>
+                    </div>
+                  )}
+                </div>
+            </section>
+
+            {/* Completed tasks */}
+            {completed.length > 0 && (
+              <details className="space-y-3 pt-2">
+                <summary className="control-task-disclosure">
+                  Completed ({completed.length})
+                </summary>
+                <button onClick={onClearCompletedTasks} className="control-quiet-button"><Trash2 size={15} aria-hidden="true" /> Clear completed</button>
+
+                <div className="space-y-1.5">
+                  {completed.map((task) => (
+                    <div
+                      key={task.id}
+                      id={`control-task-${task.id}`}
+                      tabIndex={-1}
+                      className="p-3 rounded-xl border border-(--control-border) bg-(--control-surface) flex items-center justify-between"
+                    >
+                      <div className="flex items-center space-x-3 flex-1 min-w-0">
+                        <button
+                          onClick={() => handleToggle(task)}
+                          className="text-emerald-500 hover:opacity-50 transition-opacity cursor-pointer shrink-0"
+                          title="Reopen task"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                        <span
+                          className="text-sm font-semibold line-through truncate flex-1"
+                          style={{ color: currentTheme.textMuted }}
                         >
                           {stripDateSuffix(task.title)}
                         </span>
-
-                        {dueForReview.some((review) => review.id === task.id) && <span className="text-xs text-violet-500 shrink-0">Review due</span>}
-
                       </div>
-                    )}
-                  </div>
 
-                  {/* Actions: Reorder, Fast Control, Delete */}
-                  <div className="flex items-center space-x-1 pl-3 shrink-0">
-
-                    <button
-                      onClick={() => {
-                        const targetMode = task.modeId ? modes.find((m) => m.id === task.modeId) || selectedMode : selectedMode;
-                        onStartStandaloneSession(targetMode, [task.id]);
-                      }}
-                      disabled={isStartingSession}
-                      className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-1 disabled:opacity-50 disabled:cursor-wait"
-                      style={{
-                        backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-                        color: currentTheme.textPrimary,
-                      }}
-                      title={
-                        (task.cyclesCompleted || 0) > 0 && task.cycles
-                          ? `Resume — ${task.cyclesCompleted}/${task.cycles} cycles done, starting at cycle ${(task.cyclesCompleted || 0) + 1}`
-                          : 'Control on this task next'
-                      }
-                    >
-                      <Play className="w-2.5 h-2.5 fill-current" />
-                      <span>Start</span>
-                    </button>
-
-                    {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
-
-                    <details className="task-row-options relative">
-                      <summary aria-label={`More options for ${stripDateSuffix(task.title)}`} className="cursor-pointer px-2 py-1 text-lg leading-none">···</summary>
-                      <div className="task-row-menu">
-                        {task.spazioProjectId && (
-                          <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
-                        )}
-                        <button type="button" className="control-quiet-button" onClick={() => { setEditingTask(task); setEditTitle(stripDateSuffix(task.title)); setEditEstimate(task.estimateMinutes?.toString() || ''); setEditTargetCount(task.targetCount?.toString() || ''); }}>Edit task</button>
-                        {task.modeId && (() => {
-                          const tMode = modes.find((m) => m.id === task.modeId);
-                          if (!tMode) return null;
-                          return (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setTaskForModeChange(task);
-                              }}
-                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-mono border transition-all hover:scale-105 cursor-pointer shrink-0"
-                              style={{
-                                backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-                                borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
-                                color: tMode.color || currentTheme.accent,
-                              }}
-                              title="Assigned mode (click to switch)"
-                            >
-                              <DynamicIcon name={tMode.icon || 'Shield'} className="w-2.5 h-2.5" />
-                              <span>{tMode.name}</span>
-                            </button>
-                          );
-                        })()}
-                        {typeof task.cycles === 'number' && task.cycles > 1 && (
-                          <span
-                            className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono shrink-0 text-sky-400"
-                            style={{
-                              backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.12)',
-                            }}
-                            title={
-                              (task.cyclesCompleted || 0) > 0
-                                ? `${task.cyclesCompleted}/${task.cycles} control blocks done — starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}`
-                                : `${task.cycles} control blocks — chosen when this task was created`
-                            }
-                          >
-                            {(task.cyclesCompleted || 0) > 0
-                              ? `${task.cyclesCompleted}/${task.cycles} ✓`
-                              : `×${task.cycles}`}
-                          </span>
-                        )}
-                        {renderEstActual(task)}
-                        {task.review && (
-                          <span
-                            className="font-mono text-[10px] shrink-0 text-violet-500"
-                            title={`Repeats every ${task.review.intervalDays}d`}
-                          >
-                            ↻
-                          </span>
-                        )}                    {!task.review && (
+                      {task.spazioProjectId && (
+                        <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
+                      )}
                       <button
-                        onClick={() => onUpdateTask(startReviewing(task, todayKey), task)}
-                        className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                        onClick={() => onDeleteTask(task.id)}
+                        className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
                         style={{ color: currentTheme.textMuted }}
-                        title="Repeat as a review task (spaced repetition)"
+                        title="Delete record"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
-                    )}
-
-                    <button
-                      onClick={() => onDeleteTask(task.id)}
-                      className="p-1.5 rounded-lg hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                      style={{ color: currentTheme.textMuted }}
-                      title="Delete"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                      </div>
-                    </details>
-                  </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-
-              {upNextTasks.length === 0 && !inProgressTask && (
-                <div 
-                  className="p-8 rounded-3xl liquid-glass text-center text-xs font-mono"
-                  style={{ color: currentTheme.textMuted }}
-                >
-                  No tasks queued for today. Add a new task above to get started!
-                </div>
-              )}
-            </div>
+              </details>
+            )}
           </div>
-        )}
-
-        {/* SECTION 3: COMPLETED TASKS */}
-        {completed.length > 0 && (
-          <details className="space-y-3 pt-2">
-            <summary className="cursor-pointer text-xs font-mono uppercase tracking-widest text-emerald-500 font-semibold">
-              Completed ({completed.length})
-            </summary>
-            <button onClick={onClearCompletedTasks} className="control-quiet-button"><Trash2 size={15} aria-hidden="true" /> Clear completed</button>
-
-            <div className="space-y-1.5">
-              {completed.map((task) => (
-                <div
-                  key={task.id}
-                  id={`control-task-${task.id}`}
-                  tabIndex={-1}
-                  className="p-3 rounded-2xl liquid-glass flex items-center justify-between opacity-60 hover:opacity-100 transition-opacity focus:outline-2 focus:outline-sky-400"
-                >
-                  <div className="flex items-center space-x-3 flex-1 min-w-0">
-                    <button
-                      onClick={() => handleToggle(task)}
-                      className="text-emerald-500 hover:opacity-50 transition-opacity cursor-pointer shrink-0"
-                      title="Reopen task"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                    </button>
-                    <span 
-                      className="text-sm font-semibold line-through truncate flex-1"
-                      style={{ color: currentTheme.textMuted }}
-                    >
-                      {stripDateSuffix(task.title)}
-                    </span>
-                  </div>
-
-                  {task.spazioProjectId && (
-                    <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
-                  )}
-                  <button
-                    onClick={() => onDeleteTask(task.id)}
-                    className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
-                    style={{ color: currentTheme.textMuted }}
-                    title="Delete record"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
+          {notesPanel && <aside className="task-dashboard-notes" aria-label="Recent notes">{notesPanel}</aside>}
+        </div>
       </div>
 
       {/* =========================================================================

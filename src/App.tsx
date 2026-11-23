@@ -1609,6 +1609,9 @@ export const App: React.FC = () => {
         '--control-surface': currentTheme.bgCard,
         '--control-border': currentTheme.border,
         '--control-secondary': currentTheme.textSecondary,
+        '--control-muted': currentTheme.textMuted,
+        '--control-accent-hover': currentTheme.accentHover,
+        colorScheme: currentTheme.isDark ? 'dark' : 'light',
         '--control-accent': currentTheme.accent,
         '--control-on-accent': currentTheme.accentText,
       } as React.CSSProperties}
@@ -1775,27 +1778,22 @@ export const App: React.FC = () => {
             />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-5 text-center">
-              <div className="p-6 rounded-3xl liquid-glass-elevated border space-y-4 max-w-sm">
-                <span className="w-3 h-3 rounded-full bg-sky-500 mx-auto block shadow-[0_0_12px_rgba(56,189,248,0.8)]" />
+              <div className="task-queue-empty text-left w-full max-w-sm">
                 <h2
-                  className="text-xl font-bold"
+                  className="text-xl font-semibold"
                   style={{ color: currentTheme.textPrimary }}
                 >
                   No active session
                 </h2>
                 <p
-                  className="text-xs font-medium"
+                  className="mb-3 text-[13px] font-normal"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   Pick a task or choose a mode to start.
                 </p>
                 <button
                   onClick={() => setActiveTab('tasks')}
-                  className="w-full py-3 px-6 rounded-2xl text-xs font-bold transition-all active:scale-95 shadow-md cursor-pointer"
-                  style={{
-                    backgroundColor: currentTheme.accent,
-                    color: currentTheme.accentText,
-                  }}
+                  className="task-primary-button justify-self-start"
                 >
                   Open Tasks
                 </button>

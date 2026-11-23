@@ -138,10 +138,11 @@
 
 .control-header {
   --control-tasks-accent: var(--control-tasks-navigation-accent);
-  --control-timer-accent: oklch(69.6% 0.17 162.48);
-  --control-planner-accent: oklch(60.6% 0.25 292.717);
-  --control-modes-accent: oklch(65.6% 0.241 354.308);
+  --control-timer-accent: var(--control-timer-navigation-accent);
+  --control-planner-accent: var(--control-planner-navigation-accent);
+  --control-modes-accent: var(--control-modes-navigation-accent);
   --control-notes-accent: var(--control-notes-navigation-accent);
+  --control-history-accent: var(--control-secondary);
   --liquid-toolbar-surface: color-mix(in srgb, var(--control-surface) 76%, transparent);
   --liquid-toolbar-edge: inset 0 0 0 1px var(--control-border), inset 0 1px 0 #ffffff18, 0 1px 4px #0001;
 }
@@ -170,7 +171,7 @@
 }
 
 [data-navigation] .liquid-segmented__option {
-  min-block-size: 30px;
+  min-block-size: var(--control-control-height);
   padding: 0 9px;
   gap: 5px;
   color: var(--control-secondary);
@@ -186,15 +187,18 @@
 [data-navigation] .liquid-segmented__option[aria-current] { font-weight: 600; }
 [data-navigation] .liquid-segmented__icon { color: var(--liquid-tint); }
 
+[data-navigation] .liquid-segmented__option:hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--liquid-tint) 12%, transparent);
+}
+
 [data-navigation] .liquid-segmented__option:focus-visible {
-  outline: none;
+  outline: 2px solid var(--control-accent);
+  outline-offset: -2px;
 }
-[data-navigation] .liquid-segmented__option:focus-visible .liquid-segmented__label {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-[data-navigation] .liquid-segmented__option:focus-visible svg {
-  stroke-width: 2.75;
+
+@media (forced-colors: active) {
+  [data-navigation] .liquid-segmented__option:focus-visible { outline-color: Highlight; }
+  [data-navigation] .liquid-segmented__option[aria-current]:focus-visible { outline-color: HighlightText; }
 }
 
 .liquid-segmented:not([data-dragging], [data-motion-reduced]) .liquid-segmented__option:active { transform: scale(.9); }

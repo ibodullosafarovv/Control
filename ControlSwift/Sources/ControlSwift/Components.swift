@@ -130,30 +130,36 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .bold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(theme.accentText)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(minHeight: WorkspaceMetrics.controlHeight)
             .background(configuration.isPressed ? theme.accentHover : theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
-            .opacity(isEnabled ? 1 : 0.4)
+            .clipShape(RoundedRectangle(cornerRadius: WorkspaceMetrics.controlRadius))
+            .opacity(isEnabled ? 1 : 0.45)
     }
 }
 
 struct QuietButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
+    var emphasis: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(theme.textSecondary)
+        let color = emphasis ?? theme.textSecondary
+        return configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(color)
             .padding(.horizontal, 10)
-            .frame(minHeight: 34)
-            .background(configuration.isPressed ? theme.accent.opacity(0.1) : Color.clear)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .frame(minHeight: WorkspaceMetrics.controlHeight)
+            .background {
+                RoundedRectangle(cornerRadius: WorkspaceMetrics.controlRadius)
+                    .fill(color.opacity(configuration.isPressed ? 0.22 : (emphasis == nil ? 0 : 0.12)))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: WorkspaceMetrics.controlRadius)
+                            .strokeBorder(emphasis == nil ? theme.border : .clear)
+                    }
+            }
             .opacity(isEnabled ? 1 : 0.55)
     }
 }

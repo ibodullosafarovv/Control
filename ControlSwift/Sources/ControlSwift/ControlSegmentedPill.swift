@@ -18,6 +18,7 @@ struct ControlSegmentedPill<Value: Hashable, Label: View>: View {
     @Namespace private var dragSpace
     @GestureState private var drag: DragGesture.Value?
     @State private var tabFrames: [Value: CGRect] = [:]
+    @State private var hoveredOption: Value?
     @State private var pillReleases = 0
     @State private var highlightReleases = 0
 
@@ -122,10 +123,22 @@ struct ControlSegmentedPill<Value: Hashable, Label: View>: View {
                 .font(.system(size: 13, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected || drag != nil ? theme.textPrimary : theme.textSecondary)
                 .padding(.horizontal, 9)
-                .frame(height: 30)
+                .frame(height: WorkspaceMetrics.controlHeight)
+                .background {
+                    if !selected && drag == nil && hoveredOption == tab {
+                        Capsule().fill(tint(tab).opacity(0.12))
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(NavigationTabPressStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            if hovering {
+                hoveredOption = tab
+            } else if hoveredOption == tab {
+                hoveredOption = nil
+            }
+        }
         .help(title(tab))
         .accessibilityLabel(title(tab))
         .accessibilityValue(status(tab))

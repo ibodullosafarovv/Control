@@ -426,18 +426,23 @@ struct NotesOverviewPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Label("Notes", systemImage: "note.text")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(accent)
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
+                    .fixedSize()
+                Spacer(minLength: 0)
                 Button("View all") { store.selectedTab = .notes }
                     .buttonStyle(QuietButtonStyle())
+                    .fixedSize()
                 Button {
                     editor = Editor(note: nil)
                 } label: {
-                    Label("New note", systemImage: "plus")
+                    Label("New", systemImage: "plus")
                 }
                 .buttonStyle(QuietButtonStyle())
+                .accessibilityLabel("New note")
+                .help("New note")
+                .fixedSize()
             }
 
             if recentNotes.isEmpty {
@@ -465,18 +470,19 @@ struct NotesOverviewPanel: View {
                 }
             }
         }
-        .padding(16)
+        .padding(WorkspaceMetrics.sectionGap)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(theme.textPrimary)
         .background {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(theme.bgCard)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(theme.navigationAccent(for: .notes).opacity(0.22))
-                }
+            theme.navigationAccent(for: .notes).opacity(0.07)
+                .background(theme.bgCard, in: RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius))
+                .clipShape(RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius))
         }
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(accent.opacity(0.35)))
+        .overlay {
+            RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius)
+                .strokeBorder(theme.border)
+                .allowsHitTesting(false)
+        }
         .sheet(item: $editor) { item in
             ScrollView {
                 NoteEditorSheet(onClose: { editor = nil }, note: item.note)
