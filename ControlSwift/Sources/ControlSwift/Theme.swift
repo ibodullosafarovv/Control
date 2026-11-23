@@ -35,16 +35,14 @@ struct Theme: Identifiable, Equatable {
     }
 
     func navigationAccent(for tab: AppTab) -> Color {
-        let palette: (light: String, dark: String)
         switch tab {
-        case .tasks: palette = ("#235fd6", "#70aaff")
-        case .timer: palette = ("#c43d52", "#ff8193")
-        case .planner: palette = ("#047e62", "#46dfb4")
-        case .modes: palette = ("#743dce", "#c49bff")
-        case .notes: palette = ("#a85c04", "#ffc05b")
+        case .tasks: return Color(hex: "#00a6f4")
+        case .timer: return Color(hex: "#00bc7d")
+        case .planner: return Color(hex: "#8e51ff")
+        case .modes: return Color(hex: "#f6339a")
+        case .notes: return Color(hex: "#fe9a00")
         case .history: return .clear
         }
-        return Color(hex: isDark ? palette.dark : palette.light)
     }
 }
 

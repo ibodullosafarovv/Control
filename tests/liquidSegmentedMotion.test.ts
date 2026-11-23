@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { positionAtTabCenters, segmentBlend, segmentPosition, stepSegmentSpring, tabIndexAtX } from '../src/components/liquidSegmentedMotion';
+import { positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from '../src/components/liquidSegmentedMotion';
 
 describe('liquid segmented motion', () => {
-  it('maps pointer fractions to equal segment centers and clamps both ends', () => {
-    expect([-1, 0, 1 / 6, 0.5, 5 / 6, 1, 2].map(fraction => segmentPosition(fraction, 3)))
-      .toEqual([0, 0, 0, 1, 2, 2, 2]);
-    expect(segmentPosition(0.75, 1)).toBe(0);
-    expect(Math.round(segmentPosition(0.32, 3))).toBe(0);
-    expect(Math.round(segmentPosition(0.34, 3))).toBe(1);
-  });
-
   it('tracks unequal tab widths, including right-to-left layouts', () => {
     expect([-10, 20, 47, 50, 75, 112, 140, 240].map(x =>
       positionAtTabCenters(x, [20, 75, 140]),

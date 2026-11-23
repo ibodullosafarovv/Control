@@ -4,6 +4,29 @@ import ControlCore
 
 // MARK: - Modes
 
+private struct ModeCardEntrance: ViewModifier {
+    let index: Int
+    let reducedMotion: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var appeared = false
+
+    func body(content: Content) -> some View {
+        let animate = !reducedMotion && !systemReduceMotion
+        let visible = appeared || !animate
+
+        content
+            .opacity(visible ? 1 : 0)
+            .offset(y: visible ? 0 : 12)
+            .scaleEffect(visible ? 1 : 0.98)
+            .onAppear {
+                guard !appeared else { return }
+                let entrance = Animation.easeOut(duration: 0.42).delay(min(Double(index) * 0.045, 0.27))
+                withAnimation(animate ? entrance : nil) { appeared = true }
+            }
+    }
+}
+
 struct ModesView: View {
     var onBack: (() -> Void)? = nil
     var onSelectMode: ((StudyMode) -> Void)? = nil
@@ -161,7 +184,11 @@ struct ModesView: View {
             VStack(spacing: 8) { ForEach(modes) { mode in modeRow(mode).onDrag { NSItemProvider(object: mode.id as NSString) } } }
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], spacing: 16) {
-                ForEach(modes) { mode in modeCard(mode).onDrag { NSItemProvider(object: mode.id as NSString) } }
+                ForEach(Array(modes.enumerated()), id: \.element.id) { index, mode in
+                    modeCard(mode)
+                        .modifier(ModeCardEntrance(index: index, reducedMotion: store.data.settings.reducedMotion))
+                        .onDrag { NSItemProvider(object: mode.id as NSString) }
+                }
             }
         }
     }

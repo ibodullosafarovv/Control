@@ -201,7 +201,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }
 
   return (
-    <div className="control-scroll-under-toolbar control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
+    <div className="control-scroll-under-toolbar control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto space-y-6">
       {/* Header */}
       <div 
         className="window-drag-region flex items-center justify-between pb-6 border-b"

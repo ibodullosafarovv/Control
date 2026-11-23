@@ -267,12 +267,12 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
   const showGroupHeaders = folders.length > 0;
   const dimmed = (id: string) => (draggingModeId === id ? { opacity: 0.4 } : undefined);
 
-  const renderModeCard = (m: StudyMode) => (
+  const renderModeCard = (m: StudyMode, index: number) => (
     <div
       key={m.id}
       {...dragHandlers(m.id)}
-      style={dimmed(m.id)}
-      className="p-5 rounded-3xl liquid-glass-card border flex flex-col justify-between space-y-4 shadow-xl transition-all cursor-grab active:cursor-grabbing"
+      style={{ ...dimmed(m.id), animationDelay: `${Math.min(index * 45, 270)}ms` }}
+      className="mode-card-entrance p-5 rounded-3xl liquid-glass-card border flex flex-col justify-between space-y-4 shadow-xl transition-all cursor-grab active:cursor-grabbing"
       title="Drag onto a folder to organize"
     >
       <div>
@@ -446,7 +446,7 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
   );
 
   return (
-    <div className="control-scroll-under-toolbar control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto motion-blur-in space-y-6">
+    <div className="control-scroll-under-toolbar control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto space-y-6">
       {/* Header */}
       <div
         className="window-drag-region flex items-center justify-between pb-6 border-b"

@@ -65,7 +65,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
   }, [onReturnToLauncher]);
 
   return (
-    <div className="flex-1 flex flex-col justify-center items-center p-8 sm:p-12 max-w-2xl mx-auto w-full select-none text-center motion-blur-in">
+    <div className="flex-1 flex flex-col justify-center items-center p-8 sm:p-12 max-w-2xl mx-auto w-full select-none text-center">
       {/* Icon Badge */}
       <div className="w-16 h-16 rounded-3xl liquid-glass-elevated border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-6 shadow-[0_0_30px_rgba(52,211,153,0.3)]">
         <CheckCircle2 className="w-8 h-8" />

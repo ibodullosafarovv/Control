@@ -1395,7 +1395,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const allDayBlocks = useMemo(() => visibleBlocks.filter((b) => b.allDay), [visibleBlocks]);
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   return (
-    <div data-onboarding-target="planner-board" className="flex-1 flex flex-col h-full overflow-hidden select-none motion-blur-in">
+    <div data-onboarding-target="planner-board" className="flex-1 flex flex-col h-full overflow-hidden select-none">
       {/* =========================================================================
           APPLE CALENDAR TOP TOOLBAR
           ========================================================================= */}
@@ -1503,6 +1503,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         <div className="hidden md:block">
           <LiquidSegmentedControl
             aria-label="Planner view"
+            className="planner-view-switcher"
             segments={calendarViews}
             value={calendarView}
             onChange={setCalendarView}

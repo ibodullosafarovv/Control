@@ -7,10 +7,6 @@ function clampPosition(position: number, count: number) {
   return Math.max(0, Math.min(count - 1, position));
 }
 
-export function segmentPosition(fraction: number, count: number) {
-  return clampPosition(fraction * count - 0.5, count);
-}
-
 /** Map the pointer to an interpolated index using the rendered tab centers. */
 export function positionAtTabCenters(x: number, centers: readonly number[]) {
   if (centers.length === 0) return null;

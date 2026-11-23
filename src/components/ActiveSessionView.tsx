@@ -668,7 +668,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   };
 
   return (
-    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center px-6 py-6 max-w-5xl mx-auto w-full select-none motion-blur-in overflow-y-auto">
+    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center px-6 py-6 max-w-5xl mx-auto w-full select-none overflow-y-auto">
       {/* 1. Top Bar Controls */}
       <div className="window-drag-region w-full flex items-center justify-between z-10">
         <div className="flex items-center space-x-2">

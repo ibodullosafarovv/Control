@@ -4,6 +4,20 @@ import ControlCore
 
 // MARK: - Planner
 
+private enum PlannerCalendarView: String, CaseIterable {
+    case day = "Day"
+    case week = "Week"
+    case plan = "Plan"
+
+    var tint: Color {
+        switch self {
+        case .day: return Color(hex: "#488ff5")
+        case .week: return Color(hex: "#9a6df0")
+        case .plan: return Color(hex: "#ea8438")
+        }
+    }
+}
+
 struct PlannerView: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
@@ -13,7 +27,7 @@ struct PlannerView: View {
     @State private var showEditor = false
     @State private var editorSeed: ScheduleBlock?
     @State private var showGoalEditor = false
-    @State private var calendarView = "Day"
+    @State private var calendarView = PlannerCalendarView.day
     @State private var sidebarOpen = true
     @State private var miniMonth = Date()
     @State private var hiddenModes: Set<String> = []
@@ -121,8 +135,8 @@ struct PlannerView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }.buttonStyle(.plain)
                     HStack(spacing: 2) {
-                        Button { shiftDay(calendarView == "Week" ? -7 : -1) } label: { ReactIcon(name: "chevron-left", size: 14).padding(6) }
-                        Button { shiftDay(calendarView == "Week" ? 7 : 1) } label: { ReactIcon(name: "chevron-right", size: 14).padding(6) }
+                        Button { shiftDay(calendarView == .week ? -7 : -1) } label: { ReactIcon(name: "chevron-left", size: 14).padding(6) }
+                        Button { shiftDay(calendarView == .week ? 7 : 1) } label: { ReactIcon(name: "chevron-right", size: 14).padding(6) }
                     }.buttonStyle(.plain).foregroundStyle(theme.textSecondary).padding(2).plannerGlass(theme, radius: 12)
                 }.padding(.leading, 4)
                 Button { goToday() } label: {
@@ -141,16 +155,19 @@ struct PlannerView: View {
                 }.buttonStyle(.plain).padding(.leading, 8)
                 Spacer(minLength: 8)
                 if geometry.size.width >= 768 {
-                    HStack(spacing: 0) {
-                        ForEach(["Day", "Week", "Plan"], id: \.self) { view in
-                            Button { calendarView = view } label: {
-                                Text(view).font(.system(size: 12, weight: .bold)).padding(.horizontal, 16).padding(.vertical, 4)
-                                    .foregroundStyle(calendarView == view ? .white : theme.textPrimary.opacity(0.7))
-                                    .background(calendarView == view ? Color(hex: "#0ea5e9") : Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            }.buttonStyle(.plain)
-                        }
-                    }.padding(4).plannerGlass(theme, radius: 12)
+                    ControlSegmentedPill(
+                        options: PlannerCalendarView.allCases,
+                        selection: $calendarView,
+                        accessibilityTitle: "Planner view",
+                        reducedMotion: store.data.settings.reducedMotion,
+                        title: { $0.rawValue },
+                        tint: { $0.tint },
+                        showsSurface: false
+                    ) { view in
+                        Text(view.rawValue)
+                            .padding(.horizontal, 6)
+                    }
+                    .fixedSize()
                 }
                 Spacer(minLength: 8)
                 if geometry.size.width >= 1280 {
@@ -316,12 +333,12 @@ struct PlannerView: View {
 
     private var calendarContent: some View {
         Group {
-            if calendarView == "Plan" { planContent }
+            if calendarView == .plan { planContent }
             else {
                 ScrollViewReader { proxy in
                     ScrollView([.vertical]) {
                         VStack(spacing: 0) {
-                            if calendarView == "Week" { weekHeader }
+                            if calendarView == .week { weekHeader }
                             allDayRow
                             timeline
                         }
@@ -351,7 +368,7 @@ struct PlannerView: View {
         }.padding(.top, 8)
     }
     private var allDayRow: some View {
-        let days = calendarView == "Week" ? weekDays : [selectedDay]
+        let days = calendarView == .week ? weekDays : [selectedDay]
         return Group {
             if days.contains(where: { visibleBlocks($0).contains(where: { $0.allDay == true }) }) {
                 HStack(alignment: .top, spacing: 0) {
@@ -370,7 +387,7 @@ struct PlannerView: View {
         }
     }
     private var timeline: some View {
-        let days = calendarView == "Week" ? weekDays : [selectedDay]
+        let days = calendarView == .week ? weekDays : [selectedDay]
         return GeometryReader { geo in
             let width = max(1, (geo.size.width - 80) / CGFloat(days.count))
             ZStack(alignment: .topLeading) {

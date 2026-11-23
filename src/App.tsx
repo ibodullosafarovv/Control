@@ -79,36 +79,6 @@ export const App: React.FC = () => {
   }, [preferencesSection]);
   const theme = data.settings.theme;
 
-  const workspaceRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const workspace = workspaceRef.current;
-    if (!workspace || data.settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const animated = new WeakSet<Element>();
-    const animations: Animation[] = [];
-    let frame = 0;
-    const reveal = () => {
-      const elements = workspace.querySelectorAll<HTMLElement>('h1:not(.task-hero-title), h2, .liquid-glass-card, .task-session-panel, .control-dial');
-      let index = 0;
-      elements.forEach((element) => {
-        if (animated.has(element) || !element.getClientRects().length) return;
-        animated.add(element);
-        const delay = Math.min(index++ * 45, 360);
-        animations.push(element.animate([
-          { opacity: 0, transform: 'translateY(18px) scale(.97)', filter: 'blur(7px)' },
-          { opacity: 1, transform: 'translateY(-2px) scale(1.01)', filter: 'blur(0)', offset: .72 },
-          { opacity: 1, transform: 'translateY(0) scale(1)', filter: 'blur(0)' },
-        ], { duration: 650, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
-      });
-    };
-    frame = requestAnimationFrame(reveal);
-    // Lazy-loaded views may arrive after the first frame.
-    const observer = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(reveal); });
-    observer.observe(workspace, { childList: true, subtree: true });
-    const timeout = window.setTimeout(() => observer.disconnect(), 2000);
-    return () => { cancelAnimationFrame(frame); clearTimeout(timeout); observer.disconnect(); animations.forEach((animation) => animation.cancel()); };
-  }, [activeTab, isLoaded, data.settings.reducedMotion]);
-
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [completedSessionSummary, setCompletedSessionSummary] = useState<ControlSession | null>(null);
@@ -1529,7 +1499,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <main ref={workspaceRef} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
+      <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
@@ -1679,7 +1649,7 @@ export const App: React.FC = () => {
               theme={theme}
             />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-5 text-center motion-blur-in">
+            <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-5 text-center">
               <div className="p-6 rounded-3xl liquid-glass-elevated border space-y-4 max-w-sm">
                 <span className="w-3 h-3 rounded-full bg-sky-500 mx-auto block shadow-[0_0_12px_rgba(56,189,248,0.8)]" />
                 <h2

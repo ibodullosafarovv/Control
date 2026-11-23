@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2, Circle,
@@ -104,17 +104,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [editTitle, setEditTitle] = useState('');
   const [editEstimate, setEditEstimate] = useState('');
   const [editTargetCount, setEditTargetCount] = useState('');
-  const greetingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const letters = greetingRef.current?.querySelectorAll<HTMLElement>('[data-greeting-letter]');
-    const animations = Array.from(letters || []).map((letter, index) => letter.animate([
-      { opacity: 0, transform: `translateY(${18 + (index % 3) * 5}px) rotate(${(index % 2 ? 1 : -1) * 8}deg) scale(.8)`, filter: 'blur(8px)' },
-      { opacity: 1, transform: 'translateY(-3px) rotate(0) scale(1.03)', filter: 'blur(0)', offset: .72 },
-      { opacity: 1, transform: 'translateY(0) rotate(0) scale(1)', filter: 'blur(0)' },
-    ], { duration: 700, delay: index * 28, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
-    return () => animations.forEach((animation) => animation.cancel());
-  }, []);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [modePickerView, setModePickerView] = useModeViewPref();
@@ -384,15 +373,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
   });
 
   return (
-    <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none tab-fade-in">
+    <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
       <div className="control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-6xl mx-auto w-full min-w-0 space-y-6">
         <header className="window-drag-region space-y-3">
           <div className="task-hero">
             <p className="control-eyebrow">{dateStr}</p>
-            <h1 ref={greetingRef} className="task-hero-title" aria-label={`${getGreeting()}, ${(userName || 'IBODULLO').replace(/[^a-zA-Z]+$/i, '').split(' ')[0] || 'Ibodullo'}.`}>
-              {Array.from(`${getGreeting()}, ${(userName || 'IBODULLO').replace(/[^a-zA-Z]+$/i, '').split(' ')[0] || 'Ibodullo'}.`).map((letter, index) => (
-                <span key={index} data-greeting-letter aria-hidden="true" style={{ display: 'inline-block', whiteSpace: 'pre' }}>{letter}</span>
-              ))}
+            <h1 className="task-hero-title">
+              {`${getGreeting()}, ${(userName || 'IBODULLO').replace(/[^a-zA-Z]+$/i, '').split(' ')[0] || 'Ibodullo'}.`}
             </h1>
             <p className="text-xs font-medium" style={{ color: currentTheme.textSecondary }}>
               {todayMins} / {goalMinutes} min focused · {completed.length} tasks done
