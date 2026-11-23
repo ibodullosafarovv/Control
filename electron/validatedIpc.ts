@@ -1,4 +1,4 @@
-import { ipcMain, type WebContents } from 'electron';
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { contracts, type Args, type Channel, type Reply } from './ipcContracts';
 import { bounded } from './validation';
 
@@ -12,16 +12,30 @@ export function bindRenderer(contents: Renderer, document: string, capture = fal
   contents.on('will-redirect', event => event.preventDefault());
 }
 
+function authorized(event: IpcMainEvent | IpcMainInvokeEvent, channel: Channel): boolean {
+  const renderer = renderers.get(event.sender);
+  const frame = event.senderFrame;
+  if (!renderer || !frame || frame !== event.sender.mainFrame ||
+      (renderer.capture && channel !== 'control:saveQuickNote')) return false;
+  const url = new URL(frame.url);
+  return url.protocol + '//' + url.host + url.pathname === renderer.document;
+}
+
+export function validatedSyncHandle(channel: 'control:spazioSave', handler: (...args: Args<'control:spazioSave'>) => boolean): void {
+  ipcMain.on(channel, (event, ...args: unknown[]) => {
+    try {
+      event.returnValue = authorized(event, channel) && contracts[channel].accepts(args) && handler(...args);
+    } catch {
+      event.returnValue = false;
+    }
+  });
+}
+
 export function validatedHandle<C extends Channel>(channel: C, handler: (...args: Args<C>) => Reply<C> | Promise<Reply<C>>) {
   const contract = contracts[channel];
   ipcMain.handle(channel, async (event, ...args: unknown[]) => {
     try {
-      const renderer = renderers.get(event.sender);
-      const frame = event.senderFrame;
-      if (!renderer || !frame || frame !== event.sender.mainFrame ||
-          (renderer.capture && channel !== 'control:saveQuickNote')) return contract.failure('Unauthorized IPC sender.');
-      const url = new URL(frame.url);
-      if (url.protocol + '//' + url.host + url.pathname !== renderer.document) return contract.failure('Unauthorized IPC document.');
+      if (!authorized(event, channel)) return contract.failure('Unauthorized IPC sender.');
       const accepts = (v: unknown[]): v is Args<C> => contract.accepts(v);
       if (!accepts(args)) return contract.failure(
         /plannerMd|Obsidian|tasksMd/.test(channel) ? 'Invalid request or vault. Choose the folder in Settings.' : 'Invalid request.'

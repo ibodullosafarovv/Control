@@ -5,6 +5,7 @@ import { atomicText, readText } from './safeFiles';
 import { bounded } from './validation';
 import { controlAppData } from './ipcModels';
 import { ControlAppData } from '../src/types';
+import type { SpazioDataChange } from '../src/types/spazio';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 import { decodeStore } from './decodeStore';
 import { DATA_DIR, legacyDataDir } from './platform';
@@ -100,6 +101,23 @@ export class LocalStore {
     this.dirty = true;
     this.scheduleFlush();
     return true;
+  }
+
+  /** Commit before replacing the live snapshot so a failed bridge write changes neither. */
+  saveDurably(change: SpazioDataChange): boolean {
+    const data = { ...this.cache, ...change };
+    if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
+    try {
+      const next = structuredClone(data);
+      atomicText(STORE_FILE, JSON.stringify(next));
+      this.cache = next;
+      this.dirty = false;
+      this.clearPendingFlush();
+      return true;
+    } catch (error) {
+      console.error('Failed to commit the Spazio change:', error);
+      return false;
+    }
   }
 
   private scheduleFlush(): void {

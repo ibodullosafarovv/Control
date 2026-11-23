@@ -89,6 +89,8 @@ export interface StudyMode {
 export type SessionPhase = 'work' | 'short_break' | 'long_break' | 'chill' | 'idle' | 'completed';
 
 export interface TaskItem {
+  /** Stable ID of the Spazio project that owns this link. */
+  spazioProjectId?: string;
   id: string;
   title: string;
   completed: boolean;
@@ -893,6 +895,10 @@ declare global {
       syncNotesToObsidian: (notes: Note[], folders: NoteFolder[], config: ObsidianConfig) => Promise<ObsidianSyncResult>;
       onNotesChanged: (callback: (notes: Note[]) => void) => () => void;
       getCompanionCommand: () => Promise<CompanionCommand | null>;
+      saveSpazioData: (change: import('./spazio').SpazioDataChange) => boolean;
+      spazioReady: () => Promise<boolean>;
+      onSpazioRequest: (callback: (dispatch: import('./spazio').SpazioDispatch) => void) => () => void;
+      replyToSpazio: (id: string, reply: import('./spazio').SpazioReply) => Promise<boolean>;
       acknowledgeCompanionCommand: (id: string) => Promise<boolean>;
       onCompanionCommand: (callback: (command: CompanionCommand) => void) => () => void;
       getPurposeSessionRequest: () => Promise<PurposeSessionRequest | null>;

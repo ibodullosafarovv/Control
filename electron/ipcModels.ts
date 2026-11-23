@@ -109,6 +109,7 @@ export const taskReviewState = shape<T.TaskReviewState>({
 });
 
 export const taskItem = shape<T.TaskItem>({
+  spazioProjectId: optional(stringOf(36, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)),
   id,
   title: str,
   completed: bool,

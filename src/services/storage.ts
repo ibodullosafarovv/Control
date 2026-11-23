@@ -1,3 +1,4 @@
+import type { SpazioDataChange } from '../types/spazio';
 import { IpcActionResult, ControlAppData, BlockerStatus, AppBlockerStatus, BlockerHelperStatus, SessionBlockingRequest, SessionBlockingResult, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, TraySessionInfo, StudyMode, ActiveSessionState } from '../types';
 import { INITIAL_APP_DATA } from './defaultData';
 import { dropOrphanFolderIds, sanitizeModeFolders } from './modeFolders';
@@ -390,6 +391,28 @@ export class StorageService {
     });
     this.saveQueue = task.then(() => true, () => true);
     return task;
+  }
+
+  saveSpazioData(data: ControlAppData, change: SpazioDataChange): boolean {
+    try {
+      if (!window.controlAPI?.saveSpazioData(change)) return false;
+      this.inMemoryData = data;
+      return true;
+    } catch (error) {
+      console.warn('Could not commit the Spazio change:', error);
+      return false;
+    }
+  }
+
+  async afterPendingSaves<T>(commit: () => T): Promise<T> {
+    // Earlier renderer saves are whole snapshots. Drain them before committing
+    // a bridge mutation so none can later replay over the committed state.
+    let pending: Promise<boolean>;
+    do {
+      pending = this.saveQueue;
+      await pending;
+    } while (pending !== this.saveQueue);
+    return commit();
   }
 
   getCachedData(): ControlAppData {

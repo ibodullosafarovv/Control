@@ -15,7 +15,7 @@ interface ActiveSessionViewProps {
   modes?: StudyMode[];
   onSwitchModeForRemaining?: (modeId: string) => void;
   onUpdateSessionState: (updated: ActiveSessionState) => void;
-  onUpdateTask: (task: TaskItem) => void;
+  onUpdateTask: (task: TaskItem, expected: TaskItem) => boolean;
   /**
    * Called exactly once whenever a work cycle finishes (natural end or
    * skip). `taskId` is the task assigned to that cycle slot, so the app can
@@ -298,7 +298,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         const raw = prompt(`How many ${label} have you finished? (0–${currentTask.targetCount})`, String(done));
         if (raw !== null) {
           const n = Math.max(0, Math.min(currentTask.targetCount, parseInt(raw, 10) || 0));
-          onUpdateTask({ ...currentTask, doneCount: n });
+          onUpdateTask({ ...currentTask, doneCount: n }, currentTask);
         }
         return;
       }
@@ -310,7 +310,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       completedAt: new Date().toISOString(),
       sessionId: sessionState.id,
     };
-    onUpdateTask(updatedTask);
+    if (!onUpdateTask(updatedTask, currentTask)) return;
 
     const updatedCompletedIds = Array.from(new Set([...sessionState.completedTaskIds, currentTask.id]));
     const nextRemaining = sessionTasks.filter((t) => t.id !== currentTask.id && !updatedCompletedIds.includes(t.id));
@@ -819,7 +819,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                   const raw = prompt(`How many ${currentTask.targetCountLabel || 'items'} done? (0–${currentTask.targetCount})`, String(currentTask.doneCount || 0));
                   if (raw !== null) {
                     const n = Math.max(0, Math.min(currentTask.targetCount || 0, parseInt(raw, 10) || 0));
-                    onUpdateTask({ ...currentTask, doneCount: n });
+                    onUpdateTask({ ...currentTask, doneCount: n }, currentTask);
                   }
                 }}
               >

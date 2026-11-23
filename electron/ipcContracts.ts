@@ -2,6 +2,8 @@ import * as m from './ipcModels';
 import { apps, bool, bounded, calendarId, date, dictionary, domains, id, integer, leaf, line,
   list, nullable, optional, shape, str, stringOf, type Guard } from './validation';
 import { canUseVault, localPath } from './safeFiles';
+import type { SpazioDataChange } from '../src/types/spazio';
+import { isSpazioReply, spazioDispatchId } from './spazioBridge';
 import { isValidCompanionCommand } from './companion';
 import type { IpcActionResult, ObsidianConfig, GoogleSyncStatus, BlockerStatus } from '../src/types';
 
@@ -40,6 +42,10 @@ const googleFailure = (lastError: string): GoogleSyncStatus => ({
   available: false, configured: false, connected: false, needsReauth: false, phase: 'error', syncing: false,
   pendingOps: 0, conflictCount: 0, importedCount: 0, pushedCount: 0, insecureStorage: false, lastError,
 });
+const spazioTasksChange = shape({ tasks: list(m.taskItem) });
+const spazioSessionChange = shape({ activeSession: m.activeSessionState });
+const spazioDataChange = (value: unknown): value is SpazioDataChange =>
+  spazioTasksChange(value) || spazioSessionChange(value);
 const clientState = shape({ configured: bool, source: optional(line), hasSecret: optional(bool) });
 const diagnostics = shape({ generatedAt: line, client: clientState, status: m.googleSyncStatus, log: str });
 
@@ -47,6 +53,9 @@ const diagnostics = shape({ generatedAt: line, client: clientState, status: m.go
 export const contracts = {
   'control:getData': endpoint([], nullable(m.controlAppData), () => null),
   'control:saveData': flag(m.controlAppData),
+  'control:spazioSave': flag(spazioDataChange),
+  'control:spazioReady': flag(),
+  'control:spazioReply': flag(spazioDispatchId, isSpazioReply),
   'control:startBlocking': op(domains, m.blockingStrategy),
   'control:stopBlocking': op(),
   'control:getBlockerStatus': endpoint([], m.blockerStatus, webFailure),

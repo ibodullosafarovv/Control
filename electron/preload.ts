@@ -11,6 +11,7 @@ import type {
   CompanionCommand, SessionBlockingRequest, SessionBlockingResult, BlockerHelperStatus,
 } from '../src/types';
 
+import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../src/types/spazio';
 import type { Args, Channel, Reply } from './ipcContracts';
 function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<C>> {
   return ipcRenderer.invoke(channel, ...args);
@@ -20,6 +21,14 @@ contextBridge.exposeInMainWorld('controlAPI', {
   platform: process.platform,
   getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
   saveData: (data: ControlAppData): Promise<boolean> => invoke('control:saveData', data),
+  saveSpazioData: (change: SpazioDataChange): boolean => ipcRenderer.sendSync('control:spazioSave', change) === true,
+  spazioReady: () => invoke('control:spazioReady'),
+  replyToSpazio: (id: string, reply: SpazioReply) => invoke('control:spazioReply', id, reply),
+  onSpazioRequest: (callback: (dispatch: SpazioDispatch) => void) => {
+    const handler = (_: unknown, dispatch: SpazioDispatch) => callback(dispatch);
+    ipcRenderer.on('control:spazioRequest', handler);
+    return () => ipcRenderer.removeListener('control:spazioRequest', handler);
+  },
   startBlocking: (domains: string[], strategy: BlockingStrategy): Promise<{ success: boolean; error?: string }> =>
     invoke('control:startBlocking', domains, strategy),
   stopBlocking: (): Promise<{ success: boolean; error?: string }> => invoke('control:stopBlocking'),

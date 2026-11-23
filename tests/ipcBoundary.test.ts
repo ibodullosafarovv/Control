@@ -3,27 +3,33 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { contracts } from '../electron/ipcContracts';
-import { bindRenderer, validatedHandle } from '../electron/validatedIpc';
+import { bindRenderer, validatedHandle, validatedSyncHandle } from '../electron/validatedIpc';
 import { parseCompanionUrl, parseControlLink, isValidCompanionCommand } from '../electron/companion';
 import { decodeStore } from '../electron/decodeStore';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 import { canUseVault, localPath, openableVaultPath, readText, selectVault, vaultChild } from '../electron/safeFiles';
 import { sessionBlockingRequest } from '../electron/ipcModels';
 
-const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>() }));
-vi.mock('electron', () => ({ ipcMain: { handle: (key: string, fn: (...args: unknown[]) => Promise<unknown>) => handlers.set(key, fn) } }));
+const { handlers, syncHandlers } = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
+  syncHandlers: new Map<string, (...args: unknown[]) => void>(),
+}));
+vi.mock('electron', () => ({ ipcMain: {
+  handle: (key: string, fn: (...args: unknown[]) => Promise<unknown>) => handlers.set(key, fn),
+  on: (key: string, fn: (...args: unknown[]) => void) => syncHandlers.set(key, fn),
+} }));
 
 describe('IPC inventory', () => {
-  it('requires exactly one validated registration per preload invoke (including callback replies)', () => {
+  it('requires exactly one validated registration per preload request', () => {
     const channels = Object.keys(contracts).sort();
     const preload = fs.readFileSync('electron/preload.ts', 'utf8');
-    expect([...new Set([...preload.matchAll(/\binvoke\('(control:[^']+)'/g)].map(m => m[1]))].sort()).toEqual(channels);
+    expect([...new Set([...preload.matchAll(/\b(?:invoke|sendSync)\('(control:[^']+)'/g)].map(m => m[1]))].sort()).toEqual(channels);
     const files = fs.readdirSync('electron', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'));
     const registrations: string[] = [];
     for (const f of files) {
       const source = fs.readFileSync(path.join('electron', f), 'utf8');
       if (f !== 'validatedIpc.ts') expect(source, f).not.toMatch(/\bipcMain\s*\.\s*handle(?:Once)?\s*\(/);
-      const refs = [...source.matchAll(/\bvalidatedHandle\(\s*(?:'([^']+)'|\w+_CHANNELS\.(\w+)),/g)];
+      const refs = [...source.matchAll(/\bvalidated(?:Sync)?Handle\(\s*(?:'([^']+)'|\w+_CHANNELS\.(\w+)),/g)];
       for (const [, channel, alias] of refs) {
         const resolved = channel || new RegExp('\\b' + alias + ": '(control:[^']+)'").exec(source)?.[1];
         expect(resolved, f).toBeDefined();
@@ -42,6 +48,25 @@ describe('IPC inventory', () => {
 });
 
 describe('validated dispatch', () => {
+  it('validates the synchronous bridge commit before touching the store', () => {
+    const frame = { url: 'file:///Control/index.html' };
+    const sender = { mainFrame: frame, on: vi.fn(), setWindowOpenHandler: vi.fn() };
+    const event = { sender, senderFrame: frame, returnValue: undefined };
+    const save = vi.fn(() => true);
+    validatedSyncHandle('control:spazioSave', save);
+    const call = syncHandlers.get('control:spazioSave')!;
+    bindRenderer(sender, frame.url, true);
+    call(event, { tasks: INITIAL_APP_DATA.tasks });
+    expect(event.returnValue).toBe(false);
+    bindRenderer(sender, frame.url);
+    call(event, { tasks: [{ id: 'invalid' }] });
+    expect(event.returnValue).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    call(event, { tasks: INITIAL_APP_DATA.tasks });
+    expect(event.returnValue).toBe(true);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
   it('checks the window, live top frame, document, capture role and arguments before side effects', async () => {
     const frame = { url: 'file:///Control/index.html' };
     const sender = { mainFrame: frame, on: vi.fn(), setWindowOpenHandler: vi.fn() };

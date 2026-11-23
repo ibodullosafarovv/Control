@@ -20,6 +20,7 @@ import { useModeViewPref } from './useModeViewPref';
 
 interface TasksViewProps {
   tasks: TaskItem[];
+  taskNavigation?: { taskId: string } | null;
   notesPanel: React.ReactNode;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
@@ -27,7 +28,7 @@ interface TasksViewProps {
   dailyGoalMinutes?: number;
   obsidianConfig?: ObsidianConfig;
   onAddTask: (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number) => TaskItem;
-  onUpdateTask: (task: TaskItem) => void;
+  onUpdateTask: (task: TaskItem, expected: TaskItem) => boolean;
   onDeleteTask: (taskId: string) => void;
   onReorderTasks: (reordered: TaskItem[]) => void;
   onClearCompletedTasks: () => void;
@@ -44,6 +45,7 @@ interface TasksViewProps {
 
 export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
+  taskNavigation,
   notesPanel,
   modes,
   modeFolders,
@@ -100,7 +102,17 @@ export const TasksView: React.FC<TasksViewProps> = ({
       setModalSelectedModeId(preferredModeId);
     }
   }, [preferredModeId, modes]);
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const editingTaskId = editingTask?.id;
+  useEffect(() => {
+    if (!taskNavigation) return;
+    const row = document.getElementById(`control-task-${taskNavigation.taskId}`);
+    if (!row) return;
+    const section = row.closest('details');
+    if (section) section.open = true;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'center' });
+  }, [taskNavigation]);
   const [editTitle, setEditTitle] = useState('');
   const [editEstimate, setEditEstimate] = useState('');
   const [editTargetCount, setEditTargetCount] = useState('');
@@ -222,11 +234,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
       ...task,
       completed: isNowCompleted,
       completedAt: isNowCompleted ? new Date().toISOString() : undefined,
-    });
+    }, task);
+  };
+
+  const removeSpazioLink = (task: TaskItem) => {
+    if (!confirm(`Remove “${task.title}” from its Spazio project?`)) return;
+    const updated = { ...task };
+    delete updated.spazioProjectId;
+    onUpdateTask(updated, task);
   };
 
   const handleSaveEdit = (task: TaskItem) => {
-    if (!editTitle.trim()) return;
+    if (!editTitle.trim() || !editingTask) return;
     const parsed = parseInt(editEstimate, 10);
     const estimateMinutes =
       Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 1440) : undefined;
@@ -239,8 +258,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       title: preserveDateSuffix(task.title, editTitle.trim()),
       estimateMinutes,
       ...(targetCount !== undefined ? { targetCount, targetCountLabel: task.targetCountLabel || 'questions' } : { targetCount: undefined }),
-    });
-    setEditingTaskId(null);
+    }, editingTask);
+    setEditingTask(null);
   };
 
   const todayKey = localDayKey(new Date());
@@ -295,7 +314,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     { label: 'Easy', quality: 5 },
   ];
   const gradeTask = (task: TaskItem, quality: 1 | 3 | 4 | 5) => {
-    onUpdateTask({ ...task, review: gradeReview(task.review, quality, todayKey) });
+    onUpdateTask({ ...task, review: gradeReview(task.review, quality, todayKey) }, task);
   };
 
   const reorderTask = (sourceId: string, targetId: string, after: boolean) => {
@@ -529,8 +548,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
               {upNextTasks.map((task) => (
                 <div
                   key={task.id}
+                  id={`control-task-${task.id}`}
+                  tabIndex={-1}
                   {...dragProps(task)}
-                  className="p-3.5 rounded-2xl liquid-glass-card flex items-center justify-between transition-all group cursor-grab active:cursor-grabbing"
+                  className="p-3.5 rounded-2xl liquid-glass-card flex items-center justify-between transition-all group cursor-grab active:cursor-grabbing focus:outline-2 focus:outline-sky-400"
                   style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
                 >
                   <div className="flex items-center space-x-3 flex-1 min-w-0">
@@ -587,7 +608,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       <div className="flex items-center space-x-2 flex-1 min-w-0">
                         <span
                           onDoubleClick={() => {
-                            setEditingTaskId(task.id);
+                            setEditingTask(task);
                             setEditTitle(stripDateSuffix(task.title));
                             setEditEstimate(task.estimateMinutes?.toString() || '');
                             setEditTargetCount(task.targetCount?.toString() || '');
@@ -634,7 +655,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     <details className="task-row-options relative">
                       <summary aria-label={`More options for ${stripDateSuffix(task.title)}`} className="cursor-pointer px-2 py-1 text-lg leading-none">···</summary>
                       <div className="task-row-menu">
-                        <button type="button" className="control-quiet-button" onClick={() => { setEditingTaskId(task.id); setEditTitle(stripDateSuffix(task.title)); setEditEstimate(task.estimateMinutes?.toString() || ''); setEditTargetCount(task.targetCount?.toString() || ''); }}>Edit task</button>
+                        {task.spazioProjectId && (
+                          <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
+                        )}
+                        <button type="button" className="control-quiet-button" onClick={() => { setEditingTask(task); setEditTitle(stripDateSuffix(task.title)); setEditEstimate(task.estimateMinutes?.toString() || ''); setEditTargetCount(task.targetCount?.toString() || ''); }}>Edit task</button>
                         {task.modeId && (() => {
                           const tMode = modes.find((m) => m.id === task.modeId);
                           if (!tMode) return null;
@@ -685,7 +709,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           </span>
                         )}                    {!task.review && (
                       <button
-                        onClick={() => onUpdateTask(startReviewing(task, todayKey))}
+                        onClick={() => onUpdateTask(startReviewing(task, todayKey), task)}
                         className="p-1.5 rounded-lg transition-colors cursor-pointer"
                         style={{ color: currentTheme.textMuted }}
                         title="Repeat as a review task (spaced repetition)"
@@ -732,7 +756,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
               {completed.map((task) => (
                 <div
                   key={task.id}
-                  className="p-3 rounded-2xl liquid-glass flex items-center justify-between opacity-60 hover:opacity-100 transition-opacity"
+                  id={`control-task-${task.id}`}
+                  tabIndex={-1}
+                  className="p-3 rounded-2xl liquid-glass flex items-center justify-between opacity-60 hover:opacity-100 transition-opacity focus:outline-2 focus:outline-sky-400"
                 >
                   <div className="flex items-center space-x-3 flex-1 min-w-0">
                     <button
@@ -750,6 +776,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     </span>
                   </div>
 
+                  {task.spazioProjectId && (
+                    <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
+                  )}
                   <button
                     onClick={() => onDeleteTask(task.id)}
                     className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
@@ -1129,7 +1158,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => {
-                      onUpdateTask({ ...taskForModeChange, modeId: m.id });
+                      onUpdateTask({ ...taskForModeChange, modeId: m.id }, taskForModeChange);
                       setTaskForModeChange(null);
                     }}
                     className={`w-full p-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer border ${

@@ -2,7 +2,8 @@ import { pathToFileURL } from 'url';
 import { atomicText, canUseVault, readText } from './safeFiles';
 import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
-import { validatedHandle, bindRenderer } from './validatedIpc';
+import { SpazioBridge } from './spazioBridge';
+import { validatedHandle, validatedSyncHandle, bindRenderer } from './validatedIpc';
 import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, dialog } from 'electron';
 import type { MessageBoxOptions } from 'electron';
 import * as path from 'path';
@@ -39,6 +40,7 @@ import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, PurposeSessionRequest, TaskItem, StudyMode, ObsidianConfig, Note, NoteFolder, SessionBlockingRequest } from '../src/types';
 
 let mainWindow: BrowserWindow | null = null;
+const spazioBridge = new SpazioBridge(() => mainWindow);
 let tray: Tray | null = null;
 let isQuitting = false;
 let stopPurposeRequestWatcher: (() => void) | null = null;
@@ -869,8 +871,7 @@ function setupIpc() {
     return localStore.get();
   });
 
-  validatedHandle('control:saveData', async (data: ControlAppData) => {
-    if (!localStore.save(data)) return false;
+  const onDataSaved = (data: ControlAppData) => {
     // Follow vault path changes so Markdown two-way sync stays attached
     try {
       ensureTasksWatch(data?.settings?.obsidian);
@@ -892,8 +893,24 @@ function setupIpc() {
     googleSync.onLocalDataSaved();
     autoExec.onLocalDataSaved();
     publishWidgetState();
+  };
+
+  validatedHandle('control:saveData', (data) => {
+    if (!localStore.save(data)) return false;
+    onDataSaved(data);
     return true;
   });
+  validatedSyncHandle('control:spazioSave', change => {
+    if (!localStore.saveDurably(change)) return false;
+    // The committed write remains acknowledged even if a secondary integration fails.
+    setImmediate(() => {
+      try { onDataSaved(localStore.get()); }
+      catch (error) { console.warn('Could not publish the Spazio change:', error); }
+    });
+    return true;
+  });
+  validatedHandle('control:spazioReady', () => spazioBridge.ready());
+  validatedHandle('control:spazioReply', (id, reply) => spazioBridge.reply(id, reply));
 
   validatedHandle('control:startBlocking', async (domains: string[], strategy: BlockingStrategy) => {
     sessionBlocking.invalidate();
@@ -1378,6 +1395,7 @@ app.whenReady().then(() => {
 
   setupIpc();
   createMainWindow();
+  spazioBridge.start();
   createApplicationMenu();
   createTray();
 
@@ -1470,6 +1488,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', (e) => {
   if (isQuitting) {
+    spazioBridge.stop();
     try { googleSync.stop(); } catch { /* ignore */ }
     try { autoExec.stop(); } catch { /* ignore */ }
     try { activityTracker.stop(); } catch { /* ignore */ }

@@ -15,6 +15,8 @@ import {
 } from './types';
 import { INITIAL_APP_DATA } from './services/defaultData';
 import { storage } from './services/storage';
+import { mutateSpazioTasks, spazioFailure, spazioRevision, spazioSuccess, spazioTaskList } from './services/spazioTasks';
+import type { SpazioDataChange, SpazioDispatch, SpazioReply } from './types/spazio';
 import { THEMES } from './styles/themes';
 import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
@@ -54,6 +56,7 @@ const WorkspaceLoading = () => (
 
 export const App: React.FC = () => {
   const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
+  const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
   const [introReady, setIntroReady] = useState(false);
   const [introFinished, setIntroFinished] = useState(false);
@@ -69,6 +72,7 @@ export const App: React.FC = () => {
   }, [isLoaded, introReady, reduceIntroMotion]);
   // Default to tasks powerhouse view
   const [activeTab, setActiveTab] = useState<NavTab>('tasks');
+  const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'appearance' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
@@ -95,13 +99,16 @@ export const App: React.FC = () => {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   // Initial Load from Storage / IPC
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
       const stored = await storage.loadData();
+      if (cancelled) return;
       console.log(
         stored.settings.setupCompleted === false
           ? '[Setup] First-run wizard will be shown'
           : '[Setup] First-run wizard skipped (existing user data)'
       );
+      dataRef.current = stored;
       setData(stored);
       plannerMd.setVaultPath(stored.settings.obsidian?.vaultPath || '');
       setSelectedLauncherModeId(
@@ -124,6 +131,7 @@ export const App: React.FC = () => {
           : Math.floor((effectiveNow - active.phaseStartTime - active.totalPauseSecondsThisPhase * 1000) / 1000);
 
         if (elapsed < active.phaseDurationSeconds) {
+          activeSessionRef.current = active;
           setActiveSession(active);
           setActiveTab('timer');
           // Blocking is reconciled by the main process on startup and then by
@@ -155,6 +163,7 @@ export const App: React.FC = () => {
             });
           }
           const updated = { ...stored, activeSession: null, sessions };
+          dataRef.current = updated;
           setData(updated);
           storage.saveData(updated);
         }
@@ -162,7 +171,8 @@ export const App: React.FC = () => {
 
       setIsLoaded(true);
     };
-    load();
+    void load();
+    return () => { cancelled = true; };
   }, []);
 
   // Sync theme mode globally to documentElement for full DOM CSS theme awareness
@@ -193,11 +203,6 @@ export const App: React.FC = () => {
       return cleanup;
     }
   }, []);
-
-  const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
-  useEffect(() => {
-    dataRef.current = data;
-  }, [data]);
 
   const {
     isIntroductionOpen,
@@ -231,15 +236,22 @@ export const App: React.FC = () => {
   // Save changes to storage safely without stale closures
   const updateAndPersistData = useCallback(
     (updater: ControlAppData | ((prev: ControlAppData) => ControlAppData)) => {
-      setData((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        dataRef.current = next;
-        storage.saveData(next);
-        return next;
-      });
+      const next = typeof updater === 'function' ? updater(dataRef.current) : updater;
+      if (next === dataRef.current) return;
+      dataRef.current = next;
+      setData(next);
+      void storage.saveData(next);
     },
     []
   );
+
+  const commitSpazioData = useCallback((change: SpazioDataChange) => {
+    const next = { ...dataRef.current, ...change };
+    if (!storage.saveSpazioData(next, change)) return false;
+    dataRef.current = next;
+    setData(next);
+    return true;
+  }, []);
 
   const persistData = (updated: ControlAppData) => {
     updateAndPersistData(updated);
@@ -597,15 +609,19 @@ export const App: React.FC = () => {
     });
   }, [updateAndPersistData]);
 
-  const handleUpdateTask = (task: TaskItem) => {
-    updateAndPersistData((prev) => {
-      const updatedTasks = prev.tasks.map((t) => (t.id === task.id ? task : t));
-      syncToObsidianIfEnabled(updatedTasks);
-      return { ...prev, tasks: updatedTasks };
-    });
+  const handleUpdateTask = (task: TaskItem, expected: TaskItem): boolean => {
+    if (dataRef.current.tasks.find(item => item.id === task.id) !== expected) {
+      window.alert('This task changed. Review its current values before editing it again.');
+      return false;
+    }
+    updateAndPersistData(prev => ({ ...prev, tasks: prev.tasks.map(item => item === expected ? task : item) }));
+    syncToObsidianIfEnabled();
+    return true;
   };
 
   const handleDeleteTask = (taskId: string) => {
+    const task = dataRef.current.tasks.find(item => item.id === taskId);
+    if (task?.spazioProjectId && !confirm(`Delete “${task.title}” from Control and its linked Spazio project?`)) return;
     updateAndPersistData((prev) => {
       const updatedTasks = prev.tasks.filter((t) => t.id !== taskId);
       syncToObsidianIfEnabled(updatedTasks);
@@ -615,12 +631,21 @@ export const App: React.FC = () => {
 
   const handleReorderTasks = (reordered: TaskItem[]) => {
     updateAndPersistData((prev) => {
-      syncToObsidianIfEnabled(reordered);
-      return { ...prev, tasks: reordered };
+      const remaining = new Map(prev.tasks.map(task => [task.id, task]));
+      const tasks = reordered.flatMap(task => {
+        const latest = remaining.get(task.id);
+        remaining.delete(task.id);
+        return latest ? [latest] : [];
+      });
+      tasks.push(...remaining.values());
+      syncToObsidianIfEnabled(tasks);
+      return { ...prev, tasks };
     });
   };
 
   const handleClearCompletedTasks = () => {
+    const linkedCount = dataRef.current.tasks.filter(task => task.completed && task.spazioProjectId).length;
+    if (linkedCount && !confirm(`Clear all completed tasks, including ${linkedCount} linked to Spazio?`)) return;
     updateAndPersistData((prev) => {
       const updatedTasks = prev.tasks.filter((t) => !t.completed);
       syncToObsidianIfEnabled(updatedTasks);
@@ -638,6 +663,7 @@ export const App: React.FC = () => {
       cycles?: number;
       taskTitle?: string;
       blockingOverride?: boolean;
+      spazio?: { validate: () => string | undefined; report: (error: string) => void };
       /** Auto-run/plan starts are pre-approved — skip the long-session confirm. */
       silent?: boolean;
       /** Planner block that launched this run; marked done when its cycle ends. */
@@ -651,6 +677,7 @@ export const App: React.FC = () => {
     setIsStartingSession(true);
 
     try {
+    const spazio = overrides?.spazio;
     const requestedTask = overrides?.taskTitle?.trim();
     const newTask = requestedTask ? {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -760,6 +787,11 @@ export const App: React.FC = () => {
       sourceBlockDate: overrides?.sourceBlock?.date,
     };
 
+    const preflightError = spazio?.validate();
+    if (preflightError) {
+      spazio?.report(preflightError);
+      return false;
+    }
     const blockingResult = await blockerClient.syncSessionBlocking(
       buildSessionBlockingRequest(newSessionState, dataRef.current.settings.blockingEnabled !== false)
     );
@@ -771,6 +803,17 @@ export const App: React.FC = () => {
     // the error as already announced so a failed/cancelled prompt does not
     // produce a duplicate notification from that second sync.
     rememberBlockingError(blockingResult.error);
+    const rollbackSpazioStart = async (error: string): Promise<false> => {
+      const stopped = await blockerClient.stopSessionBlocking();
+      setSessionBlockingActive(stopped.active);
+      setSessionBlockingError(stopped.error || null);
+      lastBlockingOutcome.current = { enforced: stopped.active, error: stopped.error };
+      spazio?.report(stopped.error ? `${error} ${stopped.error}` : error);
+      return false;
+    };
+    if (spazio && (!blockingResult.success || !blocking.enforced || blocking.error)) {
+      return await rollbackSpazioStart(blocking.error || 'This mode did not activate blocking. Check its Shield settings in Control.');
+    }
     if (blocking.error) {
       const coverage = blocking.enforced
         ? 'Only partial blocking is active.'
@@ -791,16 +834,24 @@ export const App: React.FC = () => {
       );
     }
     const startedSession = { ...newSessionState, phaseStartTime: Date.now() };
+    if (spazio) {
+      const error = await storage.afterPendingSaves(() => {
+        const validation = spazio.validate();
+        if (validation) return validation;
+        return commitSpazioData({ activeSession: startedSession }) ? undefined : 'Control could not save the session.';
+      });
+      if (error) return await rollbackSpazioStart(error);
+    } else {
+      updateAndPersistData((prev) => ({
+        ...prev,
+        tasks: newTask ? [...prev.tasks, newTask] : prev.tasks,
+        activeSession: startedSession,
+      }));
+    }
     activeSessionRef.current = startedSession;
     setActiveSession(startedSession);
     setCompletedSessionSummary(null);
     setActiveTab('timer');
-
-    updateAndPersistData((prev) => ({
-      ...prev,
-      tasks: newTask ? [...prev.tasks, newTask] : prev.tasks,
-      activeSession: startedSession,
-    }));
     if (newTask) syncToObsidianIfEnabled();
     return true;
     } finally {
@@ -813,6 +864,79 @@ export const App: React.FC = () => {
   // session-start implementation without re-subscribing on every render.
   const startSessionRef = useRef(handleStartSession);
   startSessionRef.current = handleStartSession;
+
+  useEffect(() => {
+    const api = window.controlAPI;
+    if (!introFinished || !api?.onSpazioRequest) return;
+    const handleRequest = async ({ deadline, request }: SpazioDispatch): Promise<SpazioReply> => {
+      const expired = () => Date.now() >= deadline;
+      const timeout = 'The request expired. Refresh before retrying.';
+      if (expired()) return spazioFailure(timeout);
+      const current = dataRef.current;
+      if (request.action === 'list' || request.action === 'candidates') return spazioTaskList(current, request);
+      if (current.settings.setupCompleted === false) return spazioFailure('Finish Control setup before using project tasks.');
+
+      if (request.action === 'open' || request.action === 'focus') {
+        const task = request.taskId ? current.tasks.find(item =>
+          item.id === request.taskId && item.spazioProjectId === request.projectId) : undefined;
+        if (request.taskId && !task) return spazioFailure('This task is no longer linked to this project.');
+        if (request.action === 'open' && task) {
+          setPreferencesSection(null);
+          setIsCommandPaletteOpen(false);
+          setActiveTab('tasks');
+          setTaskNavigation({ taskId: task.id });
+          return spazioSuccess();
+        }
+        if (task && (task.completed || spazioRevision(task) !== request.revision)) {
+          return spazioFailure('The task changed or is complete. Refresh before starting focus.');
+        }
+        if (activeSessionRef.current || startInFlightRef.current) return spazioFailure('A Control session is already active or starting.');
+        const modeId = task?.modeId || request.modeId || current.settings.defaultModeId;
+        const mode = current.modes.find(item => item.id === modeId);
+        if (!mode) return spazioFailure('The configured Control mode no longer exists.');
+        if (mode.blockingStrategy === 'none' ||
+            (!mode.blocklist.length && !mode.blockedApps?.length && mode.appRestrictionMode !== 'allowlist')) {
+          return spazioFailure('This mode has no blocking rules. Configure its Shield in Control.');
+        }
+        if (mode.blockingStrategy === 'selfcontrol' && mode.blocklist.length) {
+          return spazioFailure('This mode uses irreversible SelfControl website blocking. Start it directly in Control.');
+        }
+        const validate = () => {
+          if (expired()) return timeout;
+          const latest = dataRef.current;
+          if (latest.settings.blockingEnabled === false) return 'Enable blocking in Control before starting focus.';
+          if (latest.modes.find(item => item.id === modeId) !== mode ||
+              (task && !latest.tasks.includes(task))) return 'The task or mode changed while focus was starting.';
+          if (activeSessionRef.current) return 'Another Control session is already active.';
+          return undefined;
+        };
+        let error = 'Control did not start the focus session.';
+        const started = await startSessionRef.current(mode, task ? [task.id] : [], {
+          blockingOverride: true,
+          spazio: { validate, report: message => { error = message; } },
+        });
+        return started ? spazioSuccess() : spazioFailure(error);
+      }
+
+      return storage.afterPendingSaves(() => {
+        if (expired()) return spazioFailure(timeout);
+        const latest = dataRef.current;
+        const { reply, tasks } = mutateSpazioTasks(latest, request);
+        if (!tasks) return reply;
+        if (!commitSpazioData({ tasks })) return spazioFailure('Control could not save the task change.');
+        syncToObsidianIfEnabled();
+        return reply;
+      });
+    };
+    const unsubscribe = api.onSpazioRequest(dispatch => {
+      void handleRequest(dispatch)
+        .catch(() => spazioFailure('Control could not complete the request.'))
+        .then(reply => api.replyToSpazio(dispatch.id, reply))
+        .catch(() => undefined);
+    });
+    void api.spazioReady().catch(() => undefined);
+    return unsubscribe;
+  }, [commitSpazioData, introFinished, syncToObsidianIfEnabled]);
 
   // Purpose hands Control an exact Mode ID. No duration, blocklist, or mode
   // profile crosses the app boundary, so Modes stay the single source of truth.
@@ -1505,6 +1629,7 @@ export const App: React.FC = () => {
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
           <TasksView
             tasks={data.tasks}
+            taskNavigation={taskNavigation}
             notesPanel={
               <Suspense fallback={null}>
                 <NotesView {...notesViewProps} onOpenAll={() => setActiveTab('notes')} />
