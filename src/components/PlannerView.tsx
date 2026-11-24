@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2, 
   CheckCircle2, Sparkles, X, Edit3,
-  CalendarCheck, ListPlus, MoveRight, PanelLeft,
+  CalendarCheck, ListPlus, MoveRight,
   Layers, Target, FileText, Bell
 } from 'lucide-react';
 import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem, ObsidianConfig } from '../types';
@@ -1250,17 +1250,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           aria-hidden="true"
         />
         <div className="relative flex items-center justify-center px-12 py-2">
-          <button
-            type="button"
-            aria-label="Calendar sidebar"
-            aria-expanded={isSidebarOpen}
-            title={isSidebarOpen ? 'Hide calendar sidebar' : 'Show calendar sidebar'}
-            onClick={() => setIsSidebarOpen((open) => !open)}
-            className="absolute left-3 p-1.5 rounded-lg hover:bg-white/10 active:scale-95 cursor-pointer"
-            style={{ color: isSidebarOpen ? currentTheme.accent : currentTheme.textSecondary }}
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
           <LiquidSegmentedControl
             aria-label="Planner view"
             className="planner-view-switcher"
