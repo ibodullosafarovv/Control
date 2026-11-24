@@ -7,7 +7,6 @@ struct ControlSegmentedPill<Value: Hashable, Label: View>: View {
     let reducedMotion: Bool
     let title: (Value) -> String
     let tint: (Value) -> Color
-    var showsSurface = true
     var status: (Value) -> String = { _ in "" }
     @ViewBuilder let label: (Value) -> Label
 
@@ -51,7 +50,7 @@ struct ControlSegmentedPill<Value: Hashable, Label: View>: View {
         .background { selectionPill }
         .coordinateSpace(name: barSpace)
         .onPreferenceChange(NavigationTabFrames<Value>.self) { tabFrames = $0 }
-        .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme, isVisible: showsSurface))
+        .modifier(ControlNavigationSurface(useGlass: !reduceTransparency, theme: theme))
         .offset(y: verticalTravel)
         .animation(reduceMotion ? nil : .interactiveSpring(response: 0.30, dampingFraction: 0.78), value: verticalTravel)
         .modifier(NavigationReleaseHop(trigger: pillReleases, reduceMotion: reduceMotion))
@@ -91,6 +90,7 @@ struct ControlSegmentedPill<Value: Hashable, Label: View>: View {
 
                 Capsule()
                     .fill(tint(tab).opacity(drag == nil ? 0.22 : 0.28))
+                    .overlay { Capsule().strokeBorder(tint(tab).opacity(0.42)) }
                     .frame(width: frame.width * (1 - stretch * 0.10),
                            height: frame.height * (1 + stretch * 0.23))
                     .position(x: center - origin.x, y: frame.midY - origin.y)
@@ -187,23 +187,17 @@ private struct NavigationTabFrames<Value: Hashable>: PreferenceKey {
 struct ControlNavigationSurface: ViewModifier {
     let useGlass: Bool
     let theme: Theme
-    var isVisible = true
-
     @ViewBuilder
     func body(content: Content) -> some View {
-        if isVisible {
-            #if compiler(>=6.2)
-            if #available(macOS 26, *), useGlass {
-                content.glassEffect(.regular, in: Capsule())
-            } else {
-                fallback(content)
-            }
-            #else
-            fallback(content)
-            #endif
+        #if compiler(>=6.2)
+        if #available(macOS 26, *), useGlass {
+            content.glassEffect(.regular, in: Capsule())
         } else {
-            content
+            fallback(content)
         }
+        #else
+        fallback(content)
+        #endif
     }
 
     private func fallback(_ content: Content) -> some View {

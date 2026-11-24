@@ -179,8 +179,12 @@ export function LiquidSegmentedControl<Value extends string | number>({
     return () => releaseHop.current?.cancel();
   }, [reduceMotion]);
 
-  function commit(index: number) {
-    buttons.current[index]?.focus({ preventScroll: true });
+  function commit(index: number, fromPointer = false) {
+    const button = buttons.current[index];
+    if (button) {
+      button.toggleAttribute('data-pointer-focus', fromPointer);
+      button.focus({ preventScroll: true });
+    }
     const next = segments[index].value;
     if (next !== value) onChange(next);
   }
@@ -200,7 +204,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
     if (positionAtX(event.clientX) === null) return;
     const option = (event.target as Element).closest('button');
     const pressedIndex = option ? buttons.current.indexOf(option) : -1;
-    event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       id: event.pointerId,
@@ -211,7 +214,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
       pressedIndex,
     };
     releaseHop.current?.cancel();
-    if (pressedIndex >= 0) buttons.current[pressedIndex]?.focus({ preventScroll: true });
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
@@ -251,11 +253,11 @@ export function LiquidSegmentedControl<Value extends string | number>({
     finishDrag(event.currentTarget, event.pointerId);
 
     if (!moved) {
-      if (active.pressedIndex >= 0 && active.pressedIndex === dropIndex) commit(active.pressedIndex);
+      if (active.pressedIndex >= 0 && active.pressedIndex === dropIndex) commit(active.pressedIndex, true);
       return;
     }
     if (dropIndex === null) return;
-    commit(dropIndex);
+    commit(dropIndex, true);
     if (!reduceMotion) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const element = vertical ? surface.current : blob.current;
@@ -273,6 +275,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    event.currentTarget.removeAttribute('data-pointer-focus');
     const direction = isRtl(event.currentTarget) ? -1 : 1;
     let next: number;
     switch (event.key) {
@@ -330,6 +333,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
               tabIndex={navigation || index === Math.max(0, selected) ? 0 : -1}
               style={{ '--liquid-tint': segment.color } as CSSProperties}
               onKeyDown={event => handleKeyDown(event, index)}
+              onBlur={event => event.currentTarget.removeAttribute('data-pointer-focus')}
               onClick={event => {
                 // Pointer selection is handled once, at the end of capture.
                 if (event.detail === 0) commit(index);

@@ -161,8 +161,7 @@ struct PlannerView: View {
                         accessibilityTitle: "Planner view",
                         reducedMotion: store.data.settings.reducedMotion,
                         title: { $0.rawValue },
-                        tint: { $0.tint },
-                        showsSurface: false
+                        tint: { $0.tint }
                     ) { view in
                         Text(view.rawValue)
                             .padding(.horizontal, 6)
