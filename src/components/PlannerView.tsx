@@ -170,7 +170,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [calendarView, setCalendarView] = useState<CalendarView>('day');
 
   // Sidebar visibility toggle
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   // Tick the clock for the Apple red current-time marker. Also refresh
   // immediately on focus/wake so the marker and "today" snap back to reality
@@ -633,11 +633,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       .filter(blockMirrorsTask)
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [plans, todayStr]);
-
-  const jumpToToday = () => {
-    setSelectedDate(todayStr);
-    setMiniCalendarMonth(new Date(todayStr + 'T00:00:00'));
-  };
 
   // Calculate 7 days for the active week view (Monday to Sunday)
   const weekDaysInfo = useMemo(() => {
@@ -1248,22 +1243,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      <div className={`flex-1 min-h-0 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden ${
-        isSidebarOpen ? 'grid-cols-[18rem_minmax(0,1fr)]' : 'grid-cols-1'
-      }`}>
-        {isSidebarOpen && (
-          <div className="flex items-center px-3 py-2">
-            <button
-              type="button"
-              onClick={jumpToToday}
-              title="Jump to today"
-              className="rounded-xl bg-[#d43228] px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#bb2b22] active:scale-95 cursor-pointer"
-            >
-              Today
-            </button>
-          </div>
-        )}
-
+      <div className="relative flex-1 min-h-0 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+        <div
+          className="absolute left-0 top-0 bottom-0 w-3 z-30"
+          onMouseEnter={() => setIsSidebarOpen(true)}
+          aria-hidden="true"
+        />
         <div className="relative flex items-center justify-center px-12 py-2">
           <button
             type="button"
@@ -1289,7 +1274,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         {isSidebarOpen && (
           <aside
             aria-label="Calendar sidebar"
-            className="self-start mx-3 mb-3 max-h-[calc(100%_-_0.75rem)] overflow-y-auto rounded-2xl border p-3 space-y-4"
+            onMouseLeave={() => setIsSidebarOpen(false)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setIsSidebarOpen(false);
+            }}
+            className="absolute z-30 left-0 top-12 ml-3 w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto rounded-2xl border p-3 space-y-4 shadow-xl backdrop-blur-xl"
             style={{
               backgroundColor: `color-mix(in srgb, ${currentTheme.bgCard} 48%, transparent)`,
               borderColor: currentTheme.border,
