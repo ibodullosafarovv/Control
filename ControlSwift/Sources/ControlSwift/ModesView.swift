@@ -220,7 +220,7 @@ struct ModesView: View {
             }
             HStack(spacing: 6) { tag("\(mode.blocklist.count) Websites"); tag("\(mode.blockedApps.count) Apps") }
             HStack(spacing: 6) {
-                Button { start(mode) } label: { HStack(spacing: 6) { Image(systemName: "play.fill").font(.system(size: 10)); Text("Use") }.font(.system(size: 12, weight: .semibold)).padding(.horizontal, 12).padding(.vertical, 6).foregroundStyle(theme.accentText).background(theme.accent).clipShape(RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain)
+                Button { start(mode) } label: { HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 10)); Text("Use for Focus") }.font(.system(size: 12, weight: .semibold)).padding(.horizontal, 12).padding(.vertical, 6).foregroundStyle(theme.accentText).background(theme.accent).clipShape(RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain)
                 Button { editingMode = mode; showModeEditor = true } label: { HStack(spacing: 6) { ReactIcon(name: "pencil", size: 14); Text("Configure") }.font(.system(size: 12, weight: .semibold)).padding(.horizontal, 12).padding(.vertical, 6).foregroundStyle(theme.textPrimary).background(theme.bgCard).overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border)).clipShape(RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain)
                 Spacer(minLength: 0)
                 modeActions(mode)
@@ -245,7 +245,7 @@ struct ModesView: View {
                     .font(.system(size: 11, design: .monospaced)).foregroundStyle(theme.textSecondary).lineLimit(1)
             }
             Spacer()
-            Button { start(mode) } label: { Label("Use", systemImage: "play.fill") }.buttonStyle(PrimaryButtonStyle())
+            Button { start(mode) } label: { Label("Use for Focus", systemImage: "checkmark") }.buttonStyle(PrimaryButtonStyle())
             Button { editingMode = mode; showModeEditor = true } label: { Image(systemName: "pencil") }.buttonStyle(.plain).foregroundStyle(theme.textSecondary)
             modeActions(mode)
         }.padding(.horizontal, 16).padding(.vertical, 12)

@@ -18,6 +18,7 @@ interface CommandPaletteProps {
   onChangeTheme: (themeId: ThemeId) => void;
   onStartSession: (mode: StudyMode, taskIds: string[]) => void;
   onAddTask: (title: string) => TaskItem;
+  onStartTask: (task: TaskItem) => void;
 }
 
 interface PaletteItem {
@@ -39,6 +40,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   theme,
   onChangeTheme,
   onStartSession,
+  onStartTask,
   onAddTask,
 }) => {
   const currentTheme = THEMES[theme];
@@ -70,7 +72,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-timer',
       category: 'Navigation',
-      title: 'Timer',
+      title: 'Focus',
       icon: <Timer className="w-4 h-4 text-emerald-500" />,
       action: () => { onSelectTab('timer'); onClose(); },
       badge: shortcutLabel('2'),
@@ -86,7 +88,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-modes',
       category: 'Navigation',
-      title: 'Modes',
+      title: 'Presets',
       icon: <Sliders className="w-4 h-4 text-pink-500" />,
       action: () => { onSelectTab('modes'); onClose(); },
       badge: shortcutLabel('4'),
@@ -124,9 +126,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       subtitle: `${m.blocklist.length} sites · ${(m.blockedApps || []).length} apps blocked`,
       icon: <Play className="w-4 h-4 text-emerald-500 fill-current" />,
       action: () => {
-        const uncompleted = tasks.filter((t) => !t.completed);
-        const taskIds = uncompleted[0] ? [uncompleted[0].id] : [];
-        onStartSession(m, taskIds);
+        onStartSession(m, []);
         onClose();
       },
       badge: 'Launch',
@@ -152,7 +152,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: `Start: ${t.title}`,
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
       action: () => {
-        onStartSession(modes[0], [t.id]);
+        onStartTask(t);
         onClose();
       },
       badge: 'Task',
@@ -189,7 +189,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       e.preventDefault();
       if (canQuickCreate && selectedIndex === 0) {
         const newTask = onAddTask(query.trim());
-        onStartSession(modes[0], [newTask.id]);
+        onStartTask(newTask);
         onClose();
       } else {
         const idx = canQuickCreate ? selectedIndex - 1 : selectedIndex;
@@ -252,7 +252,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <div
               onClick={() => {
                 const newTask = onAddTask(query.trim());
-                onStartSession(modes[0], [newTask.id]);
+                onStartTask(newTask);
                 onClose();
               }}
               className={`p-3 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${

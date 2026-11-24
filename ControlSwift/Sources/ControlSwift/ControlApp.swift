@@ -31,9 +31,9 @@ struct ControlApp: App {
                 Button("Command Palette…") { store.showCommandPalette = true }
                     .keyboardShortcut("k", modifiers: .command)
                 Divider()
-                Button(store.activeSession == nil ? "Start Default Session" : "Pause / Resume") {
+                Button(store.activeSession == nil ? "Start Focus" : "Pause / Resume") {
                     if store.activeSession == nil {
-                        _ = store.startSession(mode: store.data.defaultMode, taskIDs: store.data.tasks.filter { !$0.completed }.prefix(1).map(\.id))
+                        store.startQuickFocus()
                     } else {
                         store.togglePause()
                     }
@@ -45,12 +45,13 @@ struct ControlApp: App {
                     .disabled(store.activeSession == nil)
                 Divider()
                 Button("Tasks") { store.selectedTab = .tasks }.keyboardShortcut("1", modifiers: .command)
-                Button("Timer") { store.selectedTab = .timer }.keyboardShortcut("2", modifiers: .command)
+                Button("Focus") { store.selectedTab = .timer }.keyboardShortcut("2", modifiers: .command)
                 Button("Planner") { store.selectedTab = .planner }.keyboardShortcut("3", modifiers: .command)
-                Button("Modes") { store.selectedTab = .modes }.keyboardShortcut("4", modifiers: .command)
+                Button("Presets") { store.selectedTab = .modes }.keyboardShortcut("4", modifiers: .command)
                 Button("History") { store.selectedTab = .history }.keyboardShortcut("5", modifiers: .command)
                 Button("Notes") { store.selectedTab = .notes }.keyboardShortcut("6", modifiers: .command)
                 Divider()
+                Button("Introduction…") { store.showIntroduction = true }
                 Button("Show Control") { WindowActions.showMainWindow() }
                 Button("Quit Control") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
             }
@@ -81,9 +82,8 @@ private struct MenuBarContent: View {
             Button("Finish Session") { _ = store.stopSession(cancelled: false, force: false) }
             Button("End Session…") { store.showLeaveLock = true; WindowActions.showMainWindow() }
         } else {
-            Text("No active session")
-            Button("Start \(store.data.defaultMode.name)") {
-                _ = store.startSession(mode: store.data.defaultMode)
+            Button("Start Focus") {
+                store.startQuickFocus()
             }
         }
         Divider()

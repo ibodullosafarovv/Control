@@ -590,6 +590,8 @@ public struct UserSettings: Codable, Hashable {
     public var autoStartBreaks: Bool
     public var autoStartWork: Bool
     public var defaultModeId: String
+    public var quickFocusMinutes: Int?
+    public var quickFocusBlocking: Bool?
     public var blockingEnabled: Bool
     public var blockingStrategy: String
     public var dailyGoalMinutes: Int
@@ -605,6 +607,7 @@ public struct UserSettings: Codable, Hashable {
                 theme: String = "dark", soundEnabled: Bool = true, soundVolume: Double = 0.7,
                 launchAtLogin: Bool = true, autoStartBreaks: Bool = true, autoStartWork: Bool = false,
                 defaultModeId: String = "mode-deep-work", blockingEnabled: Bool = true,
+                quickFocusMinutes: Int? = nil, quickFocusBlocking: Bool? = nil,
                 blockingStrategy: String = "dynamic_hosts", dailyGoalMinutes: Int = 120,
                 activityTracking: ActivityTrackingConfig? = nil, googleCalendar: GoogleCalendarConfig = GoogleCalendarConfig(),
                 obsidian: ObsidianConfig? = nil, minimalModeOnControl: Bool = true,
@@ -613,6 +616,7 @@ public struct UserSettings: Codable, Hashable {
         self.theme = Self.canonicalTheme(theme); self.soundEnabled = soundEnabled; self.soundVolume = soundVolume
         self.launchAtLogin = launchAtLogin; self.autoStartBreaks = autoStartBreaks; self.autoStartWork = autoStartWork
         self.defaultModeId = defaultModeId; self.blockingEnabled = blockingEnabled
+        self.quickFocusMinutes = quickFocusMinutes; self.quickFocusBlocking = quickFocusBlocking
         self.blockingStrategy = blockingStrategy; self.dailyGoalMinutes = dailyGoalMinutes
         self.activityTracking = activityTracking; self.googleCalendar = googleCalendar; self.obsidian = obsidian
         self.minimalModeOnControl = minimalModeOnControl; self.reducedMotion = reducedMotion
@@ -638,6 +642,8 @@ public struct UserSettings: Codable, Hashable {
         autoStartBreaks = c.value(.autoStartBreaks, true)
         autoStartWork = c.value(.autoStartWork, false)
         defaultModeId = c.string(.defaultModeId, "mode-deep-work")
+        quickFocusMinutes = c.optional(.quickFocusMinutes)
+        quickFocusBlocking = c.optional(.quickFocusBlocking)
         blockingEnabled = c.value(.blockingEnabled, true)
         blockingStrategy = c.string(.blockingStrategy, "dynamic_hosts")
         dailyGoalMinutes = c.value(.dailyGoalMinutes, 120)

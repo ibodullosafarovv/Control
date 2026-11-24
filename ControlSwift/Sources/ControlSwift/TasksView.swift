@@ -17,11 +17,6 @@ struct TasksView: View {
     @State private var hoveredTaskID: String?
     @State private var draggedTaskID: String?
 
-    private var activeModeID: String {
-        if let id = store.launcherModeID, store.data.mode(id: id) != nil { return id }
-        return store.data.modes.first?.id ?? store.data.defaultMode.id
-    }
-
     private var uncompleted: [TaskItem] {
         store.data.tasks.filter { !$0.completed }.sorted { $0.order < $1.order }
     }
@@ -34,37 +29,23 @@ struct TasksView: View {
         ReviewRules.due(store.data.tasks)
     }
 
-    private var dateLabel: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE, MMM d"
-        return formatter.string(from: Date())
-    }
-
     var body: some View {
         GeometryReader { geometry in
         ZStack {
         ScrollView {
             VStack(alignment: .leading, spacing: WorkspaceMetrics.panelGap) {
-                header(viewportWidth: geometry.size.width)
-                if geometry.size.width >= WorkspaceMetrics.twoColumnWidth {
-                    HStack(alignment: .top, spacing: WorkspaceMetrics.panelGap) {
-                        taskQueue
-                        NotesOverviewPanel().frame(width: WorkspaceMetrics.notesColumnWidth)
-                    }
-                } else {
-                    taskQueue
-                    NotesOverviewPanel()
-                }
+                header
+                taskQueue
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 32)
-            .frame(maxWidth: 1152, alignment: .leading)
+            .frame(maxWidth: 768, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         if showNewTask {
             Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { showNewTask = false }
             ScrollView {
-                NewTaskSheet(title: $newTitle, modeID: activeModeID, onClose: { showNewTask = false })
+                NewTaskSheet(title: $newTitle, modeID: store.data.defaultMode.id, onClose: { showNewTask = false })
             }
             .frame(maxWidth: 576, maxHeight: max(200, geometry.size.height - 32))
             .background(theme.isDark ? Color(hex: "#0f111c") : Color.white)
@@ -93,46 +74,19 @@ struct TasksView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func header(viewportWidth: CGFloat) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .bottom, spacing: WorkspaceMetrics.sectionGap) {
-                greeting(viewportWidth: viewportWidth)
-                Spacer(minLength: 0)
-                headerActions
+    private var header: some View {
+        HStack(alignment: .bottom, spacing: WorkspaceMetrics.sectionGap) {
+            VStack(alignment: .leading, spacing: WorkspaceMetrics.smallGap) {
+                Text("Tasks")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(theme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(store.todayMinutes) of \(store.data.settings.dailyGoalMinutes) min focused today")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(theme.textSecondary)
             }
-            VStack(alignment: .leading, spacing: WorkspaceMetrics.sectionGap) {
-                greeting(viewportWidth: viewportWidth)
-                headerActions
-            }
-        }
-        .padding(WorkspaceMetrics.panelGap)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            theme.navigationAccent(for: .tasks).opacity(0.22).background(theme.bgCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius)
-                .strokeBorder(theme.border)
-                .allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: WorkspaceMetrics.panelRadius))
-    }
-
-    private func greeting(viewportWidth: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: WorkspaceMetrics.smallGap) {
-            Text(dateLabel.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.1)
-                .foregroundStyle(theme.sectionAccent(for: .tasks))
-            Text("\(store.greeting.prefix(1).uppercased())\(store.greeting.dropFirst().lowercased()), \(store.displayName).")
-                .font(.system(size: min(40, max(28, viewportWidth * 0.031)), weight: .bold))
-                .tracking(-0.8)
-                .foregroundStyle(theme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text("\(store.todayMinutes) of \(store.data.settings.dailyGoalMinutes) min focused today")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
+            Spacer()
+            headerActions
         }
     }
 
@@ -170,33 +124,16 @@ struct TasksView: View {
                     .foregroundStyle(theme.textPrimary)
                     .focused($composerFocused)
                     .accessibilityLabel("New task")
-                    .onSubmit(openNewTask)
+                    .onSubmit(addQuickTask)
             }
             .font(.system(size: 14, weight: .medium))
             .frame(minHeight: WorkspaceMetrics.controlHeight)
 
-            Menu {
-                Picker("Default mode for new tasks", selection: Binding(
-                    get: { activeModeID },
-                    set: { store.launcherModeID = $0 }
-                )) {
-                    ForEach(store.data.modes) { mode in Text(mode.name).tag(mode.id) }
-                }
-            } label: {
-                Text(store.data.mode(id: activeModeID)?.name ?? "Default mode")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, WorkspaceMetrics.smallGap)
-                    .frame(maxWidth: 128, minHeight: WorkspaceMetrics.controlHeight)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityLabel("Default mode for new tasks")
-            .accessibilityValue(store.data.mode(id: activeModeID)?.name ?? "")
-            .help("Choose the default mode for new tasks")
+            Button("Options", action: openNewTask)
+                .buttonStyle(QuietButtonStyle())
+                .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-            Button(action: openNewTask) {
+            Button(action: addQuickTask) {
                 Label("Add Task", systemImage: "plus")
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -261,7 +198,7 @@ struct TasksView: View {
                     .font(.system(size: 9.5, weight: overdue ? .bold : .medium, design: .monospaced))
                     .foregroundStyle(overdue ? theme.warning : theme.textMuted)
                 Button {
-                    _ = store.startSession(mode: store.data.defaultMode, taskIDs: [task.id], silent: true)
+                    store.startTask(task, silent: true)
                 } label: {
                     Label("Review", systemImage: "play.fill")
                         .font(.system(size: 10, weight: .semibold))
@@ -518,9 +455,15 @@ struct TasksView: View {
         showNewTask = true
     }
 
+    private func addQuickTask() {
+        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        store.addTask(title)
+        newTitle = ""
+    }
+
     private func start(_ task: TaskItem) {
-        let mode = store.data.mode(id: task.modeId) ?? store.data.mode(id: activeModeID) ?? store.data.defaultMode
-        _ = store.startSession(mode: mode, taskIDs: [task.id])
+        store.startTask(task)
     }
 
     private func move(_ task: TaskItem, offset: Int) {
@@ -688,9 +631,7 @@ private struct NewTaskSheet: View {
                                  targetLabel: targetCount > 0 ? targetLabel : nil)
         title = ""
         onClose()
-        if start, let mode = store.data.mode(id: modeID) {
-            _ = store.startSession(mode: mode, taskIDs: [task.id], silent: true)
-        }
+        if start { store.startTask(task) }
     }
 }
 

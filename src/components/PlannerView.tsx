@@ -58,7 +58,7 @@ interface PlannerViewProps {
   tasks?: TaskItem[];
   obsidianConfig?: ObsidianConfig;
   onSavePlan: (date: string, plan: DayPlan) => void;
-  onStartBlockInTimer: (mode: StudyMode, block: ScheduleBlock) => void;
+  onStartBlockInTimer: (block: ScheduleBlock) => void;
   onBackToLauncher: () => void;
   onOpenSettings?: () => void;
   calendarConfig: GoogleCalendarConfig;
@@ -1988,7 +1988,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                   const mode = modes.find((m) => m.id === block.modeId);
                   const kind = blockKindOf(block);
-                  const canStart = kind === 'task' && block.timerEnabled !== false && !!mode;
+                  const canStart = kind === 'task' && block.timerEnabled !== false;
                   const blockColor = block.modeColor || mode?.color || currentTheme.accent;
                   const place = dayLayout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
                   const narrow = place.width < 1;
@@ -2042,14 +2042,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           </div>
                           {/* Hover actions overlay (no room in flow) */}
                           <div
-                            className="absolute right-1 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center gap-0.5 rounded-lg p-0.5 z-10"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 items-center gap-0.5 rounded-lg p-0.5 z-10"
                             style={{ backgroundColor: isDark ? 'rgba(6,8,14,0.75)' : 'rgba(255,255,255,0.88)' }}
                           >
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (!canStart || !mode) return;
-                                onStartBlockInTimer(mode, block);
+                                if (!canStart) return;
+                                onStartBlockInTimer(block);
                               }}
                               disabled={!canStart}
                               className={`p-1 rounded-lg transition-all shadow-sm ${
@@ -2106,12 +2106,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         </div>
 
                         {/* Hover Quick Action Buttons */}
-                        <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (!canStart || !mode) return;
-                              onStartBlockInTimer(mode, block);
+                              if (!canStart) return;
+                              onStartBlockInTimer(block);
                             }}
                             disabled={!canStart}
                             className={`p-1.5 rounded-xl transition-all shadow-sm ${
@@ -2167,7 +2167,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {!compact && (
                         <div
                           onPointerDown={(e) => startCardDrag(e, block, 'resize-start')}
-                          className="absolute top-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-center pt-0.5 z-10"
+                          className="absolute top-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-start justify-center pt-0.5 z-10"
                           title="Drag to change start time"
                         >
                           <div className="w-8 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
@@ -2177,7 +2177,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {/* Bottom-edge resize handle */}
                       <div
                         onPointerDown={(e) => startCardDrag(e, block, 'resize')}
-                        className="absolute bottom-0 left-0 right-0 h-3 cursor-ns-resize opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-0.5 z-10"
+                        className="absolute bottom-0 left-0 right-0 h-3 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-end justify-center pb-0.5 z-10"
                         title="Drag to resize"
                       >
                         <div className="w-10 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
@@ -2501,7 +2501,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               {!compactWeek && (
                                 <div
                                   onPointerDown={(e) => startCardDrag(e, block, 'resize-start')}
-                                  className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-center pt-px z-10"
+                                  className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-start justify-center pt-px z-10"
                                   title="Drag to change start time"
                                 >
                                   <div className="w-5 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
@@ -2510,7 +2510,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               {/* Bottom-edge resize handle */}
                               <div
                                 onPointerDown={(e) => startCardDrag(e, block, 'resize')}
-                                className="absolute bottom-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-px z-10"
+                                className="absolute bottom-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-end justify-center pb-px z-10"
                                 title="Drag to resize"
                               >
                                 <div className="w-6 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />

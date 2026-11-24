@@ -10,7 +10,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .tasks: return "Tasks"
-        case .timer: return "Timer"
+        case .timer: return "Focus"
         case .planner: return "Planner"
         case .modes: return "Modes"
         case .history: return "History"
@@ -38,8 +38,8 @@ final class ControlStore: ObservableObject {
             scheduleObsidianSync()
         }
     }
-    @Published var selectedTab: AppTab = .tasks
-    @Published var launcherModeID: String?
+    @Published var selectedTab: AppTab = .timer
+    @Published var showIntroduction = false
     @Published var sessionAudioMuted = false
     @Published var showSettings = false
     @Published var showCommandPalette = false
@@ -71,7 +71,7 @@ final class ControlStore: ObservableObject {
     private var lastGoogleAutoSync = Date.distantPast
     private var obsidianWork: DispatchWorkItem?
     private var loading = true
-    private var writesBlocked = false
+    private(set) var writesBlocked = false
     private var lockFD: Int32 = -1
     private var lastTick: Date?
     private var lastSave = Date.distantPast
@@ -182,11 +182,6 @@ final class ControlStore: ObservableObject {
             do {
                 let bytes = try Data(contentsOf: legacyURL)
                 data = try ControlJSON.decoder().decode(ControlData.self, from: bytes)
-                if data.settings.userName.isEmpty && data.sessions.isEmpty && data.settings.setupCompleted == false {
-                    data.settings.setupCompleted = false
-                } else {
-                    data.settings.setupCompleted = true
-                }
                 normalize()
                 loading = false
                 saveNow(backup: false)
@@ -262,7 +257,10 @@ final class ControlStore: ObservableObject {
         }
         if data.settings.dailyGoalMinutes < 1 { data.settings.dailyGoalMinutes = 120 }
         if data.settings.dailyGoalMinutes > 1440 { data.settings.dailyGoalMinutes = 1440 }
-        if data.settings.setupCompleted == false && (!data.sessions.isEmpty || !data.settings.userName.isEmpty) {
+        if !data.settings.setupCompleted {
+            if data.sessions.isEmpty, data.settings.userName.isEmpty, data.activeSession == nil {
+                data.settings.quickFocusBlocking = data.settings.quickFocusBlocking ?? false
+            }
             data.settings.setupCompleted = true
         }
     }
@@ -451,17 +449,78 @@ final class ControlStore: ObservableObject {
         }
         saveNow(backup: false)
         applyLaunchAtLogin()
-        selectedTab = .tasks
+        showIntroduction = false
+        selectedTab = .timer
         toast = trimmed.isEmpty ? "Welcome to Control." : "Welcome to Control, \(displayName)."
     }
 
     // MARK: - Session lifecycle
 
+    var quickFocusMinutes: Int {
+        SessionRules.resolveTaskWorkMinutes(task: nil, override: data.settings.quickFocusMinutes,
+                                            legacyModeWorkMinutes: data.defaultMode.workDuration)
+    }
+
+    var quickFocusBlocking: Bool { data.settings.quickFocusBlocking ?? data.settings.blockingEnabled }
+
+    var quickFocusCanBlock: Bool {
+        data.settings.blockingEnabled && data.defaultMode.blockingStrategy != "none" && data.defaultMode.isChillMode != true
+    }
+
+    func startQuickFocus() {
+        _ = startSession(mode: data.defaultMode, workMins: quickFocusMinutes,
+                         cycles: 1, blockingOverride: quickFocusBlocking, skipLongConfirmation: true)
+    }
+
+    func startTask(_ task: TaskItem, silent: Bool = false) {
+        let preset = data.mode(id: task.modeId)
+        _ = startSession(mode: preset ?? data.defaultMode, taskIDs: [task.id],
+                         workMins: preset == nil ? task.workMinutes ?? quickFocusMinutes : nil,
+                         blockingOverride: preset == nil ? quickFocusBlocking : nil, silent: silent)
+    }
+
+    var activeBlockingRequested: Bool {
+        guard let session = data.activeSession else { return false }
+        return data.settings.blockingEnabled && session.blockingOverride != false &&
+            !session.isChillMode && session.blockingStrategy != "none"
+    }
+
+    var canAdjustActiveBlocking: Bool {
+        guard let session = data.activeSession else { return false }
+        return data.settings.blockingEnabled && !session.isChillMode &&
+            session.blockingStrategy != "none" && session.blockingStrategy != "selfcontrol" &&
+            !blockingStatus.irreversible
+    }
+
+    var canAdjustActiveDuration: Bool {
+        !blockingStatus.irreversible &&
+            !(data.activeSession?.blockingStrategy == "selfcontrol" && activeBlockingRequested)
+    }
+
+    func toggleActiveBlocking() {
+        guard canAdjustActiveBlocking, var session = data.activeSession else { return }
+        session.blockingOverride = !activeBlockingRequested
+        data.activeSession = session
+        reconcileShield(force: true)
+        saveNow()
+    }
+
+    func adjustActivePhase(by seconds: Int) {
+        guard canAdjustActiveDuration, var session = data.activeSession,
+              session.remainingSeconds() + seconds > 0,
+              session.phaseDurationSeconds + seconds <= 1440 * 60 else { return }
+        session.phaseDurationSeconds += seconds
+        now = Date()
+        data.activeSession = session
+        saveNow()
+        schedulePhaseNotification()
+    }
+
     @discardableResult
     func startSession(mode: StudyMode, taskIDs: [String] = [], taskTitle: String? = nil,
                       workMins: Int? = nil, breakMins: Int? = nil, cycles: Int? = nil,
                       blockingOverride: Bool? = nil, sourceBlock: ScheduleBlock? = nil,
-                      silent: Bool = false, chill: Bool = false) -> Bool {
+                      silent: Bool = false, chill: Bool = false, skipLongConfirmation: Bool = false) -> Bool {
         guard data.activeSession == nil, !writesBlocked else { return false }
 
         var ids = taskIDs
@@ -488,7 +547,7 @@ final class ControlStore: ObservableObject {
         let wall = SessionRules.sessionWallMinutesFull(workMins: work, breakMins: rest, cycles: totalCycles,
                                                        longBreakMins: mode.longBreakDuration ?? 0,
                                                        longBreakInterval: mode.longBreakInterval ?? 0)
-        if !silent, wall > SessionRules.longSessionConfirmWallMinutes {
+        if !silent, !skipLongConfirmation, wall > SessionRules.longSessionConfirmWallMinutes {
             let hours = wall / 60
             let minutes = wall % 60
             let wallText = hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
@@ -1062,12 +1121,15 @@ final class ControlStore: ObservableObject {
     }
 
     func startBlock(_ block: ScheduleBlock) {
-        guard block.isTask, block.timerEnabled != false, !block.modeId.isEmpty,
-              let mode = data.mode(id: block.modeId) else { return }
-        let taskIDs = block.taskId.map { [$0] } ?? []
+        guard block.isTask, block.timerEnabled != false else { return }
+        let task = data.task(id: block.taskId)
+        let preset = data.mode(id: block.modeId) ?? data.mode(id: task?.modeId)
+        let mode = preset ?? data.defaultMode
+        let taskIDs = task.map { [$0.id] } ?? []
         _ = startSession(mode: mode, taskIDs: taskIDs,
                          workMins: block.workDuration, breakMins: block.breakDuration,
-                         cycles: block.cycles, blockingOverride: block.controlMode,
+                         cycles: block.cycleIndex == nil ? block.cycles : 1,
+                         blockingOverride: block.controlMode ?? (preset == nil ? quickFocusBlocking : nil),
                          sourceBlock: block, silent: true)
     }
 
@@ -1791,7 +1853,7 @@ final class ControlStore: ObservableObject {
         data.settings.setupCompleted = false
         normalize()
         saveNow(backup: true)
-        selectedTab = .tasks
+        selectedTab = .timer
         toast = "Control has been reset."
     }
 

@@ -17,7 +17,7 @@ struct RootView: View {
         ZStack {
             theme.bgPrimary.ignoresSafeArea()
 
-            if store.data.settings.setupCompleted {
+            if !store.showIntroduction {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .safeAreaInset(edge: .top, spacing: 0) {
@@ -102,6 +102,7 @@ struct RootView: View {
         .onExitCommand {
             if store.showCommandPalette { store.showCommandPalette = false }
             else if store.showSettings { store.showSettings = false }
+            else if store.showIntroduction { store.showIntroduction = false }
         }
         .onChange(of: store.showQuickCapture) { visible in
             if visible {
@@ -137,9 +138,9 @@ struct RootView: View {
         case .planner:
             PlannerView()
         case .modes:
-            ModesView(onBack: { store.selectedTab = .tasks }, onSelectMode: { mode in
-                store.launcherModeID = mode.id
-                store.selectedTab = .tasks
+            ModesView(onBack: { store.selectedTab = .timer }, onSelectMode: { mode in
+                store.data.settings.defaultModeId = mode.id
+                store.selectedTab = .timer
             })
         case .history:
             HistoryView(onBack: { store.selectedTab = .tasks })
@@ -173,7 +174,7 @@ private struct ControlHeader: View {
 
     private var navigationPill: some View {
         ControlSegmentedPill(
-            options: [AppTab.tasks, .timer, .planner, .modes, .notes, .history],
+            options: [AppTab.timer, .tasks, .planner, .notes, .history],
             selection: $store.selectedTab,
             accessibilityTitle: "Control navigation",
             reducedMotion: store.data.settings.reducedMotion,

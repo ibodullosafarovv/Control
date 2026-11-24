@@ -9,10 +9,9 @@ interface GuideOptions {
   data: ControlAppData;
   dataRef: React.RefObject<ControlAppData>;
   setActiveTab: React.Dispatch<React.SetStateAction<NavTab>>;
-  setSelectedLauncherModeId: React.Dispatch<React.SetStateAction<string>>;
 }
 
-export function useOnboardingGuide({ data, dataRef, setActiveTab, setSelectedLauncherModeId }: GuideOptions) {
+export function useOnboardingGuide({ data, dataRef, setActiveTab }: GuideOptions) {
   const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
   const [step, setStep] = useState<OnboardingGuideStep | null>(null);
   const [initialModeIds, setInitialModeIds] = useState<string[]>([]);
@@ -34,7 +33,6 @@ export function useOnboardingGuide({ data, dataRef, setActiveTab, setSelectedLau
   const advance = useCallback(() => {
     setStep((current) => {
       if (current === 'modes') {
-        if (progress.createdMode) setSelectedLauncherModeId(progress.createdMode.id);
         setActiveTab('tasks');
         return 'tasks';
       }
@@ -44,7 +42,7 @@ export function useOnboardingGuide({ data, dataRef, setActiveTab, setSelectedLau
       }
       return null;
     });
-  }, [progress.createdMode, setActiveTab, setSelectedLauncherModeId]);
+  }, [setActiveTab]);
 
   const celebrate = useCallback((finale = false) => {
     if (!data.settings.reducedMotion) {

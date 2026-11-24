@@ -176,7 +176,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
           }}
         >
           <Sparkles className="w-3.5 h-3.5 group-hover:scale-125 transition-transform" />
-          <span>Return Home [Enter]</span>
+          <span>Back to Focus</span>
           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
         </button>
 

@@ -21,7 +21,6 @@ import { useModeViewPref } from './useModeViewPref';
 interface TasksViewProps {
   tasks: TaskItem[];
   taskNavigation?: { taskId: string } | null;
-  notesPanel: React.ReactNode;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
   sessions?: ControlSession[];
@@ -33,12 +32,10 @@ interface TasksViewProps {
   onReorderTasks: (reordered: TaskItem[]) => void;
   onClearCompletedTasks: () => void;
   onStartControlWithTask: (task: TaskItem, modeOverride?: StudyMode) => void;
-  onStartStandaloneSession: (mode: StudyMode, selectedTaskIds: string[], cycles?: number) => void;
   /** True while auth/blocking is starting; prevents duplicate start flows. */
   isStartingSession?: boolean;
   onOpenPlanner?: (taskId?: string) => void;
   preferredModeId?: string;
-  userName?: string;
   theme: ThemeId;
   onObsidianSynced?: (at: string) => void;
 }
@@ -46,7 +43,6 @@ interface TasksViewProps {
 export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
   taskNavigation,
-  notesPanel,
   modes,
   modeFolders,
   sessions,
@@ -57,11 +53,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onReorderTasks,
   onClearCompletedTasks,
   onStartControlWithTask,
-  onStartStandaloneSession,
   isStartingSession = false,
   onOpenPlanner,
   preferredModeId,
-  userName,
   theme,
   obsidianConfig,
   onObsidianSynced,
@@ -130,14 +124,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [pendingTaskBreakMinutes, setPendingTaskBreakMinutes] = useState<number>(DEFAULT_BREAK_MINUTES);
 
   // Mode change modal for existing task
-  const [taskForModeChange, setTaskForModeChange] = useState<TaskItem | null>(null);
 
   const selectedMode = modes.find((m) => m.id === selectedModeId) || modes[0];
 
   // Folder-grouped mode ordering for the pickers (flat key order untouched).
   const folderNameById = new Map((modeFolders || []).map((f) => [f.id, f.name]));
   const showFolderLabels = (modeFolders?.length || 0) > 0;
-  const orderedModes = groupModesByFolder(modes, modeFolders || []).flatMap((g) => g.modes);
+  const presetGroups = groupModesByFolder(modes, modeFolders || []);
+  const orderedModes = presetGroups.flatMap((group) => group.modes);
   const modeGroupLabel = (folderId?: string) =>
     showFolderLabels ? (folderId ? folderNameById.get(folderId) || 'Ungrouped' : 'Ungrouped') : '';
   const modePickerEntries: Array<{ label: string | null; m: StudyMode; idx: number }> = (() => {
@@ -154,6 +148,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newTitle.trim()) return;
+    onAddTask(newTitle.trim(), preferredModeId);
+    setNewTitle('');
+  };
+
+  const openTaskOptions = () => {
     if (!newTitle.trim()) return;
     setPendingTaskTitle(newTitle.trim());
     setModalSelectedModeId(selectedModeId);
@@ -376,30 +376,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
     ? { boxShadow: `inset 0 ${dropTarget.after ? '-3px' : '3px'} 0 ${currentTheme.accent}` }
     : undefined;
 
-  // ── Time-based greeting ─────────────────────────────────────────────────────
-  const getGreeting = () => {
-    const h = new Date().getHours();
-    if (h >= 5 && h < 12) return 'Good morning';
-    if (h >= 12 && h < 17) return 'Good afternoon';
-    if (h >= 17 && h < 22) return 'Good evening';
-    return 'Night owl mode';
-  };
-  const dateStr = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  });
-
-  const firstName = userName?.trim().split(/\s+/)[0];
-  const greeting = getGreeting();
-
   return (
     <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
-      <div className="control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-6xl mx-auto w-full min-w-0 space-y-6">
+      <div className="control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-3xl mx-auto w-full min-w-0 space-y-6">
         <header className="task-hero">
           <div className="task-hero-copy">
-            <p className="control-eyebrow">{dateStr}</p>
-            <h1 className="task-hero-title">{firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}</h1>
+            <h1 className="task-hero-title">Tasks</h1>
             <p className="task-hero-summary">
               {todayMins} of {goalMinutes} min focused today
             </p>
@@ -411,8 +393,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           </div>
         </header>
 
-        <div className="task-dashboard">
-          <div className="task-queue">
+        <div className="task-queue">
             <form onSubmit={handleCreate} data-onboarding-target="task-creator" className="task-composer">
               <input
                 type="text"
@@ -422,15 +403,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 aria-label="New task"
                 className="task-composer-input"
               />
-              <select
-                value={selectedMode.id}
-                onChange={(e) => setSelectedModeId(e.target.value)}
-                aria-label="Default mode for new tasks"
-                title={`Default mode: ${selectedMode.name}`}
-                className="task-mode-picker"
-              >
-                {modes.map((mode) => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
-              </select>
+              <button type="button" className="control-quiet-button" onClick={openTaskOptions}
+                disabled={!newTitle.trim()}>
+                Options
+              </button>
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
                 <Plus size={15} aria-hidden="true" />
                 Add Task
@@ -588,10 +564,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       <div className="task-row-actions">
 
                         <button
-                          onClick={() => {
-                            const targetMode = task.modeId ? modes.find((m) => m.id === task.modeId) || selectedMode : selectedMode;
-                            onStartStandaloneSession(targetMode, [task.id]);
-                          }}
+                          onClick={() => onStartControlWithTask(task)}
                           disabled={isStartingSession}
                           className="task-start-button"
                           aria-label={`Start focus on ${stripDateSuffix(task.title)}`}
@@ -614,29 +587,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
                             )}
                             <button type="button" className="control-quiet-button" onClick={() => { setEditingTask(task); setEditTitle(stripDateSuffix(task.title)); setEditEstimate(task.estimateMinutes?.toString() || ''); setEditTargetCount(task.targetCount?.toString() || ''); }}>Edit task</button>
-                            {task.modeId && (() => {
-                              const tMode = modes.find((m) => m.id === task.modeId);
-                              if (!tMode) return null;
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setTaskForModeChange(task);
-                                  }}
-                                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-mono border transition-all hover:scale-105 cursor-pointer shrink-0"
-                                  style={{
-                                    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-                                    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
-                                    color: tMode.color || currentTheme.accent,
-                                  }}
-                                  title="Assigned mode (click to switch)"
-                                >
-                                  <DynamicIcon name={tMode.icon || 'Shield'} className="w-2.5 h-2.5" />
-                                  <span>{tMode.name}</span>
-                                </button>
-                              );
-                            })()}
+                            <label className="task-preset-field">
+                              Preset
+                              <select value={modes.some((mode) => mode.id === task.modeId) ? task.modeId : ''}
+                                onChange={(event) => onUpdateTask({ ...task, modeId: event.target.value || undefined }, task)}>
+                                <option value="">Focus default</option>
+                                {presetGroups.filter((group) => group.modes.length > 0).map((group) => (
+                                  <optgroup key={group.folder?.id ?? ''} label={group.folder?.name ?? 'Ungrouped'}>
+                                    {group.modes.map((mode) => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
+                                  </optgroup>
+                                ))}
+                              </select>
+                            </label>
                             {typeof task.cycles === 'number' && task.cycles > 1 && (
                               <span
                                 className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono shrink-0 text-sky-400"
@@ -744,13 +706,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </div>
               </details>
             )}
-          </div>
-          {notesPanel && <aside className="task-dashboard-notes" aria-label="Recent notes">{notesPanel}</aside>}
         </div>
       </div>
 
       {/* =========================================================================
-          MODE SELECTION MODAL ON TASK CREATION (Triggered on Enter)
+          OPTIONAL TASK SETTINGS
           ========================================================================= */}
       {isModeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
@@ -776,7 +736,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   <span 
                     className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500"
                   >
-                    SELECT CONTROL MODE
+                    TASK OPTIONS
                   </span>
                 </div>
                 <h2 
@@ -1057,107 +1017,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </div>
       )}
 
-      {/* =========================================================================
-          TASK MODE REASSIGNMENT MODAL (Triggered when clicking a task's mode badge)
-          ========================================================================= */}
-      {taskForModeChange && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-          <div 
-            onClick={() => setTaskForModeChange(null)} 
-            className="absolute inset-0 bg-transparent transition-opacity animate-in fade-in duration-200" 
-          />
-
-          <div
-            className="relative w-full max-w-md p-6 rounded-3xl border shadow-2xl z-10 space-y-4 animate-modal-in"
-            style={{
-              backgroundColor: isDark ? '#0f111c' : '#ffffff',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500">
-                  CHANGE MODE
-                </span>
-                <h3 className="text-sm font-bold truncate max-w-[280px]" style={{ color: currentTheme.textPrimary }}>
-                  {taskForModeChange.title}
-                </h3>
-              </div>
-              <button
-                onClick={() => setTaskForModeChange(null)}
-                className="p-1 hover:opacity-70 cursor-pointer"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-              {(() => {
-                let prevLabel: string | null = null;
-                return orderedModes.map((m) => {
-                  const label = modeGroupLabel(m.folderId);
-                  const showLabel = showFolderLabels && label !== prevLabel;
-                  prevLabel = label;
-                  const isSelected = (taskForModeChange.modeId || selectedModeId) === m.id;
-                  return (
-                    <React.Fragment key={m.id}>
-                      {showLabel && (
-                        <div
-                          className="text-[10px] font-mono font-bold uppercase tracking-widest pt-1.5"
-                          style={{ color: currentTheme.textMuted }}
-                        >
-                          {label}
-                        </div>
-                      )}                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      onUpdateTask({ ...taskForModeChange, modeId: m.id }, taskForModeChange);
-                      setTaskForModeChange(null);
-                    }}
-                    className={`w-full p-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer border ${
-                      isSelected
-                        ? isDark
-                          ? 'bg-sky-500/15 border-sky-400 text-sky-400'
-                          : 'bg-sky-50 border-sky-500 text-sky-900'
-                        : 'liquid-glass border hover:scale-[1.01]'
-                    }`}
-                    style={{
-                      borderColor: isSelected ? undefined : isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-                    }}
-                  >
-                    <div className="flex items-center space-x-2.5">
-                      <span
-                        className="p-1.5 rounded-xl"
-                        style={{ backgroundColor: `${m.color || '#38bdf8'}20`, color: m.color || '#38bdf8' }}
-                      >
-                        <DynamicIcon name={m.icon || 'Shield'} className="w-4 h-4" />
-                      </span>
-                      <div>
-                        <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-                          {m.name}
-                        </span>
-                        <span className="text-[11px] font-mono opacity-70" style={{ color: currentTheme.textSecondary }}>
-                          {modeGroupLabel(m.folderId) || 'Ungrouped'} · {m.blocklist.length + (m.blockedApps?.length || 0)} blocked
-                        </span>
-                      </div>
-                    </div>
-
-                    {isSelected && (
-                      <span className="w-5 h-5 rounded-full bg-sky-500 text-white flex items-center justify-center">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </span>
-                    )}
-                    </button>
-                    </React.Fragment>
-                  );
-                });
-              })()}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

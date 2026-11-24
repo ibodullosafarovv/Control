@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CheckSquare, Timer, Calendar, Sliders, Settings, Search, StickyNote, BarChart3 } from 'lucide-react';
+import { CheckSquare, Timer, Calendar, Settings, Search, StickyNote, BarChart3 } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
@@ -16,10 +16,9 @@ interface HeaderProps {
 }
 
 const navigation = [
+  { id: 'timer', label: 'Focus', icon: Timer },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-  { id: 'timer', label: 'Timer', icon: Timer },
   { id: 'planner', label: 'Planner', icon: Calendar },
-  { id: 'modes', label: 'Modes', icon: Sliders },
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'history', label: 'Stats', icon: BarChart3 },
 ] as const;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
-  Coffee, ArrowLeft, Maximize2, Minimize2, Check, Sparkles, ChevronDown, ChevronUp, AppWindow
+  ArrowLeft, Maximize2, Minimize2, Check, Sparkles, ChevronDown, ChevronUp
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
@@ -667,6 +667,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     }
   };
 
+  const blockingRequested = settings.blockingEnabled && sessionState.blockingOverride !== false &&
+    !sessionState.isChillMode && sessionState.blockingStrategy !== 'none';
+  const selfControl = sessionState.blockingStrategy === 'selfcontrol';
+  const canAdjustBlocking = settings.blockingEnabled && !sessionState.isChillMode &&
+    sessionState.blockingStrategy !== 'none' && !selfControl;
+
+  const canAdjustDuration = !scheduledEndAt && !(selfControl && (blockingRequested || blockingActive));
+  const adjustPhase = (seconds: number) => {
+    const duration = sessionState.phaseDurationSeconds + seconds;
+    if (!canAdjustDuration || calculateSecondsLeft() + seconds <= 0 || duration > 1440 * 60) return;
+    onUpdateSessionState({ ...sessionState, phaseDurationSeconds: duration });
+  };
+
   return (
     <div className="session-workspace relative flex-1 flex flex-col justify-between items-center px-6 py-6 max-w-5xl mx-auto w-full select-none overflow-y-auto">
       {/* 1. Top Bar Controls */}
@@ -736,7 +749,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           {sessionState.isPaused
             ? 'Paused'
             : sessionState.phase === 'work'
-            ? 'Control period'
+            ? 'Focusing'
             : sessionState.phase === 'chill' || sessionState.isChillMode
             ? 'Chill mode'
             : 'Rest break'}
@@ -767,7 +780,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           </button>
         </div>
 
-        <div className="task-target w-full p-5 space-y-3">
+        <div className={sessionTasks.length === 0 && !showTaskList ? 'w-full max-w-sm' : 'task-target w-full p-5 space-y-3'}>
+          {sessionTasks.length > 0 && <>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-bold flex items-center space-x-1.5">
               <Sparkles className="w-3.5 h-3.5 text-sky-500" />
@@ -827,7 +841,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               </button>
             </div>
           )}
-          {modes && modes.length > 0 && (
+          </>}
+          {showTaskList && modes && modes.length > 0 && (
             <div className="text-[11px] font-mono flex items-center gap-2" style={{ color: currentTheme.textSecondary }}>
               <span>Next cycles</span>
               <select
@@ -851,14 +866,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               color: currentTheme.textSecondary 
             }}
           >
-            <span>
-              {completedSessionTasks.length} of {sessionTasks.length} completed
-            </span>
+            <span>{sessionTasks.length > 0 && `${completedSessionTasks.length} of ${sessionTasks.length} completed`}</span>
             <button
               onClick={() => setShowTaskList(!showTaskList)}
               className="text-sky-500 hover:underline flex items-center space-x-1 cursor-pointer"
             >
-              <span>{showTaskList ? 'Hide queue' : 'Queue'}</span>
+              <span>{showTaskList ? 'Hide queue' : sessionTasks.length === 0 ? 'Add a task' : 'Queue'}</span>
               {showTaskList ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -974,52 +987,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {/* Priority 3: Distraction Shield Status Badge */}
-        <div className="flex flex-col items-center space-y-2">
-          {blockingActive ? (
-            <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-semibold shadow-[0_0_12px_rgba(52,211,153,0.2)]">
-              <Shield className="w-3.5 h-3.5" />
-              <span>Shield on · {sessionState.blocklist.length} sites</span>
-            </div>
-          ) : sessionState.isChillMode ? (
-            <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-semibold">
-              <Coffee className="w-3.5 h-3.5" />
-              <span>Shield off</span>
-            </div>
-          ) : sessionState.phase !== 'work' ? (
-            <div
-              className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full liquid-glass text-xs font-semibold"
-              style={{ color: currentTheme.textSecondary }}
-            >
-              <Coffee className="w-3.5 h-3.5" />
-              <span>{sessionState.allowBreakWebsites === false ? 'Shield on during break' : 'Shield paused during break'}</span>
-            </div>
-          ) : (
-            <div 
-              className="inline-flex items-center space-x-1.5 text-xs font-medium"
-              style={{ color: currentTheme.textMuted }}
-            >
-              <ShieldOff className="w-3.5 h-3.5" />
-              <span>Shield Inactive</span>
-            </div>
-          )}
+        {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
 
-          {blockingActive && (sessionState.blockedApps || []).length > 0 && (
-            <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 text-[11px] font-semibold">
-              <AppWindow className="w-3.5 h-3.5" />
-              <span>App lock · {(sessionState.blockedApps || []).length} apps</span>
-            </div>
-          )}
-
-          {blockingError && (
-            <div
-              className="max-w-md text-center text-[10px] font-medium text-amber-500/90 px-3"
-              title={blockingError}
-            >
-              {blockingError}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* 3. Bottom Controls */}
@@ -1067,19 +1036,21 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           </button>
         </div>
 
-        {/* Minimal Monospace Shortcut Hints */}
-        <div 
-          className="flex items-center space-x-3 text-[11px] font-mono"
-          style={{ color: currentTheme.textMuted }}
-        >
-          <span>[Space] Pause</span>
-          <span>·</span>
-          <span>[N] Next</span>
-          <span>·</span>
-          <span>[F] Complete</span>
-          <span>·</span>
-          <span>[Esc] Exit</span>
+        <div className="focus-options" title={scheduledEndAt ? "This session follows the planner’s end time" : undefined}>
+          <button type="button" aria-label="Remove 5 minutes from this phase"
+            disabled={!canAdjustDuration || secondsLeft <= 300}
+            onClick={() => adjustPhase(-300)}>−5 min</button>
+          <button type="button" aria-label="Add 5 minutes to this phase"
+            disabled={!canAdjustDuration || sessionState.phaseDurationSeconds + 300 > 1440 * 60}
+            onClick={() => adjustPhase(300)}>+5 min</button>
+          <button type="button" disabled={!canAdjustBlocking} aria-pressed={blockingRequested}
+            title={selfControl ? 'SelfControl restrictions run until expiry' : undefined}
+            onClick={() => onUpdateSessionState({ ...sessionState, blockingOverride: !blockingRequested })}>
+            {blockingActive ? <Shield size={15} /> : <ShieldOff size={15} />}
+            {blockingActive ? 'Blocking active' : blockingRequested ? 'Blocking inactive' : 'Blocking off'}
+          </button>
         </div>
+
       </div>
     </div>
   );

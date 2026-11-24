@@ -67,7 +67,6 @@ struct CommandPaletteView: View {
         }
 
         for mode in store.data.modes {
-            let open = store.data.tasks.filter { !$0.completed }.sorted { $0.order < $1.order }
             result.append(PaletteItem(
                 id: "mode-\(mode.id)",
                 category: "Modes",
@@ -79,7 +78,7 @@ struct CommandPaletteView: View {
             ) {
                 close()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    _ = store.startSession(mode: mode, taskIDs: open.first.map { [$0.id] } ?? [])
+                    _ = store.startSession(mode: mode)
                 }
             })
         }
@@ -100,7 +99,6 @@ struct CommandPaletteView: View {
         }
 
         for task in store.data.tasks.filter({ !$0.completed }).sorted(by: { $0.order < $1.order }) {
-            let mode = store.data.modes.first ?? store.data.defaultMode
             result.append(PaletteItem(
                 id: "task-\(task.id)",
                 category: "Tasks",
@@ -112,7 +110,7 @@ struct CommandPaletteView: View {
             ) {
                 close()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    _ = store.startSession(mode: mode, taskIDs: [task.id])
+                    store.startTask(task)
                 }
             })
         }
@@ -385,7 +383,7 @@ struct CommandPaletteView: View {
         let task = store.addTask(title)
         close()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            _ = store.startSession(mode: store.data.modes.first ?? store.data.defaultMode, taskIDs: [task.id])
+            store.startTask(task)
         }
     }
 }

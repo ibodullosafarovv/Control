@@ -549,7 +549,7 @@ export interface TasksMdReadResult {
 export interface UserSettings {
   todayPriority?: { date: string; taskId: string };
   userName?: string;
-  /** false on fresh installs until the first-run setup wizard completes. */
+  /** Legacy first-run marker. */
   setupCompleted?: boolean;
   theme: ThemeId;
   soundEnabled: boolean;
@@ -558,6 +558,8 @@ export interface UserSettings {
   autoStartBreaks: boolean;
   autoStartWork: boolean;
   defaultModeId: string;
+  quickFocusMinutes?: number;
+  quickFocusBlocking?: boolean;
   blockingEnabled: boolean;
   blockingStrategy: BlockingStrategy;
   /** Daily control target in minutes. Powers the goal ring and goal-based streak. */

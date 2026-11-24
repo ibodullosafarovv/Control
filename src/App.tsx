@@ -10,6 +10,7 @@ import {
   DayPlan,
   ActiveSessionState,
   TaskItem,
+  ScheduleBlock,
   PurposeSessionRequest,
   CompanionCommand,
 } from './types';
@@ -39,7 +40,7 @@ import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkM
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
-import appIcon from './assets/icon-dark.png';
+import { FocusLauncher } from './components/FocusLauncher';
 
 // Secondary workspaces are intentionally loaded on demand. The timer and task
 // launcher remain immediately available, while planner/analytics integrations
@@ -54,24 +55,26 @@ const WorkspaceLoading = () => (
   <div className="flex-1 grid place-items-center text-sm text-slate-400">Loading workspace…</div>
 );
 
+function resolveMode(data: ControlAppData): StudyMode {
+  return data.modes.find((mode) => mode.id === data.settings.defaultModeId) ??
+    data.modes[0] ?? INITIAL_APP_DATA.modes[0];
+}
+
+function scheduleOverrides(block: ScheduleBlock) {
+  return {
+    workMins: block.workDuration,
+    breakMins: block.breakDuration,
+    cycles: block.cycleIndex != null ? 1 : block.cycles,
+    blockingOverride: block.controlMode,
+    sourceBlock: { id: block.id, date: block.date },
+  };
+}
+
 export const App: React.FC = () => {
   const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
   const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [introReady, setIntroReady] = useState(false);
-  const [introFinished, setIntroFinished] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setIntroReady(true), 950);
-    return () => window.clearTimeout(timer);
-  }, []);
-  const reduceIntroMotion = data.settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  useEffect(() => {
-    if (!isLoaded || (!introReady && !reduceIntroMotion)) return;
-    const timer = window.setTimeout(() => setIntroFinished(true), reduceIntroMotion ? 0 : 320);
-    return () => window.clearTimeout(timer);
-  }, [isLoaded, introReady, reduceIntroMotion]);
-  // Default to tasks powerhouse view
-  const [activeTab, setActiveTab] = useState<NavTab>('tasks');
+  const [activeTab, setActiveTab] = useState<NavTab>('timer');
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'appearance' | 'obsidian' | 'calendar' | null>(null);
@@ -86,7 +89,6 @@ export const App: React.FC = () => {
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [completedSessionSummary, setCompletedSessionSummary] = useState<ControlSession | null>(null);
-  const [selectedLauncherModeId, setSelectedLauncherModeId] = useState<string>('mode-deep-work');
   const [isStartingSession, setIsStartingSession] = useState<boolean>(false);
   const activeSessionRef = useRef<ActiveSessionState | null>(null);
   const startInFlightRef = useRef(false);
@@ -101,21 +103,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const stored = await storage.loadData();
+      let stored = await storage.loadData();
       if (cancelled) return;
-      console.log(
-        stored.settings.setupCompleted === false
-          ? '[Setup] First-run wizard will be shown'
-          : '[Setup] First-run wizard skipped (existing user data)'
-      );
+      if (stored.settings.setupCompleted === false) {
+        stored = { ...stored, settings: { ...stored.settings, setupCompleted: true,
+          quickFocusBlocking: stored.settings.quickFocusBlocking ?? false } };
+        void storage.saveData(stored);
+      }
       dataRef.current = stored;
       setData(stored);
       plannerMd.setVaultPath(stored.settings.obsidian?.vaultPath || '');
-      setSelectedLauncherModeId(
-        stored.modes.some((m) => m.id === stored.settings.defaultModeId)
-          ? stored.settings.defaultModeId
-          : stored.modes[0]?.id || 'mode-deep-work'
-      );
+
 
       // Check if there is an active session from persistence
       if (stored.activeSession) {
@@ -217,7 +215,7 @@ export const App: React.FC = () => {
     start: startOnboardingGuide,
     advance: advanceOnboardingGuide,
     finish: finishOnboardingGuide,
-  } = useOnboardingGuide({ data, dataRef, setActiveTab, setSelectedLauncherModeId });
+  } = useOnboardingGuide({ data, dataRef, setActiveTab });
 
   const {
     blockingActive: sessionBlockingActive,
@@ -867,14 +865,13 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const api = window.controlAPI;
-    if (!introFinished || !api?.onSpazioRequest) return;
+    if (!isLoaded || !api?.onSpazioRequest) return;
     const handleRequest = async ({ deadline, request }: SpazioDispatch): Promise<SpazioReply> => {
       const expired = () => Date.now() >= deadline;
       const timeout = 'The request expired. Refresh before retrying.';
       if (expired()) return spazioFailure(timeout);
       const current = dataRef.current;
       if (request.action === 'list' || request.action === 'candidates') return spazioTaskList(current, request);
-      if (current.settings.setupCompleted === false) return spazioFailure('Finish Control setup before using project tasks.');
 
       if (request.action === 'open' || request.action === 'focus') {
         const task = request.taskId ? current.tasks.find(item =>
@@ -936,7 +933,7 @@ export const App: React.FC = () => {
     });
     void api.spazioReady().catch(() => undefined);
     return unsubscribe;
-  }, [commitSpazioData, introFinished, syncToObsidianIfEnabled]);
+  }, [commitSpazioData, isLoaded, syncToObsidianIfEnabled]);
 
   // Purpose hands Control an exact Mode ID. No duration, blocklist, or mode
   // profile crosses the app boundary, so Modes stay the single source of truth.
@@ -1011,18 +1008,9 @@ export const App: React.FC = () => {
         // Pre-approved by the schedule → silent start (no long-session prompt),
         // linked to the block's task so cycles credit it and "cycle x of z"
         // keeps counting across sittings. Blocking arms via the normal path.
-        const started = await startSessionRef.current(
-          mode,
-          block.taskId ? [block.taskId] : [],
-          {
-            workMins: block.workDuration,
-            breakMins: block.breakDuration,
-            cycles: block.cycleIndex != null ? 1 : block.cycles,
-            blockingOverride: block.controlMode,
-            silent: true,
-            sourceBlock: { id: block.id, date: block.date },
-          }
-        );
+        const started = await startSessionRef.current(mode, block.taskId ? [block.taskId] : [], {
+          ...scheduleOverrides(block), silent: true,
+        });
         if (!started) return { success: true, started: false, reason: 'session-active' };
         autoExecRef.current = { blockId: block.id, date: block.date };
         const blocking = lastBlockingOutcome.current;
@@ -1141,12 +1129,7 @@ export const App: React.FC = () => {
         const mode = data.modes.find((m) => m.id === block.modeId);
         if (!mode) continue;
         const started = await startSessionRef.current(mode, block.taskId ? [block.taskId] : [], {
-          workMins: block.workDuration,
-          breakMins: block.breakDuration,
-          cycles: block.cycleIndex != null ? 1 : block.cycles,
-          blockingOverride: block.controlMode,
-          silent: true,
-          sourceBlock: { id: block.id, date: block.date },
+          ...scheduleOverrides(block), silent: true,
         });
         if (started) autoExecRef.current = { blockId: block.id, date: block.date };
         break; // one start per tick, same as the main-process policy
@@ -1541,34 +1524,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  if (!introFinished) {
-    return (
-      <div
-        className={`opening-screen${isLoaded && introReady ? ' is-leaving' : ''}${reduceIntroMotion ? ' is-reduced-motion' : ''}`}
-        role="status"
-        aria-label="Starting Control"
-      >
-        <div className="opening-content" aria-hidden="true">
-          <div className="opening-mark"><img src={appIcon} alt="" /></div>
-          <div className="opening-name">Control</div>
-          <div className="opening-line"><span /></div>
-        </div>
-      </div>
-    );
-  }
-
-  // First-run setup: fresh installs have no name yet — ask before entering.
-  if (data.settings.setupCompleted === false) {
-    return (
-      <SetupWizard
-        theme={theme}
-        onComplete={(name) => {
-          handleSaveSettings({ ...data.settings, userName: name, setupCompleted: true });
-          startOnboardingGuide();
-        }}
-      />
-    );
-  }
+  if (!isLoaded) return <WorkspaceLoading />;
 
   if (isIntroductionOpen) {
     return (
@@ -1586,6 +1542,18 @@ export const App: React.FC = () => {
       />
     );
   }
+
+  const focusMode = resolveMode(data);
+  const focusMinutes = resolveTaskWorkMinutes(null, data.settings.quickFocusMinutes, focusMode.workDuration);
+  const focusBlocking = data.settings.quickFocusBlocking ?? data.settings.blockingEnabled;
+
+  const startTask = (task: TaskItem, presetOverride?: StudyMode) => {
+    const preset = presetOverride ?? data.modes.find((mode) => mode.id === task.modeId);
+    void handleStartSession(preset ?? focusMode, [task.id], preset ? undefined : {
+      workMins: task.workMinutes ?? focusMinutes,
+      blockingOverride: focusBlocking,
+    });
+  };
 
   const notesViewProps = {
     notes: data.notes || [],
@@ -1632,11 +1600,6 @@ export const App: React.FC = () => {
           <TasksView
             tasks={data.tasks}
             taskNavigation={taskNavigation}
-            notesPanel={
-              <Suspense fallback={null}>
-                <NotesView {...notesViewProps} onOpenAll={() => setActiveTab('notes')} />
-              </Suspense>
-            }
             modes={data.modes}
             modeFolders={data.modeFolders}
             sessions={data.sessions}
@@ -1646,47 +1609,10 @@ export const App: React.FC = () => {
             onDeleteTask={handleDeleteTask}
             onReorderTasks={handleReorderTasks}
             onClearCompletedTasks={handleClearCompletedTasks}
-            onStartControlWithTask={(task, modeOverride) => {
-              const mode =
-                modeOverride ||
-                (task.modeId ? data.modes.find((m) => m.id === task.modeId) : null) ||
-                data.modes.find((m) => m.id === selectedLauncherModeId) ||
-                data.modes[0];
-              // B-17: one click on a task with per-task cycles silently
-              // resolves to a multi-hour session (per-task choice wins).
-              // Above an hour of wall time, ask first.
-              const previewCycles = resolveSessionCycles({
-                tasks: data.tasks,
-                taskIds: [task.id],
-                modeCycles: mode.cycles ?? DEFAULT_CYCLES,
-              });
-              const wall = sessionWallMinutes(
-                resolveTaskWorkMinutes(task, undefined, mode.workDuration),
-                resolveTaskBreakMinutes(task, undefined, mode.breakDuration),
-                previewCycles
-              );
-              if (wall > LONG_SESSION_CONFIRM_WALL_MINS) {
-                const hours = Math.floor(wall / 60);
-                const mins = wall % 60;
-                const wallStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-                const done = task.cyclesCompleted || 0;
-                const msg =
-                  done > 0 && task.cycles
-                    ? `"${task.title}" — ${done}/${task.cycles} cycles done, ${previewCycles} left (~${wallStr} wall time with breaks).\n\nContinue where you left off?`
-                    : `"${task.title}" is set to ${previewCycles} control blocks (~${wallStr} wall time with breaks).\n\nStart a ${wallStr} session?`;
-                if (!confirm(msg)) {
-                  return;
-                }
-              }
-              handleStartSession(mode, [task.id]);
-            }}
-            onStartStandaloneSession={(mode, taskIds, cycles) => {
-              handleStartSession(mode, taskIds, cycles !== undefined ? { cycles } : undefined);
-            }}
+            onStartControlWithTask={startTask}
             isStartingSession={isStartingSession}
             onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); setActiveTab('planner'); }}
             preferredModeId={onboardingGuideStep === 'tasks' ? onboardingCreatedMode?.id : undefined}
-            userName={data.settings.userName}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1714,7 +1640,6 @@ export const App: React.FC = () => {
               onSwitchModeForRemaining={(modeId) => {
                 const m = data.modes.find((x) => x.id === modeId);
                 if (!m || !activeSessionRef.current) return;
-                if (!confirm(`Switch remaining cycles to ${m.name}? Current cycle keeps its timer.`)) return;
                 handleUpdateSessionState({
                   ...activeSessionRef.current,
                   modeId: m.id,
@@ -1749,7 +1674,9 @@ export const App: React.FC = () => {
                 if (!activeSession.sourceBlockId || !activeSession.sourceBlockDate) return undefined;
                 const block = data.plans[activeSession.sourceBlockDate]?.blocks.find((b) => b.id === activeSession.sourceBlockId);
                 if (!block) return undefined;
-                const end = new Date(`${activeSession.sourceBlockDate}T${block.endTime}:00`).getTime();
+                const auto = autoExecRef.current;
+                if (auto?.blockId !== block.id || auto.date !== block.date) return undefined;
+                const end = new Date(`${block.date}T${block.endTime}:00`).getTime();
                 return Number.isFinite(end) ? end : undefined;
               })()}
             />
@@ -1763,7 +1690,7 @@ export const App: React.FC = () => {
               session={completedSessionSummary}
               onReturnToLauncher={() => {
                 setCompletedSessionSummary(null);
-                setActiveTab('tasks');
+                setActiveTab('timer');
               }}
               onViewHistory={() => {
                 setCompletedSessionSummary(null);
@@ -1776,28 +1703,19 @@ export const App: React.FC = () => {
               theme={theme}
             />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-5 text-center">
-              <div className="task-queue-empty text-left w-full max-w-sm">
-                <h2
-                  className="text-xl font-semibold"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  No active session
-                </h2>
-                <p
-                  className="mb-3 text-[13px] font-normal"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  Pick a task or choose a mode to start.
-                </p>
-                <button
-                  onClick={() => setActiveTab('tasks')}
-                  className="task-primary-button justify-self-start"
-                >
-                  Open Tasks
-                </button>
-              </div>
-            </div>
+            <FocusLauncher
+              minutes={focusMinutes}
+              blocking={focusBlocking}
+              blockingAvailable={data.settings.blockingEnabled && focusMode.blockingStrategy !== 'none'}
+              preset={focusMode.name}
+              starting={isStartingSession}
+              onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
+              onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
+              onStart={() => void handleStartSession(focusMode, [], {
+                workMins: focusMinutes, cycles: 1, blockingOverride: focusBlocking, silent: true,
+              })}
+              onOpenPresets={() => setActiveTab('modes')}
+            />
           ))}
 
         {/* Tab 4: Day Planner & Smart Calendar */}
@@ -1813,18 +1731,13 @@ export const App: React.FC = () => {
             plans={data.plans}
             tasks={data.tasks}
             onSavePlan={handleSavePlan}
-            onStartBlockInTimer={(mode, block) => {
-              // A block that IS one cycle of a task starts that task's next
-              // cycle: linked so it credits task progress and shows
-              // "cycle x of z", and marked done when the cycle finishes.
-              handleStartSession(mode, block.taskId ? [block.taskId] : [], {
-                workMins: block.workDuration,
-                breakMins: block.breakDuration,
-                cycles: block.cycleIndex != null ? 1 : block.cycles,
-                // Per-session Control preference from schedule templates.
-                // Undefined = follow the mode's own blocking rules.
-                blockingOverride: block.controlMode,
-                sourceBlock: { id: block.id, date: block.date },
+            onStartBlockInTimer={(block) => {
+              const task = data.tasks.find((item) => item.id === block.taskId);
+              const preset = data.modes.find((mode) => mode.id === block.modeId) ??
+                data.modes.find((mode) => mode.id === task?.modeId);
+              void handleStartSession(preset ?? focusMode, task ? [task.id] : [], {
+                ...scheduleOverrides(block),
+                blockingOverride: block.controlMode ?? (preset ? undefined : focusBlocking),
               });
             }}
             onBackToLauncher={() => setActiveTab('tasks')}
@@ -1852,10 +1765,10 @@ export const App: React.FC = () => {
             onSaveFolders={handleSaveModeFolders}
             onSaveModesAndFolders={handleSaveModesAndFolders}
             onSelectMode={(id) => {
-              setSelectedLauncherModeId(id);
-              setActiveTab('tasks');
+              handleSaveSettings({ ...dataRef.current.settings, defaultModeId: id });
+              setActiveTab('timer');
             }}
-            onBackToLauncher={() => setActiveTab('tasks')}
+            onBackToLauncher={() => setActiveTab('timer')}
             theme={theme}
           />
         )}
@@ -1933,6 +1846,7 @@ export const App: React.FC = () => {
         theme={theme}
         onChangeTheme={(theme) => handleSaveSettings({ ...data.settings, theme })}
         onStartSession={handleStartSession}
+        onStartTask={startTask}
         onAddTask={handleAddTask}
       />
 

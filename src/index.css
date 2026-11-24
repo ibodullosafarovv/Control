@@ -1,20 +1,5 @@
 @import "tailwindcss";
 
-/* A quiet, short brand reveal while the main workspace loads. */
-.opening-screen { position:fixed; inset:0; display:grid; place-items:center; overflow:hidden; background:radial-gradient(ellipse at 50% 44%,#20242b 0%,#131519 48%,#101114 100%); color:#f1f1ef; transition:opacity 320ms ease; }
-.opening-screen.is-leaving { opacity:0; }
-.opening-content { display:flex; flex-direction:column; align-items:center; transform:translateY(-5px); }
-.opening-mark { width:86px; height:86px; border-radius:23px; box-shadow:0 14px 44px rgba(0,0,0,.3); animation:openingMark 700ms cubic-bezier(.16,1,.3,1) both; }
-.opening-mark img { display:block; width:100%; height:100%; border-radius:inherit; }
-.opening-name { margin-top:21px; font-size:19px; font-weight:800; letter-spacing:-.035em; animation:openingText 650ms 120ms cubic-bezier(.16,1,.3,1) both; }
-.opening-line { width:42px; height:2px; margin-top:17px; overflow:hidden; border-radius:2px; background:rgba(255,255,255,.1); animation:openingText 500ms 200ms both; }
-.opening-line span { display:block; width:100%; height:100%; border-radius:inherit; background:#a8bbc6; transform-origin:left; animation:openingLine 950ms cubic-bezier(.2,.65,.25,1) both; }
-@keyframes openingMark { from { opacity:0; transform:translateY(12px) scale(.9); } to { opacity:1; transform:translateY(0) scale(1); } }
-@keyframes openingText { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
-@keyframes openingLine { from { transform:scaleX(0); } to { transform:scaleX(1); } }
-.opening-screen.is-reduced-motion, .opening-screen.is-reduced-motion * { animation:none; transition:none; }
-@media (prefers-reduced-motion:reduce) { .opening-screen, .opening-screen * { animation:none; transition:none; } }
-
 /* First-run introduction */
 .setup-shell { display:grid; place-items:center; isolation:isolate; padding:28px; }
 .setup-grid { position:absolute; inset:0; z-index:-3; opacity:.32; background-image:linear-gradient(rgba(127,127,127,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(127,127,127,.08) 1px,transparent 1px); background-size:44px 44px; mask-image:linear-gradient(to bottom,black,transparent 85%); }
@@ -281,10 +266,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--control-space-4);
-  padding: var(--control-space-6);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius-panel);
-  background: color-mix(in srgb, var(--control-tasks-navigation-accent) 22%, var(--control-surface));
+  padding: var(--control-space-2) 0;
 }
 
 .task-hero-copy {
@@ -310,19 +292,7 @@
   font-weight: 500;
 }
 
-.task-dashboard {
-  display: grid;
-  align-items: start;
-  gap: var(--control-space-6);
-}
-
-@media (min-width: 1080px) {
-  .task-dashboard { grid-template-columns: minmax(0, 1fr) 280px; }
-}
-
 .task-queue { display: grid; gap: var(--control-space-4); min-width: 0; }
-.task-dashboard-notes { min-width: 0; }
-.task-dashboard-notes ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 
 .control-notes-panel {
   border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
@@ -531,15 +501,12 @@
 
 .task-mode-option[aria-pressed="true"] { border-color: var(--control-accent); }
 
-.control-dial {
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--control-accent) 6%, var(--control-surface));
-}
+.control-dial { border: 0; background: transparent; }
 
 .control-display {
-  font-weight: 800;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
+  letter-spacing: -0.065em;
   line-height: 1;
 }
 
@@ -1058,3 +1025,103 @@
 .control-integration-tabs { display:flex; gap:8px; flex-wrap:wrap; }
 .control-integration-tabs button { padding:8px 12px; border:1px solid var(--control-border); border-radius:10px; color:var(--control-secondary); font-size:13px; cursor:pointer; }
 .control-integration-tabs button:is([aria-current], [aria-pressed="true"]) { background:var(--control-accent); color:var(--control-on-accent); }
+
+.focus-launcher {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding-inline: 24px;
+}
+
+.focus-launcher-content {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 28px 0 44px;
+}
+
+.focus-launcher h1 {
+  margin: 0;
+  color: var(--control-secondary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.focus-launcher-time {
+  font-size: clamp(76px, 13vw, 124px);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.075em;
+  line-height: 1.1;
+  margin: 0.03em 0 0.18em;
+}
+
+.focus-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 176px;
+  padding: 13px 22px;
+  border-radius: 12px;
+  color: var(--control-on-accent);
+  background: var(--control-accent);
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.focus-start:hover:not(:disabled) { background: var(--control-accent-hover); }
+
+.focus-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.focus-options > :is(button, select),
+.focus-preset-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: var(--control-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.focus-options > :is(button, select):hover:not(:disabled),
+.focus-preset-link:hover {
+  background: color-mix(in srgb, var(--control-secondary) 10%, transparent);
+}
+
+.focus-preset-link { margin-top: 5px; }
+.focus-options :disabled, .focus-start:disabled { opacity: 0.65; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-start { transition: none; }
+}
+
+.focus-blocking-error { color: #b7791f; font-size: 12px; }
+
+
+.task-preset-field {
+  display: grid;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--control-secondary);
+  font-size: 12px;
+}
+
+.task-preset-field select {
+  max-width: 100%;
+  color: inherit;
+  background: var(--control-surface);
+}

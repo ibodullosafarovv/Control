@@ -219,6 +219,8 @@ export const userSettings = shape<T.UserSettings>({
   autoStartBreaks: bool,
   autoStartWork: bool,
   defaultModeId: str,
+  quickFocusMinutes: optional(integer(1, 1440)),
+  quickFocusBlocking: optional(bool),
   blockingEnabled: bool,
   blockingStrategy,
   dailyGoalMinutes: num,

@@ -46,7 +46,7 @@ private struct ActiveSessionPanel: View {
     private var phaseEyebrow: String {
         guard let session else { return "Idle" }
         if session.isPaused { return "Paused" }
-        if session.isWork { return "Control period" }
+        if session.isWork { return "Focusing" }
         if session.isChill { return "Chill mode" }
         return "Rest break"
     }
@@ -94,11 +94,18 @@ private struct ActiveSessionPanel: View {
             ScrollView {
                 VStack(spacing: 22) {
                     topBar
-                    VStack(spacing: 20) { hero; taskCard }
-                        .frame(maxWidth: 672)
-                    shieldRow
+                    VStack(spacing: 12) {
+                        hero
+                        if !sessionTasks.isEmpty || showQueue {
+                            taskCard
+                        } else {
+                            Button("Add a task") { showQueue = true }
+                                .buttonStyle(QuietButtonStyle())
+                        }
+                    }
+                    .frame(maxWidth: 672)
                     controls
-                    shortcutHints
+                    sessionOptions
                 }
                 .padding(.horizontal, 28)
                 .padding(.vertical, 22)
@@ -197,7 +204,7 @@ private struct ActiveSessionPanel: View {
 
             VStack(spacing: 16) {
             Text(Format.clock(store.remainingSeconds))
-                .font(.system(size: 112, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 112, weight: .medium).monospacedDigit())
                 .foregroundStyle(session?.isPaused == true ? theme.textSecondary : theme.textPrimary)
                 .contentTransition(.numericText())
                 .animation(.easeOut(duration: 0.12), value: store.remainingSeconds)
@@ -222,10 +229,6 @@ private struct ActiveSessionPanel: View {
             .buttonStyle(.plain).help(store.sessionAudioMuted ? "Unmute cues [M]" : "Mute cues [M]")
             }
             .padding(.vertical, 20).frame(maxWidth: .infinity)
-            .background(theme.accent.opacity(0.06))
-            .background(theme.bgCard)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.border))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
@@ -286,7 +289,7 @@ private struct ActiveSessionPanel: View {
                         .foregroundStyle(theme.accent)
                     }
                 }
-            } else {
+            } else if !sessionTasks.isEmpty {
                 HStack(spacing: 7) {
                     Image(systemName: "checkmark.circle")
                         .foregroundStyle(theme.success)
@@ -296,9 +299,9 @@ private struct ActiveSessionPanel: View {
                 }
             }
 
-            if !store.data.modes.isEmpty {
+            if showQueue, !store.data.modes.isEmpty {
                 HStack(spacing: 8) {
-                    Text("Next cycles")
+                    Text("Session preset")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(theme.textMuted)
                     Picker("", selection: Binding(
@@ -452,59 +455,28 @@ private struct ActiveSessionPanel: View {
         }
     }
 
-    private var shieldRow: some View {
+    private var sessionOptions: some View {
         VStack(spacing: 7) {
-            if store.blockingStatus.active {
-                HStack(spacing: 6) {
-                    Image(systemName: "shield.lefthalf.filled")
-                    Text("Shield on · \(session?.blocklist.count ?? 0) sites")
+            HStack(spacing: 8) {
+                Button("−5 min") { store.adjustActivePhase(by: -300) }
+                    .accessibilityLabel("Remove 5 minutes from this phase")
+                    .disabled(!store.canAdjustActiveDuration || store.remainingSeconds <= 300)
+                Button("+5 min") { store.adjustActivePhase(by: 300) }
+                    .accessibilityLabel("Add 5 minutes to this phase")
+                    .disabled(!store.canAdjustActiveDuration || (session?.phaseDurationSeconds ?? 0) + 300 > 1440 * 60)
+                Button { store.toggleActiveBlocking() } label: {
+                    Label(store.blockingStatus.active ? "Blocking active" : store.activeBlockingRequested ? "Blocking inactive" : "Blocking off",
+                          systemImage: store.blockingStatus.active ? "shield.fill" : "shield.slash")
                 }
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(theme.success)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(theme.success.opacity(0.12))
-                .clipShape(Capsule())
-            } else if session?.isChillMode == true {
-                HStack(spacing: 6) {
-                    Image(systemName: "cup.and.saucer")
-                    Text("Shield off · chill mode")
-                }
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(theme.danger)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(theme.danger.opacity(0.12))
-                .clipShape(Capsule())
-            } else if session?.isBreak == true {
-                HStack(spacing: 6) {
-                    Image(systemName: "cup.and.saucer")
-                    Text(session?.allowBreakWebsites == false ? "Shield on during break" : "Shield paused during break")
-                }
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(theme.bgSecondary.opacity(0.6))
-                .clipShape(Capsule())
+                .disabled(!store.canAdjustActiveBlocking)
+                .help(store.blockingStatus.irreversible ? "SelfControl restrictions run until expiry" : "Toggle blocking for this session")
             }
-
-            if store.blockingStatus.active, let session, !session.blockedApps.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "app.badge")
-                    Text("App lock · \(session.blockedApps.count) apps")
-                }
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(theme.danger)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(theme.danger.opacity(0.1))
-                .clipShape(Capsule())
-            }
+            .buttonStyle(QuietButtonStyle())
+            .controlSize(.small)
 
             if let error = store.blockingStatus.error {
                 Text(error)
-                    .font(.system(size: 9.5))
+                    .font(.system(size: 12))
                     .foregroundStyle(theme.warning)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
@@ -543,23 +515,9 @@ private struct ActiveSessionPanel: View {
                 .help(cycleInFlight ? "Finish the current cycle first." : "Finish the session early")
             }
 
-            HStack(spacing: 10) {
-                Text("[Space] Pause")
-                Text("·")
-                Text("[N] Next")
-                Text("·")
-                Text("[F] Finish")
-                Text("·")
-                Text("[Esc] Exit")
-            }
-            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-            .foregroundStyle(theme.textMuted)
+
         }
         .padding(.top, 2)
-    }
-
-    private var shortcutHints: some View {
-        EmptyView()
     }
 
     private var currentCycleLabel: String {
@@ -711,9 +669,9 @@ private struct SessionSummaryView: View {
                 HStack(spacing: 8) {
                     Button {
                         store.completedSession = nil
-                        store.selectedTab = .tasks
+                        store.selectedTab = .timer
                     } label: {
-                        Label("Return Home [Enter]", systemImage: "sparkles")
+                        Label("Back to Focus", systemImage: "timer")
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
@@ -763,37 +721,72 @@ private struct TimerLauncherView: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
 
+    private var durations: [Int] {
+        Array(Set([15, 25, 45, 60, 90, store.quickFocusMinutes])).sorted()
+    }
+
+    private var blocking: Bool { store.quickFocusCanBlock && store.quickFocusBlocking }
+
     var body: some View {
         VStack(spacing: 16) {
-            Circle()
-                .fill(Color(hex: "#0ea5e9"))
-                .frame(width: 12, height: 12)
-                .shadow(color: Color(hex: "#38bdf8").opacity(0.8), radius: 12)
-            Text("No active session")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(theme.textPrimary)
-            Text("Pick a task or choose a mode to start.")
-                .font(.system(size: 12, weight: .medium))
+            Text("Focus")
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textSecondary)
-            Button { store.selectedTab = .tasks } label: {
-                Text("Open Tasks")
-                    .font(.system(size: 12, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+
+            Text(Format.clock(store.quickFocusMinutes * 60))
+                .font(.system(size: 116, weight: .medium).monospacedDigit())
+                .tracking(-6)
+                .foregroundStyle(theme.textPrimary)
+                .accessibilityHidden(true)
+                .padding(.bottom, 14)
+
+            Button(action: store.startQuickFocus) {
+                Label("Start Focus", systemImage: "play.fill")
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(theme.accentText)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(theme.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .frame(minWidth: 176, minHeight: 46)
+                    .background(theme.accent, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.defaultAction)
+            .disabled(store.writesBlocked)
+
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Focus duration", selection: Binding(
+                        get: { store.quickFocusMinutes },
+                        set: { store.data.settings.quickFocusMinutes = $0 }
+                    )) {
+                        ForEach(durations, id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                } label: {
+                    Text("\(store.quickFocusMinutes) min")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Focus duration")
+                .accessibilityValue("\(store.quickFocusMinutes) minutes")
+
+                Button {
+                    store.data.settings.quickFocusBlocking = !store.quickFocusBlocking
+                } label: {
+                    Label(blocking ? "Blocking on" : "Blocking off",
+                          systemImage: blocking ? "shield" : "shield.slash")
+                }
+                .buttonStyle(QuietButtonStyle())
+                .disabled(!store.quickFocusCanBlock)
+                .help(store.quickFocusCanBlock ? "Toggle blocking for quick focus" : "Blocking is disabled in Settings or in the active preset")
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(theme.textSecondary)
+
+            Button("Presets") { store.selectedTab = .modes }
+                .buttonStyle(QuietButtonStyle())
+                .help("Current preset: \(store.data.defaultMode.name)")
         }
-        .padding(24)
-        .frame(width: 242)
-        .background(theme.bgCard)
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(theme.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .shadow(color: .black.opacity(theme.isDark ? 0.25 : 0.08), radius: 20, y: 8)
+        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(32)
     }
 }

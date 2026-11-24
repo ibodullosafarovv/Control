@@ -490,7 +490,10 @@ struct PlannerView: View {
             .overlay(alignment: .bottom) { resizeHandle(block, isTop: false) }
             .contextMenu {
                 Button("Edit…") { openEdit(block) }
-                if block.isTask { Button("Start") { store.startBlock(block) }; Button("Duplicate") { duplicate(block) } }
+                if block.isTask {
+                    if block.timerEnabled != false { Button("Start Focus") { store.startBlock(block) } }
+                    Button("Duplicate") { duplicate(block) }
+                }
                 Button(block.status == "completed" ? "Mark incomplete" : "Mark complete") { store.toggleBlockComplete(block) }
                 Button("Delete", role: .destructive) { store.deleteBlock(block) }
             }

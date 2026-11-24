@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Copy, Edit2, ArrowLeft, X, FolderPlus, Folder, ChevronDown, Pencil, Play, Palette, ShieldCheck } from 'lucide-react';
+import { Plus, Trash2, Copy, Edit2, ArrowLeft, X, FolderPlus, Folder, ChevronDown, Pencil, Check, Palette, ShieldCheck } from 'lucide-react';
 import { ModeFolder, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
@@ -333,10 +333,10 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
             onClick={() => onSelectMode(m.id)}
             className="px-3 py-1.5 rounded-xl font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
-            title="Use this mode"
+            title="Use this preset for Focus"
           >
-            <Play className="w-3 h-3 fill-current" />
-            <span>Use</span>
+            <Check className="w-3 h-3" />
+            <span>Use for Focus</span>
           </button>
           <button
             onClick={() => setEditingMode(m)}
@@ -412,10 +412,10 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
           onClick={() => onSelectMode(m.id)}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer"
           style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
-          title="Use this mode"
+          title="Use this preset for Focus"
         >
-          <Play className="w-3 h-3 fill-current" />
-          <span className="hidden sm:inline">Use</span>
+          <Check className="w-3 h-3" />
+          <span className="hidden sm:inline">Use for Focus</span>
         </button>
         <button
           onClick={() => setEditingMode(m)}
