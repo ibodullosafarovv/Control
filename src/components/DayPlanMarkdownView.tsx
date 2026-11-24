@@ -334,7 +334,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
   if (!vaultActive) {
     return (
       <div className="flex-1 flex items-center justify-center p-8">
-        <div className="p-8 rounded-3xl liquid-glass-elevated border max-w-md text-center space-y-4"
+        <div className="p-8 ui-radius-panel liquid-glass-elevated border max-w-md text-center space-y-4"
           style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
           <BookOpen className="w-10 h-10 mx-auto text-purple-400" />
           <h2 className="text-lg font-bold" style={{ color: currentTheme.textPrimary }}>
@@ -346,7 +346,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
           {onOpenSettings && (
             <button
               onClick={onOpenSettings}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-md cursor-pointer transition-all active:scale-95"
+              className="px-5 py-2.5 ui-radius-control text-xs font-bold text-white shadow-md cursor-pointer transition-all active:scale-95"
               style={{ backgroundColor: '#007aff' }}
             >
               Open Settings
@@ -400,7 +400,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
         <div className="flex items-center space-x-2 shrink-0">
           <button
             onClick={() => plannerMd.readDay(date).then(setPlan)}
-            className="p-2 rounded-xl liquid-glass border hover:bg-white/10 transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border hover:bg-white/10 transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Reload from disk"
           >
@@ -410,7 +410,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
           {plan?.exists && (
             <button
               onClick={handleOpenDayFile}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl liquid-glass border text-xs font-semibold transition-all hover:bg-purple-500/15 active:scale-95 cursor-pointer text-purple-400"
+              className="flex items-center space-x-1.5 px-3 py-1.5 ui-radius-control liquid-glass border text-xs font-semibold transition-all hover:bg-purple-500/15 active:scale-95 cursor-pointer text-purple-400"
               title="Open this day file in Obsidian"
             >
               <FolderOpen className="w-3.5 h-3.5" />
@@ -420,7 +420,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
 
           <button
             onClick={() => setIsManagerOpen(true)}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl liquid-glass border text-xs font-semibold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
+            className="flex items-center space-x-1.5 px-3 py-1.5 ui-radius-control liquid-glass border text-xs font-semibold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textPrimary }}
           >
             <LayoutTemplate className="w-3.5 h-3.5 text-amber-400" />
@@ -429,7 +429,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
 
           <button
             onClick={() => openApplyModal()}
-            className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white shadow-md transition-all hover:brightness-110 active:scale-95 cursor-pointer"
+            className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control text-xs font-bold text-white shadow-md transition-all hover:brightness-110 active:scale-95 cursor-pointer"
             style={{ backgroundColor: '#007aff' }}
           >
             <Wand2 className="w-3.5 h-3.5" />
@@ -468,7 +468,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
           )}
 
           {!isLoading && plan && !plan.exists && (
-            <div className="p-10 rounded-3xl liquid-glass border text-center space-y-4"
+            <div className="p-10 ui-radius-panel liquid-glass border text-center space-y-4"
               style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
               <Sparkles className="w-8 h-8 mx-auto text-amber-400" />
               <h3 className="text-base font-bold" style={{ color: currentTheme.textPrimary }}>
@@ -480,7 +480,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               </p>
               <button
                 onClick={() => openApplyModal()}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-md cursor-pointer transition-all active:scale-95"
+                className="px-5 py-2.5 ui-radius-control text-xs font-bold text-white shadow-md cursor-pointer transition-all active:scale-95"
                 style={{ backgroundColor: '#007aff' }}
               >
                 Apply a Template
@@ -489,7 +489,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
           )}
 
           {plan?.exists && totalTasks === 0 && (
-            <div className="p-8 rounded-3xl liquid-glass border text-center text-xs font-medium"
+            <div className="p-8 ui-radius-panel liquid-glass border text-center text-xs font-medium"
               style={{ color: currentTheme.textMuted, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
               This day file has no checklist tasks yet. Add <span className="font-mono">- [ ] Task</span>{' '}
               lines in Obsidian, or apply a template.
@@ -515,7 +515,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                   return (
                     <div
                       key={task.index}
-                      className="group p-3 rounded-2xl liquid-glass-card border flex items-center space-x-3 transition-all"
+                      className="group p-3 ui-radius-panel liquid-glass-card border flex items-center space-x-3 transition-all"
                       style={{
                         opacity: task.completed ? 0.6 : 1,
                         borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)',
@@ -524,7 +524,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                       <button
                         onClick={() => handleToggleTask(task.index, !task.completed)}
                         disabled={isPending}
-                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                        className={`w-5 h-5 ui-radius-control border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
                           task.completed ? 'bg-emerald-500 border-emerald-500' : ''
                         }`}
                         style={{
@@ -568,7 +568,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
 
                       {task.durationMinutes !== undefined && (
                         <span
-                          className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold shrink-0"
+                          className="px-2 py-0.5 ui-radius-control text-[10px] font-mono font-bold shrink-0"
                           style={{
                             backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.1)',
                             color: '#38bdf8',
@@ -591,7 +591,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
           <div onClick={() => setIsApplyModalOpen(false)} className="absolute inset-0 bg-transparent" />
           <div
-            className="relative w-full max-w-lg p-6 rounded-3xl border shadow-2xl z-10 space-y-4 animate-modal-in max-h-[85vh] flex flex-col"
+            className="relative w-full max-w-lg p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in max-h-[85vh] flex flex-col"
             style={{
               backgroundColor: isDark ? '#0e111a' : '#ffffff',
               borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)',
@@ -600,7 +600,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b shrink-0"
               style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}>
               <div className="flex items-center space-x-2">
-                <div className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <div className="w-6 h-6 ui-radius-control bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
                   <Wand2 className="w-3.5 h-3.5" />
                 </div>
                 <h2 className="text-sm font-bold" style={{ color: currentTheme.textPrimary }}>
@@ -632,7 +632,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                       t.variables.forEach((v) => (defaults[v] = variableValues[v] || ''));
                       setVariableValues(defaults);
                     }}
-                    className={`w-full p-3.5 rounded-2xl text-left border transition-all cursor-pointer flex items-center justify-between ${
+                    className={`w-full p-3.5 ui-radius-control text-left border transition-all cursor-pointer flex items-center justify-between ${
                       isSelected ? 'bg-sky-500/15 border-sky-400/60 shadow-sm' : 'liquid-glass hover:bg-white/5'
                     }`}
                     style={{ borderColor: isSelected ? undefined : isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }}
@@ -663,7 +663,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
 
               {/* Variable inputs */}
               {selectedTemplate && selectedTemplate.variables.length > 0 && (
-                <div className="p-4 rounded-2xl border space-y-3"
+                <div className="p-4 ui-radius-control border space-y-3"
                   style={{
                     backgroundColor: isDark ? 'rgba(139,92,246,0.06)' : 'rgba(139,92,246,0.04)',
                     borderColor: isDark ? 'rgba(139,92,246,0.2)' : 'rgba(139,92,246,0.15)',
@@ -682,7 +682,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                         value={variableValues[v] || ''}
                         onChange={(e) => setVariableValues((prev) => ({ ...prev, [v]: e.target.value }))}
                         placeholder={`Enter ${v.replace(/_/g, ' ')}…`}
-                        className="w-full px-3 py-2 rounded-xl liquid-glass-input border text-xs font-semibold outline-none"
+                        className="w-full px-3 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                         style={{ color: currentTheme.textPrimary }}
                       />
                     </div>
@@ -691,7 +691,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               )}
 
               {plan?.exists && selectedTemplate && (
-                <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-500 flex items-center space-x-2">
+                <div className="px-3 py-2 ui-radius-control bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-500 flex items-center space-x-2">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>A day plan already exists for {heading} — applying will replace it.</span>
                 </div>
@@ -702,7 +702,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}>
               <button
                 onClick={() => setIsApplyModalOpen(false)}
-                className="px-4 py-2 rounded-xl liquid-glass border text-xs font-semibold hover:bg-white/10 cursor-pointer"
+                className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold hover:bg-white/10 cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
               >
                 Cancel
@@ -710,7 +710,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               <button
                 onClick={handleApplyTemplate}
                 disabled={!selectedTemplate}
-                className="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition-all hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+                className="px-5 py-2 ui-radius-control text-xs font-bold text-white shadow-md transition-all hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
                 style={{ backgroundColor: '#007aff' }}
               >
                 Apply to {heading}
@@ -725,7 +725,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
           <div onClick={() => setIsManagerOpen(false)} className="absolute inset-0 bg-transparent" />
           <div
-            className="relative w-full max-w-2xl p-6 rounded-3xl border shadow-2xl z-10 space-y-4 animate-modal-in max-h-[85vh] flex flex-col"
+            className="relative w-full max-w-2xl p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in max-h-[85vh] flex flex-col"
             style={{
               backgroundColor: isDark ? '#0e111a' : '#ffffff',
               borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)',
@@ -734,7 +734,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b shrink-0"
               style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}>
               <div className="flex items-center space-x-2">
-                <div className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <div className="w-6 h-6 ui-radius-control bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
                   <LayoutTemplate className="w-3.5 h-3.5" />
                 </div>
                 <h2 className="text-sm font-bold" style={{ color: currentTheme.textPrimary }}>
@@ -761,7 +761,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               {templates.map((t) => (
                 <div
                   key={t.name}
-                  className="p-3.5 rounded-2xl liquid-glass-card border space-y-2.5"
+                  className="p-3.5 ui-radius-panel liquid-glass-card border space-y-2.5"
                   style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -788,7 +788,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                           setIsManagerOpen(false);
                           openApplyModal(t);
                         }}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white cursor-pointer transition-all active:scale-95"
+                        className="px-2.5 py-1 ui-radius-control text-[11px] font-bold text-white cursor-pointer transition-all active:scale-95"
                         style={{ backgroundColor: '#007aff' }}
                         title="Apply to selected date"
                       >
@@ -797,7 +797,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                       <button
                         onClick={() => handleGenerateClick(t)}
                         disabled={scheduleLoading === t.name}
-                        className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+                        className="flex items-center space-x-1 px-2.5 py-1 ui-radius-control text-[11px] font-bold text-white cursor-pointer transition-all active:scale-95 disabled:opacity-50"
                         style={{ backgroundColor: '#10b981' }}
                         title="Generate timed calendar events from this template"
                       >
@@ -810,7 +810,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                       </button>
                       <button
                         onClick={() => plannerMd.openFile(t.path)}
-                        className="p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                        className="p-1.5 ui-radius-control hover:bg-white/10 transition-colors cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
                         title="Open in Obsidian"
                       >
@@ -819,7 +819,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                       <button
                         onClick={() => handleEditClick(t)}
                         disabled={editorLoading === t.name}
-                        className="p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+                        className="p-1.5 ui-radius-control hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
                         style={{ color: currentTheme.textSecondary }}
                         title="Edit template Markdown in Control"
                       >
@@ -835,7 +835,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                           setDuplicateNewName(`${t.name} copy`);
                           setConfirmDelete(null);
                         }}
-                        className="p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                        className="p-1.5 ui-radius-control hover:bg-white/10 transition-colors cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
                         title="Duplicate"
                       >
@@ -846,7 +846,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                           setConfirmDelete(confirmDelete === t.name ? null : t.name);
                           setDuplicateTarget(null);
                         }}
-                        className="p-1.5 rounded-lg hover:bg-rose-500/15 text-rose-400 transition-colors cursor-pointer"
+                        className="p-1.5 ui-radius-control hover:bg-rose-500/15 text-rose-400 transition-colors cursor-pointer"
                         title="Delete"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -863,13 +863,13 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                         onChange={(e) => setDuplicateNewName(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleDuplicate()}
                         autoFocus
-                        className="flex-1 px-3 py-1.5 rounded-xl liquid-glass-input border text-xs font-semibold outline-none"
+                        className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                         style={{ color: currentTheme.textPrimary }}
                         placeholder="New template name…"
                       />
                       <button
                         onClick={handleDuplicate}
-                        className="px-3 py-1.5 rounded-xl text-[11px] font-bold text-white cursor-pointer"
+                        className="px-3 py-1.5 ui-radius-control text-[11px] font-bold text-white cursor-pointer"
                         style={{ backgroundColor: '#007aff' }}
                       >
                         Duplicate
@@ -889,7 +889,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                         </button>
                         <button
                           onClick={() => handleDelete(t.name)}
-                          className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-[11px] font-bold text-rose-400 cursor-pointer"
+                          className="px-3 py-1.5 ui-radius-control bg-rose-500/20 border border-rose-500/40 text-[11px] font-bold text-rose-400 cursor-pointer"
                         >
                           Delete
                         </button>
@@ -900,7 +900,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               ))}
 
               {/* Create new template */}
-              <div className="p-4 rounded-2xl border space-y-2"
+              <div className="p-4 ui-radius-control border space-y-2"
                 style={{
                   backgroundColor: isDark ? 'rgba(56,189,248,0.05)' : 'rgba(56,189,248,0.04)',
                   borderColor: isDark ? 'rgba(56,189,248,0.15)' : 'rgba(56,189,248,0.12)',
@@ -914,14 +914,14 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                     value={newTemplateName}
                     onChange={(e) => setNewTemplateName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleCreateTemplate()}
-                    className="flex-1 px-3 py-2 rounded-xl liquid-glass-input border text-xs font-semibold outline-none"
+                    className="flex-1 px-3 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                     style={{ color: currentTheme.textPrimary }}
                     placeholder="e.g. SAT Grind…"
                   />
                   <button
                     onClick={handleCreateTemplate}
                     disabled={!newTemplateName.trim()}
-                    className="flex items-center space-x-1 px-3.5 py-2 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-30 transition-all active:scale-95"
+                    className="flex items-center space-x-1 px-3.5 py-2 ui-radius-control text-xs font-bold text-white cursor-pointer disabled:opacity-30 transition-all active:scale-95"
                     style={{ backgroundColor: '#007aff' }}
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -931,7 +931,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
               </div>
 
               {/* Save current day as template */}
-              <div className="p-4 rounded-2xl border space-y-2"
+              <div className="p-4 ui-radius-control border space-y-2"
                 style={{
                   backgroundColor: isDark ? 'rgba(16,185,129,0.05)' : 'rgba(16,185,129,0.04)',
                   borderColor: isDark ? 'rgba(16,185,129,0.15)' : 'rgba(16,185,129,0.12)',
@@ -948,7 +948,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                     value={saveAsName}
                     onChange={(e) => setSaveAsName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSaveDayAsTemplate()}
-                    className="flex-1 px-3 py-2 rounded-xl liquid-glass-input border text-xs font-semibold outline-none"
+                    className="flex-1 px-3 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                     style={{ color: currentTheme.textPrimary }}
                     placeholder="e.g. My Perfect SAT Day…"
                     disabled={!plan?.exists || totalTasks === 0}
@@ -956,7 +956,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                   <button
                     onClick={handleSaveDayAsTemplate}
                     disabled={!saveAsName.trim() || !plan?.exists || totalTasks === 0}
-                    className="flex items-center space-x-1 px-3.5 py-2 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-30 transition-all active:scale-95"
+                    className="flex items-center space-x-1 px-3.5 py-2 ui-radius-control text-xs font-bold text-white cursor-pointer disabled:opacity-30 transition-all active:scale-95"
                     style={{ backgroundColor: '#10b981' }}
                     title={totalTasks === 0 ? 'This day has no tasks to save' : 'Save as template'}
                   >

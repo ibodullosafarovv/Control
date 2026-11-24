@@ -71,7 +71,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
 
       {/* Modal Dialog Card */}
       <div
-        className="relative w-full max-w-md p-7 rounded-3xl border text-center animate-modal-in shadow-2xl z-10 space-y-5"
+        className="relative w-full max-w-md p-7 ui-radius-panel border text-center animate-modal-in shadow-2xl z-10 space-y-5"
         style={{
           backgroundColor: isDark ? '#0c0e16' : '#ffffff',
           borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -87,7 +87,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
         <div className="relative flex items-center justify-center w-20 h-20 mx-auto my-1">
           <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-sky-500/20 to-rose-500/20 blur-xl animate-pulse" />
           <div 
-            className="w-16 h-16 rounded-2xl liquid-glass border flex items-center justify-center shadow-lg relative z-10"
+            className="w-16 h-16 ui-radius-control liquid-glass border flex items-center justify-center shadow-lg relative z-10"
             style={{
               borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)',
             }}
@@ -117,7 +117,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
           {/* Primary Button: Stay in Flow */}
           <button
             onClick={onClose}
-            className="w-full py-3.5 px-5 rounded-2xl font-bold text-sm transition-all active:scale-[0.98] shadow-lg cursor-pointer flex items-center justify-center space-x-2 group"
+            className="w-full py-3.5 px-5 ui-radius-control font-bold text-sm transition-all active:scale-[0.98] shadow-lg cursor-pointer flex items-center justify-center space-x-2 group"
             style={{
               backgroundColor: currentTheme.accent,
               color: currentTheme.accentText,
@@ -134,7 +134,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
                 onMinimizeToTray();
                 onClose();
               }}
-              className="w-full py-3 px-5 rounded-2xl font-semibold text-xs transition-all flex items-center justify-center space-x-2 liquid-glass border hover:bg-white/10 active:scale-[0.98] cursor-pointer"
+              className="w-full py-3 px-5 ui-radius-control font-semibold text-xs transition-all flex items-center justify-center space-x-2 liquid-glass border hover:bg-white/10 active:scale-[0.98] cursor-pointer"
               style={{ color: currentTheme.textPrimary }}
             >
               <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
@@ -145,7 +145,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
           {/* Instant Exit & End Session Button — No time restriction */}
           <button
             onClick={onConfirmLeave}
-            className="w-full py-3 px-5 rounded-2xl font-semibold text-xs transition-all flex items-center justify-center space-x-2 bg-rose-500/15 border border-rose-500/35 text-rose-500 hover:bg-rose-500/25 hover:border-rose-500/50 cursor-pointer shadow-md active:scale-[0.98]"
+            className="w-full py-3 px-5 ui-radius-control font-semibold text-xs transition-all flex items-center justify-center space-x-2 bg-rose-500/15 border border-rose-500/35 text-rose-500 hover:bg-rose-500/25 hover:border-rose-500/50 cursor-pointer shadow-md active:scale-[0.98]"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>End session &amp; quit</span>

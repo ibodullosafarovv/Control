@@ -213,7 +213,7 @@
 .onboarding-progress li {
   width: 6px;
   height: 6px;
-  border-radius: 6px;
+  border-radius: var(--control-radius-control);
   background: color-mix(in srgb, var(--control-secondary) 33%, transparent);
   transition: width 260ms ease, background-color 260ms ease;
 }

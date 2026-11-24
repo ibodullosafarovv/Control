@@ -75,14 +75,14 @@ function sha256Base64Url(input: string): string {
 
 const CALLBACK_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Control — sign in</title>
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b0d14;color:#e5e7eb;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
-.card{padding:2rem 2.5rem;border-radius:1rem;background:#12151f;border:1px solid rgba(255,255,255,.1);text-align:center}
+.card{padding:2rem 2.5rem;border-radius:var(--control-radius-control);background:#12151f;border:1px solid rgba(255,255,255,.1);text-align:center}
 h1{font-size:1rem;margin:0 0 .5rem}p{font-size:.85rem;color:#9ca3af;margin:0}</style></head>
 <body><div class="card"><h1>Sign-in complete</h1><p>You can close this tab and return to Control.</p></div></body></html>`;
 
 function errorPage(title: string, detail: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Control — sign-in error</title>
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b0d14;color:#fca5a5;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
-.card{padding:2rem 2.5rem;border-radius:1rem;background:#12151f;border:1px solid rgba(252,165,165,.3);text-align:center;max-width:480px}
+.card{padding:2rem 2.5rem;border-radius:var(--control-radius-control);background:#12151f;border:1px solid rgba(252,165,165,.3);text-align:center;max-width:480px}
 h1{font-size:1rem;margin:0 0 .5rem}p{font-size:.85rem;color:#9ca3af;margin:.5rem 0 0}</style></head>
 <body><div class="card"><h1>${title}</h1><p>${detail}</p></div></body></html>`;
 }

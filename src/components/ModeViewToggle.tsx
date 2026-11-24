@@ -15,7 +15,7 @@ export const ModeViewToggle: React.FC<ModeViewToggleProps> = ({ view, onChange, 
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const btn = (active: boolean) =>
-    `p-1.5 rounded-lg transition-all cursor-pointer ${
+    `p-1.5 ui-radius-control transition-all cursor-pointer ${
       active
         ? isDark
           ? 'bg-white/15 text-white shadow-sm'
@@ -24,7 +24,7 @@ export const ModeViewToggle: React.FC<ModeViewToggleProps> = ({ view, onChange, 
     }`;
   return (
     <div
-      className="flex items-center gap-0.5 p-0.5 rounded-xl liquid-glass border"
+      className="flex items-center gap-0.5 p-0.5 ui-radius-control liquid-glass border"
       style={{ color: currentTheme.textSecondary }}
       title="Toggle grid / list view"
     >

@@ -306,7 +306,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {...dragHandlers(note.id)}
       style={dimmed(note.id)}
       onClick={() => openEdit(note)}
-      className="p-4 rounded-3xl liquid-glass-card border flex flex-col justify-between gap-3 shadow-xl transition-all cursor-grab active:cursor-grabbing min-h-[140px]"
+      className="p-4 ui-radius-panel liquid-glass-card border flex flex-col justify-between gap-3 shadow-xl transition-all cursor-grab active:cursor-grabbing min-h-[140px]"
       title="Click to edit · drag onto a folder to organize"
     >
       <p className="text-xs leading-relaxed line-clamp-4 whitespace-pre-wrap" style={{ color: currentTheme.textPrimary }}>
@@ -329,7 +329,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       key={note.id}
       {...dragHandlers(note.id)}
       style={dimmed(note.id)}
-      className="group px-4 py-2.5 rounded-2xl liquid-glass-card border flex items-center gap-3 transition-all cursor-grab active:cursor-grabbing"
+      className="group px-4 py-2.5 ui-radius-panel liquid-glass-card border flex items-center gap-3 transition-all cursor-grab active:cursor-grabbing"
       title="Drag onto a folder to organize"
     >
       <StickyNote className="w-4 h-4 shrink-0" style={{ color: currentTheme.textMuted }} />
@@ -345,7 +345,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       <span className="flex items-center shrink-0">
         <button
           onClick={() => openEdit(note)}
-          className="p-1.5 rounded-lg cursor-pointer"
+          className="p-1.5 ui-radius-control cursor-pointer"
           style={{ color: currentTheme.textSecondary }}
           title="Edit note"
         >
@@ -353,7 +353,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         </button>
         <button
           onClick={() => handleDeleteNote(note.id)}
-          className="p-1.5 rounded-lg hover:text-rose-500 cursor-pointer"
+          className="p-1.5 ui-radius-control hover:text-rose-500 cursor-pointer"
           style={{ color: currentTheme.textMuted }}
           title="Delete note"
         >
@@ -375,7 +375,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={onBackToTasks}
-            className="p-2 rounded-xl liquid-glass border transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Back to Tasks"
           >
@@ -392,7 +392,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <ModeViewToggle view={view} onChange={setView} theme={theme} />
           <button
             onClick={() => setIsCreatingFolder(true)}
-            className="flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
+            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Create a folder — optionally linked to a mode for auto-filing"
           >
@@ -401,7 +401,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           </button>
           <button
             onClick={openQuickCapture}
-            className="flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
+            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Capture from anywhere (global shortcut or tray menu)"
           >
@@ -410,7 +410,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           </button>
           <button
             onClick={openCreate}
-            className="flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl font-bold text-xs transition-all active:scale-95 shadow-md cursor-pointer"
+            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control font-bold text-xs transition-all active:scale-95 shadow-md cursor-pointer"
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
             <Plus className="w-4 h-4" />
@@ -434,7 +434,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
       {/* Inline folder creation */}
       {isCreatingFolder && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-2xl liquid-glass border">
+        <div className="flex items-center gap-2 px-4 py-3 ui-radius-control liquid-glass border">
           <Folder className="w-4 h-4 shrink-0" style={{ color: currentTheme.textSecondary }} />
           <input
             autoFocus
@@ -452,14 +452,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <button
             onClick={handleCreateFolder}
             disabled={!newFolderName.trim()}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40"
+            className="px-3 py-1.5 ui-radius-control text-xs font-bold transition-all cursor-pointer disabled:opacity-40"
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
             Add
           </button>
           <button
             onClick={() => { setIsCreatingFolder(false); setNewFolderName(''); }}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+            className="px-3 py-1.5 ui-radius-control text-xs font-semibold cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
           >
             Cancel
@@ -482,7 +482,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               <div
                 key={groupKey}
                 {...dropHandlers(groupKey, group.folder?.id)}
-                className="space-y-2 rounded-2xl transition-shadow p-1 -m-1"
+                className="space-y-2 ui-radius-control transition-shadow p-1 -m-1"
                 style={isDropTarget ? { boxShadow: `0 0 0 2px ${currentTheme.accent}` } : undefined}
                 title={showGroupHeaders ? 'Drop to move here' : undefined}
               >
@@ -499,7 +499,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       />
                       {group.folder ? (
                         <div
-                          className="p-1 rounded-lg"
+                          className="p-1 ui-radius-control"
                           style={{ backgroundColor: `${group.folder.color || (group.folder.modeId ? currentTheme.accent : currentTheme.textMuted)}1a`, color: group.folder.color || (group.folder.modeId ? currentTheme.accent : currentTheme.textMuted) }}
                         >
                           <DynamicIcon name={group.folder.icon || 'Folder'} className="w-3.5 h-3.5" />
@@ -530,7 +530,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       )}
                       {group.folder?.modeId && modeNameById.get(group.folder.modeId) && (
                         <span
-                          className="text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0"
+                          className="text-[10px] font-mono px-1.5 py-0.5 ui-radius-control shrink-0"
                           style={{
                             backgroundColor: `${modeColorById.get(group.folder.modeId) || currentTheme.accent}1a`,
                             color: modeColorById.get(group.folder.modeId) || currentTheme.accent,
@@ -552,7 +552,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           value={group.folder.modeId || ''}
                           onChange={(e) => handleLinkMode(group.folder!.id, e.target.value)}
                           onBlur={() => setLinkingFolderId(null)}
-                          className="px-2 py-1 rounded-lg liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[150px]"
+                          className="px-2 py-1 ui-radius-control liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[150px]"
                           style={{ color: currentTheme.textPrimary }}
                           title="Link a mode for auto-filing"
                         >
@@ -565,7 +565,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         <span className="flex items-center">
                           <button
                             onClick={() => setEditingFolderId(group.folder!.id)}
-                            className="p-1.5 rounded-lg cursor-pointer"
+                            className="p-1.5 ui-radius-control cursor-pointer"
                             style={{ color: currentTheme.textMuted }}
                             title="Customize folder"
                           >
@@ -574,7 +574,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           <span className="flex items-center opacity-0 group-hover/header:opacity-100 control-within:opacity-100 transition-opacity">
                             <button
                               onClick={() => setLinkingFolderId(group.folder!.id)}
-                              className="p-1.5 rounded-lg cursor-pointer"
+                              className="p-1.5 ui-radius-control cursor-pointer"
                               style={{ color: group.folder!.modeId ? currentTheme.accent : currentTheme.textMuted }}
                               title="Link a mode — its quick notes file here automatically"
                             >
@@ -585,7 +585,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                 setRenamingFolderId(group.folder!.id);
                                 setRenameValue(group.folder!.name);
                               }}
-                              className="p-1.5 rounded-lg cursor-pointer"
+                              className="p-1.5 ui-radius-control cursor-pointer"
                               style={{ color: currentTheme.textMuted }}
                               title="Rename folder"
                             >
@@ -593,7 +593,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             </button>
                             <button
                               onClick={() => handleDeleteFolder(group.folder!.id)}
-                              className="p-1.5 rounded-lg hover:text-rose-500 cursor-pointer"
+                              className="p-1.5 ui-radius-control hover:text-rose-500 cursor-pointer"
                               style={{ color: currentTheme.textMuted }}
                               title="Delete folder"
                             >
@@ -616,7 +616,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     )
                   ) : (
                     <div
-                      className="px-4 py-3 rounded-2xl border border-dashed text-xs font-mono"
+                      className="px-4 py-3 ui-radius-control border border-dashed text-xs font-mono"
                       style={{
                         borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)',
                         color: currentTheme.textMuted,
@@ -640,7 +640,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
             <div onClick={() => setEditingFolderId(null)} className="absolute inset-0 bg-transparent transition-opacity" />
             <div
-              className="relative w-full max-w-md p-6 rounded-3xl border animate-modal-in shadow-2xl z-10 space-y-5"
+              className="relative w-full max-w-md p-6 ui-radius-panel border animate-modal-in shadow-2xl z-10 space-y-5"
               style={{
                 backgroundColor: isDark ? '#0c0e16' : '#ffffff',
                 borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -655,9 +655,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-3 p-3 rounded-2xl liquid-glass border">
+              <div className="flex items-center gap-3 p-3 ui-radius-control liquid-glass border">
                 <div
-                  className="p-2 rounded-xl"
+                  className="p-2 ui-radius-control"
                   style={{ backgroundColor: `${folder.color || '#38bdf8'}1a`, color: folder.color || '#38bdf8' }}
                 >
                   <DynamicIcon name={folder.icon || 'Folder'} className="w-5 h-5" />
@@ -674,7 +674,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   type="text"
                   value={folder.name}
                   onChange={(e) => updateFolder(folder.id, { name: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none"
+                  className="w-full px-4 py-2.5 ui-radius-control liquid-glass-input text-sm outline-none"
                   style={{ color: currentTheme.textPrimary }}
                   placeholder="Folder name"
                 />
@@ -703,7 +703,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       key={icon}
                       type="button"
                       onClick={() => updateFolder(folder.id, { icon })}
-                      className={`p-2 rounded-xl border transition-all cursor-pointer ${folder.icon === icon ? 'ring-2' : 'opacity-70 hover:opacity-100'}`}
+                      className={`p-2 ui-radius-control border transition-all cursor-pointer ${folder.icon === icon ? 'ring-2' : 'opacity-70 hover:opacity-100'}`}
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)', color: folder.icon === icon ? (folder.color || currentTheme.accent) : currentTheme.textSecondary }}
                     >
                       <DynamicIcon name={icon} className="w-4 h-4" />
@@ -716,7 +716,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingFolderId(null)}
-                  className="px-5 py-2 rounded-xl font-bold text-xs"
+                  className="px-5 py-2 ui-radius-control font-bold text-xs"
                   style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
                 >
                   Done
@@ -739,7 +739,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isCreating ? 'New note' : 'Edit note'}
-        className="relative w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 rounded-3xl border animate-modal-in shadow-2xl z-10 space-y-4"
+        className="relative w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 ui-radius-panel border animate-modal-in shadow-2xl z-10 space-y-4"
         style={{
           backgroundColor: isDark ? '#0c0e16' : '#ffffff',
           borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -773,7 +773,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           }}
           placeholder="Write it down… (Markdown supported)"
           rows={10}
-          className="w-full px-4 py-3 rounded-2xl liquid-glass-input text-sm outline-none resize-y"
+          className="w-full px-4 py-3 ui-radius-control liquid-glass-input text-sm outline-none resize-y"
           style={{ color: currentTheme.textPrimary }}
         />
 
@@ -784,7 +784,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <select
             value={draftFolderId}
             onChange={(e) => setDraftFolderId(e.target.value)}
-            className="px-3 py-2 rounded-xl liquid-glass-input text-xs outline-none cursor-pointer"
+            className="px-3 py-2 ui-radius-control liquid-glass-input text-xs outline-none cursor-pointer"
             style={{ color: currentTheme.textPrimary }}
           >
             <option value="">Ungrouped</option>
@@ -796,7 +796,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           {!isCreating && (
             <button
               onClick={() => handleDeleteNote(editingNoteId)}
-              className="px-3 py-2 rounded-xl text-xs font-semibold hover:text-rose-500 cursor-pointer flex items-center gap-1.5"
+              className="px-3 py-2 ui-radius-control text-xs font-semibold hover:text-rose-500 cursor-pointer flex items-center gap-1.5"
               style={{ color: currentTheme.textMuted }}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -805,7 +805,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           )}
           <button
             onClick={closeEditor}
-            className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            className="px-4 py-2 ui-radius-control text-xs font-semibold cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
           >
             Cancel
@@ -813,7 +813,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <button
             onClick={saveEditor}
             disabled={!draftContent.trim()}
-            className="px-5 py-2 rounded-xl font-bold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
+            className="px-5 py-2 ui-radius-control font-bold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
             <Check className="w-3.5 h-3.5" />
@@ -832,7 +832,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   return (
     <>
       {onOpenAll ? (
-        <section aria-labelledby="overview-notes-heading" data-section="notes" className="control-notes-panel rounded-2xl border p-4 space-y-3">
+        <section aria-labelledby="overview-notes-heading" data-section="notes" className="control-notes-panel ui-radius-control border p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="overview-notes-heading" className="flex items-center gap-2 text-sm font-bold">
               <StickyNote size={16} aria-hidden="true" /> Notes
@@ -848,7 +848,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             <ul className="grid gap-2 sm:grid-cols-3">
               {recentNotes.map((note) => (
                 <li key={note.id} className="min-w-0">
-                  <button type="button" onClick={() => openEdit(note)} className="h-full w-full rounded-xl border border-(--control-border) p-3 text-left cursor-pointer hover:bg-(--section-accent)/10">
+                  <button type="button" onClick={() => openEdit(note)} className="h-full w-full ui-radius-control border border-(--control-border) p-3 text-left cursor-pointer hover:bg-(--section-accent)/10">
                     <span className="line-clamp-2 wrap-anywhere text-xs leading-relaxed">{notePreview(note)}</span>
                   </button>
                 </li>

@@ -347,7 +347,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const dragHandle = (task: TaskItem) => (
     <button
       type="button"
-      className="grid w-5 min-h-8 place-items-center rounded-md shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+      className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
       style={{ color: currentTheme.textMuted }}
       title="Drag to reorder; use arrow keys to move"
       aria-label={`Reorder ${stripDateSuffix(task.title)}`}
@@ -415,7 +415,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     return (
                       <div
                         key={task.id}
-                        className="p-3.5 rounded-2xl liquid-glass-card border space-y-2.5"
+                        className="p-3.5 ui-radius-panel liquid-glass-card border space-y-2.5"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <RotateCcw className="w-3.5 h-3.5 shrink-0 text-violet-500" />
@@ -434,7 +434,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           <button
                             onClick={() => onStartControlWithTask(task)}
                             disabled={isStartingSession}
-                            className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-1 shrink-0 disabled:opacity-50 disabled:cursor-wait"
+                            className="px-2.5 py-1 ui-radius-control text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-1 shrink-0 disabled:opacity-50 disabled:cursor-wait"
                             style={{
                               backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
                               color: currentTheme.textPrimary,
@@ -450,7 +450,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             <button
                               key={g.label}
                               onClick={() => gradeTask(task, g.quality)}
-                              className="flex-1 px-2 py-1.5 rounded-xl liquid-glass border text-[11px] font-bold transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                              className="flex-1 px-2 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
                               style={{ color: currentTheme.textSecondary }}
                               title={`Grade: ${g.label}`}
                             >
@@ -593,7 +593,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             </label>
                             {typeof task.cycles === 'number' && task.cycles > 1 && (
                               <span
-                                className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono shrink-0 text-sky-400"
+                                className="inline-flex items-center px-2 py-0.5 ui-radius-control text-[10px] font-mono shrink-0 text-sky-400"
                                 style={{
                                   backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.12)',
                                 }}
@@ -619,7 +619,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             )}                    {!task.review && (
                           <button
                             onClick={() => onUpdateTask(startReviewing(task, todayKey), task)}
-                            className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 ui-radius-control transition-colors cursor-pointer"
                             style={{ color: currentTheme.textMuted }}
                             title="Repeat as a review task (spaced repetition)"
                           >
@@ -629,7 +629,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
                         <button
                           onClick={() => onDeleteTask(task.id)}
-                          className="p-1.5 rounded-lg hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          className="p-1.5 ui-radius-control hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                           style={{ color: currentTheme.textMuted }}
                           title="Delete"
                         >
@@ -714,7 +714,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
           {/* Modal Container */}
           <div
-            className="relative w-full max-w-xl p-6 sm:p-7 rounded-3xl border shadow-2xl z-10 space-y-5 animate-modal-in"
+            className="relative w-full max-w-xl p-6 sm:p-7 ui-radius-panel border shadow-2xl z-10 space-y-5 animate-modal-in"
             style={{
               backgroundColor: isDark ? '#0f111c' : '#ffffff',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -740,7 +740,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </div>
               <button
                 onClick={() => setIsModeModalOpen(false)}
-                className="p-1.5 rounded-xl hover:opacity-70 transition-opacity cursor-pointer"
+                className="p-1.5 ui-radius-control hover:opacity-70 transition-opacity cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
                 title="Cancel (Esc)"
               >
@@ -750,7 +750,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
             {/* Task Title Pill */}
             <div 
-              className="px-4 py-3 rounded-2xl liquid-glass border flex items-center space-x-2.5"
+              className="px-4 py-3 ui-radius-control liquid-glass border flex items-center space-x-2.5"
               style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
             >
               <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
@@ -789,7 +789,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       key={m.id}
                       type="button"
                       onClick={() => setModalSelectedModeId(m.id)}
-                      className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer border relative group ${
+                      className={`p-3.5 ui-radius-control text-left transition-all cursor-pointer border relative group ${
                         isSelected
                           ? isDark
                             ? 'bg-sky-500/15 border-sky-400 shadow-[0_0_15px_rgba(56,189,248,0.25)] ring-1 ring-sky-400/50'
@@ -808,7 +808,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center space-x-2">
                           <span 
-                            className="p-1 rounded-lg"
+                            className="p-1 ui-radius-control"
                             style={{ 
                               backgroundColor: `${m.color || '#38bdf8'}20`, 
                               color: m.color || '#38bdf8' 
@@ -854,7 +854,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setModalSelectedModeId(m.id)}
-                        className={`w-full p-2.5 rounded-xl flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
+                        className={`w-full p-2.5 ui-radius-control flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
                           isSelected
                             ? isDark
                               ? 'bg-sky-500/15 border-sky-400'
@@ -870,7 +870,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         }}
                       >
                         <span
-                          className="p-1 rounded-lg shrink-0"
+                          className="p-1 ui-radius-control shrink-0"
                           style={{
                             backgroundColor: `${m.color || '#38bdf8'}20`,
                             color: m.color || '#38bdf8',
@@ -924,7 +924,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               ] as const).map((field) => (
                 <div
                   key={field.label}
-                  className="px-3 py-2.5 rounded-2xl liquid-glass border"
+                  className="px-3 py-2.5 ui-radius-control liquid-glass border"
                   style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
                 >
                   <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
@@ -938,7 +938,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       type="button"
                       onClick={() => field.set((c) => Math.max(field.min, c - 1))}
                       disabled={field.value <= field.min}
-                      className="w-7 h-7 rounded-xl liquid-glass border text-sm font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-30"
+                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-30"
                       style={{ color: currentTheme.textPrimary }}
                       title={`Less ${field.label.toLowerCase()}`}
                     >
@@ -957,7 +957,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       type="button"
                       onClick={() => field.set((c) => Math.min(field.max, c + 1))}
                       disabled={field.value >= field.max}
-                      className="w-7 h-7 rounded-xl liquid-glass border text-sm font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-30"
+                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-30"
                       style={{ color: currentTheme.textPrimary }}
                       title={`More ${field.label.toLowerCase()}`}
                     >
@@ -982,7 +982,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConfirmAdd('queue')}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl liquid-glass border text-xs font-semibold hover:opacity-85 transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+                  className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold hover:opacity-85 transition-all cursor-pointer flex items-center justify-center space-x-1.5"
                   style={{ color: currentTheme.textPrimary }}
                   title="Add to queue with this mode (Shift+Enter)"
                 >
@@ -993,7 +993,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConfirmAdd('start')}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl text-xs font-bold transition-all active:scale-95 shadow-lg cursor-pointer flex items-center justify-center space-x-1.5"
+                  className="flex-1 sm:flex-initial px-5 py-2.5 ui-radius-control text-xs font-bold transition-all active:scale-95 shadow-lg cursor-pointer flex items-center justify-center space-x-1.5"
                   style={{
                     backgroundColor: currentTheme.accent,
                     color: currentTheme.accentText,

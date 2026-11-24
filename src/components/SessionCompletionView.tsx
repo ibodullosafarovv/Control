@@ -67,7 +67,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
   return (
     <div className="flex-1 flex flex-col justify-center items-center p-8 sm:p-12 max-w-2xl mx-auto w-full select-none text-center">
       {/* Icon Badge */}
-      <div className="w-16 h-16 rounded-3xl liquid-glass-elevated border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-6 shadow-[0_0_30px_rgba(52,211,153,0.3)]">
+      <div className="w-16 h-16 ui-radius-panel liquid-glass-elevated border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-6 shadow-[0_0_30px_rgba(52,211,153,0.3)]">
         <CheckCircle2 className="w-8 h-8" />
       </div>
 
@@ -87,7 +87,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
       </p>
 
       {/* Clean Liquid Glass Stat Card */}
-      <div className="w-full max-w-md liquid-glass-elevated border rounded-3xl p-6 space-y-4 mb-8 text-left shadow-2xl">
+      <div className="w-full max-w-md liquid-glass-elevated border ui-radius-panel p-6 space-y-4 mb-8 text-left shadow-2xl">
         {/* Minutes Controlled */}
         <div 
           className="flex items-center justify-between border-b pb-3"
@@ -169,7 +169,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
       <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-md">
         <button
           onClick={onReturnToLauncher}
-          className="w-full flex items-center justify-center space-x-2 py-3.5 px-6 rounded-2xl text-xs font-bold transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer group"
+          className="w-full flex items-center justify-center space-x-2 py-3.5 px-6 ui-radius-control text-xs font-bold transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer group"
           style={{
             backgroundColor: currentTheme.accent,
             color: currentTheme.accentText,
@@ -182,7 +182,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
 
         <button
           onClick={onViewTasks}
-          className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-2xl text-xs font-bold liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
           style={{ color: currentTheme.textPrimary }}
         >
           <ListTodo className="w-3.5 h-3.5" />
@@ -191,7 +191,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
 
         <button
           onClick={onViewHistory}
-          className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-2xl text-xs font-bold liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
           style={{ color: currentTheme.textPrimary }}
         >
           <BarChart3 className="w-3.5 h-3.5" />

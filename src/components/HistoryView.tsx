@@ -210,7 +210,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={onBackToTasks}
-            className="p-2 rounded-xl liquid-glass border transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Back to Tasks"
           >
@@ -249,13 +249,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           const next = Number.isFinite(value) ? Math.min(720, Math.max(15, value)) : goalMinutes;
           e.target.value = String(next);
           if (next !== goalMinutes) onChangeDailyGoal(next);
-        }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-20 px-2 py-1 rounded-lg liquid-glass-input" style={{ color: currentTheme.textPrimary }} /> minutes
+        }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-20 px-2 py-1 ui-radius-control liquid-glass-input" style={{ color: currentTheme.textPrimary }} /> minutes
       </label>
       <FocusHeatmap sessions={sessions} theme={theme} goalMinutes={goalMinutes} />
       {/* 4 Top Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Today */}
-        <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
+        <div className="p-5 ui-radius-panel liquid-glass-card border space-y-1 shadow-lg">
           <span 
             className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
@@ -287,7 +287,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         {/* 7 Days */}
-        <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
+        <div className="p-5 ui-radius-panel liquid-glass-card border space-y-1 shadow-lg">
           <span 
             className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
@@ -300,7 +300,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         {/* Total All Time */}
-        <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
+        <div className="p-5 ui-radius-panel liquid-glass-card border space-y-1 shadow-lg">
           <span 
             className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
@@ -319,7 +319,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         {/* Day Streak */}
-        <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
+        <div className="p-5 ui-radius-panel liquid-glass-card border space-y-1 shadow-lg">
           <span 
             className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
@@ -341,7 +341,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       {/* Weekly Review Digest */}
       {validSessions.length > 0 && (
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <Calendar className="w-4 h-4 text-violet-500" />
@@ -384,7 +384,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               { label: 'Best day', value: digest.bestDay ? `${digest.bestDay.name.split(' ')[0]} · ${formatHoursMins(digest.bestDay.minutes)}` : '—' },
               { label: 'Top mode', value: digest.topMode ? `${digest.topMode.name} · ${formatHoursMins(digest.topMode.minutes)}` : '—' },
             ].map((stat) => (
-              <div key={stat.label} className="p-3 rounded-2xl liquid-glass-card border space-y-0.5">
+              <div key={stat.label} className="p-3 ui-radius-panel liquid-glass-card border space-y-0.5">
                 <span
                   className="text-[10px] uppercase tracking-wider font-semibold block"
                   style={{ color: currentTheme.textSecondary }}
@@ -406,7 +406,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       {/* Control Insights */}
       {insights.length > 0 && (
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="flex items-center space-x-2">
             <Sparkles className="w-4 h-4 text-sky-500" />
             <span 
@@ -419,7 +419,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {insights.map((insight, i) => (
-              <div key={i} className="p-4 rounded-2xl liquid-glass-card border space-y-1">
+              <div key={i} className="p-4 ui-radius-panel liquid-glass-card border space-y-1">
                 <span className={`font-bold text-xs block ${insight.accent}`}>
                   {insight.title}
                 </span>
@@ -436,7 +436,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       )}
 
       {/* App Activity (automatic time tracking) */}
-      <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+      <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
         <div className="flex items-center space-x-2">
           <MonitorSmartphone className="w-4 h-4 text-sky-500" />
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
@@ -504,7 +504,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* Distraction Autopsy */}
-      <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+      <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
         <div className="flex items-center space-x-2">
           <ShieldAlert className="w-4 h-4 text-rose-500" />
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
@@ -534,7 +534,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   '';
                 const targetId = blockTargets[o.name] ?? defaultModeId;
                 return (
-                  <div key={o.name} className="p-3 rounded-2xl liquid-glass-card border flex items-center gap-3">
+                  <div key={o.name} className="p-3 ui-radius-panel liquid-glass-card border flex items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <span className="text-xs font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
                         {o.name} <span className="font-mono text-rose-500">×{o.count}</span>
@@ -548,7 +548,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         <select
                           value={targetId}
                           onChange={(e) => setBlockTargets((prev) => ({ ...prev, [o.name]: e.target.value }))}
-                          className="px-2 py-1.5 rounded-lg liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[110px]"
+                          className="px-2 py-1.5 ui-radius-control liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[110px]"
                           style={{ color: currentTheme.textPrimary }}
                           title="Mode to block this app in"
                         >
@@ -564,7 +564,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               m.id === mode.id ? { ...m, blockedApps: [...(m.blockedApps || []), o.name] } : m
                             ));
                           }}
-                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
+                          className="px-2.5 py-1.5 ui-radius-control text-[11px] font-bold cursor-pointer"
                           style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
                           title={`Block ${o.name} in the selected mode`}
                         >
@@ -581,7 +581,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* Session History Log List */}
-      <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+      <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
         <span 
           className="font-bold text-sm"
           style={{ color: currentTheme.textPrimary }}
@@ -601,10 +601,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             return (
               <div
                 key={s.id}
-                className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between transition-all"
+                className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between transition-all"
               >
                 <div className="flex items-center space-x-3.5">
-                  <div className="p-2 rounded-xl liquid-glass text-sky-500">
+                  <div className="p-2 ui-radius-control liquid-glass text-sky-500">
                     <DynamicIcon name={s.modeIcon || 'Target'} className="w-4 h-4" />
                   </div>
                   <div>

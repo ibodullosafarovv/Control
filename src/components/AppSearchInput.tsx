@@ -107,7 +107,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
             }
           }}
           placeholder={placeholder}
-          className="w-full pl-9 pr-3 py-2.5 rounded-2xl liquid-glass-input text-xs outline-none"
+          className="w-full pl-9 pr-3 py-2.5 ui-radius-control liquid-glass-input text-xs outline-none"
           style={{ color: currentTheme.textPrimary }}
           autoComplete="off"
           spellCheck={false}
@@ -116,7 +116,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
 
       {isOpen && hasAny && (
         <div
-          className="absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden rounded-2xl liquid-glass-elevated border shadow-2xl motion-blur-in"
+          className="absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden ui-radius-panel liquid-glass-elevated border shadow-2xl motion-blur-in"
           style={{
             backgroundColor: currentTheme.isDark ? 'rgba(12, 14, 22, 0.96)' : 'rgba(255, 255, 255, 0.98)',
             borderColor: currentTheme.isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
@@ -152,12 +152,12 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                     <img
                       src={app.icon}
                       alt=""
-                      className="w-[18px] h-[18px] rounded-[4px] shrink-0 object-contain"
+                      className="w-[18px] h-[18px] ui-radius-control shrink-0 object-contain"
                       style={{ flexShrink: 0 }}
                     />
                   ) : (
                     <span
-                      className="w-[18px] h-[18px] rounded-[5px] flex items-center justify-center"
+                      className="w-[18px] h-[18px] ui-radius-control flex items-center justify-center"
                       style={{
                         flexShrink: 0,
                         backgroundColor: 'rgba(148,163,184,0.15)',
@@ -202,7 +202,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                   style={{ color: currentTheme.textPrimary }}
                 >
                   <span
-                    className="w-[18px] h-[18px] rounded-[5px] flex items-center justify-center shrink-0"
+                    className="w-[18px] h-[18px] ui-radius-control flex items-center justify-center shrink-0"
                     style={{ flexShrink: 0 }}
                   >
                     <BrandIcon name={domain} size={15} fallback="globe" fallbackColor="#10b981" />

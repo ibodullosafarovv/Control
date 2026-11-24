@@ -206,7 +206,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={onBackToTasks}
-            className="p-2 rounded-xl liquid-glass border transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Back to Tasks"
           >
@@ -225,7 +225,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
         <button
           onClick={fetchStatus}
           disabled={isLoading}
-          className="p-2 rounded-xl liquid-glass border transition-colors cursor-pointer"
+          className="p-2 ui-radius-control liquid-glass border transition-colors cursor-pointer"
           style={{ color: currentTheme.textSecondary }}
           title="Refresh Blocker Status"
         >
@@ -235,14 +235,14 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
 
       {/* Main Status Hero Card */}
       <div 
-        className="p-6 rounded-3xl liquid-glass-elevated border flex flex-col sm:flex-row items-center justify-between gap-6 shadow-2xl"
+        className="p-6 ui-radius-panel liquid-glass-elevated border flex flex-col sm:flex-row items-center justify-between gap-6 shadow-2xl"
         style={{
           borderColor: status.isActive || appStatus.isActive ? 'rgba(52, 211, 153, 0.4)' : isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0,0,0,0.08)',
         }}
       >
         <div className="flex items-center space-x-4">
           <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-xl"
+            className="w-14 h-14 ui-radius-control flex items-center justify-center shadow-xl"
             style={{
               backgroundColor: status.isActive || appStatus.isActive ? 'rgba(52, 211, 153, 0.15)' : 'rgba(100, 116, 139, 0.15)',
               color: status.isActive || appStatus.isActive ? '#10b981' : currentTheme.textMuted,
@@ -276,7 +276,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
             <button
               onClick={handleUnblock}
               disabled={isLoading}
-              className="px-4 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-500 hover:bg-rose-500/30 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+              className="px-4 py-2.5 ui-radius-control bg-rose-500/20 border border-rose-500/40 text-rose-500 hover:bg-rose-500/30 text-xs font-bold transition-all active:scale-95 cursor-pointer"
             >
               Disarm
             </button>
@@ -284,7 +284,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
             <button
               onClick={handleTestBlock}
               disabled={isLoading}
-              className="px-4 py-2.5 rounded-xl font-bold text-xs transition-all active:scale-95 shadow-md cursor-pointer"
+              className="px-4 py-2.5 ui-radius-control font-bold text-xs transition-all active:scale-95 shadow-md cursor-pointer"
               style={{
                 backgroundColor: currentTheme.accent,
                 color: currentTheme.accentText,
@@ -300,7 +300,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
 
       {testResult && (
         <div 
-          className="p-4 rounded-2xl liquid-glass text-xs font-semibold flex items-center space-x-2 border"
+          className="p-4 ui-radius-control liquid-glass text-xs font-semibold flex items-center space-x-2 border"
           style={{
             borderColor: 'rgba(56, 189, 248, 0.3)',
             color: currentTheme.textPrimary,
@@ -314,7 +314,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
       {/* One-time privilege helper (macOS only — Windows uses UAC per change) */}
       {!IS_WINDOWS && (
       <div
-        className="p-5 rounded-3xl liquid-glass border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        className="p-5 ui-radius-panel liquid-glass border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         style={{
           borderColor: helperStatus.ready
             ? 'rgba(52, 211, 153, 0.35)'
@@ -325,7 +325,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
       >
         <div className="flex items-center space-x-3">
           <div
-            className="p-2.5 rounded-2xl"
+            className="p-2.5 ui-radius-control"
             style={{
               backgroundColor: helperStatus.ready ? 'rgba(52, 211, 153, 0.15)' : 'rgba(245, 158, 11, 0.14)',
               color: helperStatus.ready ? '#10b981' : '#f59e0b',
@@ -357,7 +357,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
         <button
           onClick={helperStatus.ready ? handleRemoveHelper : handleInstallHelper}
           disabled={helperBusy}
-          className="px-4 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-wait shrink-0"
+          className="px-4 py-2.5 ui-radius-control text-xs font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-wait shrink-0"
           style={{
             backgroundColor: helperStatus.ready ? 'rgba(244, 63, 94, 0.14)' : 'rgba(56, 189, 248, 0.16)',
             color: helperStatus.ready ? '#f43f5e' : '#38bdf8',
@@ -376,7 +376,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
 
       {/* Saved default-mode rules. These never arm outside a Control session. */}
       <div 
-        className="p-6 rounded-3xl liquid-glass border space-y-4"
+        className="p-6 ui-radius-panel liquid-glass border space-y-4"
         style={{
           borderColor: appStatus.isActive ? 'rgba(52, 211, 153, 0.4)' : undefined,
         }}
@@ -384,7 +384,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div
-              className="p-2.5 rounded-2xl"
+              className="p-2.5 ui-radius-control"
               style={{
                 backgroundColor: appStatus.isActive ? 'rgba(52, 211, 153, 0.15)' : 'rgba(244, 63, 94, 0.12)',
                 color: appStatus.isActive ? '#10b981' : '#f43f5e',
@@ -434,7 +434,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
             {(configuredMode?.blockedApps || []).map((app) => (
               <span
                 key={app}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-mono liquid-glass border flex items-center space-x-1.5"
+              className="px-2.5 py-1.5 ui-radius-control text-xs font-mono liquid-glass border flex items-center space-x-1.5"
                 style={{ color: currentTheme.textPrimary }}
               >
                 <BrandIcon name={app} size={13} fallback="globe" fallbackColor="#f43f5e" />
@@ -475,7 +475,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
               {(configuredMode?.blocklist || []).map((d) => (
                 <span
                   key={d}
-                  className="px-2.5 py-1 rounded-lg text-xs font-mono liquid-glass border flex items-center space-x-1.5"
+                  className="px-2.5 py-1 ui-radius-control text-xs font-mono liquid-glass border flex items-center space-x-1.5"
                   style={{ color: currentTheme.textPrimary }}
                 >
                   <BrandIcon name={d} size={13} fallback="globe" fallbackColor="#10b981" />
@@ -499,7 +499,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
 
       {/* Strategy Engine Info Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-5 rounded-3xl liquid-glass border space-y-3">
+        <div className="p-5 ui-radius-panel liquid-glass border space-y-3">
           <div className="flex items-center space-x-2 text-xs font-mono font-bold uppercase tracking-wider text-sky-500">
             <Globe className="w-4 h-4" />
             <span>Website Blocking</span>
@@ -512,7 +512,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
           </p>
         </div>
 
-        <div className="p-5 rounded-3xl liquid-glass border space-y-3">
+        <div className="p-5 ui-radius-panel liquid-glass border space-y-3">
           <div className="flex items-center space-x-2 text-xs font-mono font-bold uppercase tracking-wider text-rose-500">
             <AppWindow className="w-4 h-4" />
             <span>App Blocking</span>
@@ -525,7 +525,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
           </p>
         </div>
 
-        <div className="p-5 rounded-3xl liquid-glass border space-y-3">
+        <div className="p-5 ui-radius-panel liquid-glass border space-y-3">
           <div className="flex items-center space-x-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-500">
             <Lock className="w-4 h-4" />
             <span>Clean Unblock</span>

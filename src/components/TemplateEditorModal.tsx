@@ -102,7 +102,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-transparent" onClick={() => !isSaving && onClose()} />
       <div
-        className="relative w-full max-w-4xl max-h-[90vh] flex flex-col p-6 rounded-3xl liquid-glass border space-y-4 animate-modal-in"
+        className="relative w-full max-w-4xl max-h-[90vh] flex flex-col p-6 ui-radius-panel liquid-glass border space-y-4 animate-modal-in"
         style={{ borderColor: border }}
       >
         <div className="flex items-start justify-between gap-3">
@@ -117,7 +117,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
           </div>
           <button
             onClick={() => !isSaving && onClose()}
-            className="p-1.5 rounded-xl hover:bg-white/10 cursor-pointer shrink-0"
+            className="p-1.5 ui-radius-control hover:bg-white/10 cursor-pointer shrink-0"
             style={{ color: currentTheme.textSecondary }}
             title="Close"
           >
@@ -133,12 +133,12 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
             disabled={!isNew}
             placeholder="Template name…"
             title={isNew ? 'Template file name' : 'Rename via Duplicate instead'}
-            className="flex-1 px-3 py-1.5 rounded-xl liquid-glass-input border text-xs font-bold outline-none disabled:opacity-60"
+            className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-bold outline-none disabled:opacity-60"
             style={{ color: currentTheme.textPrimary }}
           />
           <button
             onClick={insertSkeleton}
-            className="px-3 py-1.5 rounded-xl liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer whitespace-nowrap"
             style={{ color: currentTheme.textSecondary }}
             title="Append an example task skeleton"
           >
@@ -163,7 +163,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
               onChange={(e) => setContent(e.target.value)}
               spellCheck={false}
               placeholder={'{{date}} Day Plan\n\n# English 50\n\n## Time\n13:30-15:45\n\n## Blocking\nMode: {Quick}\n'}
-              className="flex-1 min-h-[280px] max-h-[46vh] overflow-y-auto px-3.5 py-3 rounded-2xl liquid-glass-input border text-xs font-mono outline-none resize-y"
+              className="flex-1 min-h-[280px] max-h-[46vh] overflow-y-auto px-3.5 py-3 ui-radius-control liquid-glass-input border text-xs font-mono outline-none resize-y"
               style={{ color: currentTheme.textPrimary }}
             />
           </div>
@@ -175,7 +175,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
               {preview.template.hasDatePlaceholder ? ' · uses {{date}}' : ''}
             </span>
             <div
-              className="flex-1 min-h-[280px] max-h-[46vh] overflow-y-auto p-3.5 rounded-2xl liquid-glass-card border space-y-2"
+              className="flex-1 min-h-[280px] max-h-[46vh] overflow-y-auto p-3.5 ui-radius-panel liquid-glass-card border space-y-2"
               style={{ borderColor: border }}
             >
               {preview.errors.length > 0 && (
@@ -200,7 +200,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
                 </p>
               )}
               {preview.template.tasks.map((t) => (
-                <div key={t.order} className="p-2.5 rounded-xl liquid-glass border">
+                <div key={t.order} className="p-2.5 ui-radius-control liquid-glass border">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold truncate" style={{ color: currentTheme.textPrimary }}>
                       <FileText className="w-3 h-3 inline mr-1 opacity-60" />
@@ -233,7 +233,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
         </div>
 
         {saveError && (
-          <div className="px-3.5 py-2 rounded-xl text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+          <div className="px-3.5 py-2 ui-radius-control text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
             {saveError}
           </div>
         )}
@@ -247,7 +247,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
             <button
               onClick={() => !isSaving && onClose()}
               disabled={isSaving}
-              className="px-4 py-2 rounded-xl liquid-glass border text-xs font-bold hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-bold hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
               style={{ color: currentTheme.textSecondary }}
             >
               Cancel
@@ -255,7 +255,7 @@ export const TemplateEditorModal: React.FC<TemplateEditorModalProps> = ({
             <button
               onClick={handleSave}
               disabled={!canSave}
-              className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all active:scale-95 shadow-md cursor-pointer disabled:opacity-50"
+              className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control text-xs font-bold text-white transition-all active:scale-95 shadow-md cursor-pointer disabled:opacity-50"
               style={{ backgroundColor: currentTheme.accent }}
             >
               <Save className="w-3.5 h-3.5" />

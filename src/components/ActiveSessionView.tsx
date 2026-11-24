@@ -804,7 +804,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               {/* Complete Task Button */}
               <button
                 onClick={handleCompleteCurrentTask}
-                className="flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/30 text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 shadow-[0_0_15px_rgba(52,211,153,0.2)]"
+                className="flex items-center space-x-2 px-4 py-2 ui-radius-control bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/30 text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 shadow-[0_0_15px_rgba(52,211,153,0.2)]"
                 title="Mark task done (Timer continues smoothly)"
               >
                 <Check className="w-4 h-4" />
@@ -839,7 +839,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             <div className="text-[11px] font-mono flex items-center gap-2" style={{ color: currentTheme.textSecondary }}>
               <span>Next cycles</span>
               <select
-                className="px-2 py-1 rounded-lg text-xs cursor-pointer"
+                className="px-2 py-1 ui-radius-control text-xs cursor-pointer"
                 value={sessionState.modeId}
                 onChange={(e) => onSwitchModeForRemaining?.(e.target.value)}
                 title="Switch mode for remaining cycles (current cycle keeps its timer)"
@@ -887,7 +887,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                           onUpdateSessionState({ ...sessionState, activeTaskId: t.id });
                         }
                       }}
-                      className={`flex items-center justify-between py-1.5 px-3 rounded-xl text-xs transition-all cursor-pointer ${
+                      className={`flex items-center justify-between py-1.5 px-3 ui-radius-control text-xs transition-all cursor-pointer ${
                         isDone
                           ? 'line-through opacity-50'
                           : isCurrent
@@ -921,13 +921,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                   value={quickTaskInput}
                   onChange={(e) => setQuickTaskInput(e.target.value)}
                   placeholder="+ Add extra task to this session..."
-                  className="flex-1 px-3 py-1.5 rounded-xl liquid-glass-input text-xs outline-none"
+                  className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input text-xs outline-none"
                   style={{ color: currentTheme.textPrimary }}
                 />
                 <button
                   type="submit"
                   disabled={!quickTaskInput.trim()}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold disabled:opacity-30 cursor-pointer"
+                  className="px-3 py-1.5 ui-radius-control text-xs font-semibold disabled:opacity-30 cursor-pointer"
                   style={{
                     backgroundColor: currentTheme.accent,
                     color: currentTheme.accentText,
@@ -949,7 +949,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                       <span>+ Add from backlog ({backlogTasks.length} available)</span>
                     </button>
                   ) : (
-                    <div className="space-y-1.5 p-2.5 rounded-xl border border-white/10 bg-black/40">
+                    <div className="space-y-1.5 p-2.5 ui-radius-control border border-white/10 bg-black/40">
                       <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400 mb-1">
                         <span>SELECT BACKLOG TASK</span>
                         <button
@@ -989,7 +989,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         <div className="session-main-controls flex items-center">
           <button
             onClick={togglePause}
-            className="flex items-center space-x-2 px-8 py-3 rounded-2xl font-bold text-sm transition-all active:scale-95 shadow-xl cursor-pointer"
+            className="flex items-center space-x-2 px-8 py-3 ui-radius-control font-bold text-sm transition-all active:scale-95 shadow-xl cursor-pointer"
             style={{
               backgroundColor: currentTheme.accent,
               color: currentTheme.accentText,
@@ -1011,7 +1011,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           {!sessionState.isChillMode && (
             <button
               onClick={handleSkipPhase}
-              className="p-3 rounded-2xl liquid-glass transition-colors cursor-pointer"
+              className="p-3 ui-radius-control liquid-glass transition-colors cursor-pointer"
               style={{ color: currentTheme.textSecondary }}
               title="Next Phase [N]"
             >
@@ -1021,7 +1021,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
           <button
             onClick={attemptFinish}
-            className={`flex items-center space-x-2 px-5 py-3 rounded-2xl liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${cycleInFlight ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${cycleInFlight ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             title={cycleLockReason || 'Finish Session Early [F]'}
           >
             <CheckCircle2 className="w-4 h-4" />

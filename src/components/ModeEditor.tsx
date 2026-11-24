@@ -107,7 +107,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
               aria-label="Mode name"
               value={editingMode.name}
               onChange={(e) => setEditingMode({ ...editingMode, name: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none"
+              className="w-full px-4 py-2.5 ui-radius-control liquid-glass-input text-sm outline-none"
               style={{ color: currentTheme.textPrimary }}
             />
           </div>
@@ -125,7 +125,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
               onChange={(e) =>
                 setEditingMode({ ...editingMode, folderId: e.target.value || undefined })
               }
-              className="w-full px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none cursor-pointer"
+              className="w-full px-4 py-2.5 ui-radius-control liquid-glass-input text-sm outline-none cursor-pointer"
               style={{ color: currentTheme.textPrimary }}
             >
               <option value="">Ungrouped</option>
@@ -161,7 +161,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                 ['websiteRestrictionMode', 'Websites'],
                 ['appRestrictionMode', 'Apps'],
               ] as const).map(([field, label]) => (
-                <label key={field} className="flex items-center justify-between gap-2 rounded-xl liquid-glass border px-3 py-2 text-xs" style={{ color: currentTheme.textPrimary }}>
+                <label key={field} className="flex items-center justify-between gap-2 ui-radius-control liquid-glass border px-3 py-2 text-xs" style={{ color: currentTheme.textPrimary }}>
                   <span>{label}</span>
                   <select
                     value={editingMode[field] || 'blocklist'}
@@ -205,7 +205,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                 {(editingMode.appRestrictionMode === 'allowlist' ? (editingMode.allowedApps || []) : (editingMode.blockedApps || [])).map((app) => (
                   <span
                     key={`app-${app}`}
-                    className="px-2.5 py-1 rounded-lg text-xs font-mono liquid-glass border flex items-center space-x-1.5"
+                    className="px-2.5 py-1 ui-radius-control text-xs font-mono liquid-glass border flex items-center space-x-1.5"
                     style={{ color: currentTheme.textPrimary }}
                   >
                     <BrandIcon name={app.split('/').pop() || app} size={13} fallback="globe" />
@@ -225,7 +225,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                 {(editingMode.websiteRestrictionMode === 'allowlist' ? (editingMode.allowlist || []) : editingMode.blocklist).map((d) => (
                   <span
                     key={`site-${d}`}
-                    className="px-2.5 py-1 rounded-lg text-xs font-mono liquid-glass border flex items-center space-x-1.5"
+                    className="px-2.5 py-1 ui-radius-control text-xs font-mono liquid-glass border flex items-center space-x-1.5"
                     style={{ color: currentTheme.textPrimary }}
                   >
                     <BrandIcon name={d} size={13} fallback="globe" fallbackColor="#10b981" />
@@ -262,7 +262,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            className="px-4 py-2 ui-radius-control text-xs font-semibold cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
           >
             Cancel

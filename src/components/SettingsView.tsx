@@ -401,7 +401,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // OAuth Client ID + secret form, shared by the disconnected panel and the
   // expired-authorization banner (stored values are never shown back).
   const clientIdForm = (
-    <div className="p-4 rounded-2xl liquid-glass-card border space-y-2.5">
+    <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2.5">
       <label className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
         OAuth Client ID
       </label>
@@ -421,13 +421,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           value={clientIdValue}
           onChange={(e) => setClientIdValue(e.target.value)}
           placeholder="xxxxxxxx.apps.googleusercontent.com"
-          className="flex-1 px-3 py-1.5 rounded-xl liquid-glass-input border text-xs font-mono outline-none"
+          className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
           style={{ color: currentTheme.textPrimary }}
         />
         <button
           onClick={handleSaveClientId}
           disabled={!clientIdValue.trim()}
-          className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+          className="px-3.5 py-1.5 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
         >
           Save
         </button>
@@ -444,7 +444,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onChange={(e) => setClientSecretValue(e.target.value)}
         placeholder={gcalClient.hasSecret ? '•••••••• (saved — enter a new one to replace)' : 'GOCSPX-…'}
         autoComplete="off"
-        className="w-full px-3 py-1.5 rounded-xl liquid-glass-input border text-xs font-mono outline-none"
+        className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
         style={{ color: currentTheme.textPrimary }}
       />
       <p className="text-[10px] opacity-70" style={{ color: currentTheme.textSecondary }}>
@@ -486,7 +486,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={onBackToTasks}
-            className="p-2 rounded-xl liquid-glass border transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             aria-label="Close settings" title="Close settings"
           >
@@ -517,7 +517,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}>Obsidian</button>
         </nav>}
         {settingsTab === 'appearance' && (
-          <fieldset className="p-6 rounded-3xl liquid-glass border">
+          <fieldset className="p-6 ui-radius-panel liquid-glass border">
             <legend className="px-2 font-bold text-sm">Color scheme</legend>
             <div className="control-integration-tabs">
               {Object.values(THEMES).map(({ id, name, isDark }) => {
@@ -538,11 +538,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </fieldset>
         )}
-        {settingsTab === 'appearance' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+        {settingsTab === 'appearance' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
           <div className="space-y-3">
             <div
-              className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
+              className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
               
             >
               <div>
@@ -569,7 +569,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div
-              className="p-4 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
+              className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
               
             >
               <div>
@@ -600,10 +600,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         }
         {settingsTab === 'integrations' && integrationTab === 'obsidian' && <>
         {/* Section 4: Obsidian Markdown Tasks Sync */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-5">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+              <div className="w-7 h-7 ui-radius-control bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
                 <FolderSync className="w-4 h-4" />
               </div>
               <div>
@@ -643,7 +643,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {obsidianConfig.enabled && (
             <div className="space-y-4 pt-2 border-t border-white/5 animate-modal-in">
               {/* Folder Picker Card */}
-              <div className="p-4 rounded-2xl liquid-glass-card border space-y-3">
+              <div className="p-4 ui-radius-panel liquid-glass-card border space-y-3">
                 <div className="flex items-center justify-between">
                   <label 
                     className="text-xs font-bold flex items-center space-x-1.5"
@@ -656,7 +656,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {obsidianConfig.vaultPath && (
                       <button
                         onClick={handleRevealObsidianFolder}
-                        className="px-2.5 py-1 rounded-lg liquid-glass border text-[11px] font-medium flex items-center space-x-1 hover:bg-white/10 cursor-pointer"
+                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-medium flex items-center space-x-1 hover:bg-white/10 cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
                         title={IS_WINDOWS ? 'Reveal in File Explorer' : 'Reveal in Finder'}
                       >
@@ -666,7 +666,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                     <button
                       onClick={handleChooseObsidianFolder}
-                      className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer flex items-center space-x-1.5"
+                      className="px-3 py-1.5 ui-radius-control bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer flex items-center space-x-1.5"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       <span>{obsidianConfig.vaultPath ? 'Change Folder...' : 'Choose Folder...'}</span>
@@ -675,7 +675,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <div 
-                  className="px-3.5 py-2.5 rounded-xl font-mono text-xs break-all border"
+                  className="px-3.5 py-2.5 ui-radius-control font-mono text-xs break-all border"
                   style={{
                     backgroundColor: isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.04)',
                     borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
@@ -699,7 +699,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={obsidianConfig.folderName || ''}
                       onChange={(e) => handleUpdateObsidian({ folderName: e.target.value })}
                       placeholder="e.g. Tasks"
-                      className="w-full px-3 py-1.5 rounded-xl liquid-glass-input border text-xs font-mono outline-none"
+                      className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
                       style={{ color: currentTheme.textPrimary }}
                     />
                   </div>
@@ -716,7 +716,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {/* Sync Format Selector */}
-              <div className="p-4 rounded-2xl liquid-glass-card border space-y-2.5">
+              <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2.5">
                 <label 
                   className="text-xs font-bold block"
                   style={{ color: currentTheme.textPrimary }}
@@ -727,7 +727,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUpdateObsidian({ syncFormat: 'both' })}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
                       obsidianConfig.syncFormat === 'both'
                         ? 'bg-purple-500/20 border-purple-500/60 shadow-sm'
                         : 'liquid-glass border hover:bg-white/5'
@@ -745,7 +745,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUpdateObsidian({ syncFormat: 'individual' })}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
                       obsidianConfig.syncFormat === 'individual'
                         ? 'bg-purple-500/20 border-purple-500/60 shadow-sm'
                         : 'liquid-glass border hover:bg-white/5'
@@ -763,7 +763,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUpdateObsidian({ syncFormat: 'consolidated' })}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
                       obsidianConfig.syncFormat === 'consolidated'
                         ? 'bg-purple-500/20 border-purple-500/60 shadow-sm'
                         : 'liquid-glass border hover:bg-white/5'
@@ -783,7 +783,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* Automation & Options */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div
-                  className="p-3.5 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
+                  className="p-3.5 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
                   onClick={() => handleUpdateObsidian({ autoSync: !obsidianConfig.autoSync })}
                 >
                   <div>
@@ -806,7 +806,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <div
-                  className="p-3.5 rounded-2xl liquid-glass-card border flex items-center justify-between cursor-pointer"
+                  className="p-3.5 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
                   onClick={() => handleUpdateObsidian({ includeCompleted: !obsidianConfig.includeCompleted })}
                 >
                   <div>
@@ -835,7 +835,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     onClick={handleManualSyncObsidian}
                     disabled={isSyncingObsidian || !obsidianConfig.vaultPath}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all active:scale-95 shadow-sm cursor-pointer ${
+                    className={`px-4 py-2 ui-radius-control text-xs font-bold flex items-center space-x-2 transition-all active:scale-95 shadow-sm cursor-pointer ${
                       !obsidianConfig.vaultPath
                         ? 'opacity-50 cursor-not-allowed bg-purple-600/50 text-white'
                         : 'bg-purple-600 hover:bg-purple-500 text-white'
@@ -853,7 +853,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 {obsidianFeedback && (
-                  <div className={`px-3 py-1.5 rounded-xl text-xs font-medium flex items-center space-x-1.5 ${
+                  <div className={`px-3 py-1.5 ui-radius-control text-xs font-medium flex items-center space-x-1.5 ${
                     obsidianFeedback.type === 'success'
                       ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                       : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
@@ -874,10 +874,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </>}
         {settingsTab === 'integrations' && integrationTab === 'calendar' && <>
         {/* Section 5: Google Calendar Two-Way Sync */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-5">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+              <div className="w-7 h-7 ui-radius-control bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
                 <CalendarCheck className="w-4 h-4" />
               </div>
               <div>
@@ -910,7 +910,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 onClick={handleGcalConnect}
                 disabled={gcalBusy === 'connect' || googleStatus.phase === 'connecting'}
-                className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
+                className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                 <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Connect Google Calendar'}</span>
@@ -920,7 +920,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={handleGcalDisconnect}
                   disabled={gcalBusy === 'disconnect'}
-                  className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Confirm'}</span>
@@ -930,7 +930,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setConfirmDisconnect(false);
                     setRemoveRemoteOnDisconnect(false);
                   }}
-                  className="px-3 py-2 rounded-xl liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
+                  className="px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   Cancel
@@ -939,7 +939,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : (
               <button
                 onClick={() => setConfirmDisconnect(true)}
-                className="flex items-center space-x-1.5 px-3 py-2 rounded-xl liquid-glass border text-xs font-bold transition-all hover:bg-rose-500/15 hover:text-rose-400 active:scale-95 cursor-pointer"
+                className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-rose-500/15 hover:text-rose-400 active:scale-95 cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
               >
                 <Link2Off className="w-3.5 h-3.5" />
@@ -950,7 +950,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Disconnect confirmation */}
           {gcalApi && googleStatus.connected && confirmDisconnect && (
-            <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
+            <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
               <span className="text-xs font-bold text-rose-400">
                 Disconnect Google Calendar?
               </span>
@@ -971,7 +971,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Status panel */}
           {gcalApi && googleStatus.connected && !confirmDisconnect && (
-            <div className="p-4 rounded-2xl liquid-glass-card border space-y-3">
+            <div className="p-4 ui-radius-panel liquid-glass-card border space-y-3">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
                 <span className="font-semibold" style={{ color: currentTheme.textPrimary }}>
                   {googleStatus.userEmail || 'Connected'}
@@ -1006,7 +1006,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {(googleStatus.needsReauth || googleStatus.phase === 'auth_required') && (
-                <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-2.5 animate-modal-in">
+                <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2.5 animate-modal-in">
                   <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
                     <AlertCircle className="w-4 h-4" />
                     <span>Authorization expired</span>
@@ -1018,7 +1018,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       onClick={handleGcalConnect}
                       disabled={gcalBusy === 'connect'}
-                      className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                      className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                       <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Reconnect'}</span>
@@ -1026,7 +1026,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {!gcalClient.hasSecret && !showClientIdForm && (
                       <button
                         onClick={() => setShowClientIdForm(true)}
-                        className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
+                        className="px-3 py-2 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
                       >
                         Add Client Secret first
                       </button>
@@ -1062,7 +1062,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={googleStatus.calendarId || 'primary'}
                     onChange={(e) => handleSelectGcalCalendar(e.target.value)}
                     disabled={gcalBusy === 'list'}
-                    className="w-full px-3 py-1.5 rounded-xl liquid-glass-input border text-xs font-mono outline-none cursor-pointer"
+                    className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none cursor-pointer"
                     style={{ color: currentTheme.textPrimary }}
                   >
                     {gcalCalendars.length === 0 && (
@@ -1098,7 +1098,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => handleGcalSync(false)}
                   disabled={gcalBusy !== null}
-                  className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'sync' ? 'animate-spin' : ''}`} />
                   <span>Sync Now</span>
@@ -1106,7 +1106,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => handleGcalSync(true)}
                   disabled={gcalBusy !== null}
-                  className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl liquid-glass border disabled:opacity-60 text-xs font-bold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control liquid-glass border disabled:opacity-60 text-xs font-bold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
                   style={{ color: currentTheme.textPrimary }}
                   title="Full re-sync from Google (rebuilds sync token, re-imports everything)"
                 >
@@ -1125,7 +1125,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </p>
 
               {!gcalClient.configured && !showClientIdForm && (
-                <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-2">
+                <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2">
                   <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
                     <AlertCircle className="w-4 h-4" />
                     <span>Google OAuth Client ID not configured</span>
@@ -1138,7 +1138,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </p>
                   <button
                     onClick={() => setShowClientIdForm(true)}
-                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
+                    className="px-3 py-1.5 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
                   >
                     Enter Client ID
                   </button>
@@ -1165,14 +1165,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex items-center space-x-1.5">
                       <button
                         onClick={() => setShowClientIdForm(true)}
-                        className="px-2.5 py-1 rounded-lg liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer"
+                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
                       >
                         Replace…
                       </button>
                       <button
                         onClick={() => setConfirmClearClient(true)}
-                        className="px-2.5 py-1 rounded-lg liquid-glass border text-[11px] font-bold hover:bg-rose-500/15 hover:text-rose-400 transition-all cursor-pointer"
+                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-rose-500/15 hover:text-rose-400 transition-all cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
                       >
                         Remove
@@ -1183,7 +1183,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               {confirmClearClient && (
-                <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
+                <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
                   <span className="text-xs font-bold text-rose-400">
                     Remove the stored OAuth Client ID{gcalClient.hasSecret ? ' and secret' : ''}?
                   </span>
@@ -1194,13 +1194,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={handleClearClientId}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                      className="px-3 py-1.5 ui-radius-control bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                     >
                       Remove
                     </button>
                     <button
                       onClick={() => setConfirmClearClient(false)}
-                      className="px-3 py-1.5 rounded-xl liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
+                      className="px-3 py-1.5 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
                       style={{ color: currentTheme.textSecondary }}
                     >
                       Cancel
@@ -1210,7 +1210,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               {gcalClient.configured && !gcalClient.hasSecret && !showClientIdForm && !confirmClearClient && (
-                <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-2">
+                <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2">
                   <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
                     <AlertCircle className="w-4 h-4" />
                     <span>No Client Secret stored</span>
@@ -1220,7 +1220,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </p>
                   <button
                     onClick={() => setShowClientIdForm(true)}
-                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
+                    className="px-3 py-1.5 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
                   >
                     Add Client Secret
                   </button>
@@ -1239,7 +1239,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="pt-2 border-t border-white/5">
               <button
                 onClick={handleCopyDiagnostics}
-                className="px-2.5 py-1 rounded-lg liquid-glass border text-[11px] font-medium hover:bg-white/10 transition-all cursor-pointer"
+                className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-medium hover:bg-white/10 transition-all cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
                 title="Copy sanitized sync diagnostics (no tokens or secrets) for troubleshooting"
               >
@@ -1251,7 +1251,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Feedback */}
           {gcalFeedback && (
             <div
-              className={`px-3.5 py-2 rounded-xl text-[11px] font-semibold flex items-center justify-between ${
+              className={`px-3.5 py-2 ui-radius-control text-[11px] font-semibold flex items-center justify-between ${
                 gcalFeedback.type === 'success'
                   ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                   : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
@@ -1275,10 +1275,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </>}
         {settingsTab === 'automation' && <>
         {/* Section 7: Start planned sessions automatically */}
-        <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <div className="w-7 h-7 ui-radius-control bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
                 <Zap className="w-4 h-4" />
               </div>
               <div>
@@ -1326,14 +1326,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           : autoExecute.notifyLeadMinutes,
                       });
                     }}
-                    className="w-16 px-2 py-1 rounded-lg liquid-glass-input border text-xs font-mono text-center outline-none"
+                    className="w-16 px-2 py-1 ui-radius-control liquid-glass-input border text-xs font-mono text-center outline-none"
                     style={{ color: currentTheme.textPrimary }}
                   />
                   <span style={{ color: currentTheme.textSecondary }}>min before each session</span>
                 </label>
                 <button
                   onClick={loadExecStatus}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                   title="Reload today's execution status"
                 >
@@ -1354,7 +1354,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
 
-              <details className="p-4 rounded-2xl liquid-glass-card border space-y-2">
+              <details className="p-4 ui-radius-panel liquid-glass-card border space-y-2">
                 <summary className="cursor-pointer text-xs font-semibold">Today’s execution status</summary>
                 {onOpenPlanner && <button type="button" onClick={onOpenPlanner} className="control-quiet-button">Open Planner</button>}
                 <span className="text-[11px] font-mono uppercase tracking-wider font-bold opacity-70" style={{ color: currentTheme.textSecondary }}>
@@ -1418,7 +1418,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         </>}
         {settingsTab === 'general' && <>
-        <div className="p-4 rounded-2xl liquid-glass border flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="p-4 ui-radius-control liquid-glass border flex flex-wrap items-center justify-between gap-4 text-xs">
           <label className="flex items-center gap-2 cursor-pointer" style={{ color: currentTheme.textPrimary }}>
             <Power className="w-4 h-4" />
             <span>Launch at {PLATFORM_NAME} login</span>
@@ -1431,7 +1431,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         </div>
         </>}
-        {settingsTab === 'data' && <div className="p-6 rounded-3xl liquid-glass border space-y-4">
+        {settingsTab === 'data' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <h2 className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Backup and restore</h2>
           <p className="text-xs" style={{ color: currentTheme.textSecondary }}>Export your Control data as a JSON backup, or restore from a previous backup.</p>
           <div className="flex items-center gap-3" style={{ color: currentTheme.textSecondary }}>

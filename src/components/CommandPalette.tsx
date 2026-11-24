@@ -212,7 +212,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
       {/* Palette Card */}
       <div
-        className="relative w-full max-w-2xl rounded-3xl border shadow-2xl z-10 overflow-hidden flex flex-col animate-modal-in max-h-[75vh]"
+        className="relative w-full max-w-2xl ui-radius-panel border shadow-2xl z-10 overflow-hidden flex flex-col animate-modal-in max-h-[75vh]"
         style={{
           backgroundColor: isDark ? '#0e101a' : '#ffffff',
           borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -238,7 +238,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             style={{ color: currentTheme.textPrimary }}
           />
           <kbd 
-            className="text-[10px] font-mono px-2 py-1 rounded-lg liquid-glass border font-bold"
+            className="text-[10px] font-mono px-2 py-1 ui-radius-control liquid-glass border font-bold"
             style={{ color: currentTheme.textMuted }}
           >
             ESC
@@ -255,7 +255,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onStartTask(newTask);
                 onClose();
               }}
-              className={`p-3 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${
+              className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
                 selectedIndex === 0
                   ? isDark
                     ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40 shadow-sm'
@@ -264,7 +264,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               }`}
             >
               <div className="flex items-center space-x-3">
-                <div className="p-2 rounded-xl bg-sky-500 text-white shadow-md">
+                <div className="p-2 ui-radius-control bg-sky-500 text-white shadow-md">
                   <Plus className="w-4 h-4" />
                 </div>
                 <div>
@@ -297,7 +297,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 key={item.id}
                 onClick={item.action}
                 onMouseEnter={() => setSelectedIndex(actualIndex)}
-                className={`p-3 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${
+                className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
                   isSelected
                     ? isDark
                       ? 'bg-white/15 border border-white/20 shadow-md'
@@ -307,7 +307,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               >
                 <div className="flex items-center space-x-3.5 min-w-0">
                   <div 
-                    className="p-2 rounded-xl liquid-glass shrink-0"
+                    className="p-2 ui-radius-control liquid-glass shrink-0"
                     style={{ color: currentTheme.textPrimary }}
                   >
                     {item.icon}

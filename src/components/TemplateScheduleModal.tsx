@@ -138,7 +138,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-transparent" onClick={() => !isSubmitting && onClose()} />
       <div
-        className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 rounded-3xl liquid-glass border space-y-4 animate-modal-in"
+        className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 ui-radius-panel liquid-glass border space-y-4 animate-modal-in"
         style={{ borderColor: cardBorder(currentTheme.isDark) }}
       >
         <div className="flex items-start justify-between">
@@ -153,7 +153,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
           </div>
           <button
             onClick={() => !isSubmitting && onClose()}
-            className="p-1.5 rounded-xl hover:bg-white/10 cursor-pointer"
+            className="p-1.5 ui-radius-control hover:bg-white/10 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Close"
           >
@@ -163,7 +163,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
 
         {/* Template problems block generation until fixed in Obsidian */}
         {parseErrors.length > 0 && (
-          <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-1.5">
+          <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-rose-400">
               <X className="w-4 h-4" />
               <span>This template needs fixes before it can generate a schedule</span>
@@ -190,7 +190,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-xl liquid-glass-input border text-xs outline-none"
+              className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs outline-none"
               style={{ color: currentTheme.textPrimary }}
             />
           </div>
@@ -202,7 +202,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
               type="time"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-xl liquid-glass-input border text-xs outline-none"
+              className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs outline-none"
               style={{ color: currentTheme.textPrimary }}
             />
           </div>
@@ -210,7 +210,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
 
         {/* Template variables */}
         {template.variables.length > 0 && (
-          <div className="p-4 rounded-2xl liquid-glass-card border space-y-2">
+          <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2">
             <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>
               Template values
             </span>
@@ -224,7 +224,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                   value={variables[v] || ''}
                   onChange={(e) => setVariables((prev) => ({ ...prev, [v]: e.target.value }))}
                   placeholder={`Value for ${v}…`}
-                  className="flex-1 px-3 py-1.5 rounded-xl liquid-glass-input border text-xs outline-none"
+                  className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs outline-none"
                   style={{ color: currentTheme.textPrimary }}
                 />
               </div>
@@ -243,13 +243,13 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
             const effTimer = ov.timer ?? s.timer ?? (s.kind === 'break' ? false : true);
             const effControl = ov.controlMode !== undefined ? ov.controlMode : s.controlMode;
             return (
-              <div key={s.order} className="p-3.5 rounded-2xl liquid-glass-card border space-y-2.5">
+              <div key={s.order} className="p-3.5 ui-radius-panel liquid-glass-card border space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <input
                     type="text"
                     value={ov.title !== undefined ? ov.title : s.title}
                     onChange={(e) => setOverride(s.order, { title: e.target.value })}
-                    className="flex-1 min-w-0 px-2.5 py-1 rounded-lg liquid-glass-input border text-xs font-bold outline-none"
+                    className="flex-1 min-w-0 px-2.5 py-1 ui-radius-control liquid-glass-input border text-xs font-bold outline-none"
                     style={{ color: currentTheme.textPrimary }}
                   />
                   <span
@@ -280,7 +280,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                           durationMinutes: e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value, 10) || 0),
                         })
                       }
-                      className="w-full mt-0.5 px-2 py-1 rounded-lg liquid-glass-input border text-xs font-mono outline-none"
+                      className="w-full mt-0.5 px-2 py-1 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
                       style={{ color: currentTheme.textPrimary }}
                     />
                   </label>
@@ -298,7 +298,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                             countValue: e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0),
                           })
                         }
-                        className="w-full mt-0.5 px-2 py-1 rounded-lg liquid-glass-input border text-xs font-mono outline-none"
+                        className="w-full mt-0.5 px-2 py-1 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
                         style={{ color: currentTheme.textPrimary }}
                       />
                     </label>
@@ -323,7 +323,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                           controlMode: e.target.value === '' ? null : e.target.value === 'on',
                         })
                       }
-                      className="w-full mt-0.5 px-2 py-1 rounded-lg liquid-glass-input border text-xs outline-none cursor-pointer"
+                      className="w-full mt-0.5 px-2 py-1 ui-radius-control liquid-glass-input border text-xs outline-none cursor-pointer"
                       style={{ color: currentTheme.textPrimary }}
                     >
                       <option value="">Follow mode</option>
@@ -350,7 +350,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
 
         {/* Generation errors */}
         {result.errors.length > 0 && (
-          <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-1">
+          <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-1">
             {result.errors.map((msg, i) => (
               <p key={i} className="text-[11px] text-rose-400">{msg}</p>
             ))}
@@ -370,7 +370,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
 
         {/* Conflicts */}
         {hasConflicts && result.errors.length === 0 && (
-          <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-1.5">
+          <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
               <AlertTriangle className="w-4 h-4" />
               <span>Overlaps with existing events on {date}</span>
@@ -389,7 +389,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
 
         {/* Warnings: density, silent mode fallback, preserved keys */}
         {(result as unknown as { warnings?: string[] }).warnings != null && ((result as unknown as { warnings?: string[] }).warnings || []).length > 0 && result.errors.length === 0 && (
-          <div className="p-4 rounded-2xl border border-sky-500/30 bg-sky-500/10 space-y-1.5">
+          <div className="p-4 ui-radius-control border border-sky-500/30 bg-sky-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-sky-500">
               <AlertTriangle className="w-4 h-4" />
               <span>Check before generating</span>
@@ -401,7 +401,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
         )}
 
         {mismatches.length > 0 && result.errors.length === 0 && (
-          <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-2">
+          <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2">
             <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
               <AlertTriangle className="w-4 h-4" />
               <span>Session length differs from control length</span>
@@ -414,7 +414,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                 </p>
                 <button
                   onClick={() => snapMismatch(m.index)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-500 text-[11px] font-bold hover:bg-amber-500/30 transition-all cursor-pointer shrink-0"
+                  className="px-2.5 py-1 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-[11px] font-bold hover:bg-amber-500/30 transition-all cursor-pointer shrink-0"
                 >
                   Snap to {m.controlMinutes}m
                 </button>
@@ -435,7 +435,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
         )}
 
         {submitError && (
-          <div className="px-3.5 py-2 rounded-xl text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+          <div className="px-3.5 py-2 ui-radius-control text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
             {submitError}
           </div>
         )}
@@ -446,13 +446,13 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
             <span className="font-mono uppercase tracking-wider">Apply:</span>
             <button
               onClick={() => setApplyMode('add')}
-              className={`px-2.5 py-1 rounded-lg border font-bold ${applyMode === 'add' ? 'bg-sky-500/20 border-sky-500/40 text-sky-400' : 'opacity-60'}`}
+              className={`px-2.5 py-1 ui-radius-control border font-bold ${applyMode === 'add' ? 'bg-sky-500/20 border-sky-500/40 text-sky-400' : 'opacity-60'}`}
             >
               Add alongside
             </button>
             <button
               onClick={() => setApplyMode('replace')}
-              className={`px-2.5 py-1 rounded-lg border font-bold ${applyMode === 'replace' ? 'bg-amber-500/20 border-amber-500/40 text-amber-500' : 'opacity-60'}`}
+              className={`px-2.5 py-1 ui-radius-control border font-bold ${applyMode === 'replace' ? 'bg-amber-500/20 border-amber-500/40 text-amber-500' : 'opacity-60'}`}
             >
               Replace day
             </button>
@@ -464,7 +464,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
           <button
             onClick={() => !isSubmitting && onClose()}
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl liquid-glass border text-xs font-bold hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-bold hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
             style={{ color: currentTheme.textSecondary }}
           >
             Cancel
@@ -472,7 +472,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
           <button
             onClick={handleConfirm}
             disabled={blocked || result.blocks.length === 0}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all active:scale-95 shadow-md cursor-pointer disabled:opacity-50"
+            className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control text-xs font-bold text-white transition-all active:scale-95 shadow-md cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: hasConflicts ? '#d97706' : currentTheme.accent }}
             title={hasConflicts ? 'Add the generated sessions alongside existing events' : 'Create these calendar events'}
           >

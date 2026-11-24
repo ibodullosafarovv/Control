@@ -147,7 +147,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-transparent" onClick={() => !isSubmitting && onClose()} />
       <div
-        className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 rounded-3xl liquid-glass border space-y-4 animate-modal-in"
+        className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 ui-radius-panel liquid-glass border space-y-4 animate-modal-in"
         style={{ borderColor: border }}
       >
         <div className="flex items-start justify-between">
@@ -161,7 +161,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
           </div>
           <button
             onClick={() => !isSubmitting && onClose()}
-            className="p-1.5 rounded-xl hover:bg-white/10 cursor-pointer"
+            className="p-1.5 ui-radius-control hover:bg-white/10 cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Close"
           >
@@ -170,13 +170,13 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         </div>
 
         {hasTasks && modes.length === 0 && (
-          <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-[11px] text-rose-400">
+          <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 text-[11px] text-rose-400">
             No control modes are defined — create one before applying a template.
           </div>
         )}
 
         {parseErrors.length > 0 && (
-          <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-1.5">
+          <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-rose-400">
               <X className="w-4 h-4" />
               <span>This template needs fixes before it can be applied</span>
@@ -198,7 +198,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-xl liquid-glass-input border text-xs outline-none"
+              className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs outline-none"
               style={{ color: currentTheme.textPrimary }}
             />
           </div>
@@ -215,7 +215,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         </div>
 
         {otherVars.length > 0 && (
-          <div className="p-4 rounded-2xl liquid-glass-card border space-y-2">
+          <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2">
             <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>
               Template values
             </span>
@@ -229,7 +229,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                   value={variables[v] || ''}
                   onChange={(e) => setVariables((prev) => ({ ...prev, [v]: e.target.value }))}
                   placeholder={`Value for ${v}…`}
-                  className="flex-1 px-3 py-1.5 rounded-xl liquid-glass-input border text-xs outline-none"
+                  className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs outline-none"
                   style={{ color: currentTheme.textPrimary }}
                 />
               </div>
@@ -251,7 +251,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
             return (
               <div
                 key={t.order}
-                className={`p-3.5 rounded-2xl liquid-glass-card border space-y-2 ${broken ? 'border-rose-500/40' : ''}`}
+                className={`p-3.5 ui-radius-panel liquid-glass-card border space-y-2 ${broken ? 'border-rose-500/40' : ''}`}
                 style={broken ? undefined : { borderColor: border }}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -273,7 +273,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                           [t.order]: { ...(prev[t.order] || {}), start: e.target.value },
                         }))
                       }
-                      className="px-1.5 py-1 rounded-lg liquid-glass-input border text-[11px] font-mono outline-none"
+                      className="px-1.5 py-1 ui-radius-control liquid-glass-input border text-[11px] font-mono outline-none"
                       style={{ color: currentTheme.textPrimary }}
                     />
                     <span className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>–</span>
@@ -286,7 +286,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                           [t.order]: { ...(prev[t.order] || {}), end: e.target.value },
                         }))
                       }
-                      className="px-1.5 py-1 rounded-lg liquid-glass-input border text-[11px] font-mono outline-none"
+                      className="px-1.5 py-1 ui-radius-control liquid-glass-input border text-[11px] font-mono outline-none"
                       style={{ color: currentTheme.textPrimary }}
                     />
                   </span>
@@ -305,7 +305,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                         return next;
                       })
                     }
-                    className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs outline-none cursor-pointer ${
+                    className={`flex-1 px-2.5 py-1.5 ui-radius-control border text-xs outline-none cursor-pointer ${
                       broken ? 'liquid-glass-input border-rose-500/50' : 'liquid-glass-input'
                     }`}
                     style={{ color: currentTheme.textPrimary }}
@@ -340,7 +340,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         </div>
 
         {result.errors.length > 0 && (
-          <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-1">
+          <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-1">
             {result.errors.map((msg, i) => (
               <p key={i} className="text-[11px] text-rose-400">{msg}</p>
             ))}
@@ -358,7 +358,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         )}
 
         {result.conflicts.length > 0 && result.errors.length === 0 && (
-          <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-1.5">
+          <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
               <AlertTriangle className="w-4 h-4" />
               <span>Overlaps with existing events on {date}</span>
@@ -373,7 +373,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         )}
 
         {mismatches.length > 0 && result.errors.length === 0 && (
-          <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 space-y-2">
+          <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2">
             <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
               <AlertTriangle className="w-4 h-4" />
               <span>Event length differs from control length</span>
@@ -386,7 +386,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                 </p>
                 <button
                   onClick={() => snapMismatch(m.index)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-500 text-[11px] font-bold hover:bg-amber-500/30 transition-all cursor-pointer shrink-0"
+                  className="px-2.5 py-1 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-[11px] font-bold hover:bg-amber-500/30 transition-all cursor-pointer shrink-0"
                 >
                   Snap to {m.controlMinutes}m
                 </button>
@@ -400,7 +400,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         )}
 
         {/* Merge / replace strategy */}
-        <div className="p-4 rounded-2xl liquid-glass-card border space-y-2.5">
+        <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2.5">
           <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>
             If {date} already has events
           </span>
@@ -455,7 +455,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         </div>
 
         {submitError && (
-          <div className="px-3.5 py-2 rounded-xl text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+          <div className="px-3.5 py-2 ui-radius-control text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
             {submitError}
           </div>
         )}
@@ -464,7 +464,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
           <button
             onClick={() => !isSubmitting && onClose()}
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl liquid-glass border text-xs font-bold hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-bold hover:bg-white/10 transition-all cursor-pointer disabled:opacity-50"
             style={{ color: currentTheme.textSecondary }}
           >
             Cancel
@@ -472,7 +472,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
           <button
             onClick={handleConfirm}
             disabled={!canConfirm}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all active:scale-95 shadow-md cursor-pointer disabled:opacity-50"
+            className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control text-xs font-bold text-white transition-all active:scale-95 shadow-md cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: applyMode === 'replace' ? '#e11d48' : currentTheme.accent }}
           >
             {isSubmitting ? (

@@ -71,7 +71,7 @@ export const QuickCapture: React.FC = () => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void save();
         }}
         placeholder="Capture it before it evaporates…"
-        className="flex-1 resize-none rounded-xl p-3 text-sm outline-none"
+        className="flex-1 resize-none ui-radius-control p-3 text-sm outline-none"
         style={{
           backgroundColor: t.bgSecondary,
           border: `1px solid ${t.border}`,
@@ -91,7 +91,7 @@ export const QuickCapture: React.FC = () => {
         <button
           onClick={() => void save()}
           disabled={!text.trim() || saving}
-          className="px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-40"
+          className="px-4 py-1.5 ui-radius-control text-xs font-bold cursor-pointer disabled:opacity-40"
           style={{ backgroundColor: t.accent, color: t.accentText }}
         >
           {saving ? 'Saving…' : `Save ${shortcutLabel('↵')}`}
