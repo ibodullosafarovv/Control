@@ -628,6 +628,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   };
 
   const isSelectedToday = selectedDate === todayStr;
+  const todayTasks = useMemo(() => {
+    return (plans[todayStr]?.blocks ?? [])
+      .filter(blockMirrorsTask)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  }, [plans, todayStr]);
+
+  const jumpToToday = () => {
+    setSelectedDate(todayStr);
+    setMiniCalendarMonth(new Date(todayStr + 'T00:00:00'));
+  };
 
   // Calculate 7 days for the active week view (Monday to Sunday)
   const weekDaysInfo = useMemo(() => {
@@ -1243,12 +1253,43 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       }`}>
         {isSidebarOpen && (
           <div 
-            className="row-span-2 border-r p-4 overflow-y-auto flex flex-col space-y-5"
+            className="row-span-2 border-r p-4 overflow-y-auto space-y-5"
             style={{ 
               backgroundColor: isDark ? 'rgba(10, 12, 18, 0.45)' : 'rgba(255, 255, 255, 0.55)',
               borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)' 
             }}
           >
+            <section
+              aria-label="Today's schedule"
+              className="rounded-2xl border px-3 py-2"
+              style={{ borderColor: currentTheme.border }}
+            >
+              <button
+                type="button"
+                onClick={jumpToToday}
+                title="Jump to today"
+                className="rounded-md px-1.5 py-1 text-xs font-semibold cursor-pointer hover:bg-current/5 active:scale-95"
+                style={{ color: isDark ? '#ff6961' : '#c52d25' }}
+              >
+                Today
+              </button>
+              {todayTasks.length > 0 && (
+                <ul className="mt-1 space-y-1.5 px-1.5 pb-1">
+                  {todayTasks.map((block) => {
+                    const title = stripDateSuffix(block.modeName);
+                    return (
+                      <li key={block.id} className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="min-w-0 truncate" title={title}>{title}</span>
+                        <span className="shrink-0 text-[10px] tabular-nums" style={{ color: currentTheme.textSecondary }}>
+                          {block.allDay ? 'All day' : formatTime12h(block.startTime)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
             <div className="p-3.5 rounded-2xl liquid-glass border space-y-2.5">
               <div className="flex items-center justify-between">
                 <span 
@@ -1313,7 +1354,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2 flex-1 flex flex-col min-h-0">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span 
                   className="text-[10px] font-mono uppercase tracking-wider font-bold flex items-center space-x-1.5"
@@ -1327,7 +1368,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </span>
               </div>
 
-              <div className="space-y-2 overflow-y-auto flex-1 pr-1">
+              <div className="space-y-2 pr-1">
                 {unscheduledTasks.map((t) => {
                   const tMode = modes.find((m) => m.id === t.modeId) || modes[0];
                   return (
