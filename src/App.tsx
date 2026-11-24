@@ -1707,14 +1707,14 @@ export const App: React.FC = () => {
               minutes={focusMinutes}
               blocking={focusBlocking}
               blockingAvailable={data.settings.blockingEnabled && focusMode.blockingStrategy !== 'none'}
-              preset={focusMode.name}
+              mode={focusMode}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
               onStart={() => void handleStartSession(focusMode, [], {
                 workMins: focusMinutes, cycles: 1, blockingOverride: focusBlocking, silent: true,
               })}
-              onOpenPresets={() => setActiveTab('modes')}
+              onOpenModes={() => setActiveTab('modes')}
             />
           ))}
 

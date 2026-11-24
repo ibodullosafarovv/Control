@@ -1028,86 +1028,87 @@
 
 .focus-launcher {
   flex: 1;
-  display: grid;
-  place-items: center;
+  min-height: 0;
   overflow-y: auto;
-  padding-inline: 24px;
 }
 
 .focus-launcher-content {
   display: grid;
-  justify-items: center;
-  gap: 16px;
-  padding: 28px 0 44px;
+  width: min(100%, 768px);
+  margin-inline: auto;
+  gap: var(--control-space-4);
+  padding: 24px;
 }
 
-.focus-launcher h1 {
-  margin: 0;
-  color: var(--control-secondary);
-  font-size: 15px;
-  font-weight: 600;
+.focus-timer-panel,
+.focus-blocking-rules {
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius-panel);
+}
+
+.focus-timer-panel {
+  display: grid;
+  justify-items: center;
+  gap: var(--control-space-6);
+  padding: clamp(24px, 6vh, 48px) 16px;
 }
 
 .focus-launcher-time {
-  font-size: clamp(76px, 13vw, 124px);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.075em;
-  line-height: 1.1;
-  margin: 0.03em 0 0.18em;
+  font-size: clamp(58px, 9vw, 96px);
+  letter-spacing: -0.025em;
 }
 
-.focus-start {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-width: 176px;
-  padding: 13px 22px;
-  border-radius: 12px;
-  color: var(--control-on-accent);
-  background: var(--control-accent);
-  font-size: 15px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background-color 140ms ease;
+@media (min-width: 640px) {
+  .focus-launcher-content { padding-inline: 32px; }
 }
-
-.focus-start:hover:not(:disabled) { background: var(--control-accent-hover); }
 
 .focus-options {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--control-space-2);
 }
 
-.focus-options > :is(button, select),
-.focus-preset-link {
+.focus-options > select { background: var(--control-surface); }
+
+.focus-options > button:not([class]) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: var(--control-radius-control);
   color: var(--control-secondary);
   font-size: 12px;
-  font-weight: 500;
   cursor: pointer;
 }
 
-.focus-options > :is(button, select):hover:not(:disabled),
-.focus-preset-link:hover {
+.focus-options > button:not([class]):hover:not(:disabled) {
   background: color-mix(in srgb, var(--control-secondary) 10%, transparent);
 }
 
-.focus-preset-link { margin-top: 5px; }
-.focus-options :disabled, .focus-start:disabled { opacity: 0.65; cursor: default; }
+.focus-options :disabled { opacity: 0.55; cursor: default; }
 
-@media (prefers-reduced-motion: reduce) {
-  .focus-start { transition: none; }
+.focus-blocking-rules {
+  display: grid;
+  width: 100%;
+  max-width: 768px;
+  gap: 12px;
+  padding: 16px;
+  text-align: left;
+  font-size: 13px;
 }
+
+.focus-blocking-heading { display: flex; align-items: flex-start; gap: 8px; }
+.focus-blocking-heading > svg { margin-top: 2px; color: var(--section-accent); flex: none; }
+.focus-blocking-heading h2 { font-weight: 700; }
+.focus-rule-group h3 { font-weight: 600; }
+.focus-blocking-heading p, .focus-rule-group p, .focus-rules-note {
+  color: var(--control-secondary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.focus-blocking-rules > button { justify-self: start; }
 
 .focus-blocking-error { color: #b7791f; font-size: 12px; }
 

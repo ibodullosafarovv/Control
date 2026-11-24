@@ -47,7 +47,7 @@ struct ControlApp: App {
                 Button("Tasks") { store.selectedTab = .tasks }.keyboardShortcut("1", modifiers: .command)
                 Button("Focus") { store.selectedTab = .timer }.keyboardShortcut("2", modifiers: .command)
                 Button("Planner") { store.selectedTab = .planner }.keyboardShortcut("3", modifiers: .command)
-                Button("Presets") { store.selectedTab = .modes }.keyboardShortcut("4", modifiers: .command)
+                Button("Modes") { store.selectedTab = .modes }.keyboardShortcut("4", modifiers: .command)
                 Button("History") { store.selectedTab = .history }.keyboardShortcut("5", modifiers: .command)
                 Button("Notes") { store.selectedTab = .notes }.keyboardShortcut("6", modifiers: .command)
                 Divider()

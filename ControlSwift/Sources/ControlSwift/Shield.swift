@@ -34,23 +34,43 @@ struct ShieldPolicy: Equatable {
     }
 
     static func resolve(_ session: ActiveSessionState?, enabled: Bool) -> ShieldPolicy {
-        guard let session, enabled, !session.isChillMode,
+        guard let session, enabled,
               session.blockingOverride != false,
-              session.blockingStrategy != "none",
               session.phase != "completed", session.phase != "idle",
               session.phase == "work" || session.allowBreakWebsites == false else {
             return ShieldPolicy()
         }
-        let domains = HostsRules.domains(list(session.blocklist))
-        let apps = list(session.blockedApps)
-        let allow = session.appRestrictionMode == "allowlist"
-        let allowedDomains = HostsRules.domains(list(session.allowlist ?? []))
-        guard !domains.isEmpty || !apps.isEmpty || allow || (session.websiteRestrictionMode == "allowlist" && !allowedDomains.isEmpty) else {
+        return configured(for: session)
+    }
+
+    static func configured(for session: ActiveSessionState) -> ShieldPolicy {
+        guard !session.isChillMode else { return ShieldPolicy() }
+        return configured(strategy: session.blockingStrategy, domains: session.blocklist, apps: session.blockedApps,
+                          allowedApps: session.allowedApps ?? [], allowedDomains: session.allowlist ?? [],
+                          appAllowlist: session.appRestrictionMode == "allowlist",
+                          browserAllowlist: session.websiteRestrictionMode == "allowlist")
+    }
+
+    static func configured(for mode: StudyMode) -> ShieldPolicy {
+        guard mode.isChillMode != true else { return ShieldPolicy() }
+        return configured(strategy: mode.blockingStrategy, domains: mode.blocklist, apps: mode.blockedApps,
+                          allowedApps: mode.allowedApps ?? [], allowedDomains: mode.allowlist,
+                          appAllowlist: mode.appRestrictionMode == "allowlist",
+                          browserAllowlist: mode.websiteRestrictionMode == "allowlist")
+    }
+
+    private static func configured(strategy: String, domains: [String], apps: [String], allowedApps: [String],
+                           allowedDomains: [String], appAllowlist: Bool, browserAllowlist: Bool) -> ShieldPolicy {
+        guard strategy != "none" else { return ShieldPolicy() }
+        let domains = HostsRules.domains(list(domains))
+        let apps = list(apps)
+        let allowedDomains = HostsRules.domains(list(allowedDomains))
+        guard !domains.isEmpty || !apps.isEmpty || appAllowlist || (browserAllowlist && !allowedDomains.isEmpty) else {
             return ShieldPolicy()
         }
-        return ShieldPolicy(strategy: session.blockingStrategy, domains: domains, apps: apps,
-                            allowedApps: list(session.allowedApps ?? []), allowedDomains: allowedDomains,
-                            appAllowlist: allow, safariAllowlist: session.websiteRestrictionMode == "allowlist")
+        return ShieldPolicy(strategy: strategy, domains: domains, apps: apps,
+                            allowedApps: list(allowedApps), allowedDomains: allowedDomains,
+                            appAllowlist: appAllowlist, safariAllowlist: browserAllowlist)
     }
 }
 

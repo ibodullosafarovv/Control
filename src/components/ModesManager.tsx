@@ -466,7 +466,7 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
               className="text-2xl font-bold tracking-tight"
               style={{ color: currentTheme.textPrimary }}
             >
-              Modes & Blocking
+              Modes
             </h1>
           </div>
         </div>

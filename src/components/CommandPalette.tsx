@@ -88,7 +88,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-modes',
       category: 'Navigation',
-      title: 'Presets',
+      title: 'Modes',
       icon: <Sliders className="w-4 h-4 text-pink-500" />,
       action: () => { onSelectTab('modes'); onClose(); },
       badge: shortcutLabel('4'),

@@ -6,6 +6,7 @@ import {
 import confetti from 'canvas-confetti';
 import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
 import { THEMES } from '../styles/themes';
+import { FocusBlockingRules } from './FocusBlockingRules';
 import { sound } from '../services/sound';
 import { resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
 
@@ -1050,6 +1051,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             {blockingActive ? 'Blocking active' : blockingRequested ? 'Blocking inactive' : 'Blocking off'}
           </button>
         </div>
+
+        <FocusBlockingRules mode={sessionState.modeName} rules={sessionState}
+          status={blockingError ? 'Needs attention' : blockingActive ? 'Active' : blockingRequested ? 'Inactive' : 'Off'} />
 
       </div>
     </div>

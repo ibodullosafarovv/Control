@@ -104,7 +104,7 @@ struct ModesView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }.buttonStyle(.plain)
-            Text("Modes & Blocking").font(.system(size: 24, weight: .bold)).foregroundStyle(theme.textPrimary)
+            Text("Modes").font(.system(size: 24, weight: .bold)).foregroundStyle(theme.textPrimary)
             Spacer()
             HStack(spacing: 2) {
                 ForEach(["grid", "list"], id: \.self) { view in

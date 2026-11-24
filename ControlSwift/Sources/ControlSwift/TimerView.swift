@@ -474,6 +474,12 @@ private struct ActiveSessionPanel: View {
             .buttonStyle(QuietButtonStyle())
             .controlSize(.small)
 
+            if let session {
+                FocusBlockingRulesView(mode: session.modeName, rules: ShieldPolicy.configured(for: session),
+                                       status: store.blockingStatus.error != nil ? "Needs attention" : store.blockingStatus.label)
+                    .frame(maxWidth: 672)
+            }
+
             if let error = store.blockingStatus.error {
                 Text(error)
                     .font(.system(size: 12))
@@ -728,65 +734,152 @@ private struct TimerLauncherView: View {
     private var blocking: Bool { store.quickFocusCanBlock && store.quickFocusBlocking }
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Focus")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(theme.textSecondary)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(Format.clock(store.quickFocusMinutes * 60))
-                .font(.system(size: 116, weight: .medium).monospacedDigit())
-                .tracking(-6)
-                .foregroundStyle(theme.textPrimary)
-                .accessibilityHidden(true)
-                .padding(.bottom, 14)
-
-            Button(action: store.startQuickFocus) {
-                Label("Start Focus", systemImage: "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(theme.accentText)
-                    .frame(minWidth: 176, minHeight: 46)
-                    .background(theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.defaultAction)
-            .disabled(store.writesBlocked)
-
-            HStack(spacing: 8) {
-                Menu {
-                    Picker("Focus duration", selection: Binding(
-                        get: { store.quickFocusMinutes },
-                        set: { store.data.settings.quickFocusMinutes = $0 }
-                    )) {
-                        ForEach(durations, id: \.self) { Text("\($0) min").tag($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: WorkspaceMetrics.sectionGap) {
+                HStack {
+                    Text("Focus")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(theme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button { store.selectedTab = .modes } label: {
+                        Label("Modes", systemImage: "slider.horizontal.3")
                     }
-                } label: {
-                    Text("\(store.quickFocusMinutes) min")
+                    .buttonStyle(QuietButtonStyle())
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .accessibilityLabel("Focus duration")
-                .accessibilityValue("\(store.quickFocusMinutes) minutes")
 
-                Button {
-                    store.data.settings.quickFocusBlocking = !store.quickFocusBlocking
-                } label: {
-                    Label(blocking ? "Blocking on" : "Blocking off",
-                          systemImage: blocking ? "shield" : "shield.slash")
+                GlassCard(padding: 28) {
+                    VStack(spacing: 20) {
+                        Text(Format.clock(store.quickFocusMinutes * 60))
+                            .font(.system(size: 88, weight: .medium).monospacedDigit())
+                            .tracking(-2)
+                            .foregroundStyle(theme.textPrimary)
+                            .accessibilityHidden(true)
+
+                        HStack(spacing: 8) {
+                            durationPicker
+                            Button {
+                                store.data.settings.quickFocusBlocking = !store.quickFocusBlocking
+                            } label: {
+                                Label(blocking ? "Blocking on" : "Blocking off",
+                                      systemImage: blocking ? "shield" : "shield.slash")
+                            }
+                            .buttonStyle(QuietButtonStyle())
+                            .disabled(!store.quickFocusCanBlock)
+                            .help(store.quickFocusCanBlock ? "Toggle blocking for quick focus" : "Blocking is disabled in Settings or in this mode")
+
+                            Button(action: store.startQuickFocus) {
+                                Label("Start Focus", systemImage: "play.fill")
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(store.writesBlocked)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(QuietButtonStyle())
-                .disabled(!store.quickFocusCanBlock)
-                .help(store.quickFocusCanBlock ? "Toggle blocking for quick focus" : "Blocking is disabled in Settings or in the active preset")
+
+                FocusBlockingRulesView(mode: store.data.defaultMode.name,
+                                       rules: ShieldPolicy.configured(for: store.data.defaultMode),
+                                       status: blocking ? "Applies when you start" : "Off for the next session")
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(theme.textSecondary)
-
-            Button("Presets") { store.selectedTab = .modes }
-                .buttonStyle(QuietButtonStyle())
-                .help("Current preset: \(store.data.defaultMode.name)")
+            .padding(32)
+            .frame(maxWidth: 768)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.bottom, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var durationPicker: some View {
+        Menu {
+            Picker("Focus duration", selection: Binding(
+                get: { store.quickFocusMinutes },
+                set: { store.data.settings.quickFocusMinutes = $0 }
+            )) {
+                ForEach(durations, id: \.self) { Text("\($0) min").tag($0) }
+            }
+        } label: {
+            Text("\(store.quickFocusMinutes) min")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: WorkspaceMetrics.controlHeight)
+                .background {
+                    RoundedRectangle(cornerRadius: WorkspaceMetrics.controlRadius)
+                        .strokeBorder(theme.border)
+                }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel("Focus duration")
+        .accessibilityValue("\(store.quickFocusMinutes) minutes")
+    }
+}
+
+private struct FocusBlockingRulesView: View {
+    @Environment(\.theme) private var theme
+    @State private var expanded = false
+
+    let mode: String
+    let rules: ShieldPolicy
+    let status: String
+
+    private let previewCount = 3
+
+    private var showsBrowserRules: Bool { rules.appAllowlist && rules.safariAllowlist }
+
+    private var hasMore: Bool {
+        rules.domains.count > previewCount ||
+            (rules.appAllowlist ? rules.allowedApps : rules.apps).count > previewCount ||
+            (showsBrowserRules && rules.allowedDomains.count > previewCount)
+    }
+
+    var body: some View {
+        SoftPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "shield")
+                        .foregroundStyle(theme.sectionAccent(for: .timer))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Blocking").accessibilityAddTraits(.isHeader)
+                        Text("\(mode) · \(status)")
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                }
+                if rules.domains.isEmpty, rules.apps.isEmpty, !rules.appAllowlist {
+                    Text("This mode has no blocking rules.")
+                        .foregroundStyle(theme.textSecondary)
+                } else {
+                    if !rules.domains.isEmpty { group("Websites to block", items: rules.domains) }
+                    if rules.appAllowlist {
+                        group("Allowed apps", items: rules.allowedApps)
+                        if showsBrowserRules { group("Allowed sites in supported browsers", items: rules.allowedDomains) }
+                        Text("Other apps are restricted. Control and protected system apps stay available.")
+                            .foregroundStyle(theme.textSecondary)
+                    } else if !rules.apps.isEmpty {
+                        group("Apps to block", items: rules.apps)
+                    }
+                    if hasMore {
+                        Button(expanded ? "Show fewer rules" : "Show all rules") { expanded.toggle() }
+                            .buttonStyle(QuietButtonStyle())
+                    }
+                }
+            }
+            .font(.system(size: 13))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(theme.textPrimary)
+        }
+    }
+
+    private func group(_ title: String, items: [String]) -> some View {
+        let preview = (expanded ? items : Array(items.prefix(previewCount))).joined(separator: ", ")
+        let remaining = items.count - previewCount
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(title).fontWeight(.semibold)
+            Text(items.isEmpty ? "None selected" :
+                    preview + (!expanded && remaining > 0 ? " · +\(remaining) more" : ""))
+                .foregroundStyle(theme.textSecondary)
+                .textSelection(.enabled)
+        }
     }
 }
