@@ -1070,9 +1070,49 @@
 .focus-timer-panel .task-primary-button:active:not(:disabled) { transform: translateY(1px); }
 
 .focus-launcher-time {
-  font-size: clamp(58px, 9vw, 96px);
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  font-size: clamp(42px, 9vw, 96px);
   letter-spacing: -0.025em;
+  white-space: nowrap;
 }
+
+.focus-duration-digits {
+  field-sizing: content;
+  min-width: 2ch;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: right;
+  cursor: text;
+}
+
+.focus-duration-digits:hover,
+.focus-duration-digits:focus {
+  background: color-mix(in srgb, var(--control-accent) 7%, transparent);
+}
+
+.focus-duration-digits:focus {
+  outline: 1px solid color-mix(in srgb, var(--control-accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.focus-duration-digits[aria-invalid="true"] { color: var(--control-danger); }
+
+.focus-launcher-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+
+.focus-launcher-actions > .task-primary-button { grid-column: 2; }
+.focus-shield-toggle { grid-column: 3; justify-self: start; width: 34px; padding: 0; }
+.focus-shield-toggle[aria-pressed="true"] { color: var(--control-accent); }
 
 @media (min-width: 640px) {
   .focus-launcher-content { padding-inline: 32px; }
@@ -1085,8 +1125,6 @@
   justify-content: center;
   gap: var(--control-space-2);
 }
-
-.focus-options > select { background: var(--control-surface); }
 
 .focus-options > button:not([class]) {
   display: inline-flex;

@@ -729,12 +729,19 @@ private struct TimerLauncherView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var modeToEdit: StudyMode?
     @State private var appeared = false
+    @State private var durationDraft: String?
+    @FocusState private var durationFocused: Bool
 
     private var reduceMotion: Bool { systemReduceMotion || store.data.settings.reducedMotion }
     private var motion: Animation? { reduceMotion ? nil : .easeOut(duration: 0.26) }
 
-    private var durations: [Int] {
-        Array(Set([15, 25, 45, 60, 90, store.quickFocusMinutes])).sorted()
+    private var durationText: String {
+        durationDraft ?? String(format: "%02d", store.quickFocusMinutes)
+    }
+
+    private var enteredMinutes: Int? {
+        guard let minutes = Int(durationText), (1...1440).contains(minutes) else { return nil }
+        return minutes
     }
 
     private var blocking: Bool { store.quickFocusCanBlock && store.quickFocusBlocking }
@@ -771,33 +778,8 @@ private struct TimerLauncherView: View {
 
                 GlassCard(padding: 28) {
                     VStack(spacing: 20) {
-                        Text(Format.clock(store.quickFocusMinutes * 60))
-                            .font(.system(size: 88, weight: .medium).monospacedDigit())
-                            .tracking(-2)
-                            .foregroundStyle(theme.textPrimary)
-                            .accessibilityHidden(true)
-                            .contentTransition(reduceMotion ? .identity : .numericText())
-                            .animation(motion, value: store.quickFocusMinutes)
-
-                        HStack(spacing: 8) {
-                            durationPicker
-                            Button {
-                                store.data.settings.quickFocusBlocking = !store.quickFocusBlocking
-                            } label: {
-                                Label(blocking ? "Blocking on" : "Blocking off",
-                                      systemImage: blocking ? "shield" : "shield.slash")
-                            }
-                            .buttonStyle(QuietButtonStyle())
-                            .disabled(!store.quickFocusCanBlock)
-                            .help(store.quickFocusCanBlock ? "Toggle blocking for quick focus" : "Blocking is disabled in Settings or in this mode")
-
-                            Button(action: store.startQuickFocus) {
-                                Label("Start Focus", systemImage: "play.fill")
-                            }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(store.writesBlocked)
-                        }
+                        editableDuration
+                        launcherActions
                     }
                     .frame(maxWidth: .infinity)
                     .background {
@@ -824,29 +806,96 @@ private struct TimerLauncherView: View {
         }
     }
 
-    private var durationPicker: some View {
-        Menu {
-            Picker("Focus duration", selection: Binding(
-                get: { store.quickFocusMinutes },
-                set: { store.data.settings.quickFocusMinutes = $0 }
-            )) {
-                ForEach(durations, id: \.self) { Text("\($0) min").tag($0) }
-            }
-        } label: {
-            Text("\(store.quickFocusMinutes) min")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, 10)
-                .frame(minHeight: WorkspaceMetrics.controlHeight)
-                .background {
-                    RoundedRectangle(cornerRadius: WorkspaceMetrics.controlRadius)
-                        .strokeBorder(theme.border)
+    private var editableDuration: some View {
+        HStack(spacing: 0) {
+            Text(durationText.isEmpty ? "00" : durationText)
+                .hidden()
+                .accessibilityHidden(true)
+                .overlay {
+                    TextField("", text: Binding(
+                        get: { durationText },
+                        set: { value in
+                            if value.count <= 4, value.utf8.allSatisfy({ (48...57).contains($0) }) {
+                                durationDraft = value
+                            }
+                        }
+                    ))
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(durationDraft != nil && enteredMinutes == nil ? theme.danger : theme.textPrimary)
+                    .focused($durationFocused)
+                    .accessibilityLabel("Focus duration in minutes")
+                    .help("Edit focus duration in minutes (1–1440)")
+                    .onSubmit {
+                        commitDuration()
+                        durationFocused = false
+                    }
+                    .onExitCommand {
+                        durationDraft = nil
+                        durationFocused = false
+                    }
+                    .onChange(of: durationFocused) { focused in
+                        if focused {
+                            DispatchQueue.main.async {
+                                guard durationFocused else { return }
+                                (NSApp.keyWindow?.firstResponder as? NSTextView)?.selectAll(nil)
+                            }
+                        } else {
+                            commitDuration()
+                        }
+                    }
                 }
+                .background {
+                    if durationFocused {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(theme.accent.opacity(0.07))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.accent.opacity(0.45)))
+                            .padding(-3)
+                    }
+                }
+            Text(":00").accessibilityHidden(true)
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .accessibilityLabel("Focus duration")
-        .accessibilityValue("\(store.quickFocusMinutes) minutes")
+        .font(.system(size: 88, weight: .medium).monospacedDigit())
+        .tracking(-2)
+        .foregroundStyle(theme.textPrimary)
+    }
+
+    private var launcherActions: some View {
+        HStack(spacing: 8) {
+            Color.clear
+                .frame(width: 34, height: 1)
+                .accessibilityHidden(true)
+
+            Button {
+                commitDuration()
+                store.startQuickFocus()
+            } label: {
+                Label("Start Focus", systemImage: "play.fill")
+                    .fixedSize()
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .keyboardShortcut(durationFocused ? nil : .defaultAction)
+            .disabled(store.writesBlocked)
+
+            Button {
+                store.data.settings.quickFocusBlocking = !store.quickFocusBlocking
+            } label: {
+                Image(systemName: blocking ? "shield" : "shield.slash")
+            }
+            .buttonStyle(QuietButtonStyle(emphasis: blocking ? theme.accent : nil))
+            .frame(width: 34)
+            .disabled(!store.quickFocusCanBlock)
+            .accessibilityLabel("Blocking for quick focus")
+            .accessibilityValue(blocking ? "On" : "Off")
+            .help(store.quickFocusCanBlock ? (blocking ? "Blocking on" : "Blocking off") : "Blocking is disabled in Settings or in this mode")
+        }
+    }
+
+    private func commitDuration() {
+        if let minutes = enteredMinutes, minutes != store.quickFocusMinutes {
+            store.data.settings.quickFocusMinutes = minutes
+        }
+        durationDraft = nil
     }
 }
 

@@ -1591,6 +1591,7 @@ export const App: React.FC = () => {
         '--control-border': currentTheme.border,
         '--control-secondary': currentTheme.textSecondary,
         '--control-accent-hover': currentTheme.accentHover,
+        '--control-danger': currentTheme.danger,
         colorScheme: currentTheme.isDark ? 'dark' : 'light',
         '--control-accent': currentTheme.accent,
         '--control-on-accent': currentTheme.accentText,
@@ -1726,8 +1727,8 @@ export const App: React.FC = () => {
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
-              onStart={() => void handleStartSession(focusMode, [], {
-                workMins: focusMinutes, cycles: 1, blockingOverride: focusBlocking, silent: true,
+              onStart={(minutes) => void handleStartSession(focusMode, [], {
+                workMins: minutes, cycles: 1, blockingOverride: focusBlocking, silent: true,
               })}
               onOpenModes={() => setActiveTab('modes')}
             />
