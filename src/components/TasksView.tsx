@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession } from '../types';
 import { THEMES } from '../styles/themes';
-import { DEFAULT_BLOCKLIST } from '../services/defaultData';
+import { DEFAULT_BLOCKLIST, DEFAULT_MODE_ID } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix, preserveDateSuffix } from '../services/taskTitles';
@@ -89,7 +89,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const [newTitle, setNewTitle] = useState('');
-  const [selectedModeId, setSelectedModeId] = useState<string>(modes[0]?.id || 'mode-deep-work');
+  const [selectedModeId, setSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
   useEffect(() => {
     if (preferredModeId && modes.some((mode) => mode.id === preferredModeId)) {
       setSelectedModeId(preferredModeId);
@@ -117,7 +117,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   // Mode Selection Modal state for adding task
   const [isModeModalOpen, setIsModeModalOpen] = useState(false);
   const [pendingTaskTitle, setPendingTaskTitle] = useState('');
-  const [modalSelectedModeId, setModalSelectedModeId] = useState<string>(modes[0]?.id || 'mode-deep-work');
+  const [modalSelectedModeId, setModalSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
   // Time and cycles chosen for the task being written (per-task, not per-mode).
   const [pendingTaskCycles, setPendingTaskCycles] = useState<number>(DEFAULT_CYCLES);
   const [pendingTaskWorkMinutes, setPendingTaskWorkMinutes] = useState<number>(DEFAULT_WORK_MINUTES);

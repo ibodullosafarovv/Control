@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, GoogleCalendarConfig, TaskItem, ObsidianConfig } from '../types';
 import { THEMES } from '../styles/themes';
+import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
 import { plannerMd } from '../services/plannerMarkdown';
@@ -273,7 +274,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Schedule-cycles modal: split one task into per-cycle planner blocks, each
   // individually movable, each linked back to the task.
   const [cycleModalTask, setCycleModalTask] = useState<TaskItem | null>(null);
-  const [cycleModalModeId, setCycleModalModeId] = useState<string>(modes[0]?.id || 'mode-deep-work');
+  const [cycleModalModeId, setCycleModalModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
   const [cycleModalCount, setCycleModalCount] = useState<number>(1);
   const [cycleModalGap, setCycleModalGap] = useState<number>(7);
   const [cycleModalStart, setCycleModalStart] = useState<string>('09:00');

@@ -606,7 +606,7 @@ public struct UserSettings: Codable, Hashable {
     public init(todayPriority: TodayPriority? = nil, userName: String = "", setupCompleted: Bool = false,
                 theme: String = "dark", soundEnabled: Bool = true, soundVolume: Double = 0.7,
                 launchAtLogin: Bool = true, autoStartBreaks: Bool = true, autoStartWork: Bool = false,
-                defaultModeId: String = "mode-deep-work", blockingEnabled: Bool = true,
+                defaultModeId: String = DefaultData.modeID, blockingEnabled: Bool = true,
                 quickFocusMinutes: Int? = nil, quickFocusBlocking: Bool? = nil,
                 blockingStrategy: String = "dynamic_hosts", dailyGoalMinutes: Int = 120,
                 activityTracking: ActivityTrackingConfig? = nil, googleCalendar: GoogleCalendarConfig = GoogleCalendarConfig(),
@@ -641,7 +641,7 @@ public struct UserSettings: Codable, Hashable {
         launchAtLogin = c.value(.launchAtLogin, true)
         autoStartBreaks = c.value(.autoStartBreaks, true)
         autoStartWork = c.value(.autoStartWork, false)
-        defaultModeId = c.string(.defaultModeId, "mode-deep-work")
+        defaultModeId = c.string(.defaultModeId, DefaultData.modeID)
         quickFocusMinutes = c.optional(.quickFocusMinutes)
         quickFocusBlocking = c.optional(.quickFocusBlocking)
         blockingEnabled = c.value(.blockingEnabled, true)
@@ -821,7 +821,7 @@ public struct ControlData: Codable {
     public init(modes: [StudyMode] = DefaultData.modes, modeFolders: [ModeFolder] = [],
                 activitySamples: [ActivitySample] = [], distractions: [DistractionEvent] = [],
                 notes: [Note] = [], noteFolders: [NoteFolder] = [],
-                sessions: [ControlSession] = [], tasks: [TaskItem] = DefaultData.tasks,
+                sessions: [ControlSession] = [], tasks: [TaskItem] = [],
                 activeSession: ActiveSessionState? = nil, settings: UserSettings = UserSettings(),
                 plans: [String: DayPlan] = [:]) {
         self.modes = modes; self.modeFolders = modeFolders; self.activitySamples = activitySamples
@@ -840,7 +840,7 @@ public struct ControlData: Codable {
         notes = c.value(.notes, [])
         noteFolders = c.value(.noteFolders, [])
         sessions = c.value(.sessions, [])
-        tasks = c.value(.tasks, DefaultData.tasks)
+        tasks = c.value(.tasks, [])
         activeSession = c.optional(.activeSession)
         settings = c.value(.settings, UserSettings())
         plans = c.value(.plans, [:])
@@ -873,6 +873,7 @@ public struct ControlData: Codable {
 }
 
 public enum DefaultData {
+    public static let modeID = "mode-default"
     public static let blocklist = [
         "youtube.com", "twitter.com", "x.com", "reddit.com", "instagram.com", "tiktok.com",
         "twitch.tv", "netflix.com", "facebook.com", "news.ycombinator.com", "discord.com"
@@ -881,8 +882,8 @@ public enum DefaultData {
 
     public static var modes: [StudyMode] {
         [
-            StudyMode(id: "mode-deep-work", name: "Deep Work", blocklist: blocklist, blockedApps: blockedApps,
-                      blockingStrategy: "dynamic_hosts", isDefault: true, order: 0, icon: "brain", color: "#38bdf8"),
+            StudyMode(id: modeID, name: "Default", blocklist: blocklist, blockedApps: blockedApps,
+                      blockingStrategy: "dynamic_hosts", isDefault: true, order: 0, icon: "shield", color: "#38bdf8"),
             StudyMode(id: "mode-study", name: "Study", blocklist: blocklist, blockedApps: blockedApps,
                       blockingStrategy: "dynamic_hosts", isDefault: false, order: 1, icon: "book", color: "#10b981"),
             StudyMode(id: "mode-chess", name: "Chess", blocklist: blocklist, blockedApps: blockedApps,
@@ -893,18 +894,10 @@ public enum DefaultData {
         ]
     }
 
-    public static var tasks: [TaskItem] {
-        [
-            TaskItem(id: "task-1", title: "Complete SAT Reading Module", order: 0),
-            TaskItem(id: "task-2", title: "Review mistake analysis & notes", order: 1),
-            TaskItem(id: "task-3", title: "Vocabulary & formula review", order: 2)
-        ]
-    }
-
     public static var settings: UserSettings {
         UserSettings(userName: "", setupCompleted: false, theme: "dark", soundEnabled: true,
                      soundVolume: 0.7, launchAtLogin: true, autoStartBreaks: true, autoStartWork: false,
-                     defaultModeId: "mode-deep-work", blockingEnabled: true,
+                     defaultModeId: modeID, blockingEnabled: true,
                      blockingStrategy: "dynamic_hosts", dailyGoalMinutes: 120,
                      googleCalendar: GoogleCalendarConfig(),
                      obsidian: ObsidianConfig(), minimalModeOnControl: true,

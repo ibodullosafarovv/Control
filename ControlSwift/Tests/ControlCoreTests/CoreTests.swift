@@ -2,6 +2,24 @@ import XCTest
 @testable import ControlCore
 
 final class UserSettingsTests: XCTestCase {
+    func testFreshWorkspaceUsesDefaultModeAndHasNoSampleTasks() {
+        let fresh = ControlData()
+        XCTAssertEqual(fresh.settings.defaultModeId, DefaultData.modeID)
+        XCTAssertEqual(fresh.defaultMode.name, "Default")
+        XCTAssertTrue(fresh.tasks.isEmpty)
+        XCTAssertFalse(fresh.settings.setupCompleted)
+    }
+
+    func testExistingDefaultModeSurvivesDecoding() throws {
+        let json = Data("""
+            {"modes":[{"id":"mode-deep-work","name":"Deep Work"}],
+             "settings":{"defaultModeId":"mode-deep-work"}}
+            """.utf8)
+        let saved = try ControlJSON.decoder().decode(ControlData.self, from: json)
+        XCTAssertEqual(saved.settings.defaultModeId, "mode-deep-work")
+        XCTAssertEqual(saved.defaultMode.name, "Deep Work")
+    }
+
     func testSavedPalettesKeepTheirLightOrDarkAppearance() throws {
         for (before, after) in [("paper", "light"), ("dracula", "dark"), ("light", "light"), ("dark", "dark")] {
             let data = Data(#"{"theme":"\#(before)"}"#.utf8)

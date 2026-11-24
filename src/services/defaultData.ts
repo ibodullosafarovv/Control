@@ -1,4 +1,4 @@
-import { StudyMode, UserSettings, ControlAppData, TaskItem } from '../types';
+import { StudyMode, UserSettings, ControlAppData } from '../types';
 
 export const DEFAULT_BLOCKLIST = [
   'youtube.com',
@@ -23,11 +23,13 @@ export const DEFAULT_BLOCKED_APPS = [
   'Steam',
 ];
 
+export const DEFAULT_MODE_ID = 'mode-default';
+
 export const INITIAL_MODES: StudyMode[] = [
   {
-    id: 'mode-deep-work',
-    name: 'Deep Work',
-    icon: 'Brain',
+    id: DEFAULT_MODE_ID,
+    name: 'Default',
+    icon: 'Shield',
     color: '#38bdf8', // Sky
     blocklist: DEFAULT_BLOCKLIST,
     blockedApps: DEFAULT_BLOCKED_APPS,
@@ -78,30 +80,6 @@ export const INITIAL_MODES: StudyMode[] = [
   },
 ];
 
-export const INITIAL_TASKS: TaskItem[] = [
-  {
-    id: 'task-1',
-    title: 'Complete SAT Reading Module',
-    completed: false,
-    order: 0,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 'task-2',
-    title: 'Review mistake analysis & notes',
-    completed: false,
-    order: 1,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 'task-3',
-    title: 'Vocabulary & formula review',
-    completed: false,
-    order: 2,
-    createdAt: new Date().toISOString(),
-  },
-];
-
 export const INITIAL_SETTINGS: UserSettings = {
   userName: '',
   setupCompleted: false,
@@ -111,7 +89,7 @@ export const INITIAL_SETTINGS: UserSettings = {
   launchAtLogin: true,
   autoStartBreaks: true,
   autoStartWork: false,
-  defaultModeId: 'mode-deep-work',
+  defaultModeId: DEFAULT_MODE_ID,
   blockingEnabled: true,
   blockingStrategy: 'dynamic_hosts',
   dailyGoalMinutes: 120,
@@ -140,7 +118,7 @@ export const INITIAL_APP_DATA: ControlAppData = {
   notes: [],
   noteFolders: [],
   sessions: [],
-  tasks: INITIAL_TASKS,
+  tasks: [],
   activeSession: null,
   settings: INITIAL_SETTINGS,
   plans: {},

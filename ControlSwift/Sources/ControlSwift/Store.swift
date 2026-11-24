@@ -221,7 +221,7 @@ final class ControlStore: ObservableObject {
         if data.modes.isEmpty { data.modes = DefaultData.modes }
         data.modes.sort { $0.order < $1.order }
         if !data.modes.contains(where: { $0.id == data.settings.defaultModeId }) {
-            data.settings.defaultModeId = data.modes.first?.id ?? "mode-deep-work"
+            data.settings.defaultModeId = data.modes.first?.id ?? DefaultData.modeID
         }
         for index in data.modes.indices {
             if data.modes[index].websiteRestrictionMode != "allowlist" { data.modes[index].websiteRestrictionMode = "blocklist" }
@@ -962,7 +962,7 @@ final class ControlStore: ObservableObject {
     func deleteMode(_ id: String) {
         guard data.modes.count > 1 else { return }
         data.modes.removeAll { $0.id == id }
-        if data.settings.defaultModeId == id { data.settings.defaultModeId = data.modes.first?.id ?? "mode-deep-work" }
+        if data.settings.defaultModeId == id { data.settings.defaultModeId = data.modes.first?.id ?? DefaultData.modeID }
         for index in data.modes.indices where data.modes[index].folderId != nil {
             if !data.modeFolders.contains(where: { $0.id == data.modes[index].folderId }) { data.modes[index].folderId = nil }
         }

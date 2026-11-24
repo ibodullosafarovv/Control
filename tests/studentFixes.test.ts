@@ -4,7 +4,7 @@ import { generateDeterministicScheduleWithReport } from '../src/services/planner
 import { generateSchedule, parseScheduleTemplate } from '../src/services/scheduleTemplates';
 import { allocateSessionMinutes } from '../src/services/progress';
 import { wasClampedToMidnight } from '../src/services/calendarGrid';
-import { INITIAL_MODES } from '../src/services/defaultData';
+import { DEFAULT_MODE_ID, INITIAL_MODES } from '../src/services/defaultData';
 
 describe('S-01 density', () => {
   it('flags 50 questions in 20m', () => {
@@ -31,7 +31,7 @@ describe('S-04 long breaks', () => {
 describe('S-05 planner adjustments', () => {
   it('reports shrink when goal exceeds window', () => {
     const rep = generateDeterministicScheduleWithReport('2026-10-15',
-      [{ modeId: 'mode-deep-work', targetMinutes: 120 }],
+      [{ modeId: DEFAULT_MODE_ID, targetMinutes: 120 }],
       [{ start: '09:00', end: '10:00' }], INITIAL_MODES);
     expect(rep.blocks.length).toBeGreaterThan(0);
     expect(rep.adjustments.length).toBeGreaterThan(0);

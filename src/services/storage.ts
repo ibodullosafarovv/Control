@@ -1,6 +1,6 @@
 import type { SpazioDataChange } from '../types/spazio';
 import { IpcActionResult, ControlAppData, BlockerStatus, AppBlockerStatus, BlockerHelperStatus, SessionBlockingRequest, SessionBlockingResult, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, TraySessionInfo, StudyMode, ActiveSessionState } from '../types';
-import { INITIAL_APP_DATA } from './defaultData';
+import { DEFAULT_MODE_ID, INITIAL_APP_DATA } from './defaultData';
 import { dropOrphanFolderIds, sanitizeModeFolders } from './modeFolders';
 import { repairBlocklist } from './domains';
 import { isBreakTitle } from './scheduleTemplates';
@@ -277,7 +277,7 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
   if (!normalized.modes.some((m) => m.id === normalized.settings.defaultModeId)) {
     normalized.settings = {
       ...normalized.settings,
-      defaultModeId: normalized.modes[0]?.id || 'mode-deep-work',
+      defaultModeId: normalized.modes[0]?.id || DEFAULT_MODE_ID,
     };
   }
   // B-15/B-16/B-18 data repairs (idempotent — safe to run on every load).
@@ -288,11 +288,8 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
   if (Array.isArray(raw.sessions)) {
     normalized.sessions = migrateSessions(raw.sessions as ControlSession[]);
   }
-  // First-run gate: fresh installs start with setupCompleted=false and are sent
-  // to the setup wizard. Any store that already carries real user history
-  // (sessions or a chosen name) predates the wizard — mark it complete so
-  // existing users are never prompted. (Deliberately not checking tasks:
-  // every store ships with the starter task seeds.)
+  // Legacy snapshots with a name or session history have already been used.
+  // Tasks alone are inconclusive because earlier versions shipped sample tasks.
   if (normalized.settings.setupCompleted === false) {
     const hasHistory =
       (raw.sessions && raw.sessions.length > 0) ||

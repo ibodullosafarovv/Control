@@ -8,6 +8,23 @@ function store(overrides: Partial<ControlAppData> = {}): ControlAppData {
 }
 
 describe('load migrations (user-testing round)', () => {
+  it('starts a fresh workspace in Default with an empty task list', () => {
+    const fresh = normalizeData(structuredClone(INITIAL_APP_DATA));
+    expect(fresh.modes.find((mode) => mode.id === fresh.settings.defaultModeId)?.name).toBe('Default');
+    expect(fresh.tasks).toEqual([]);
+    expect(fresh.settings.setupCompleted).toBe(false);
+  });
+
+  it('keeps the selected mode from existing profiles', () => {
+    const mode = { ...INITIAL_APP_DATA.modes[0], id: 'mode-deep-work', name: 'Deep Work' };
+    const saved = normalizeData(store({
+      modes: [mode, ...INITIAL_APP_DATA.modes],
+      settings: { ...INITIAL_APP_DATA.settings, defaultModeId: mode.id },
+    }));
+    expect(saved.settings.defaultModeId).toBe(mode.id);
+    expect(saved.modes.find((candidate) => candidate.id === mode.id)?.name).toBe('Deep Work');
+  });
+
   it('B-15: repairs mistyped blocklist domains without dropping entries', () => {
     const out = normalizeData(
       store({
