@@ -1184,6 +1184,30 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onMouseEnter={() => setIsSidebarOpen(true)}
           aria-hidden="true"
         />
+        <button
+          type="button"
+          aria-label="Show mini calendar and tasks backlog"
+          aria-controls="planner-sidebar"
+          aria-expanded={isSidebarOpen}
+          title="Mini calendar · Tasks backlog"
+          onMouseEnter={() => setIsSidebarOpen(true)}
+          onFocus={() => setIsSidebarOpen(true)}
+          onBlur={() => setIsSidebarOpen(false)}
+          onClick={() => setIsSidebarOpen(true)}
+          className="absolute left-3 top-2 z-40 flex items-center gap-1.5 rounded-full liquid-glass-card border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg transition-all hover:brightness-110 active:scale-95 cursor-pointer"
+          style={{
+            color: currentTheme.textPrimary,
+            borderColor: currentTheme.border,
+          }}
+        >
+          <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
+          <span>Backlog</span>
+          {unscheduledTasks.length > 0 && (
+            <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
+              {unscheduledTasks.length}
+            </span>
+          )}
+        </button>
         <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40">
           <LiquidSegmentedControl
             aria-label="Planner view"
@@ -1197,7 +1221,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
         {calendarView === 'week' && (
               <div
-                className="absolute top-14 left-0 right-0 z-30 flex pointer-events-none"
+                className="absolute bottom-3 left-0 right-0 z-30 flex pointer-events-none"
               >
                 {/* Gutter spacer */}
                 <div className="w-16 shrink-0" />
@@ -1247,6 +1271,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
         {isSidebarOpen && (
           <aside
+            id="planner-sidebar"
             aria-label="Calendar sidebar"
             onMouseLeave={() => setIsSidebarOpen(false)}
             onBlur={(event) => {
