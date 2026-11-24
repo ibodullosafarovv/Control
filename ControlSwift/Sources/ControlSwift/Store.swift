@@ -947,6 +947,18 @@ final class ControlStore: ObservableObject {
         if data.activeSession?.modeId == mode.id { switchMode(mode) }
     }
 
+    func updateDefaultMode(_ mode: StudyMode) {
+        if let existing = data.mode(id: mode.id) {
+            var updated = mode
+            updated.folderId = existing.folderId
+            updateMode(updated)
+        } else {
+            data.modes.append(mode)
+        }
+        if data.settings.defaultModeId != mode.id { data.settings.defaultModeId = mode.id }
+        saveNow()
+    }
+
     func deleteMode(_ id: String) {
         guard data.modes.count > 1 else { return }
         data.modes.removeAll { $0.id == id }

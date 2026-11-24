@@ -726,6 +726,12 @@ private struct SessionSummaryView: View {
 private struct TimerLauncherView: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var modeToEdit: StudyMode?
+    @State private var appeared = false
+
+    private var reduceMotion: Bool { systemReduceMotion || store.data.settings.reducedMotion }
+    private var motion: Animation? { reduceMotion ? nil : .easeOut(duration: 0.26) }
 
     private var durations: [Int] {
         Array(Set([15, 25, 45, 60, 90, store.quickFocusMinutes])).sorted()
@@ -734,6 +740,21 @@ private struct TimerLauncherView: View {
     private var blocking: Bool { store.quickFocusCanBlock && store.quickFocusBlocking }
 
     var body: some View {
+        ZStack {
+            launcher
+                .disabled(modeToEdit != nil)
+                .accessibilityHidden(modeToEdit != nil)
+            if let modeToEdit {
+                ModeEditorPopup(mode: modeToEdit, editsDefault: true) {
+                    withAnimation(motion) { self.modeToEdit = nil }
+                }
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
+            }
+        }
+        .onAppear { withAnimation(motion) { appeared = true } }
+    }
+
+    private var launcher: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: WorkspaceMetrics.sectionGap) {
                 HStack {
@@ -755,6 +776,8 @@ private struct TimerLauncherView: View {
                             .tracking(-2)
                             .foregroundStyle(theme.textPrimary)
                             .accessibilityHidden(true)
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                            .animation(motion, value: store.quickFocusMinutes)
 
                         HStack(spacing: 8) {
                             durationPicker
@@ -777,11 +800,23 @@ private struct TimerLauncherView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    .background {
+                        RadialGradient(colors: [theme.sectionAccent(for: .timer).opacity(theme.isDark ? 0.12 : 0.09), .clear],
+                                       center: .top, startRadius: 12, endRadius: 260)
+                            .padding(-28)
+                            .allowsHitTesting(false)
+                    }
                 }
+                .opacity(appeared || reduceMotion ? 1 : 0)
+                .offset(y: appeared || reduceMotion ? 0 : 6)
 
                 FocusBlockingRulesView(mode: store.data.defaultMode.name,
                                        rules: ShieldPolicy.configured(for: store.data.defaultMode),
-                                       status: blocking ? "Applies when you start" : "Off for the next session")
+                                       status: blocking ? "Applies when you start" : "Off for the next session",
+                                       onEdit: { withAnimation(motion) { modeToEdit = store.data.defaultMode } })
+                    .opacity(appeared || reduceMotion ? 1 : 0)
+                    .offset(y: appeared || reduceMotion ? 0 : 8)
+                    .animation(motion?.delay(0.045), value: appeared)
             }
             .padding(32)
             .frame(maxWidth: 768)
@@ -817,11 +852,14 @@ private struct TimerLauncherView: View {
 
 private struct FocusBlockingRulesView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @EnvironmentObject private var store: ControlStore
     @State private var expanded = false
 
     let mode: String
     let rules: ShieldPolicy
     let status: String
+    var onEdit: (() -> Void)? = nil
 
     private let previewCount = 3
 
@@ -836,31 +874,47 @@ private struct FocusBlockingRulesView: View {
     var body: some View {
         SoftPanel {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "shield")
                         .foregroundStyle(theme.sectionAccent(for: .timer))
+                        .frame(width: 34, height: 34)
+                        .background(theme.sectionAccent(for: .timer).opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Blocking").accessibilityAddTraits(.isHeader)
-                        Text("\(mode) · \(status)")
+                        Text("Blocking").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                        Text(onEdit == nil ? "\(mode) · \(status)" : "\(mode) · Default mode · \(status)")
                             .foregroundStyle(theme.textSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    if let onEdit {
+                        Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
+                            .buttonStyle(QuietButtonStyle())
+                            .accessibilityLabel("Edit default mode")
                     }
                 }
                 if rules.domains.isEmpty, rules.apps.isEmpty, !rules.appAllowlist {
                     Text("This mode has no blocking rules.")
                         .foregroundStyle(theme.textSecondary)
                 } else {
-                    if !rules.domains.isEmpty { group("Websites to block", items: rules.domains) }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 235), spacing: 16, alignment: .topLeading)],
+                              alignment: .leading, spacing: 12) {
+                        if !rules.domains.isEmpty { group("Websites to block", items: rules.domains) }
+                        if rules.appAllowlist {
+                            group("Allowed apps", items: rules.allowedApps)
+                            if showsBrowserRules { group("Allowed sites in supported browsers", items: rules.allowedDomains) }
+                        } else if !rules.apps.isEmpty {
+                            group("Apps to block", items: rules.apps)
+                        }
+                    }
                     if rules.appAllowlist {
-                        group("Allowed apps", items: rules.allowedApps)
-                        if showsBrowserRules { group("Allowed sites in supported browsers", items: rules.allowedDomains) }
                         Text("Other apps are restricted. Control and protected system apps stay available.")
                             .foregroundStyle(theme.textSecondary)
-                    } else if !rules.apps.isEmpty {
-                        group("Apps to block", items: rules.apps)
                     }
                     if hasMore {
-                        Button(expanded ? "Show fewer rules" : "Show all rules") { expanded.toggle() }
+                        Button(expanded ? "Show fewer rules" : "Show all rules") {
+                            let reduceMotion = systemReduceMotion || store.data.settings.reducedMotion
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() }
+                        }
                             .buttonStyle(QuietButtonStyle())
                     }
                 }

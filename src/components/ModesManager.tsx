@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Copy, Edit2, ArrowLeft, X, FolderPlus, Folder, ChevronDown, Pencil, Check, Palette, ShieldCheck } from 'lucide-react';
+import { Plus, Trash2, Copy, Edit2, ArrowLeft, X, FolderPlus, Folder, ChevronDown, Pencil, Check, Palette } from 'lucide-react';
 import { ModeFolder, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
-import { AppSearchInput } from './AppSearchInput';
-import { BrandIcon } from './BrandIcon';
+import { ModeEditor } from './ModeEditor';
 import { DEFAULT_BLOCKLIST } from '../services/defaultData';
-import { isValidDomain } from '../services/domains';
 import { groupModesByFolder } from '../services/modeFolders';
 import { ModeViewToggle } from './ModeViewToggle';
 import { useModeViewPref } from './useModeViewPref';
@@ -59,7 +57,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
     onSaveFolders?.(next);
   };
 
-const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
+  const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -132,13 +130,6 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
         setEditingMode(null);
       }
     }
-  };
-
-  const handleSaveEdit = () => {
-    if (!editingMode) return;
-    const updated = modes.map((m) => (m.id === editingMode.id ? editingMode : m));
-    onSaveModes(updated);
-    setEditingMode(null);
   };
 
   const handleCreateFolder = () => {
@@ -224,44 +215,6 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
       setDropTarget(null);
     },
   });
-
-  const handleAddDomain = (domain: string) => {
-    if (!editingMode) return;
-    const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    if (d && !editingMode.blocklist.includes(d)) {
-      setEditingMode({
-        ...editingMode,
-        blocklist: [...editingMode.blocklist, d],
-      });
-    }
-  };
-
-  const handleAddApp = (app: string) => {
-    if (!editingMode) return;
-    const a = app.trim().replace(/\.app$/i, '');
-    if (a && !editingMode.blockedApps.includes(a)) {
-      setEditingMode({
-        ...editingMode,
-        blockedApps: [...(editingMode.blockedApps || []), a],
-      });
-    }
-  };
-
-  const handleAddAllowedDomain = (domain: string) => {
-    if (!editingMode) return;
-    const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    if (d && !(editingMode.allowlist || []).includes(d)) {
-      setEditingMode({ ...editingMode, allowlist: [...(editingMode.allowlist || []), d] });
-    }
-  };
-
-  const handleAddAllowedApp = (app: string, appPath?: string) => {
-    if (!editingMode) return;
-    const a = appPath?.startsWith('/') ? appPath : app.trim().replace(/\.(app|exe)$/i, '');
-    if (a && !(editingMode.allowedApps || []).includes(a)) {
-      setEditingMode({ ...editingMode, allowedApps: [...(editingMode.allowedApps || []), a] });
-    }
-  };
 
   const groups = groupModesByFolder(modes, folders);
   const showGroupHeaders = folders.length > 0;
@@ -761,226 +714,13 @@ const [editingMode, setEditingMode] = useState<StudyMode | null>(null);
         );
       })()}
 
-      {/* Mode Edit Modal */}
       {editingMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-          <div
-            onClick={() => setEditingMode(null)}
-            className="absolute inset-0 bg-transparent transition-opacity"
-          />
-
-          <div
-            data-onboarding-target="mode-editor"
-            className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto p-7 rounded-3xl border animate-modal-in shadow-2xl z-10 space-y-6"
-            style={{
-              backgroundColor: isDark ? '#0c0e16' : '#ffffff',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
-            }}
-          >
-            <div
-              className="flex items-center justify-between pb-4 border-b"
-              style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-            >
-              <h2
-                className="text-xl font-bold tracking-tight"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                Configure Mode: {editingMode.name}
-              </h2>
-              <button
-                onClick={() => setEditingMode(null)}
-                className="p-1.5 cursor-pointer"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label
-                  className="block text-xs font-mono mb-1.5"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  Mode Name
-                </label>
-                <input
-                  type="text"
-                  value={editingMode.name}
-                  onChange={(e) => setEditingMode({ ...editingMode, name: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none"
-                  style={{ color: currentTheme.textPrimary }}
-                />
-              </div>
-
-              <div>
-                <label
-                  className="block text-xs font-mono mb-1.5"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  Folder
-                </label>
-                <select
-                  value={editingMode.folderId || ''}
-                  onChange={(e) =>
-                    setEditingMode({ ...editingMode, folderId: e.target.value || undefined })
-                  }
-                  className="w-full px-4 py-2.5 rounded-2xl liquid-glass-input text-sm outline-none cursor-pointer"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  <option value="">Ungrouped</option>
-                  {folders.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Unified Blocklist & Blocked Apps Editor */}
-              <div
-                className="space-y-2 pt-2 border-t"
-                style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <label className="block text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
-                      {editingMode.websiteRestrictionMode === 'allowlist' || editingMode.appRestrictionMode === 'allowlist'
-                        ? 'Allowlist rules'
-                        : 'Blocklist rules'}
-                    </label>
-                    <p className="text-[11px] mt-1" style={{ color: currentTheme.textMuted }}>
-                      Choose separately for websites and apps. An allowlist blocks everything in that category except the items below.
-                    </p>
-                  </div>
-                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: currentTheme.accent }} />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {([
-                    ['websiteRestrictionMode', 'Websites'],
-                    ['appRestrictionMode', 'Apps'],
-                  ] as const).map(([field, label]) => (
-                    <label key={field} className="flex items-center justify-between gap-2 rounded-xl liquid-glass border px-3 py-2 text-xs" style={{ color: currentTheme.textPrimary }}>
-                      <span>{label}</span>
-                      <select
-                        value={editingMode[field] || 'blocklist'}
-                        onChange={(e) => setEditingMode({ ...editingMode, [field]: e.target.value as 'blocklist' | 'allowlist' })}
-                        className="bg-transparent outline-none text-xs font-semibold cursor-pointer"
-                        style={{ color: currentTheme.textPrimary }}
-                      >
-                        <option value="blocklist">Block selected</option>
-                        <option value="allowlist">Allow only selected</option>
-                      </select>
-                    </label>
-                  ))}
-                </div>
-
-                <AppSearchInput
-                  theme={theme}
-                  placeholder="Search apps & websites — e.g. 'collegeboard'"
-                  onSelectApp={editingMode.appRestrictionMode === 'allowlist' ? handleAddAllowedApp : handleAddApp}
-                  onSelectDomain={editingMode.websiteRestrictionMode === 'allowlist' ? handleAddAllowedDomain : handleAddDomain}
-                />
-                {/* B-15: a mistyped domain looks blocked but matches nothing
-                (e.g. chatgpt.com.com vs chatgpt.com). Flag rather than guess. */}
-                {((editingMode.websiteRestrictionMode === 'allowlist' ? editingMode.allowlist : editingMode.blocklist) || []).filter((d) => !isValidDomain(d)).length > 0 && (
-                  <p className="text-[11px] font-medium text-amber-500">
-                    These don't look like domains and will never match anything:{' '}
-                    {((editingMode.websiteRestrictionMode === 'allowlist' ? editingMode.allowlist : editingMode.blocklist) || []).filter((d) => !isValidDomain(d)).join(', ')}. Remove or correct them.
-                  </p>
-                )}
-                <p className="text-[11px]" style={{ color: currentTheme.textMuted }}>
-                  Apps are app bundles (e.g. Control, Yandex Music). In allow-only mode, Control stays available automatically so you can always end a session.
-                </p>
-                {editingMode.websiteRestrictionMode === 'allowlist' &&
-                  !(editingMode.allowedApps || []).some((app) => app.toLowerCase() === 'safari' || app.endsWith('/Safari.app')) && (
-                    <p className="text-[11px] font-medium text-amber-500">
-                      Safari is not allowed. The website allowlist only checks Safari, so add Safari if you want to use the selected websites.
-                    </p>
-                  )}
-
-                {(editingMode.websiteRestrictionMode === 'allowlist' ? (editingMode.allowlist || []).length : editingMode.blocklist.length) > 0 || (editingMode.appRestrictionMode === 'allowlist' ? (editingMode.allowedApps || []).length : (editingMode.blockedApps || []).length) > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pt-1">
-                    {(editingMode.appRestrictionMode === 'allowlist' ? (editingMode.allowedApps || []) : (editingMode.blockedApps || [])).map((app) => (
-                      <span
-                        key={`app-${app}`}
-                        className="px-2.5 py-1 rounded-lg text-xs font-mono liquid-glass border flex items-center space-x-1.5"
-                        style={{ color: currentTheme.textPrimary }}
-                      >
-                        <BrandIcon name={app.split('/').pop() || app} size={13} fallback="globe" />
-                        <span title={app}>{app.split('/').pop()?.replace(/\.app$/i, '') || app}</span>
-                        <button
-                          type="button"
-                          onClick={() => setEditingMode(editingMode.appRestrictionMode === 'allowlist'
-                            ? { ...editingMode, allowedApps: (editingMode.allowedApps || []).filter((a) => a !== app) }
-                            : { ...editingMode, blockedApps: (editingMode.blockedApps || []).filter((a) => a !== app) })}
-                          className="hover:text-rose-500 cursor-pointer"
-                          style={{ color: currentTheme.textMuted }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                    {(editingMode.websiteRestrictionMode === 'allowlist' ? (editingMode.allowlist || []) : editingMode.blocklist).map((d) => (
-                      <span
-                        key={`site-${d}`}
-                        className="px-2.5 py-1 rounded-lg text-xs font-mono liquid-glass border flex items-center space-x-1.5"
-                        style={{ color: currentTheme.textPrimary }}
-                      >
-                        <BrandIcon name={d} size={13} fallback="globe" fallbackColor="#10b981" />
-                        <span>{d}</span>
-                        <button
-                          type="button"
-                          onClick={() => setEditingMode(editingMode.websiteRestrictionMode === 'allowlist'
-                            ? { ...editingMode, allowlist: (editingMode.allowlist || []).filter((item) => item !== d) }
-                            : { ...editingMode, blocklist: editingMode.blocklist.filter((item) => item !== d) })}
-                          className="hover:text-rose-500 cursor-pointer"
-                          style={{ color: currentTheme.textMuted }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p
-                    className="text-xs font-mono pt-0.5"
-                    style={{ color: currentTheme.textMuted }}
-                  >
-                    No rules yet. Add the only apps/sites you want available, or the apps/sites you want blocked.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Save Actions */}
-            <div
-              className="flex items-center justify-end space-x-2 pt-4 border-t"
-              style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-            >
-              <button
-                type="button"
-                onClick={() => setEditingMode(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveEdit}
-                className="px-6 py-2.5 rounded-xl font-bold text-xs shadow-lg cursor-pointer"
-                style={{
-                  backgroundColor: currentTheme.accent,
-                  color: currentTheme.accentText,
-                }}
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
+        <ModeEditor key={editingMode.id} mode={editingMode} folders={folders} theme={theme}
+          onClose={() => setEditingMode(null)}
+          onSave={(mode) => {
+            onSaveModes(modes.map((item) => item.id === mode.id ? mode : item));
+            setEditingMode(null);
+          }} />
       )}
     </div>
   );

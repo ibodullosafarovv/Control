@@ -1305,6 +1305,19 @@ export const App: React.FC = () => {
     refreshActiveModeRestrictions(updatedModes);
   };
 
+  const handleSaveDefaultMode = (mode: StudyMode) => {
+    const currentModes = dataRef.current.modes;
+    const modes = currentModes.some((item) => item.id === mode.id)
+      ? currentModes.map((item) => item.id === mode.id ? { ...mode, folderId: item.folderId } : item)
+      : [...currentModes, mode];
+    updateAndPersistData((prev) => ({
+      ...prev,
+      modes,
+      settings: { ...prev.settings, defaultModeId: mode.id },
+    }));
+    refreshActiveModeRestrictions(modes);
+  };
+
   const handleSaveModeFolders = (modeFolders: ModeFolder[]) => {
     updateAndPersistData((prev) => ({ ...prev, modeFolders }));
   };
@@ -1708,6 +1721,8 @@ export const App: React.FC = () => {
               blocking={focusBlocking}
               blockingAvailable={data.settings.blockingEnabled && focusMode.blockingStrategy !== 'none'}
               mode={focusMode}
+              theme={theme}
+              onSaveMode={handleSaveDefaultMode}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}

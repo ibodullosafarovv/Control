@@ -1,12 +1,16 @@
+import { useState } from 'react';
 import { Play, Shield, ShieldOff, Sliders } from 'lucide-react';
-import type { StudyMode } from '../types';
+import type { StudyMode, ThemeId } from '../types';
 import { FocusBlockingRules } from './FocusBlockingRules';
+import { ModeEditor } from './ModeEditor';
 
 interface FocusLauncherProps {
   minutes: number;
   blocking: boolean;
   blockingAvailable: boolean;
   mode: StudyMode;
+  theme: ThemeId;
+  onSaveMode: (mode: StudyMode) => void;
   starting: boolean;
   onMinutes: (minutes: number) => void;
   onBlocking: (blocking: boolean) => void;
@@ -17,9 +21,10 @@ interface FocusLauncherProps {
 const durations = [15, 25, 45, 60, 90];
 
 export function FocusLauncher({
-  minutes, blocking, blockingAvailable, mode, starting,
+  minutes, blocking, blockingAvailable, mode, theme, onSaveMode, starting,
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
+  const [editing, setEditing] = useState(false);
   const choices = durations.includes(minutes) ? durations : [...durations, minutes].sort((a, b) => a - b);
   const protectedSession = blocking && blockingAvailable;
   const ShieldIcon = protectedSession ? Shield : ShieldOff;
@@ -34,7 +39,7 @@ export function FocusLauncher({
           </button>
         </header>
         <div className="focus-timer-panel task-session-panel">
-          <div className="focus-launcher-time control-display" aria-hidden="true">{minutes}:00</div>
+          <div key={minutes} className="focus-launcher-time control-display" aria-hidden="true">{minutes}:00</div>
           <div className="focus-options">
             <select className="control-quiet-button" aria-label="Focus duration" value={minutes} onChange={(event) => onMinutes(Number(event.target.value))} disabled={starting}>
               {choices.map((duration) => <option key={duration} value={duration}>{duration} min</option>)}
@@ -51,8 +56,10 @@ export function FocusLauncher({
             </button>
           </div>
         </div>
-        <FocusBlockingRules mode={mode.name} rules={mode}
+        <FocusBlockingRules mode={mode.name} rules={mode} onEdit={() => setEditing(true)}
           status={protectedSession ? 'Applies when you start' : 'Off for the next session'} />
+        {editing && <ModeEditor mode={mode} theme={theme} onClose={() => setEditing(false)}
+          onSave={(updated) => { onSaveMode(updated); setEditing(false); }} />}
       </div>
     </section>
   );

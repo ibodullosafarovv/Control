@@ -70,15 +70,9 @@ struct ModesView: View {
             .frame(maxWidth: .infinity)
         }
         if showModeEditor, let mode = editingMode {
-            Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { showModeEditor = false }
-            ScrollView {
-                ModeEditorSheet(mode: mode, isNew: !store.data.modes.contains(where: { $0.id == mode.id }), onClose: { showModeEditor = false })
+            ModeEditorPopup(mode: mode, isNew: !store.data.modes.contains(where: { $0.id == mode.id })) {
+                showModeEditor = false
             }
-            .frame(width: max(0, min(576, geometry.size.width - 32)), height: min(650, geometry.size.height * 0.9))
-            .background(theme.isDark ? Color(hex: "#0f111c") : Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(theme.border))
-            .shadow(color: .black.opacity(0.25), radius: 25, y: 12)
         }
         if showFolderEditor {
             Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { showFolderEditor = false }
@@ -300,24 +294,56 @@ struct ModesView: View {
 
 // MARK: - Mode editor
 
+struct ModeEditorPopup: View {
+    @Environment(\.theme) private var theme
+
+    let mode: StudyMode
+    var isNew = false
+    var editsDefault = false
+    let onClose: () -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black.opacity(theme.isDark ? 0.30 : 0.18)
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: onClose)
+                    .accessibilityHidden(true)
+                ModeEditorSheet(mode: mode, isNew: isNew, editsDefault: editsDefault, onClose: onClose)
+                    .frame(width: max(0, min(576, geometry.size.width - 32)),
+                           height: min(650, geometry.size.height * 0.92))
+                    .background(theme.bgCard)
+                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(theme.border))
+                    .shadow(color: .black.opacity(0.25), radius: 25, y: 12)
+                    .accessibilityAddTraits(.isModal)
+            }
+        }
+        .onExitCommand(perform: onClose)
+    }
+}
+
 private struct ModeEditorSheet: View {
     @EnvironmentObject private var store: ControlStore
     @Environment(\.theme) private var theme
     let onClose: () -> Void
 
     let isNew: Bool
+    let editsDefault: Bool
 
     @State private var draft: StudyMode
     @State private var blocklistText: String
     @State private var allowlistText: String
     @State private var blockedAppsText: String
     @State private var allowedAppsText: String
-    @State private var tab = 0
+    @State private var tab: Int
 
-    init(mode: StudyMode, isNew: Bool, onClose: @escaping () -> Void) {
+    init(mode: StudyMode, isNew: Bool, editsDefault: Bool, onClose: @escaping () -> Void) {
         self.onClose = onClose
         self.isNew = isNew
+        self.editsDefault = editsDefault
         _draft = State(initialValue: mode)
+        _tab = State(initialValue: editsDefault ? 1 : 0)
         _blocklistText = State(initialValue: mode.blocklist.joined(separator: "\n"))
         _allowlistText = State(initialValue: mode.allowlist.joined(separator: "\n"))
         _blockedAppsText = State(initialValue: mode.blockedApps.joined(separator: "\n"))
@@ -352,7 +378,7 @@ private struct ModeEditorSheet: View {
 
             Divider().overlay(theme.border)
             HStack {
-                if !isNew {
+                if !isNew && !editsDefault {
                     Button(role: .destructive) {
                         if store.confirm("Delete \"\(draft.name)\"?", "This cannot be undone.") {
                             store.deleteMode(draft.id)
@@ -375,8 +401,8 @@ private struct ModeEditorSheet: View {
             .padding(20)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 650)
-        .background(theme.isDark ? Color(hex: "#0f111c") : Color.white)
+        .frame(maxHeight: .infinity)
+        .background(theme.bgCard)
     }
 
     private var header: some View {
@@ -390,7 +416,7 @@ private struct ModeEditorSheet: View {
                     .foregroundStyle(Color(hex: draft.color ?? "#38bdf8"))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(isNew ? "Create a mode" : "Configure mode")
+                Text(editsDefault ? "Edit Default Mode" : isNew ? "Create a mode" : "Configure mode")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(theme.textPrimary)
                 Text("A reusable shield profile for focused work.")
@@ -471,17 +497,19 @@ private struct ModeEditorSheet: View {
                 }
                 .labelsHidden()
             }
-            field("Folder") {
-                Picker("", selection: Binding(
-                    get: { draft.folderId ?? "" },
-                    set: { draft.folderId = $0.isEmpty ? nil : $0 }
-                )) {
-                    Text("Ungrouped").tag("")
-                    ForEach(store.data.modeFolders) { folder in
-                        Text(folder.name).tag(folder.id)
+            if !editsDefault {
+                field("Folder") {
+                    Picker("", selection: Binding(
+                        get: { draft.folderId ?? "" },
+                        set: { draft.folderId = $0.isEmpty ? nil : $0 }
+                    )) {
+                        Text("Ungrouped").tag("")
+                        ForEach(store.data.modeFolders) { folder in
+                            Text(folder.name).tag(folder.id)
+                        }
                     }
+                    .labelsHidden()
                 }
-                .labelsHidden()
             }
             ToggleRow(title: "Chill mode",
                       detail: "No blocking, no cycle pressure. Good for free time.",
@@ -489,12 +517,15 @@ private struct ModeEditorSheet: View {
             ToggleRow(title: "Count toward stats",
                       detail: "Include sessions from this mode in history and streaks.",
                       isOn: Binding(get: { draft.countTowardStats != false }, set: { draft.countTowardStats = $0 }))
-            ToggleRow(title: "Default mode",
-                      detail: "Preselect this mode when Control opens.",
-                      isOn: Binding(
-                        get: { store.data.settings.defaultModeId == draft.id },
-                        set: { if $0 { store.data.settings.defaultModeId = draft.id } }
-                      ))
+            if !editsDefault {
+                ToggleRow(title: "Default mode",
+                          detail: "Preselect this mode when Control opens.",
+                          isOn: Binding(
+                            get: { store.data.settings.defaultModeId == draft.id },
+                            set: { if $0 { store.data.settings.defaultModeId = draft.id } }
+                          ))
+            }
+
         }
     }
 
@@ -641,7 +672,9 @@ private struct ModeEditorSheet: View {
         draft.blockedApps = lines(blockedAppsText)
         draft.allowedApps = lines(allowedAppsText)
         if draft.blockingStrategy.isEmpty { draft.blockingStrategy = "dynamic_hosts" }
-        if isNew {
+        if editsDefault {
+            store.updateDefaultMode(draft)
+        } else if isNew {
             draft.order = store.data.modes.count
             draft.createdAt = Date()
             store.data.modes.append(draft)
