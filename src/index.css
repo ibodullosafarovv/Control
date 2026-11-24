@@ -1201,6 +1201,16 @@
 .focus-launcher .focus-blocking-rules { animation-delay: 45ms; }
 .focus-launcher-time, .focus-rule-items { animation: focus-text-enter 170ms ease-out; }
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .focus-launcher-card > * {
+    transition: translate 200ms ease-in-out;
+  }
+
+  html:not([data-reduced-motion="true"]) .focus-launcher-card:hover > * {
+    translate: 0 -3px;
+  }
+}
+
 .mode-editor-dialog {
   position: fixed;
   inset: 0;

@@ -791,6 +791,7 @@ private struct TimerLauncherView: View {
                 }
                 .opacity(appeared || reduceMotion ? 1 : 0)
                 .offset(y: appeared || reduceMotion ? 0 : 6)
+                .modifier(FocusCardHover(reduceMotion: reduceMotion))
 
                 FocusBlockingRulesView(mode: store.data.defaultMode.name,
                                        rules: ShieldPolicy.configured(for: store.data.defaultMode),
@@ -799,6 +800,7 @@ private struct TimerLauncherView: View {
                     .opacity(appeared || reduceMotion ? 1 : 0)
                     .offset(y: appeared || reduceMotion ? 0 : 8)
                     .animation(motion?.delay(0.045), value: appeared)
+                    .modifier(FocusCardHover(reduceMotion: reduceMotion))
             }
             .padding(32)
             .frame(maxWidth: 768)
@@ -896,6 +898,19 @@ private struct TimerLauncherView: View {
             store.data.settings.quickFocusMinutes = minutes
         }
         durationDraft = nil
+    }
+}
+
+private struct FocusCardHover: ViewModifier {
+    let reduceMotion: Bool
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: hovering && !reduceMotion ? -3 : 0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: hovering)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
     }
 }
 
