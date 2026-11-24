@@ -15,7 +15,7 @@ Set up notarization once on that Mac using the signing team's credentials:
 APP_PATH can be Control.app or Control Swift.app. NOTARY_PROFILE is the
 Keychain profile name (for example, control-release). If supplying a widget
 provisioning profile, use a Developer ID profile for the embedded widget.
-The script writes <app name>-signed.zip beside the input app.
+The script writes <app name>-Signed.dmg beside the input app.
 EOF
 }
 
@@ -50,11 +50,13 @@ xcrun --find notarytool >/dev/null
 xcrun --find stapler >/dev/null
 
 name=${input##*/}
-output="${input%/*}/${name%.app}-signed.zip"
+output="${input%/*}/${name%.app}-Signed.dmg"
 [[ ! -e $output && ! -L $output ]] || die "Output already exists: $output"
 work=$(mktemp -d "${input%/*}/.control-release.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-app="$work/$name"
+volume="$work/volume"
+app="$volume/$name"
+mkdir "$volume"
 ditto "$input" "$app"
 
 sign() {
@@ -132,9 +134,14 @@ esac
 sign_with_entitlements "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
-ditto -c -k --keepParent "$app" "$work/submission.zip"
-printf 'Submitting to Apple for notarization. This can take several minutes.\n'
-xcrun notarytool submit "$work/submission.zip" --keychain-profile "$notary_profile" \
+ln -s /Applications "$volume/Applications"
+dmg="$work/${output##*/}"
+hdiutil create -volname "${name%.app}" -srcfolder "$volume" -format UDZO "$dmg"
+sign "$dmg" --identifier "$bundle_id.dmg"
+codesign --verify --strict --verbose=2 "$dmg"
+
+printf 'Submitting the DMG to Apple for notarization. This can take several minutes.\n'
+xcrun notarytool submit "$dmg" --keychain-profile "$notary_profile" \
   --wait --output-format json >"$work/notary.json"
 cat "$work/notary.json"
 if [[ $(plutil -extract status raw "$work/notary.json") != Accepted ]]; then
@@ -143,9 +150,8 @@ if [[ $(plutil -extract status raw "$work/notary.json") != Accepted ]]; then
   die "Apple did not accept the notarization submission."
 fi
 
-xcrun stapler staple "$app"
-xcrun stapler validate "$app"
-spctl --assess --type execute --verbose=2 "$app"
-ditto -c -k --keepParent "$app" "$work/release.zip"
-ln "$work/release.zip" "$output"
+xcrun stapler staple "$dmg"
+xcrun stapler validate "$dmg"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+ln "$dmg" "$output"
 printf 'Signed and notarized: %s\n' "$output"
