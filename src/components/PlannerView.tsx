@@ -634,7 +634,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const monday = new Date(d);
     monday.setDate(d.getDate() + diffToMonday);
 
-    const labels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     return Array.from({ length: 7 }, (_, i) => {
       const cur = new Date(monday);
       cur.setDate(monday.getDate() + i);
@@ -1184,7 +1184,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onMouseEnter={() => setIsSidebarOpen(true)}
           aria-hidden="true"
         />
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
+        <div className="absolute top-2 right-3 z-40">
           <LiquidSegmentedControl
             aria-label="Planner view"
             className="planner-view-switcher"
@@ -1753,19 +1753,29 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {weekDaysInfo.map((col) => (
                     <div 
                       key={col.dateStr}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setSelectedDate(col.dateStr);
+                          setCalendarView('day');
+                        }
+                      }}
                       onClick={() => {
                         setSelectedDate(col.dateStr);
                         setCalendarView('day');
                       }}
-                      className={`p-2 text-center transition-colors cursor-pointer hover:bg-white/5 ${
+                      className={`py-1 text-center flex items-center justify-center gap-1 transition-colors cursor-pointer hover:bg-white/5 ${
                         col.isSelected ? 'bg-white/5' : ''
                       }`}
                     >
-                      <span className="text-[10px] font-mono uppercase tracking-wider block opacity-70" style={{ color: currentTheme.textSecondary }}>
+                      <span className="text-[10px] font-semibold opacity-60" style={{ color: currentTheme.textSecondary }}>
                         {col.dayName}
                       </span>
                       <span 
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold mt-0.5 ${
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
                           col.isToday
                             ? 'bg-[#ff3b30] text-white shadow-sm'
                             : col.isSelected
