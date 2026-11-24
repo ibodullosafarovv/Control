@@ -634,7 +634,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const monday = new Date(d);
     monday.setDate(d.getDate() + diffToMonday);
 
-    const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const labels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
     return Array.from({ length: 7 }, (_, i) => {
       const cur = new Date(monday);
       cur.setDate(monday.getDate() + i);
@@ -1195,6 +1195,56 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           />
         </div>
 
+        {calendarView === 'week' && (
+              <div
+                className="absolute top-14 left-0 right-0 z-30 flex pointer-events-none"
+              >
+                {/* Gutter spacer */}
+                <div className="w-16 shrink-0" />
+
+                {/* 7 Columns Header */}
+                <div className="flex-1 grid grid-cols-7">
+                  {weekDaysInfo.map((col) => (
+                    <div
+                      key={col.dateStr}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setSelectedDate(col.dateStr);
+                          setCalendarView('day');
+                        }
+                      }}
+                      onClick={() => {
+                        setSelectedDate(col.dateStr);
+                        setCalendarView('day');
+                      }}
+                      className="py-1 text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer pointer-events-auto"
+                    >
+                      <span className="text-[10px] font-semibold opacity-60" style={{ color: currentTheme.textSecondary }}>
+                        {col.dayName}
+                      </span>
+                      <span
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
+                          col.isToday
+                            ? 'bg-[#ff3b30] text-white shadow-sm'
+                            : col.isSelected
+                            ? 'bg-sky-500 text-white'
+                            : ''
+                        }`}
+                        style={{ color: col.isToday || col.isSelected ? '#ffffff' : currentTheme.textPrimary }}
+                      >
+                        {col.dayNum}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+        )}
+
         {isSidebarOpen && (
           <aside
             aria-label="Calendar sidebar"
@@ -1309,18 +1359,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {unscheduledTasks.map((t) => {
                   const tMode = modes.find((m) => m.id === t.modeId) || modes[0];
                   return (
-                    <div 
+                    <div
                       key={t.id}
                       className="p-2.5 rounded-2xl liquid-glass-card border flex items-center justify-between group transition-all"
                     >
                       <div className="flex-1 min-w-0 pr-2">
-                        <span 
+                        <span
                           className="text-xs font-semibold truncate block"
                           style={{ color: currentTheme.textPrimary }}
                         >
                           {t.title}
                         </span>
-                        <span 
+                        <span
                           className="text-[10px] font-mono block opacity-60"
                           style={{ color: tMode.color || currentTheme.accent }}
                         >
@@ -1350,7 +1400,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 })}
 
                 {unscheduledTasks.length === 0 && (
-                  <div 
+                  <div
                     className="text-center py-2 text-xs font-medium space-y-1"
                     style={{ color: currentTheme.textMuted }}
                   >
@@ -1429,7 +1479,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     onClick={() => handleSlotClick(hour, 0, selectedDate)}
                   >
                     {/* Left Apple Hour Label */}
-                    <div 
+                    <div
                       className="w-16 sm:w-20 pr-3 text-right text-[11px] font-medium -mt-2.5 select-none shrink-0"
                       style={{ color: currentTheme.textMuted }}
                     >
@@ -1437,13 +1487,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </div>
 
                     {/* Grid Area with Hairline Borders */}
-                    <div 
+                    <div
                       className="flex-1 h-full border-t relative cursor-pointer hover:bg-white/[0.02] transition-colors"
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)' }}
                       onPointerDown={(e) => startCreateDrag(e, selectedDate)}
                     >
                       {/* Subtle 30-minute dashed separator */}
-                      <div 
+                      <div
                         className="absolute w-full top-1/2 border-t border-dashed pointer-events-none"
                         style={{ borderColor: isDark ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.035)' }}
                       />
@@ -1454,7 +1504,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               {/* Apple Red Current-Time Indicator Line */}
               {isSelectedToday && showCurrentTimeLine && (
-                <div 
+                <div
                   className={`absolute w-full flex items-center z-30 pointer-events-none ${isZooming ? '' : 'transition-all duration-1000 ease-linear'}`}
                   style={{ top: `${currentTimeLineTop}px` }}
                 >
@@ -1593,14 +1643,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             ) : (
                               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: blockColor }} />
                             )}
-                            <span 
+                            <span
                               className="text-xs font-bold truncate tracking-tight"
                               style={{ color: currentTheme.textPrimary }}
                             >
                               {stripDateSuffix(block.modeName)}
                             </span>
                           </div>
-                          <span 
+                          <span
                             className="text-[10px] font-mono block opacity-75 font-semibold mt-0.5"
                             style={{ color: currentTheme.textSecondary }}
                           >
@@ -1646,7 +1696,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {/* Bottom Metadata: Cycles (hidden on narrow overlap columns) */}
                       {height > 52 && !narrow && (
                         <div className="flex items-center justify-between text-[10px] font-mono pt-1">
-                          <span 
+                          <span
                             className="px-2 py-0.5 rounded-md font-semibold"
                             style={{
                               backgroundColor: blockColor + '25',
@@ -1740,54 +1790,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               ========================================================================= */}
           {calendarView === 'week' && (
             <div className="flex-1 flex flex-col min-w-[700px]">
-              {/* 7-Day Header Strip */}
-              <div 
-                className="flex pt-11 pb-2"
-              >
-                {/* Gutter spacer */}
-                <div className="w-16 shrink-0" />
-
-                {/* 7 Columns Header */}
-                <div className="flex-1 grid grid-cols-7">
-                  {weekDaysInfo.map((col) => (
-                    <div 
-                      key={col.dateStr}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          setSelectedDate(col.dateStr);
-                          setCalendarView('day');
-                        }
-                      }}
-                      onClick={() => {
-                        setSelectedDate(col.dateStr);
-                        setCalendarView('day');
-                      }}
-                      className="py-1 text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-                    >
-                      <span className="text-[10px] font-semibold opacity-60" style={{ color: currentTheme.textSecondary }}>
-                        {col.dayName}
-                      </span>
-                      <span 
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                          col.isToday
-                            ? 'bg-[#ff3b30] text-white shadow-sm'
-                            : col.isSelected
-                            ? 'bg-sky-500 text-white'
-                            : ''
-                        }`}
-                        style={{ color: col.isToday || col.isSelected ? '#ffffff' : currentTheme.textPrimary }}
-                      >
-                        {col.dayNum}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* All-day strip (one cell per day; grid stays for timed events) */}
               {weekDaysInfo.some(
                 (col) => (plans[col.dateStr]?.blocks || []).some((b) => b.allDay)
@@ -1831,7 +1833,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               )}
 
               {/* 7-Day Grid Body */}
-              <div 
+              <div
                 className="relative w-full flex-1"
                 style={{ height: `${TOTAL_HOURS * hourHeight}px` }}
               >
@@ -1848,7 +1850,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       }}
                     >
                       {/* Left Hour Label */}
-                      <div 
+                      <div
                         className="w-16 pr-2 text-right text-[10px] font-medium -mt-2.5 select-none shrink-0"
                         style={{ color: currentTheme.textMuted }}
                       >
@@ -1856,20 +1858,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       </div>
 
                       {/* 7 Column Horizontals */}
-                      <div 
+                      <div
                         className="flex-1 h-full border-t grid grid-cols-7 divide-x"
                         style={{ 
                           borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
                         }}
                       >
                         {weekDaysInfo.map((col) => (
-                          <div 
+                          <div
                             key={col.dateStr}
                             className="h-full relative cursor-pointer hover:bg-white/[0.02]"
                             onClick={() => handleSlotClick(hour, 0, col.dateStr)}
                             onPointerDown={(e) => startCreateDrag(e, col.dateStr)}
                           >
-                            <div 
+                            <div
                               className="absolute w-full top-1/2 border-t border-dashed pointer-events-none"
                               style={{ borderColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)' }}
                             />
@@ -1882,7 +1884,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                 {/* Apple Red Line on Today's column in Week View */}
                 {showCurrentTimeLine && (
-                  <div 
+                  <div
                     className="absolute w-full flex items-center z-30 pointer-events-none"
                     style={{ top: `${currentTimeLineTop}px` }}
                   >
@@ -1993,13 +1995,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 </div>
                               ) : (
                               <div className="min-w-0">
-                                <span 
+                                <span
                                   className="text-[11px] font-bold block truncate"
                                   style={{ color: currentTheme.textPrimary }}
                                 >
                                   {stripDateSuffix(block.modeName)}
                                 </span>
-                                <span 
+                                <span
                                   className="text-[9px] font-mono block opacity-70"
                                   style={{ color: currentTheme.textSecondary }}
                                 >
@@ -2419,7 +2421,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             : 'liquid-glass border hover:bg-white/5'
                         }`}
                       >
-                        <span 
+                        <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: modeColor }}
                         />
