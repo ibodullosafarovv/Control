@@ -5,12 +5,10 @@ import {
   CalendarCheck, ListPlus, MoveRight,
   Layers, Target, FileText, Bell
 } from 'lucide-react';
-import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem, ObsidianConfig } from '../types';
+import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
-import { plannerMd } from '../services/plannerMarkdown';
-import { buildDayScheduleSection } from '../services/scheduleTemplates';
 import { stripDateSuffix } from '../services/taskTitles';
 import {
   DRAG_THRESHOLD_PX,
@@ -29,7 +27,6 @@ import {
   toLocalDateStr,
 } from '../services/calendarGrid';
 import { clampCycles, fitCyclesToDuration, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES } from '../services/sessionFlow';
-import { DayPlanMarkdownView } from './DayPlanMarkdownView';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
 import { ModeViewToggle } from './ModeViewToggle';
@@ -37,12 +34,11 @@ import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedCon
 import { useModeViewPref } from './useModeViewPref';
 import { usePlannerBlocks } from '../features/planner/usePlannerBlocks';
 
-type CalendarView = 'day' | 'week' | 'plan';
+type CalendarView = 'day' | 'week';
 
 const calendarViews: readonly LiquidSegment<CalendarView>[] = [
   { value: 'day', label: 'Day', color: '#488ff5' },
   { value: 'week', label: 'Week', color: '#9a6df0' },
-  { value: 'plan', label: 'Plan', color: '#ea8438' },
 ];
 
 interface PlannerViewProps {
@@ -55,10 +51,8 @@ interface PlannerViewProps {
   sessions?: ControlSession[];
   plans: Record<string, DayPlan>;
   tasks?: TaskItem[];
-  obsidianConfig?: ObsidianConfig;
   onSavePlan: (date: string, plan: DayPlan) => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
-  onOpenSettings?: () => void;
   theme: ThemeId;
 }
 
@@ -87,10 +81,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   sessions,
   plans,
   tasks = [],
-  obsidianConfig,
   onSavePlan,
   onStartBlockInTimer,
-  onOpenSettings,
   theme,
 }) => {
   const currentTheme = THEMES[theme];
@@ -876,63 +868,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (editingBlockId === block.id) setIsEditModalOpen(false);
   };
 
-  /**
-   * Persist template-generated sessions as ordinary Day Planner events.
-   *
-   * Goes through `persistBlocksForDate` (fresh timestamps for new ids) and
-   * `onSavePlan`, so Google Calendar sync picks the sessions up exactly like
-   * hand-created events — no parallel sync path. Afterwards the schedule is
-   * recorded in the Obsidian daily note (best-effort: the events are already
-   * safe even if the note update fails).
-   */
-  const handleGenerateSchedule = async (
-    date: string,
-    newBlocks: ScheduleBlock[],
-    meta: { templateName: string; templateTitle: string; mode?: 'add' | 'replace' }
-  ): Promise<string | null> => {
-    try {
-      const datePlan = plans[date];
-      const existing = datePlan?.blocks || (date === selectedDate ? blocks : []);
-      const replacing = meta.mode === 'replace';
-      // One persist call either way: validation already passed, so a partial
-      // schedule can never be left behind.
-      persistBlocksForDate(date, replacing ? newBlocks : [...existing, ...newBlocks]);
-
-      const base = replacing
-        ? `Replaced ${existing.length} event${existing.length === 1 ? '' : 's'} with ${newBlocks.length} session${newBlocks.length === 1 ? '' : 's'} from “${meta.templateTitle}” for ${date}.`
-        : `Generated ${newBlocks.length} session${newBlocks.length === 1 ? '' : 's'} from “${meta.templateTitle}” for ${date}.`;
-      if (!obsidianConfig?.vaultPath) {
-        setSyncFeedback({
-          message: `${base} Connect an Obsidian vault to also record it in a daily note.`,
-          type: 'info',
-        });
-        return null;
-      }
-      const section = buildDayScheduleSection(
-        meta.templateTitle,
-        date,
-        newBlocks.map((b) => ({
-          startTime: b.startTime,
-          endTime: b.endTime,
-          title: stripDateSuffix(b.modeName),
-          detail: b.description,
-        }))
-      );
-      const res = await plannerMd.updateDaySchedule(date, section);
-      if (res.success) {
-        setSyncFeedback({ message: `${base} Daily note updated.`, type: 'success' });
-      } else {
-        setSyncFeedback({
-          message: `${base} Daily note not updated: ${res.error || 'unknown error'}.`,
-          type: 'error',
-        });
-      }
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : String(err);
-    }
-  };
-
   // Cycle blocks already placed (any day), per task. Used to know how many of
   // a task's cycles still need a slot (and which cycle number to label the
   // next block with). The selected day uses the live local `blocks`; other
@@ -1243,13 +1178,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      <div className="relative flex-1 min-h-0 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
           className="absolute left-0 top-0 bottom-0 w-3 z-30"
           onMouseEnter={() => setIsSidebarOpen(true)}
           aria-hidden="true"
         />
-        <div className="relative flex items-center justify-center px-12 py-2">
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
           <LiquidSegmentedControl
             aria-label="Planner view"
             className="planner-view-switcher"
@@ -1431,7 +1366,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         {/* Calendar grid */}
         <div 
           ref={gridScrollRef}
-          className="overflow-y-auto relative scroll-smooth flex flex-col"
+          className="flex-1 min-h-0 overflow-y-auto relative scroll-smooth flex flex-col"
           style={{
             backgroundColor: isDark ? 'rgba(6, 8, 14, 0.65)' : 'rgba(248, 250, 252, 0.65)',
           }}
@@ -2112,22 +2047,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </div>
           )}
 
-          {/* =========================================================================
-              VIEW 3: PLAN VIEW (Markdown Day Plan + Templates)
-              ========================================================================= */}
-          {calendarView === 'plan' && (
-            <div className="flex-1 flex flex-col min-h-full">
-            <DayPlanMarkdownView
-              date={selectedDate}
-              theme={theme}
-              vaultPath={obsidianConfig?.vaultPath}
-              onOpenSettings={onOpenSettings}
-              modes={modes}
-              plans={plans}
-              onGenerateSchedule={handleGenerateSchedule}
-            />
-            </div>
-          )}
         </div>
       </div>
 

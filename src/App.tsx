@@ -1723,8 +1723,6 @@ export const App: React.FC = () => {
                 blockingOverride: block.controlMode ?? (preset ? undefined : focusBlocking),
               });
             }}
-            onOpenSettings={() => setPreferencesSection('calendar')}
-            obsidianConfig={data.settings.obsidian}
             theme={theme}
           />
         )}
