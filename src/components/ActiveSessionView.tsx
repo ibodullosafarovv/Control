@@ -681,7 +681,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   };
 
   return (
-    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center px-6 py-6 max-w-5xl mx-auto w-full select-none overflow-y-auto">
+    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center max-w-5xl mx-auto w-full select-none overflow-y-auto">
       {/* 1. Top Bar Controls */}
       <div className="window-drag-region w-full flex items-center justify-between z-10">
         <div className="flex items-center space-x-2">
@@ -740,7 +740,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         </div>
       </div>
 
-      <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center gap-5 z-10">
+      <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center z-10">
         <div
           className="control-eyebrow inline-flex items-center gap-2"
           style={{ color: sessionState.isPaused ? currentTheme.textSecondary : phaseColor }}
@@ -755,7 +755,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             : 'Rest break'}
         </div>
 
-        <div className="control-dial flex w-full flex-col items-center gap-4 py-5">
+        <div className="control-dial flex w-full flex-col items-center">
           <FocusTimerDisplay
             secondsLeft={secondsLeft}
             progress={progressRatio}
@@ -985,8 +985,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       </div>
 
       {/* 3. Bottom Controls */}
-      <div className="w-full flex flex-col items-center space-y-4 z-10">
-        <div className="flex items-center space-x-3">
+      <div className="session-controls w-full flex flex-col items-center z-10">
+        <div className="session-main-controls flex items-center">
           <button
             onClick={togglePause}
             className="flex items-center space-x-2 px-8 py-3 rounded-2xl font-bold text-sm transition-all active:scale-95 shadow-xl cursor-pointer"
@@ -1029,7 +1029,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           </button>
         </div>
 
-        <div className="focus-options" title={scheduledEndAt ? "This session follows the planner’s end time" : undefined}>
+        <div className="focus-options control-metrics" title={scheduledEndAt ? "This session follows the planner’s end time" : undefined}>
           <button type="button" aria-label="Remove 5 minutes from this phase"
             disabled={!canAdjustDuration || secondsLeft <= 300}
             onClick={() => adjustPhase(-300)}>−5 min</button>

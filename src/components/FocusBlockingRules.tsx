@@ -81,7 +81,7 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
       <header className="focus-blocking-heading">
         <span className="focus-shield-icon"><Shield size={17} aria-hidden="true" /></span>
         <div className="focus-blocking-title">
-          <h2>Blocking</h2>
+          <h2 className="control-section-title">Blocking</h2>
           <div className="focus-blocking-mode">
             <span>{mode}</span>
             <span className="focus-blocking-status" data-active={active}>

@@ -370,11 +370,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   return (
     <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
-      <div className="control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 lg:overflow-y-auto max-w-3xl mx-auto w-full min-w-0 space-y-6">
-        <header className="task-hero">
+      <div className="control-scroll-inset control-page-flow flex-1 flex flex-col lg:overflow-y-auto max-w-3xl mx-auto w-full min-w-0">
+        <header className="control-page-header">
           <div className="task-hero-copy">
-            <h1 className="task-hero-title">Tasks</h1>
-            <p className="task-hero-summary">
+            <h1 className="control-page-title">Tasks</h1>
+            <p className="task-hero-summary control-metrics">
               {todayMins} of {goalMinutes} min focused today
             </p>
           </div>
@@ -465,12 +465,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </details>
             )}
 
-            <section aria-labelledby="task-queue-heading" className="space-y-3">
-                <h2 id="task-queue-heading" className="task-section-heading">
+            <section aria-labelledby="task-queue-heading" className="task-queue-section">
+                <h2 id="task-queue-heading" className="task-section-heading control-section-title">
                   Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
 
-                <div className="space-y-2">
+                <div className="task-queue-list">
                   {upNextTasks.map((task) => (
                     <div
                       key={task.id}
@@ -500,7 +500,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               onBlur={() => handleSaveEdit(task)}
                               onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
                               autoFocus
-                              className="flex-1 bg-transparent text-sm font-semibold outline-none border-b border-sky-500 min-w-0"
+                              className="task-row-title flex-1 bg-transparent outline-none border-b border-sky-500 min-w-0"
                               style={{ color: currentTheme.textPrimary }}
                             />
                             <input
@@ -539,7 +539,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                                 setEditEstimate(task.estimateMinutes?.toString() || '');
                                 setEditTargetCount(task.targetCount?.toString() || '');
                               }}
-                              className="min-w-0 wrap-anywhere text-sm font-semibold cursor-pointer hover:opacity-80"
+                              className="task-row-title min-w-0 wrap-anywhere cursor-pointer hover:opacity-80"
                               style={{ color: currentTheme.textPrimary }}
                               title="Double click to edit"
                             >
@@ -658,13 +658,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </summary>
                 <button onClick={onClearCompletedTasks} className="control-quiet-button"><Trash2 size={15} aria-hidden="true" /> Clear completed</button>
 
-                <div className="space-y-1.5">
+                <div className="task-queue-list">
                   {completed.map((task) => (
                     <div
                       key={task.id}
                       id={`control-task-${task.id}`}
                       tabIndex={-1}
-                      className="p-3 rounded-xl border border-(--control-border) bg-(--control-surface) flex items-center justify-between"
+                      className="task-queue-row justify-between"
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
                         <button
@@ -675,7 +675,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
                         <span
-                          className="text-sm font-semibold line-through truncate flex-1"
+                          className="task-row-title line-through truncate flex-1"
                           style={{ color: currentTheme.textMuted }}
                         >
                           {stripDateSuffix(task.title)}

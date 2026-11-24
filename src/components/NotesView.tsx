@@ -366,7 +366,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const editingNote = editingNoteId && !isCreating ? notes.find((n) => n.id === editingNoteId) : null;
 
   const fullView = !onOpenAll && (
-    <div className="control-scroll-under-toolbar control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto space-y-6">
+    <div className="control-scroll-under-toolbar control-scroll-inset control-page-flow flex-1 flex flex-col max-w-5xl mx-auto w-full select-none overflow-y-auto">
       {/* Header */}
       <div
         className="window-drag-region flex items-center justify-between pb-6 border-b"
@@ -382,7 +382,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
+            <h1 className="control-page-title" style={{ color: currentTheme.textPrimary }}>
               Notes
             </h1>
           </div>

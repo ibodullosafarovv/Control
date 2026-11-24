@@ -201,7 +201,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }
 
   return (
-    <div className="control-scroll-under-toolbar control-scroll-inset flex-1 flex flex-col p-6 sm:p-8 max-w-5xl mx-auto w-full select-none overflow-y-auto space-y-6">
+    <div className="control-scroll-under-toolbar control-scroll-inset control-page-flow control-metrics flex-1 flex flex-col max-w-5xl mx-auto w-full select-none overflow-y-auto">
       {/* Header */}
       <div 
         className="window-drag-region flex items-center justify-between pb-6 border-b"
@@ -218,7 +218,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </button>
           <div>
             <h1 
-              className="text-2xl font-bold tracking-tight"
+              className="control-page-title"
               style={{ color: currentTheme.textPrimary }}
             >
               History & Stats
@@ -257,12 +257,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {/* Today */}
         <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
           <span 
-            className="text-xs font-mono uppercase tracking-wider font-semibold block"
+            className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
           >
             Today's Control
           </span>
-          <div className="text-3xl font-bold text-sky-500 font-mono tracking-tight">
+          <div className="control-metric-value text-sky-500">
             {formatHoursMins(todayMinutes)}
           </div>
           <div
@@ -289,12 +289,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {/* 7 Days */}
         <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
           <span 
-            className="text-xs font-mono uppercase tracking-wider font-semibold block"
+            className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
           >
             Past 7 Days
           </span>
-          <div className="text-3xl font-bold text-emerald-500 font-mono tracking-tight">
+          <div className="control-metric-value text-emerald-500">
             {formatHoursMins(weekMinutes)}
           </div>
         </div>
@@ -302,12 +302,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {/* Total All Time */}
         <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
           <span 
-            className="text-xs font-mono uppercase tracking-wider font-semibold block"
+            className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
           >
             Total Deep Work
           </span>
-          <div className="text-3xl font-bold text-violet-500 font-mono tracking-tight">
+          <div className="control-metric-value text-violet-500">
             {formatHoursMins(totalMinutesAllTime)}
           </div>
           <span 
@@ -321,12 +321,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {/* Day Streak */}
         <div className="p-5 rounded-3xl liquid-glass-card border space-y-1 shadow-lg">
           <span 
-            className="text-xs font-mono uppercase tracking-wider font-semibold block"
+            className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
           >
             Day Streak
           </span>
-          <div className="text-3xl font-bold text-amber-500 font-mono tracking-tight flex items-center space-x-1.5">
+          <div className="control-metric-value text-amber-500 flex items-center space-x-1.5">
             <Flame className="w-6 h-6 fill-current text-amber-500" />
             <span>{streak} {streak === 1 ? 'Day' : 'Days'}</span>
           </div>
@@ -354,7 +354,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </div>
             {digest.deltaPct !== null && (
               <span
-                className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                   digest.deltaPct >= 0
                     ? 'bg-emerald-500/15 text-emerald-500'
                     : 'bg-amber-500/15 text-amber-500'
@@ -366,11 +366,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
 
           <div className="flex items-end space-x-2">
-            <span className="text-4xl font-bold font-mono tracking-tight text-violet-500">
+            <span className="control-metric-value text-violet-500">
               {formatHoursMins(digest.weekMinutes)}
             </span>
             <span
-              className="text-[11px] font-mono pb-1.5"
+              className="text-[11px] pb-1.5"
               style={{ color: currentTheme.textMuted }}
             >
               {digest.sessionsCount} {digest.sessionsCount === 1 ? 'session' : 'sessions'} · {digest.activeDays}/7 days
@@ -386,7 +386,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             ].map((stat) => (
               <div key={stat.label} className="p-3 rounded-2xl liquid-glass-card border space-y-0.5">
                 <span
-                  className="text-[10px] font-mono uppercase tracking-wider font-semibold block"
+                  className="text-[10px] uppercase tracking-wider font-semibold block"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   {stat.label}
@@ -445,7 +445,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         {todayRuns.length === 0 ? (
-          <p className="text-xs font-mono" style={{ color: currentTheme.textMuted }}>
+          <p className="text-xs" style={{ color: currentTheme.textMuted }}>
             No samples yet today. Keep Control running and switch apps normally.
           </p>
         ) : (
@@ -484,7 +484,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       {u.app}
                     </span>
                     <span
-                      className="text-[11px] font-mono shrink-0 w-12 text-right"
+                      className="text-[11px] shrink-0 w-12 text-right"
                       style={{ color: currentTheme.textSecondary }}
                     >
                       {u.minutes}m
@@ -496,7 +496,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 );
               })}
             </div>
-            <span className="text-[11px] font-mono block" style={{ color: currentTheme.textMuted }}>
+            <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
               {todayTrackedMins}m tracked today across {todayUsage.length} {todayUsage.length === 1 ? 'app' : 'apps'}
             </span>
           </>
@@ -510,7 +510,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
             Distraction Autopsy
           </span>
-          <span className="text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
+          <span className="text-[11px]" style={{ color: currentTheme.textMuted }}>
             past 7 days
           </span>
         </div>
@@ -539,7 +539,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       <span className="text-xs font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
                         {o.name} <span className="font-mono text-rose-500">×{o.count}</span>
                       </span>
-                      <span className="text-[11px] font-mono block" style={{ color: currentTheme.textMuted }}>
+                      <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
                         last caught {timeAgo(o.lastT)}{o.modeName ? ` during ${o.modeName}` : ''}
                       </span>
                     </div>
@@ -616,7 +616,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         {s.modeName}
                       </span>
                       <span
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                           s.status === 'completed'
                             ? 'bg-emerald-500/20 text-emerald-600'
                             : 'bg-rose-500/20 text-rose-600'
@@ -626,7 +626,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       </span>
                     </div>
                     <span 
-                      className="text-xs font-mono"
+                      className="text-xs"
                       style={{ color: currentTheme.textSecondary }}
                     >
                       {dateStr} · {s.actualWorkMinutes}m controlled
@@ -641,7 +641,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <div className="flex items-center space-x-3">
                   {s.tasksCompleted !== undefined && s.tasksCompleted > 0 && (
                     <span 
-                      className="text-xs font-mono flex items-center space-x-1"
+                      className="text-xs flex items-center space-x-1"
                       style={{ color: currentTheme.textSecondary }}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
@@ -664,7 +664,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
           {sessions.length === 0 && (
             <div 
-              className="py-12 text-center text-xs font-mono"
+              className="py-12 text-center text-xs"
               style={{ color: currentTheme.textMuted }}
             >
               No control sessions recorded yet. Start your first session to build your streak!

@@ -1,7 +1,30 @@
 @import "tailwindcss";
 
-/* Workspace navigation and focus surfaces */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 :root {
+  --control-space-1: 4px;
+  --control-space-2: 8px;
+  --control-space-3: 12px;
+  --control-space-4: 16px;
+  --control-space-5: 20px;
+  --control-space-6: 24px;
+  --control-space-8: 32px;
+  --control-text-caption: 0.75rem;
+  --control-text-label: 0.8125rem;
+  --control-text-body: 0.9375rem;
+  --control-text-section: 1.0625rem;
+  --control-text-title: clamp(1.625rem, 3vw, 2rem);
+  --control-weight-regular: 400;
+  --control-weight-medium: 500;
+  --control-weight-semibold: 600;
+  --control-leading-body: 1.5;
+  --control-leading-label: 1.35;
+  --control-leading-heading: 1.2;
+  --control-tracking-heading: -0.025em;
+  --control-tracking-display: -0.035em;
   --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
   --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
 }
@@ -29,10 +52,7 @@
 
 .control-shell {
   --control-toolbar-height: 50px;
-  --control-space-2: 8px;
-  --control-space-3: 12px;
-  --control-space-4: 16px;
-  --control-space-6: 24px;
+  --control-page-inset: var(--control-space-6);
   --control-control-height: 34px;
   --control-radius-control: 8px;
   --control-radius-row: 12px;
@@ -56,14 +76,45 @@
 .control-workspace > .control-scroll-inset,
 .control-workspace > .control-scroll-under-toolbar > .control-scroll-inset,
 .control-workspace > .control-scroll-under-toolbar > .session-workspace {
-  padding-block-start: calc(var(--control-toolbar-height) + 1.5rem);
+  padding-block-start: calc(var(--control-toolbar-height) + var(--control-page-inset));
 }
 
 @media (min-width: 640px) {
-  .control-workspace > .control-scroll-inset,
-  .control-workspace > .control-scroll-under-toolbar > .control-scroll-inset {
-    padding-block-start: calc(var(--control-toolbar-height) + 2rem);
-  }
+  .control-shell { --control-page-inset: var(--control-space-8); }
+}
+
+.control-page-flow {
+  gap: var(--control-space-6);
+  padding-inline: var(--control-page-inset);
+  padding-block-end: var(--control-page-inset);
+}
+
+.control-page-title,
+.control-section-title {
+  font-weight: var(--control-weight-semibold);
+  line-height: var(--control-leading-heading);
+}
+
+.control-page-title {
+  overflow-wrap: anywhere;
+  font-size: var(--control-text-title);
+  letter-spacing: var(--control-tracking-heading);
+}
+
+.control-section-title {
+  font-size: var(--control-text-section);
+  letter-spacing: -0.012em;
+}
+
+.control-metrics {
+  font-variant-numeric: tabular-nums;
+}
+
+.control-metric-value {
+  font-size: clamp(1.375rem, 2.75vw, 1.875rem);
+  font-weight: var(--control-weight-semibold);
+  line-height: var(--control-leading-heading);
+  letter-spacing: var(--control-tracking-heading);
 }
 
 .control-header {
@@ -141,8 +192,9 @@
   border: 1px solid transparent;
   border-radius: var(--control-radius-control);
   color: var(--control-secondary);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--control-text-label);
+  font-weight: var(--control-weight-medium);
+  line-height: var(--control-leading-label);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -189,23 +241,22 @@
 .control-session-dot[data-paused="true"] { background: transparent; border: 1px solid currentColor; }
 
 /* Tasks workspace */
-.task-hero {
+.control-page-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--control-space-4);
-  padding: var(--control-space-2) 0;
+  padding-block-end: var(--control-space-5);
+  border-block-end: 1px solid var(--control-border);
 }
 
 .task-hero-copy {
   display: grid;
-  gap: var(--control-space-2);
+  gap: var(--control-space-1);
   flex: 1 1 320px;
   min-width: 0;
 }
-
-.task-hero .control-eyebrow { color: var(--section-accent); }
 
 .task-hero-actions {
   display: flex;
@@ -217,11 +268,13 @@
 .task-hero-summary,
 .task-sync-status {
   color: var(--control-secondary);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--control-text-label);
+  line-height: var(--control-leading-body);
 }
 
-.task-queue { display: grid; gap: var(--control-space-4); min-width: 0; }
+.task-queue { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--control-space-6); }
+.task-queue-section { display: grid; gap: var(--control-space-3); }
+.task-queue-list { display: grid; gap: var(--control-space-2); }
 
 .control-notes-panel {
   border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
@@ -235,15 +288,15 @@
 .task-queue-row {
   display: flex;
   align-items: center;
-  gap: var(--control-space-2);
+  gap: var(--control-space-3);
   min-width: 0;
   background: var(--control-surface);
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius-row);
-  padding: var(--control-space-2);
+  padding: var(--control-space-3);
 }
 
-.task-composer { padding-inline-start: var(--control-space-3); }
+.task-composer { padding-inline-start: var(--control-space-4); }
 .task-composer:focus-within { border-color: var(--control-accent); }
 
 .task-composer-input {
@@ -251,8 +304,8 @@
   min-width: 0;
   min-height: var(--control-control-height);
   padding-inline: 4px;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--control-text-body);
+  line-height: var(--control-leading-body);
 }
 
 .task-composer-input:focus { outline: none; }
@@ -264,8 +317,9 @@
 .task-row-options summary {
   min-height: var(--control-control-height);
   border-radius: var(--control-radius-control);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--control-text-label);
+  font-weight: var(--control-weight-semibold);
+  line-height: var(--control-leading-label);
   cursor: pointer;
 }
 
@@ -297,8 +351,6 @@
   display: flex;
   align-items: center;
   gap: var(--control-space-2);
-  font-size: 17px;
-  font-weight: 650;
 }
 
 .task-section-heading span {
@@ -306,14 +358,19 @@
   border-radius: 999px;
   background: var(--control-surface);
   color: var(--control-secondary);
-  font-size: 12px;
+  font-size: var(--control-text-caption);
   font-variant-numeric: tabular-nums;
 }
 
-.task-queue-row { padding-inline: var(--control-space-3); }
+.task-queue-row { padding-inline: var(--control-space-4); }
+.task-row-title {
+  font-size: var(--control-text-body);
+  font-weight: var(--control-weight-medium);
+  line-height: var(--control-leading-label);
+}
 .task-queue-row:has(.task-row-options[open]) { position: relative; z-index: 1; }
 .task-queue-row:focus { outline: 2px solid var(--control-accent); outline-offset: 2px; }
-.task-row-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.task-row-actions { display: flex; align-items: center; gap: var(--control-space-1); flex: none; }
 .task-row-actions .control-quiet-button { border-color: transparent; }
 
 .task-start-button {
@@ -391,14 +448,6 @@
   text-transform: uppercase;
 }
 
-.task-hero-title {
-  overflow-wrap: anywhere;
-  font-size: clamp(28px, 3.1vw, 40px);
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -.025em;
-}
-
 .task-stat,
 .task-target,
 .control-dial {
@@ -433,16 +482,26 @@
 .control-dial { border: 0; background: transparent; }
 
 .control-display {
-  font-weight: 500;
+  font-weight: var(--control-weight-medium);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.065em;
-  line-height: 1;
+  letter-spacing: var(--control-tracking-display);
+  line-height: 1.05;
 }
 
+.session-workspace {
+  gap: var(--control-space-6);
+  padding: var(--control-page-inset);
+}
+
+.session-hero { gap: var(--control-space-5); }
+.session-hero .control-dial { gap: var(--control-space-4); padding-block: var(--control-space-5); }
+.session-controls { gap: var(--control-space-4); }
+.session-main-controls { gap: var(--control-space-3); }
+
 @media (max-height: 720px) {
-  .session-workspace { gap: 10px; padding-block: 14px; }
-  .session-hero { gap: 12px; }
-  .session-hero .control-dial { gap: 10px; padding-block: 14px; }
+  .session-workspace { --control-page-inset: var(--control-space-4); gap: var(--control-space-4); }
+  .session-hero { gap: var(--control-space-3); }
+  .session-hero .control-dial { gap: var(--control-space-3); padding-block: var(--control-space-3); }
   .session-hero .control-display { font-size: clamp(66px, 13vh, 100px); }
 }
 
@@ -486,9 +545,9 @@
     user-select: none;
     -webkit-user-select: none;
     overflow: hidden;
-    font-family: 'YS Text Web', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-family: var(--font-sans);
+    font-weight: var(--control-weight-regular);
+    line-height: var(--control-leading-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -965,8 +1024,6 @@
   display: grid;
   width: min(100%, 768px);
   margin-inline: auto;
-  gap: clamp(14px, 2.6vh, 22px);
-  padding: 24px;
 }
 
 .focus-timer-panel,
@@ -978,8 +1035,8 @@
 .focus-timer-panel {
   display: grid;
   justify-items: center;
-  gap: clamp(18px, 3vh, 25px);
-  padding: clamp(28px, 6vh, 46px) 16px;
+  gap: clamp(var(--control-space-6), 4vh, var(--control-space-8));
+  padding: clamp(var(--control-space-8), 6.5vh, 52px) var(--control-space-4);
   background:
     radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--section-accent) 10%, transparent), transparent 68%),
     var(--control-surface);
@@ -992,7 +1049,9 @@
   transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
-.focus-timer-panel .task-primary-button { padding-inline: 14px; }
+.focus-timer-panel .task-primary-button,
+.focus-shield-toggle { min-height: 40px; }
+.focus-timer-panel .task-primary-button { padding-inline: var(--control-space-4); }
 .focus-timer-panel .task-primary-button:hover:not(:disabled) {
   box-shadow: 0 3px 12px color-mix(in srgb, var(--control-accent) 24%, transparent);
 }
@@ -1002,8 +1061,7 @@
   display: flex;
   justify-content: center;
   align-items: baseline;
-  font-size: clamp(42px, 9vw, 96px);
-  letter-spacing: -0.025em;
+  font-size: clamp(42px, min(9vw, 13vh), 100px);
   white-space: nowrap;
 }
 
@@ -1014,6 +1072,7 @@
   border: 0;
   border-radius: 8px;
   font: inherit;
+  font-variant-numeric: inherit;
   letter-spacing: inherit;
   text-align: right;
   cursor: text;
@@ -1036,16 +1095,12 @@
   width: 100%;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 8px;
+  column-gap: var(--control-space-3);
 }
 
 .focus-launcher-actions > .task-primary-button { grid-column: 2; }
-.focus-shield-toggle { grid-column: 3; justify-self: start; width: 34px; padding: 0; }
+.focus-shield-toggle { grid-column: 3; justify-self: start; width: 40px; padding: 0; }
 .focus-shield-toggle[aria-pressed="true"] { color: var(--control-accent); }
-
-@media (min-width: 640px) {
-  .focus-launcher-content { padding-inline: 32px; }
-}
 
 .focus-options {
   display: flex;
@@ -1076,17 +1131,17 @@
   display: grid;
   width: 100%;
   max-width: 768px;
-  gap: 14px;
-  padding: 16px 18px;
+  gap: var(--control-space-4);
+  padding: var(--control-space-4) var(--control-space-5);
   background: linear-gradient(145deg, color-mix(in srgb, var(--control-secondary) 4%, var(--control-surface)), var(--control-surface) 65%);
   box-shadow: 0 4px 16px color-mix(in srgb, #000 8%, transparent);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--control-text-label);
+  line-height: var(--control-leading-label);
 }
 
-.focus-blocking-heading { display: flex; align-items: center; gap: 10px; }
+.focus-blocking-heading { display: flex; align-items: center; gap: var(--control-space-3); }
 .focus-blocking-title { flex: 1; min-width: 0; }
-.focus-blocking-heading h2 { font-weight: 700; }
 .focus-blocking-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--control-secondary); }
 .focus-blocking-status {
   display: inline-flex;
@@ -1113,8 +1168,8 @@
 .focus-rule-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 12px 20px;
-  padding-top: 12px;
+  gap: var(--control-space-3) var(--control-space-5);
+  padding-top: var(--control-space-4);
   border-top: 1px solid var(--control-border);
 }
 .focus-rule-group h3 { margin-bottom: 6px; font-size: 12px; font-weight: 600; }

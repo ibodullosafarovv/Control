@@ -1551,7 +1551,7 @@ export const App: React.FC = () => {
   return (
     <div
       data-theme-mode={currentTheme.isDark ? 'dark' : 'light'}
-      className="control-shell flex flex-col h-screen overflow-hidden font-semibold transition-colors duration-300 relative"
+      className="control-shell flex flex-col h-screen overflow-hidden transition-colors duration-300 relative"
       style={{
         backgroundColor: currentTheme.bgPrimary,
         color: currentTheme.textPrimary,

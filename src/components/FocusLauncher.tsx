@@ -39,9 +39,9 @@ export function FocusLauncher({
 
   return (
     <section className="focus-launcher control-scroll-under-toolbar" aria-labelledby="focus-heading">
-      <div className="focus-launcher-content control-scroll-inset">
-        <header className="task-hero">
-          <h1 id="focus-heading" className="task-hero-title">Focus</h1>
+      <div className="focus-launcher-content control-scroll-inset control-page-flow">
+        <header className="control-page-header">
+          <h1 id="focus-heading" className="control-page-title">Focus</h1>
           <button type="button" className="control-quiet-button" onClick={onOpenModes}>
             <Sliders size={15} aria-hidden="true" /> Modes
           </button>
