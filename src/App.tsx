@@ -26,9 +26,8 @@ import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
 import { LeaveLockModal } from './components/LeaveLockModal';
 import { CommandPalette } from './components/CommandPalette';
-import { SetupWizard } from './components/SetupWizard';
-import { OnboardingGuide } from './components/OnboardingGuide';
-import { useOnboardingGuide } from './features/onboarding/useOnboardingGuide';
+import { Onboarding } from './components/Onboarding';
+import { completeOnboardingSettings } from './features/onboarding/completion';
 import { useSessionBlocking } from './features/session/useSessionBlocking';
 import { buildSessionBlockingRequest } from './features/session/sessionBlocking';
 import { blockerClient } from './services/blockerClient';
@@ -74,6 +73,9 @@ export const App: React.FC = () => {
   const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
   const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
+  const needsOnboarding = data.settings.setupCompleted === false;
+  const showOnboarding = needsOnboarding || isIntroductionOpen;
   const [activeTab, setActiveTab] = useState<NavTab>('timer');
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
@@ -103,13 +105,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      let stored = await storage.loadData();
+      const stored = await storage.loadData();
       if (cancelled) return;
-      if (stored.settings.setupCompleted === false) {
-        stored = { ...stored, settings: { ...stored.settings, setupCompleted: true,
-          quickFocusBlocking: stored.settings.quickFocusBlocking ?? false } };
-        void storage.saveData(stored);
-      }
       dataRef.current = stored;
       setData(stored);
       plannerMd.setVaultPath(stored.settings.obsidian?.vaultPath || '');
@@ -202,20 +199,7 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const {
-    isIntroductionOpen,
-    setIsIntroductionOpen,
-    step: onboardingGuideStep,
-    setStep: setOnboardingGuideStep,
-    progress: {
-      createdMode: onboardingCreatedMode,
-      createdTask: onboardingCreatedTask,
-    },
-    isComplete: onboardingStepComplete,
-    start: startOnboardingGuide,
-    advance: advanceOnboardingGuide,
-    finish: finishOnboardingGuide,
-  } = useOnboardingGuide({ data, dataRef, setActiveTab });
+  useEffect(() => window.controlAPI?.onViewIntroduction?.(() => setIsIntroductionOpen(true)), []);
 
   const {
     blockingActive: sessionBlockingActive,
@@ -1505,6 +1489,7 @@ export const App: React.FC = () => {
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-7 for Tabs)
   useEffect(() => {
+    if (showOnboarding) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       // Toggle Command Palette with Cmd+K / Ctrl+K
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -1535,26 +1520,9 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [showOnboarding]);
 
   if (!isLoaded) return <WorkspaceLoading />;
-
-  if (isIntroductionOpen) {
-    return (
-      <SetupWizard
-        theme={theme}
-        initialName={data.settings.userName}
-        onDismiss={() => setIsIntroductionOpen(false)}
-        onComplete={(name) => {
-          if (name !== data.settings.userName) {
-            handleSaveSettings({ ...data.settings, userName: name });
-          }
-          setIsIntroductionOpen(false);
-          startOnboardingGuide();
-        }}
-      />
-    );
-  }
 
   const focusMode = resolveMode(data);
   const focusMinutes = resolveTaskWorkMinutes(null, data.settings.quickFocusMinutes, focusMode.workDuration);
@@ -1626,7 +1594,6 @@ export const App: React.FC = () => {
             onStartControlWithTask={startTask}
             isStartingSession={isStartingSession}
             onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); setActiveTab('planner'); }}
-            preferredModeId={onboardingGuideStep === 'tasks' ? onboardingCreatedMode?.id : undefined}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1838,17 +1805,21 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {onboardingGuideStep && (
-        <OnboardingGuide
-          step={onboardingGuideStep}
+      {showOnboarding && (
+        <Onboarding
           theme={theme}
-          createdModeName={onboardingCreatedMode?.name}
-          createdTaskName={onboardingCreatedTask?.title}
-          createdTaskId={onboardingCreatedTask?.id}
-          isComplete={onboardingStepComplete}
-          onNext={advanceOnboardingGuide}
-          onFinish={finishOnboardingGuide}
-          onClose={() => setOnboardingGuideStep(null)}
+          reducedMotion={!!data.settings.reducedMotion}
+          onDismiss={needsOnboarding ? undefined : () => setIsIntroductionOpen(false)}
+          onComplete={(blockingSelected) => {
+            updateAndPersistData((current) => {
+              const settings = completeOnboardingSettings(current.settings, blockingSelected);
+              return settings === current.settings ? current : { ...current, settings };
+            });
+            setIsIntroductionOpen(false);
+            setPreferencesSection(null);
+            setIsCommandPaletteOpen(false);
+            setActiveTab('timer');
+          }}
         />
       )}
 

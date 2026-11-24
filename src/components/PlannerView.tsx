@@ -1396,7 +1396,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const allDayBlocks = useMemo(() => visibleBlocks.filter((b) => b.allDay), [visibleBlocks]);
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   return (
-    <div data-onboarding-target="planner-board" className="flex-1 flex flex-col h-full overflow-hidden select-none">
+    <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
       {/* =========================================================================
           APPLE CALENDAR TOP TOOLBAR
           ========================================================================= */}
@@ -1837,7 +1837,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                       <button
                         onClick={() => handleScheduleTask(t)}
-                        data-onboarding-task-id={t.id}
                         className="p-1.5 rounded-xl bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 text-[11px] font-bold transition-all active:scale-90 cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
                         title="Arrange this task's cycles in the day (one movable block per cycle)"
                       >

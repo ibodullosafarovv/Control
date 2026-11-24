@@ -1,38 +1,30 @@
-# Control Swift
+# Control Swift archive
 
-Native macOS port of Control, using SwiftUI, AppKit, Foundation, and a small `ControlCore` library for UI-independent logic. Requires macOS 13+ and the Xcode toolchain. React/Electron remains the behavioral specification; this build is not yet a signed, production replacement.
+Control Swift is the standalone native macOS port of Control, built with SwiftUI and AppKit with a separate `ControlCore` library. It is frozen indefinitely as of November 24, 2026. Electron is the sole active implementation. The Swift source and tests are preserved for reference. Development, parity work, default builds, and releases exclude this port unless it is explicitly reactivated.
 
-## Build and test
+## Last known working snapshot
+
+Control Swift **1.0.0 (build 1)**, source revision [`cc4c686`](https://github.com/ibodullosafarovv/Control/commit/cc4c68606bde969e59f40f5844add1173c231782), November 24, 2026. The existing local `Control Swift.app` was checked as an arm64 bundle and passed strict code-signature verification at the freeze. The last recorded automated verification was **83 passing XCTest cases** on November 15. The freeze did not rerun the Swift tests or verify interactive behavior.
+
+## State and known limitations
+
+- The port includes Focus and persistent timers, tasks, modes, blocking rules, a day/week planner, notes, session history and stats, and local settings.
+- Blocking includes app and domain rules, Safari tab checks, and an optional privileged hosts helper. Live Safari Automation, helper installation and expiry, and SelfControl behavior are unverified.
+- Google Calendar two-way incremental sync has automated engine coverage with simulated services. Live OAuth and network behavior are unverified, and the OAuth token lacks Keychain storage. Obsidian task and planner sync support manual operation. Automatic vault watching and planner reminder and template approval automation are incomplete.
+- The local bundle is ad-hoc signed. Developer ID signing, notarization, and updating were unverified or incomplete. The port writes widget state but has no embedded WidgetKit extension. Live GUI gestures and accessibility also remain incompletely verified.
+
+The [historical implementation inventory](PARITY.md) records the earlier verification snapshot and more detailed limitations.
+
+## Reproduce the archived build
+
+Use the frozen source revision above, macOS 13 or later, and Xcode with Swift 5.9 or later. From the repository root, the retained standalone script can be run manually.
 
 ```sh
-cd ControlSwift
-swift build --disable-sandbox
-swift test --disable-sandbox
-swift run
+bash scripts/build-swift.sh test
+bash scripts/build-swift.sh app
+bash scripts/build-swift.sh dmg
 ```
 
-Automated verification: `swift build` succeeds and **60 XCTest cases pass** (`ControlCoreTests`). Live GUI, OS-permission, helpers, Google OAuth, and WidgetKit checks are still manual and are tracked in [PARITY.md](PARITY.md).
+The bundle is written to `release/swift/Control Swift.app`. Building does not install the hosts helper.
 
-## Data
-
-Native data lives at `~/Library/Application Support/ControlSwift/data.json` (override with `CONTROL_SWIFT_DATA_DIR`). Writes are atomic and serialized; malformed data blocks writes instead of being overwritten.
-
-React data lives at `~/.control-app/data.json`. Settings → Data can:
-
-- **Import React data** — merge a chosen snapshot (matching native IDs win), with a backup and the full source snapshot retained.
-- **Export React data** — write a React-readable `data.json` (with backup) for the Electron app.
-- **Import / export ICS**, and reset native data.
-
-The React source file is never modified, and importing does not activate integrations or adopt a live React session.
-
-## Current feature set
-
-- Persistent multi-cycle timer (work/short/long break/chill), pause, skip, remaining-task cycles, no trailing break, restart recovery, one history row per run.
-- Mode-based enforcement: app blocklists/allowlists, Safari host verification, hosts/DNS layer, SelfControl fallback, optional privileged helper with lease expiry.
-- Planner: day/week grid with all-day rows, recorded-session overlay, now line, overlap columns, move, resize both edges, drag-create, Alt-drag copy, cross-day drag, duplicate, complete, delete; Markdown day plans and schedule templates in an Obsidian vault.
-- Tasks with timing, cycles, targets, reorder, review grading; modes with folders/reorder; notes with folders, search, attribution.
-- History & stats: heatmap, weekly digest, insights, app-activity timeline, distraction autopsy with one-click blocking, session archive with delete/clear.
-- Integrations: Google Calendar OAuth + sync, Obsidian task sync + planner Markdown, ICS import/export, companion/deep links (`control://`), global quick-note hotkey.
-- App shell: all 13 themes, command palette, menu-bar timer/actions, notifications, launch-at-login, setup wizard/onboarding, widget state bridge, activity sampling and distraction recording.
-
-Remaining known gaps (Google incremental/two-way sync, Obsidian file watching, template approval automation, signing/packaging, live OS verification) are listed in [PARITY.md](PARITY.md).
+Swift data is stored separately at `~/Library/Application Support/ControlSwift/data.json`, or at the location specified by `CONTROL_SWIFT_DATA_DIR`. The port supports snapshot import from Electron and export back to Electron’s format. Imports leave the Electron source data intact, and the two apps do not sync subsequent edits.

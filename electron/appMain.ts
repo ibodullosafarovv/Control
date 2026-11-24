@@ -4,8 +4,7 @@ import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
 import { SpazioBridge } from './spazioBridge';
 import { validatedHandle, validatedSyncHandle, bindRenderer } from './validatedIpc';
-import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, dialog } from 'electron';
-import type { MessageBoxOptions } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -13,12 +12,6 @@ import { autoUpdater } from 'electron-updater';
 import { localStore } from './store';
 import { blocker, appBlocker } from './blocker';
 import { sessionBlocking } from './sessionBlocking';
-import {
-  hasBlockingRules,
-  readHelperPromptState,
-  shouldOfferHelperInstall,
-  writeHelperPromptState,
-} from './blockingHelperSetup';
 import { calendarManager } from './calendar';
 import { obsidianManager } from './obsidian';
 import { plannerMarkdown } from './plannerMarkdown';
@@ -46,13 +39,6 @@ let isQuitting = false;
 let stopPurposeRequestWatcher: (() => void) | null = null;
 let stopCompanionRequestWatcher: (() => void) | null = null;
 let widgetStatePoller: ReturnType<typeof setInterval> | null = null;
-/**
- * Resolves once the one-time "install passwordless helper?" decision is made.
- * Session blocking (startup reconciliation + renderer sync) waits on this so
- * the helper install prompt is always the first and only password dialog.
- */
-let helperSetupPromise: Promise<void> = Promise.resolve();
-
 /** Publish the current app state for the native macOS widgets (best-effort). */
 function publishWidgetState() {
   if (!IS_MAC) return;
@@ -60,70 +46,6 @@ function publishWidgetState() {
     writeWidgetState(localStore.get());
   } catch (err) {
     console.warn('Widget state publish failed:', err);
-  }
-}
-
-/**
- * Required first-launch setup for the passwordless hosts helper.
- * The answer is persisted independently of data.json so a renderer save
- * cannot make the app ask again.
- */
-async function offerPasswordlessHelperSetup(): Promise<void> {
-  const current = await blocker.getHelperStatus();
-  if (current.installed || current.ready) return;
-
-  const options = {
-    type: 'warning' as const,
-    buttons: ['Enable Passwordless Blocking'],
-    defaultId: 0,
-    noLink: true,
-    title: 'Control — Required setup',
-    message: 'Enable passwordless blocking to continue',
-    detail:
-      'Control changes /etc/hosts when a control session starts, takes a break, or ends. ' +
-      'macOS normally asks for your administrator password for each of those changes.\n\n' +
-      'Control requires a one-time helper so you enter your Mac password only once. ' +
-      'After that, Control can arm and clear its own blocklist without asking again.\n\n' +
-      'The helper is root-owned and limited to applying or clearing Control’s managed hosts block.',
-  };
-  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-  while (true) {
-    if (parent && !mainWindow?.isDestroyed()) await dialog.showMessageBox(parent, options);
-    else await dialog.showMessageBox(options);
-
-    const offeredAt = new Date().toISOString();
-    const result = await blocker.installHelper();
-    writeHelperPromptState({
-      offeredAt,
-      outcome: result.success ? 'installed' : 'failed',
-      ...(result.error ? { error: result.error } : {}),
-    });
-
-    if (result.success) {
-      new Notification({
-        title: 'Passwordless blocking is on',
-        body: 'Control will no longer ask for your password when sessions start, break, or end.',
-      }).show();
-      return;
-    }
-
-    const retryOptions: MessageBoxOptions = {
-      type: 'error',
-      buttons: ['Try Again', 'Quit Control'],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
-      title: 'Control setup is required',
-      message: 'Passwordless blocking could not be enabled.',
-      detail: result.error || 'Control cannot start without the required privilege helper.',
-    };
-    const retry = parent
-      ? await dialog.showMessageBox(parent, retryOptions)
-      : await dialog.showMessageBox(retryOptions);
-    if (retry.response !== 0) {
-      app.quit();
-      return;
-    }
   }
 }
 
@@ -485,7 +407,10 @@ function showIntroduction(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (!mainWindow.isVisible()) mainWindow.show();
   mainWindow.focus();
-  mainWindow.webContents.send('control:viewIntroduction');
+  const contents = mainWindow.webContents;
+  const show = () => contents.send('control:viewIntroduction');
+  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
+  else show();
 }
 
 function createApplicationMenu(): void {
@@ -942,9 +867,6 @@ function setupIpc() {
 
   // Declarative session state: safe to re-send on every render/remount.
   validatedHandle('control:syncSessionBlocking', async (request: SessionBlockingRequest) => {
-    // Never let a renderer sync race the first-launch helper decision: that
-    // would produce an unexplained hosts password prompt before the offer.
-    await helperSetupPromise;
     return await sessionBlocking.sync(request);
   });
 
@@ -1363,28 +1285,6 @@ app.whenReady().then(() => {
     }
   }
 
-  // Decide the one-time helper offer before the renderer can request any
-  // blocking. Both startup reconciliation and renderer sync await this so a
-  // normal hosts password dialog can never appear before the helper offer.
-  const startupData = localStore.get();
-  const helperPromptEligible =
-    IS_MAC &&
-    shouldOfferHelperInstall({
-      helperInstalled: blocker.getStatus().helperInstalled === true,
-      promptState: readHelperPromptState(),
-      blockingEnabled: startupData.settings.blockingEnabled !== false,
-      hasRules: hasBlockingRules(startupData),
-      setupCompleted: startupData.settings.setupCompleted !== false,
-      isPackaged: app.isPackaged,
-      envDisabled: process.env.CONTROL_DISABLE_HELPER_PROMPT === '1',
-    });
-  let resolveHelperSetup: () => void = () => undefined;
-  if (helperPromptEligible) {
-    helperSetupPromise = new Promise<void>((resolve) => {
-      resolveHelperSetup = resolve;
-    });
-  }
-
   // Windows app search gets real icons through Electron's shell integration.
   if (IS_WINDOWS) {
     appBlocker.setIconProvider(async (appPath) => {
@@ -1403,21 +1303,6 @@ app.whenReady().then(() => {
   const launchUrl = process.argv.find((arg) => /^control:\/\//i.test(arg));
   if (launchUrl) {
     setTimeout(() => handleControlUrl(launchUrl), 300);
-  }
-
-  if (helperPromptEligible) {
-    const runOffer = () => {
-      void offerPasswordlessHelperSetup()
-        .catch((err) => console.warn('Passwordless helper setup failed:', err))
-        .finally(() => resolveHelperSetup());
-    };
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
-      mainWindow.once('ready-to-show', () => {
-        setTimeout(runOffer, 700);
-      });
-    } else {
-      setTimeout(runOffer, 700);
-    }
   }
 
   startPurposeRequestWatcher();
@@ -1439,10 +1324,7 @@ app.whenReady().then(() => {
 
   // Blocking is main-process authoritative. Resume a persisted session (or
   // clean up a stale hosts section left by a crash) before the renderer loads.
-  // Wait for the one-time helper decision so this never triggers a second
-  // password prompt before the user has answered the setup offer.
   void (async () => {
-    await helperSetupPromise;
     try {
       const result = await sessionBlocking.reconcileAtStartup(appData.activeSession, settings);
       if (result.error) console.warn('Session blocking reconciliation:', result.error);

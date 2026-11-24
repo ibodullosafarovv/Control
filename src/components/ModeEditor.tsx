@@ -66,7 +66,6 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div
-        data-onboarding-target={folders ? "mode-editor" : undefined}
         className="mode-editor-panel p-7 space-y-6"
         style={{
           backgroundColor: currentTheme.bgCard,

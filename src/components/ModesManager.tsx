@@ -437,7 +437,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
           </button>
           <button
             onClick={handleCreateNew}
-            data-onboarding-target="create-mode"
             className="flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl font-bold text-xs transition-all active:scale-95 shadow-md cursor-pointer"
             style={{
               backgroundColor: currentTheme.accent,

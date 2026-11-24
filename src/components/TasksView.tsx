@@ -35,7 +35,6 @@ interface TasksViewProps {
   /** True while auth/blocking is starting; prevents duplicate start flows. */
   isStartingSession?: boolean;
   onOpenPlanner?: (taskId?: string) => void;
-  preferredModeId?: string;
   theme: ThemeId;
   onObsidianSynced?: (at: string) => void;
 }
@@ -55,7 +54,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onStartControlWithTask,
   isStartingSession = false,
   onOpenPlanner,
-  preferredModeId,
   theme,
   obsidianConfig,
   onObsidianSynced,
@@ -90,12 +88,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const [newTitle, setNewTitle] = useState('');
   const [selectedModeId, setSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
-  useEffect(() => {
-    if (preferredModeId && modes.some((mode) => mode.id === preferredModeId)) {
-      setSelectedModeId(preferredModeId);
-      setModalSelectedModeId(preferredModeId);
-    }
-  }, [preferredModeId, modes]);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const editingTaskId = editingTask?.id;
   useEffect(() => {
@@ -149,7 +141,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    onAddTask(newTitle.trim(), preferredModeId);
+    onAddTask(newTitle.trim());
     setNewTitle('');
   };
 
@@ -394,7 +386,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </header>
 
         <div className="task-queue">
-            <form onSubmit={handleCreate} data-onboarding-target="task-creator" className="task-composer">
+            <form onSubmit={handleCreate} className="task-composer">
               <input
                 type="text"
                 value={newTitle}

@@ -12,7 +12,7 @@ and its private key in Keychain. Use the SHA-1 shown by:
 Set up notarization once on that Mac using the signing team's credentials:
   xcrun notarytool store-credentials control-release
 
-APP_PATH can be Control.app or Control Swift.app. NOTARY_PROFILE is the
+APP_PATH is the Electron Control.app bundle. NOTARY_PROFILE is the
 Keychain profile name (for example, control-release). If supplying a widget
 provisioning profile, use a Developer ID profile for the embedded widget.
 The script writes <app name>-Signed.dmg beside the input app.
@@ -124,10 +124,6 @@ case "$bundle_id" in
     elif [[ -n $widget_profile ]]; then
       die "This app has no embedded Control widget."
     fi
-    ;;
-  com.control.swift)
-    [[ -z $widget_profile ]] || die "Control Swift has no embedded widget."
-    sign "$app/Contents/MacOS/ControlHostsHelper" --options runtime
     ;;
   *) die "Unsupported bundle identifier: $bundle_id" ;;
 esac

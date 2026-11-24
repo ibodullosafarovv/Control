@@ -1,8 +1,6 @@
-# React → SwiftUI parity ledger
+# Historical SwiftUI implementation inventory
 
-React/Electron remains the behavioral specification. This ledger tracks what the native app actually implements, what is verified, and what still differs. It is a living document; the earlier "milestone" prose was superseded by the current inventory below.
-
-Last updated: 2026-11-15.
+This is a November 15, 2026 snapshot of the standalone Swift port. It is retained as historical documentation. The port is frozen indefinitely and has no feature parity requirements. See the [freeze record](README.md) for the final source revision and verification status.
 
 ## Verification snapshot
 
@@ -87,5 +85,3 @@ Missing: signing, notarization, app-bundle/installer packaging, updater, exact s
 CLANG_MODULE_CACHE_PATH=/private/tmp/control-swift-module-cache swift test --package-path ControlSwift --disable-sandbox
 CLANG_MODULE_CACHE_PATH=/private/tmp/control-swift-module-cache swift build --package-path ControlSwift --disable-sandbox
 ```
-
-Append live GUI/OS results with permissions and limitations stated explicitly. Do not claim production readiness until signing/packaging and live enforcement checks are complete.

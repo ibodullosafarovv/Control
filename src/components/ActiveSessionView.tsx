@@ -1,3 +1,4 @@
+import { FocusTimerDisplay } from './FocusTimerDisplay';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
@@ -645,8 +646,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     setShowExistingSelector(false);
   };
 
-  const minutes = Math.floor(secondsLeft / 60);
-  const seconds = secondsLeft % 60;
   const progressRatio =
     sessionState.phaseDurationSeconds > 0
       ? (sessionState.phaseDurationSeconds - secondsLeft) / sessionState.phaseDurationSeconds
@@ -757,18 +756,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         </div>
 
         <div className="control-dial flex w-full flex-col items-center gap-4 py-5">
-          <span
-            className="control-display text-[clamp(76px,15vh,144px)] select-all cursor-default"
-            style={{ color: sessionState.isPaused ? currentTheme.textSecondary : currentTheme.textPrimary }}
-          >
-            {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-          </span>
-          <progress
-            className="control-progress h-1.5 w-3/4 max-w-96"
-            style={{ '--control-accent': phaseColor } as React.CSSProperties}
-            max={1}
-            value={Math.min(1, Math.max(0, progressRatio))}
-            aria-label="Session phase progress"
+          <FocusTimerDisplay
+            secondsLeft={secondsLeft}
+            progress={progressRatio}
+            accent={phaseColor}
+            color={sessionState.isPaused ? currentTheme.textSecondary : currentTheme.textPrimary}
           />
           <button
             onClick={() => setIsMuted((muted) => !muted)}
