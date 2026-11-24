@@ -17,6 +17,50 @@ interface FocusBlockingRulesProps {
 
 const previewCount = 6;
 
+function FocusRuleTile({ item, websites, bothXHosts }: { item: string; websites: boolean; bothXHosts: boolean }) {
+  const [reveal, setReveal] = useState<{ left: boolean; width: number } | null>(null);
+  const appName = item.split(/[\\/]/).pop()?.replace(/\.app$/i, '') || item;
+  const labels = websites
+    ? (bothXHosts && item === 'x.com' ? ['x.com', 'twitter.com'] : [item])
+      .map(site => /^[a-z][a-z\d+.-]*:\/\//i.test(site) ? site : `https://${site}`)
+    : [appName];
+  const name = websites ? item : appName;
+
+  return (
+    <span className="focus-rule-preview" data-open={!!reveal}>
+      <button type="button" className="focus-rule-tile" aria-label={labels.join(', ')} aria-expanded={!!reveal}
+        data-reveal-left={reveal?.left || undefined} style={{ maxWidth: reveal?.width }}
+        onClick={event => {
+          if (reveal) {
+            setReveal(null);
+            return;
+          }
+          const tile = event.currentTarget.getBoundingClientRect();
+          const card = event.currentTarget.closest('.focus-blocking-rules')?.getBoundingClientRect();
+          const right = (card?.right ?? window.innerWidth) - tile.left - 8;
+          const left = tile.right - (card?.left ?? 0) - 8;
+          const openLeft = right < 260 && left > right;
+          setReveal({ left: openLeft, width: Math.min(300, openLeft ? left : right) });
+        }}
+        onPointerLeave={event => { if (event.pointerType !== 'touch') setReveal(null); }}
+        onBlur={() => setReveal(null)}
+        onKeyDown={event => {
+          if (reveal && event.key === 'Escape') {
+            event.stopPropagation();
+            setReveal(null);
+          }
+        }}>
+        <span className="focus-rule-preview-icon" aria-hidden="true">
+          <BrandIcon name={name} size={16} fallback="initials" />
+        </span>
+        {reveal && <span className="focus-rule-details" aria-hidden="true">
+          {labels.map(label => <span key={label}>{label}</span>)}
+        </span>}
+      </button>
+    </span>
+  );
+}
+
 export function FocusBlockingRules({ mode, rules, active, status, onEdit }: FocusBlockingRulesProps) {
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const canBlock = rules.blockingStrategy !== 'none' && !rules.isChillMode;
@@ -63,15 +107,9 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
                 <h3>{label}</h3>
                 {entries.length === 0 ? <p>None</p> : (
                   <div className="focus-rule-items">
-                    {(expanded ? entries : entries.slice(0, previewCount)).map(item => {
-                      const name = websites ? item : (item.split(/[\\/]/).pop()?.replace(/\.app$/i, '') || item);
-                      const description = containsBothXHosts && item === 'x.com' ? 'x.com, twitter.com' : item;
-                      return (
-                        <span key={item} className="focus-rule-tile" role="img" aria-label={description} title={description}>
-                          <BrandIcon name={name} size={16} fallback="initials" />
-                        </span>
-                      );
-                    })}
+                    {(expanded ? entries : entries.slice(0, previewCount)).map(item => (
+                      <FocusRuleTile key={item} item={item} websites={websites} bothXHosts={containsBothXHosts} />
+                    ))}
                     {entries.length > previewCount && (
                       <button type="button" className="focus-rule-tile" aria-expanded={expanded}
                         aria-label={`${expanded ? 'Show fewer' : 'Show all'} ${label.toLowerCase()}`}

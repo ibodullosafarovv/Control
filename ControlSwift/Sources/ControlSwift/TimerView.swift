@@ -920,6 +920,9 @@ private struct FocusBlockingRulesView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @EnvironmentObject private var store: ControlStore
     @State private var expandedGroups: Set<String> = []
+    @State private var revealedRule: FocusRuleSelection?
+    @State private var cardWidth: CGFloat = 0
+    @Namespace private var cardSpace
 
     let mode: String
     let rules: ShieldPolicy
@@ -973,6 +976,8 @@ private struct FocusBlockingRulesView: View {
             .font(.system(size: 13))
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(theme.textPrimary)
+            .coordinateSpace(name: cardSpace)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
         }
     }
 
@@ -1004,18 +1009,14 @@ private struct FocusBlockingRulesView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 30, maximum: 30), spacing: 6, alignment: .leading)],
                           alignment: .leading, spacing: 6) {
                     ForEach(visible, id: \.self) { item in
-                        let description = bothXHosts && item == "x.com" ? "x.com, twitter.com" : item
-                        let name = item.components(separatedBy: "/").last ?? item
-                        let iconName = name.lowercased().replacingOccurrences(of: #"\.app$"#, with: "", options: .regularExpression)
-                        ruleTile {
-                            if let image = FocusBrandIcons.images[iconName] {
-                                Image(nsImage: image).resizable().scaledToFit().frame(width: 16, height: 16)
-                            } else {
-                                Text(iconName.prefix(2).uppercased())
-                            }
-                        }
-                        .help(description)
-                        .accessibilityLabel(description)
+                        let name = (item.components(separatedBy: "/").last ?? item)
+                            .replacingOccurrences(of: #"\.app$"#, with: "", options: [.regularExpression, .caseInsensitive])
+                        let labels = websites
+                            ? (bothXHosts && item == "x.com" ? ["x.com", "twitter.com"] : [item]).map { "https://\($0)" }
+                            : [name]
+                        FocusRulePreview(rule: FocusRuleSelection(group: title, item: item), iconName: name.lowercased(),
+                                         labels: labels, cardSpace: cardSpace, cardWidth: cardWidth,
+                                         selection: $revealedRule)
                     }
                     if entries.count > previewCount {
                         Button {
@@ -1035,6 +1036,7 @@ private struct FocusBlockingRulesView: View {
                 }
             }
         }
+        .zIndex(revealedRule?.group == title ? 1 : 0)
     }
 
     private func ruleTile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -1044,6 +1046,87 @@ private struct FocusBlockingRulesView: View {
             .background(theme.textSecondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border) }
             .contentShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct FocusRuleSelection: Equatable {
+    let group: String
+    let item: String
+}
+
+private struct FocusRulePreview: View {
+    @Environment(\.theme) private var theme
+    @FocusState private var focused: Bool
+    @State private var anchor: CGRect = .zero
+
+    let rule: FocusRuleSelection
+    let iconName: String
+    let labels: [String]
+    let cardSpace: Namespace.ID
+    let cardWidth: CGFloat
+    @Binding var selection: FocusRuleSelection?
+
+    private var expanded: Bool { selection == rule }
+
+    var body: some View {
+        let availableRight = cardWidth - anchor.minX
+        let availableLeft = anchor.maxX
+        let expandsLeft = availableRight < 260 && availableLeft > availableRight
+        let textWidth = max(40, min(270, (expandsLeft ? availableLeft : availableRight) - 30))
+
+        Color.clear.frame(width: 30, height: 30)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(cardSpace)) } action: { anchor = $0 }
+            .overlay(alignment: expandsLeft ? .bottomTrailing : .bottomLeading) {
+                Button {
+                    selection = expanded ? nil : rule
+                } label: {
+                    HStack(spacing: 0) {
+                        if expanded && expandsLeft { details(width: textWidth, expandsLeft: true) }
+                        icon.frame(width: 30, height: 30)
+                        if expanded && !expandsLeft { details(width: textWidth, expandsLeft: false) }
+                    }
+                    .fixedSize()
+                    .background {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(theme.textSecondary.opacity(expanded ? 0.14 : 0.07))
+                            .background {
+                                if expanded { RoundedRectangle(cornerRadius: 8).fill(theme.bgCard) }
+                            }
+                    }
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border).allowsHitTesting(false) }
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .focused($focused)
+                .accessibilityLabel(labels.joined(separator: ", "))
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                .onHover { hovering in if !hovering { close() } }
+                .onChange(of: focused) { if !$0 { close() } }
+                .onExitCommand(perform: expanded ? close : nil)
+            }
+            .zIndex(expanded ? 1 : 0)
+            .onDisappear { close() }
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let image = FocusBrandIcons.images[iconName] {
+            Image(nsImage: image).resizable().scaledToFit().frame(width: 16, height: 16)
+        } else {
+            Text(iconName.prefix(2).uppercased()).font(.system(size: 10, weight: .bold))
+        }
+    }
+
+    private func details(width: CGFloat, expandsLeft: Bool) -> some View {
+        Text(labels.joined(separator: "\n"))
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.vertical, 4)
+            .padding(.leading, expandsLeft ? 8 : 2)
+            .padding(.trailing, expandsLeft ? 2 : 8)
+            .frame(maxWidth: width, alignment: .leading)
+    }
+
+    private func close() {
+        if expanded { selection = nil }
     }
 }
 
