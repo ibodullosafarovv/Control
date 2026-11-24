@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2, 
-  Clock, CheckCircle2, ArrowLeft, RefreshCw, Sparkles, X, Edit3,
-  CalendarCheck, ListPlus, Flame, MoveRight, PanelLeft, Check, FolderSync,
+  CheckCircle2, Sparkles, X, Edit3,
+  CalendarCheck, ListPlus, MoveRight, PanelLeft,
   Layers, Target, FileText, Bell
 } from 'lucide-react';
-import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, GoogleCalendarConfig, TaskItem, ObsidianConfig } from '../types';
+import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem, ObsidianConfig } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
-import { obsidianService } from '../services/obsidian';
 import { plannerMd } from '../services/plannerMarkdown';
 import { buildDayScheduleSection } from '../services/scheduleTemplates';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -29,7 +28,6 @@ import {
   snapMinutes,
   toLocalDateStr,
 } from '../services/calendarGrid';
-import { useGoogleSyncStatus } from '../services/googleSync';
 import { clampCycles, fitCyclesToDuration, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES } from '../services/sessionFlow';
 import { DayPlanMarkdownView } from './DayPlanMarkdownView';
 import { groupModesByFolder } from '../services/modeFolders';
@@ -60,13 +58,8 @@ interface PlannerViewProps {
   obsidianConfig?: ObsidianConfig;
   onSavePlan: (date: string, plan: DayPlan) => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
-  onBackToLauncher: () => void;
   onOpenSettings?: () => void;
-  calendarConfig: GoogleCalendarConfig;
-  onUpdateCalendarConfig: (config: GoogleCalendarConfig) => void;
   theme: ThemeId;
-  onObsidianSynced?: (at: string) => void;
-  dailyGoalMinutes?: number;
 }
 
 // Format 24h HH:mm to Apple-style 12h "9 AM" or "9:30 AM"
@@ -97,18 +90,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   obsidianConfig,
   onSavePlan,
   onStartBlockInTimer,
-  onBackToLauncher,
   onOpenSettings,
-  calendarConfig,
-  onUpdateCalendarConfig,
   theme,
-  onObsidianSynced,
-  dailyGoalMinutes = 120,
 }) => {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
-  // Folder-grouped mode ordering shared by the checklist and block selector.
+  // Folder-grouped mode ordering for the block selector.
   const folderNameById = new Map((modeFolders || []).map((f) => [f.id, f.name]));
   const showFolderLabels = (modeFolders?.length || 0) > 0;
   const modeListEntries: Array<{ label: string | null; mode: StudyMode }> = (() => {
@@ -125,15 +113,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     return entries;
   })();
   const [blockModeView, setBlockModeView] = useModeViewPref();
-
-  // Calendar layers: planned blocks, Google-synced events, recorded sessions.
-  const [showPlanLayer, setShowPlanLayer] = useState(true);
-  const [showGoogleLayer, setShowGoogleLayer] = useState(true);
-  const [showRecordedLayer, setShowRecordedLayer] = useState(true);
-  const passesLayers = (b: ScheduleBlock) => {
-    if (b.googleCalendarEventId) return showGoogleLayer;
-    return showPlanLayer;
-  };
 
   // Grid time limits: 06:00 AM to 23:00 PM (18 hours)
   const START_HOUR = 6;
@@ -193,34 +172,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Sidebar visibility toggle
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
 
-  // Control Modes checklist filter (Apple Calendar sidebar style)
-  const [enabledModeIds, setEnabledModeIds] = useState<Set<string>>(
-    () => new Set(modes.map((m) => m.id))
-  );
-
-  // Keep enabledModeIds in sync if modes list changes
-  useEffect(() => {
-    setEnabledModeIds((prev) => {
-      const next = new Set(prev);
-      modes.forEach((m) => {
-        if (!prev.has(m.id)) next.add(m.id);
-      });
-      return next;
-    });
-  }, [modes]);
-
-  const toggleModeFilter = (modeId: string) => {
-    setEnabledModeIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(modeId)) {
-        if (next.size > 1) next.delete(modeId);
-      } else {
-        next.add(modeId);
-      }
-      return next;
-    });
-  };
-
   // Tick the clock for the Apple red current-time marker. Also refresh
   // immediately on focus/wake so the marker and "today" snap back to reality
   // without waiting for the next interval.
@@ -239,23 +190,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const { blocks, persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate, onSavePlan });
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
-
-  // Google Calendar sync chip (status lives in the main process)
-  const googleStatus = useGoogleSyncStatus();
-  const showGoogleChip =
-    googleStatus.available && (googleStatus.connected || googleStatus.phase === 'connecting');
-  const googleChip: { label: string; color: string; spin: boolean } | null = !showGoogleChip
-    ? null
-    : googleStatus.syncing || googleStatus.phase === 'connecting'
-      ? { label: 'Syncing…', color: '#38bdf8', spin: true }
-      : googleStatus.phase === 'auth_required'
-        ? { label: 'Reconnect', color: '#f59e0b', spin: false }
-        : googleStatus.phase === 'offline'
-          ? { label: 'Offline', color: '#94a3b8', spin: false }
-          : googleStatus.phase === 'error' || googleStatus.pendingOps > 0
-            ? { label: 'Sync issue', color: '#f87171', spin: false }
-            : { label: 'Synced', color: '#34d399', spin: false };
-  const [isObsidianSyncing, setIsObsidianSyncing] = useState<boolean>(false);
 
   // Mini Month Calendar state (for left sidebar)
   const [miniCalendarMonth, setMiniCalendarMonth] = useState<Date>(() => new Date(selectedDate + 'T00:00:00'));
@@ -692,59 +626,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       anchorStart: snapMinutes(raw),
     });
   };
-
-  // Date Navigation Helpers (local calendar dates — never UTC serialization,
-  // which shifts the day for UTC± timezones)
-  const handlePrevDay = () => {
-    if (calendarView === 'day') {
-      const d = new Date(selectedDate + 'T00:00:00');
-      d.setDate(d.getDate() - 1);
-      setSelectedDate(toLocalDateStr(d));
-    } else {
-      const d = new Date(selectedDate + 'T00:00:00');
-      d.setDate(d.getDate() - 7);
-      setSelectedDate(toLocalDateStr(d));
-    }
-  };
-
-  const handleNextDay = () => {
-    if (calendarView === 'day') {
-      const d = new Date(selectedDate + 'T00:00:00');
-      d.setDate(d.getDate() + 1);
-      setSelectedDate(toLocalDateStr(d));
-    } else {
-      const d = new Date(selectedDate + 'T00:00:00');
-      d.setDate(d.getDate() + 7);
-      setSelectedDate(toLocalDateStr(d));
-    }
-  };
-
-  const handleToday = () => {
-    setSelectedDate(todayStr);
-  };
-
-  // Apple-formatted date representations
-  const selectedDateObj = useMemo(() => new Date(selectedDate + 'T00:00:00'), [selectedDate]);
-  
-  const formattedDayOfWeek = useMemo(() => {
-    return selectedDateObj.toLocaleDateString('en-US', { weekday: 'long' });
-  }, [selectedDateObj]);
-
-  const formattedMonthDay = useMemo(() => {
-    return selectedDateObj.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-  }, [selectedDateObj]);
-
-  const formattedYear = useMemo(() => {
-    return selectedDateObj.getFullYear();
-  }, [selectedDateObj]);
-
-  const monthShort = useMemo(() => {
-    return selectedDateObj.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-  }, [selectedDateObj]);
-
-  const dayNumber = useMemo(() => {
-    return selectedDateObj.getDate();
-  }, [selectedDateObj]);
 
   const isSelectedToday = selectedDate === todayStr;
 
@@ -1255,56 +1136,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setCycleModalTask(null);
   };
 
-  // Sync to Obsidian handler
-  const handleSyncToObsidian = async () => {
-    if (!obsidianConfig || !obsidianConfig.vaultPath) {
-      setSyncFeedback({
-        message: 'Obsidian sync folder is not set. Configure it in Settings.',
-        type: 'info',
-      });
-      return;
-    }
-    setIsObsidianSyncing(true);
-    try {
-      const res = await obsidianService.syncTasks(tasks, modes, obsidianConfig);
-      if (res.success) {
-        onObsidianSynced?.(new Date().toISOString());
-        setSyncFeedback({
-          message: `Synced ${res.syncedCount} tasks to Obsidian vault!`,
-          type: 'success',
-        });
-      } else {
-        setSyncFeedback({
-          message: res.error || 'Failed to sync with Obsidian.',
-          type: 'error',
-        });
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setSyncFeedback({ message: msg, type: 'error' });
-    } finally {
-      setIsObsidianSyncing(false);
-    }
-  };
-
-  // Total WALL minutes scheduled for today (calendar intervals) plus the
-  // implied CONTROL-WORK minutes (cycles × work). Wall includes breaks/gaps;
-  // work counts only control. Both are shown so the plan is honest (B-06).
-  const totalWallMinutesScheduled = useMemo(() => {
-    return blocks.reduce((acc, b) => {
-      const [sH, sM] = b.startTime.split(':').map(Number);
-      const [eH, eM] = b.endTime.split(':').map(Number);
-      return acc + Math.max(0, (eH * 60 + eM) - (sH * 60 + sM));
-    }, 0);
-  }, [blocks]);
-  const totalWorkMinutesScheduled = useMemo(() => {
-    return blocks.reduce((acc, b) => acc + (b.cycles || 1) * (b.workDuration || 0), 0);
-  }, [blocks]);
-
-  // Daily goal: single source of truth from settings (B-06/B-13).
-  const DAILY_GOAL_MINS = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
-  const goalProgressPercent = Math.min(100, Math.round((totalWallMinutesScheduled / DAILY_GOAL_MINS) * 100));
-
   // Generate hour slots array: [6, 7, 8, ... 22]
   const hourSlots = Array.from({ length: TOTAL_HOURS }, (_, i) => START_HOUR + i);
 
@@ -1356,17 +1187,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setMiniCalendarMonth(new Date(miniCalendarMonth.getFullYear(), miniCalendarMonth.getMonth() + 1, 1));
   };
 
-  // Filter blocks by enabled mode checklist + visible layers. Mode-less
-  // blocks have no checklist entry, so they are always visible.
-  const visibleBlocks = useMemo(() => {
-    return blocks.filter((b) => (!b.modeId || enabledModeIds.has(b.modeId)) && passesLayers(b));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocks, enabledModeIds, showPlanLayer, showGoogleLayer]);
-
-  // Finished sessions mapped onto the grid (recorded layer).
+  // Finished sessions mapped onto the grid.
   const recordedByDay = useMemo(() => {
     const map = new Map<string, { top: number; height: number; title: string; color: string }[]>();
-    if (!showRecordedLayer) return map;
     for (const s of sessions || []) {
       if (s.status !== 'completed' || !s.startTime || !s.endTime) continue;
       const start = new Date(s.startTime);
@@ -1385,187 +1208,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       map.set(key, list);
     }
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessions, hourHeight, showRecordedLayer]);
+  }, [sessions, hourHeight, modes, currentTheme.accent]);
 
   // Side-by-side cascade lanes for overlapping grid events (day view).
   // All-day events render in their own strip (never in the grid): a 00:00–
   // 23:59 block would otherwise cover the whole day and force everything
   // into one cascade cluster.
-  const gridBlocks = useMemo(() => visibleBlocks.filter((b) => !b.allDay), [visibleBlocks]);
-  const allDayBlocks = useMemo(() => visibleBlocks.filter((b) => b.allDay), [visibleBlocks]);
+  const gridBlocks = useMemo(() => blocks.filter((b) => !b.allDay), [blocks]);
+  const allDayBlocks = useMemo(() => blocks.filter((b) => b.allDay), [blocks]);
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
-      {/* =========================================================================
-          APPLE CALENDAR TOP TOOLBAR
-          ========================================================================= */}
-      <div 
-        className="window-drag-region px-6 py-2.5 border-b flex items-center justify-between z-20 liquid-glass shrink-0"
-        style={{ borderColor: isDark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)' }}
-      >
-        {/* Left: Back button + Sidebar toggle + Date Controls */}
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={onBackToLauncher}
-            className="p-1.5 rounded-xl liquid-glass border transition-all active:scale-95 cursor-pointer hover:bg-white/10"
-            style={{ color: currentTheme.textSecondary }}
-            title="Back to Tasks [1]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className={`p-1.5 rounded-xl border transition-all active:scale-95 cursor-pointer ${
-              isSidebarOpen ? 'bg-sky-500/15 text-sky-400 border-sky-500/30' : 'liquid-glass hover:bg-white/10'
-            }`}
-            style={{ color: isSidebarOpen ? undefined : currentTheme.textSecondary }}
-            title="Toggle Calendar Sidebar"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
-
-          {/* Date Navigation (Apple style) */}
-          <div className="flex items-center space-x-1 pl-1">
-            <button
-              onClick={handleToday}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-sm ${
-                isSelectedToday
-                  ? 'bg-[#ff3b30] text-white border-[#ff3b30] shadow-[0_0_12px_rgba(255,59,48,0.4)]'
-                  : 'liquid-glass border hover:bg-white/10'
-              }`}
-              style={{ color: isSelectedToday ? '#ffffff' : currentTheme.textPrimary }}
-            >
-              Today
-            </button>
-            <div className="flex items-center space-x-0.5 liquid-glass rounded-xl border p-0.5">
-              <button
-                onClick={handlePrevDay}
-                className="p-1.5 rounded-lg hover:bg-white/10 active:scale-95 cursor-pointer transition-all"
-                style={{ color: currentTheme.textSecondary }}
-                title="Previous"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={handleNextDay}
-                className="p-1.5 rounded-lg hover:bg-white/10 active:scale-95 cursor-pointer transition-all"
-                style={{ color: currentTheme.textSecondary }}
-                title="Next"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Apple Calendar Date Headline & Icon Badge */}
-          <div className="flex items-center space-x-2.5 pl-2">
-            {/* Apple Calendar Iconic Date Tile */}
-            <div 
-              className="w-9 h-9 rounded-xl border flex flex-col items-center justify-center overflow-hidden shadow-sm shrink-0 cursor-pointer hover:scale-105 transition-transform"
-              style={{
-                backgroundColor: isDark ? '#1a1d26' : '#ffffff',
-                borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)',
-              }}
-              onClick={handleToday}
-              title="Click to jump to Today"
-            >
-              <div className="w-full bg-[#ff3b30] py-0.2 text-[8px] font-black text-center text-white uppercase tracking-wider">
-                {monthShort}
-              </div>
-              <div 
-                className="text-xs font-bold -mt-0.5"
-                style={{ color: isSelectedToday ? '#ff3b30' : currentTheme.textPrimary }}
-              >
-                {dayNumber}
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-baseline space-x-1.5">
-                <h1 
-                  className="text-base sm:text-lg font-bold tracking-tight"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  {formattedDayOfWeek}
-                </h1>
-                <span 
-                  className="text-xs font-medium opacity-65"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  {formattedMonthDay}, {formattedYear}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="hidden md:block">
-          <LiquidSegmentedControl
-            aria-label="Planner view"
-            className="planner-view-switcher"
-            segments={calendarViews}
-            value={calendarView}
-            onChange={setCalendarView}
-            reducedMotion={reducedMotion}
-          />
-        </div>
-
-        {/* Right: Actions (Google/Obsidian sync) */}
-        <div className="flex items-center space-x-2">
-          {/* Daily planned hours metric */}
-          <div 
-            className="px-3 py-1.5 rounded-full liquid-glass text-xs font-mono font-semibold hidden xl:flex items-center space-x-1.5"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            <Clock className="w-3.5 h-3.5 text-sky-400" />
-            <span title={`Wall ${totalWallMinutesScheduled}m (control work ${totalWorkMinutesScheduled}m + breaks/gaps)`}>{Math.round(totalWallMinutesScheduled / 60 * 10) / 10}h wall · {Math.round(totalWorkMinutesScheduled / 60 * 10) / 10}h work</span>
-            <span className="opacity-40">·</span>
-            <span>{blocks.length} {blocks.length === 1 ? 'entry' : 'entries'}</span>
-          </div>
-
-          {/* Google Calendar sync status chip */}
-          {googleChip && (
-            <button
-              onClick={onOpenSettings}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl liquid-glass border text-xs font-semibold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
-              style={{ color: googleChip.color, borderColor: `${googleChip.color}44` }}
-              title={
-                googleStatus.connected
-                  ? `Google Calendar · ${googleStatus.userEmail || 'connected'}${
-                      googleStatus.lastSyncedAt
-                        ? ` · last synced ${new Date(googleStatus.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                        : ''
-                    }`
-                  : 'Google Calendar sync'
-              }
-            >
-              {googleChip.spin ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <CalendarCheck className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">{googleChip.label}</span>
-            </button>
-          )}
-
-          {/* Obsidian Sync Button (if enabled) */}
-          {obsidianConfig?.enabled && (
-            <button
-              onClick={handleSyncToObsidian}
-              disabled={isObsidianSyncing}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl liquid-glass border hover:bg-purple-500/15 text-xs font-semibold text-purple-400 transition-all active:scale-95 cursor-pointer"
-              title="Sync Tasks to Obsidian Vault"
-            >
-              <FolderSync className={`w-3.5 h-3.5 ${isObsidianSyncing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Obsidian</span>
-            </button>
-          )}
-
-        </div>
-      </div>
-
       {/* Sync Feedback Toast */}
       {syncFeedback && (
         <div className={`px-6 py-2 border-b text-xs font-semibold flex items-center justify-between transition-all ${
@@ -1585,20 +1238,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {/* =========================================================================
-          MAIN CALENDAR BODY: APPLE SIDEBAR + TIMELINE (DAY / WEEK VIEW)
-          ========================================================================= */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Apple Left Sidebar: Mini Month Calendar, Calendars checklist, Backlog */}
+      <div className={`flex-1 min-h-0 grid grid-rows-[auto_minmax(0,1fr)] overflow-hidden ${
+        isSidebarOpen ? 'grid-cols-[18rem_minmax(0,1fr)]' : 'grid-cols-1'
+      }`}>
         {isSidebarOpen && (
           <div 
-            className="w-72 border-r p-4 overflow-y-auto flex flex-col space-y-5 shrink-0 transition-all duration-300"
+            className="row-span-2 border-r p-4 overflow-y-auto flex flex-col space-y-5"
             style={{ 
               backgroundColor: isDark ? 'rgba(10, 12, 18, 0.45)' : 'rgba(255, 255, 255, 0.55)',
               borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)' 
             }}
           >
-            {/* 1. Mini Month Calendar (Apple macOS style) */}
             <div className="p-3.5 rounded-2xl liquid-glass border space-y-2.5">
               <div className="flex items-center justify-between">
                 <span 
@@ -1663,131 +1313,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
             </div>
 
-            {/* 2. Apple Activity Daily Control Goal Meter */}
-            <div className="p-3.5 rounded-2xl liquid-glass border space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="flex items-center space-x-1.5" style={{ color: currentTheme.textPrimary }}>
-                  <Flame className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Daily Control Goal</span>
-                </span>
-                <span className="font-mono text-sky-400 text-[11px]">{goalProgressPercent}%</span>
-              </div>
-              
-              <div className="w-full h-2 rounded-full bg-black/20 overflow-hidden">
-                <div 
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${goalProgressPercent}%`,
-                    background: 'linear-gradient(90deg, #38bdf8 0%, #10b981 100%)',
-                  }}
-                />
-              </div>
-
-              <div className="flex justify-between text-[10px] font-mono opacity-70" style={{ color: currentTheme.textSecondary }}>
-                <span title={`Wall ${totalWallMinutesScheduled}m · work ${totalWorkMinutesScheduled}m`}>{Math.round(totalWallMinutesScheduled / 60 * 10) / 10}h wall · {Math.round(totalWorkMinutesScheduled / 60 * 10) / 10}h work</span>
-                <span>{Math.round(DAILY_GOAL_MINS / 60 * 10) / 10}h target</span>
-              </div>
-            </div>
-
-            {/* 3. Apple Calendar "CONTROL CALENDARS" Checklist Filter */}
-            <div className="space-y-2">
-              <span 
-                className="text-[10px] font-mono uppercase tracking-wider font-bold block"
-                style={{ color: currentTheme.textMuted }}
-              >
-                Control Calendars
-              </span>
-
-              <div className="space-y-1.5">
-                {modeListEntries.map(({ label, mode }) => {
-                  const isChecked = enabledModeIds.has(mode.id);
-                  const modeColor = mode.color || currentTheme.accent;
-                  return (
-                    <React.Fragment key={mode.id}>
-                      {label && (
-                        <div
-                          className="text-[10px] font-mono font-bold uppercase tracking-wider pt-1"
-                          style={{ color: currentTheme.textMuted }}
-                        >
-                          {label}
-                        </div>
-                      )}
-                    <div
-                      key={mode.id}
-                      onClick={() => toggleModeFilter(mode.id)}
-                      className="px-2.5 py-1.5 rounded-xl hover:bg-white/5 flex items-center justify-between transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center space-x-2 min-w-0">
-                        <div 
-                          className="w-3.5 h-3.5 rounded-md border flex items-center justify-center transition-all"
-                          style={{
-                            backgroundColor: isChecked ? modeColor : 'transparent',
-                            borderColor: modeColor,
-                          }}
-                        >
-                          {isChecked && <Check className="w-2.5 h-2.5 text-white" />}
-                        </div>
-                        <span 
-                          className="text-xs font-semibold truncate"
-                          style={{ color: isChecked ? currentTheme.textPrimary : currentTheme.textMuted }}
-                        >
-                          {mode.name}
-                        </span>
-                      </div>
-                      <span 
-                        className="text-[10px] font-mono opacity-60"
-                        style={{ color: currentTheme.textSecondary }}
-                      >
-                        {mode.blocklist.length + (mode.blockedApps?.length || 0)} blocked
-                      </span>
-                    </div>
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3b. Calendar Layers */}
-            <div className="space-y-2">
-              <span
-                className="text-[10px] font-mono uppercase tracking-wider font-bold block"
-                style={{ color: currentTheme.textMuted }}
-              >
-                Layers
-              </span>
-
-              <div className="space-y-1.5">
-                {[
-                  { label: 'Planned blocks', on: showPlanLayer, toggle: () => setShowPlanLayer((v) => !v) },
-                  { label: 'Google synced', on: showGoogleLayer, toggle: () => setShowGoogleLayer((v) => !v) },
-                  { label: 'Recorded sessions', on: showRecordedLayer, toggle: () => setShowRecordedLayer((v) => !v) },
-                ].map((layer) => (
-                  <div
-                    key={layer.label}
-                    onClick={layer.toggle}
-                    className="px-2.5 py-1.5 rounded-xl hover:bg-white/5 flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span
-                      className="text-xs font-semibold"
-                      style={{ color: layer.on ? currentTheme.textPrimary : currentTheme.textMuted }}
-                    >
-                      {layer.label}
-                    </span>
-                    <div
-                      className="w-3.5 h-3.5 rounded-md border flex items-center justify-center transition-all"
-                      style={{
-                        backgroundColor: layer.on ? currentTheme.accent : 'transparent',
-                        borderColor: layer.on ? currentTheme.accent : currentTheme.textMuted,
-                      }}
-                    >
-                      {layer.on && <Check className="w-2.5 h-2.5 text-white" />}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 4. Unscheduled Tasks Backlog */}
             <div className="space-y-2 flex-1 flex flex-col min-h-0">
               <div className="flex items-center justify-between">
                 <span 
@@ -1860,10 +1385,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
         )}
 
-        {/* Center / Right: Calendar Grid (Day View OR Week View) */}
+        <div className="relative flex items-center justify-center px-12 py-2">
+          <button
+            type="button"
+            aria-label="Calendar sidebar"
+            aria-expanded={isSidebarOpen}
+            title={isSidebarOpen ? 'Hide calendar sidebar' : 'Show calendar sidebar'}
+            onClick={() => setIsSidebarOpen((open) => !open)}
+            className="absolute left-3 p-1.5 rounded-lg hover:bg-white/10 active:scale-95 cursor-pointer"
+            style={{ color: isSidebarOpen ? currentTheme.accent : currentTheme.textSecondary }}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <LiquidSegmentedControl
+            aria-label="Planner view"
+            className="planner-view-switcher"
+            segments={calendarViews}
+            value={calendarView}
+            onChange={setCalendarView}
+            reducedMotion={reducedMotion}
+          />
+        </div>
+
+        {/* Calendar grid */}
         <div 
           ref={gridScrollRef}
-          className="flex-1 overflow-y-auto relative scroll-smooth flex flex-col"
+          className="overflow-y-auto relative scroll-smooth flex flex-col"
           style={{
             backgroundColor: isDark ? 'rgba(6, 8, 14, 0.65)' : 'rgba(248, 250, 252, 0.65)',
           }}
@@ -2280,7 +1827,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               {/* All-day strip (one cell per day; grid stays for timed events) */}
               {weekDaysInfo.some(
-                (col) => (plans[col.dateStr]?.blocks || []).some((b) => b.allDay && (!b.modeId || enabledModeIds.has(b.modeId)) && passesLayers(b))
+                (col) => (plans[col.dateStr]?.blocks || []).some((b) => b.allDay)
               ) && (
                 <div className="flex border-b"
                   style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}
@@ -2289,7 +1836,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <div className="flex-1 grid grid-cols-7 divide-x" style={{ borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }}>
                     {weekDaysInfo.map((col) => {
                       const allDay = (plans[col.dateStr]?.blocks || []).filter(
-                        (b) => b.allDay && (!b.modeId || enabledModeIds.has(b.modeId)) && passesLayers(b)
+                        (b) => b.allDay
                       );
                       return (
                         <div key={col.dateStr} className="px-1 py-1 space-y-1 min-w-0">
@@ -2394,7 +1941,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {/* Blocks for all 7 Days across week */}
                 <div ref={weekEventsRef} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none grid grid-cols-7">
                   {weekDaysInfo.map((col) => {
-                    const dayBlocks = (plans[col.dateStr]?.blocks || []).filter((b) => (!b.modeId || enabledModeIds.has(b.modeId)) && passesLayers(b));
+                    const dayBlocks = plans[col.dateStr]?.blocks || [];
                     const gridBlocks = dayBlocks.filter((b) => !b.allDay);
                     const colLayout = layoutOverlappingBlocks(gridBlocks);
                     return (

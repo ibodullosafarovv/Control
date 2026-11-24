@@ -1723,19 +1723,9 @@ export const App: React.FC = () => {
                 blockingOverride: block.controlMode ?? (preset ? undefined : focusBlocking),
               });
             }}
-            onBackToLauncher={() => setActiveTab('tasks')}
             onOpenSettings={() => setPreferencesSection('calendar')}
-            calendarConfig={data.settings.googleCalendar}
             obsidianConfig={data.settings.obsidian}
-            onObsidianSynced={handleObsidianSynced}
-            onUpdateCalendarConfig={(calCfg) =>
-              handleSaveSettings({
-                ...data.settings,
-                googleCalendar: calCfg,
-              })
-            }
             theme={theme}
-            dailyGoalMinutes={data.settings.dailyGoalMinutes}
           />
         )}
 

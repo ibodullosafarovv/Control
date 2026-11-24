@@ -26,6 +26,16 @@
   color: color-mix(in srgb, var(--liquid-tint) 36%, var(--liquid-text));
 }
 
+.planner-view-switcher .liquid-segmented__surface,
+.planner-view-switcher .liquid-segmented__blob {
+  background: transparent;
+  box-shadow: none;
+}
+
+.planner-view-switcher .liquid-segmented__surface {
+  backdrop-filter: none;
+}
+
 .liquid-segmented__track {
   position: relative;
   display: grid;
