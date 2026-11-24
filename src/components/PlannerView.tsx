@@ -1184,7 +1184,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onMouseEnter={() => setIsSidebarOpen(true)}
           aria-hidden="true"
         />
-        <div className="absolute top-2 right-3 z-40">
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40">
           <LiquidSegmentedControl
             aria-label="Planner view"
             className="planner-view-switcher"
@@ -1742,14 +1742,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <div className="flex-1 flex flex-col min-w-[700px]">
               {/* 7-Day Header Strip */}
               <div 
-                className="flex border-b sticky top-0 z-30 liquid-glass backdrop-blur-md"
-                style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}
+                className="flex pt-11 pb-2"
               >
                 {/* Gutter spacer */}
                 <div className="w-16 shrink-0" />
 
                 {/* 7 Columns Header */}
-                <div className="flex-1 grid grid-cols-7 divide-x" style={{ borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }}>
+                <div className="flex-1 grid grid-cols-7">
                   {weekDaysInfo.map((col) => (
                     <div 
                       key={col.dateStr}
@@ -1767,9 +1766,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         setSelectedDate(col.dateStr);
                         setCalendarView('day');
                       }}
-                      className={`py-1 text-center flex items-center justify-center gap-1 transition-colors cursor-pointer hover:bg-white/5 ${
-                        col.isSelected ? 'bg-white/5' : ''
-                      }`}
+                      className="py-1 text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer"
                     >
                       <span className="text-[10px] font-semibold opacity-60" style={{ color: currentTheme.textSecondary }}>
                         {col.dayName}
