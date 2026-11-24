@@ -153,7 +153,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     setNewTitle('');
   };
 
-  const openTaskOptions = () => {
+  const openTaskModes = () => {
     if (!newTitle.trim()) return;
     setPendingTaskTitle(newTitle.trim());
     setModalSelectedModeId(selectedModeId);
@@ -388,7 +388,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           </div>
           <div className="task-hero-actions">
             {onOpenPlanner && <button onClick={() => onOpenPlanner()} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
-            {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian'}</button>}
+            {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} aria-busy={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian'}</button>}
             {obsidianFeedback && <span className="task-sync-status" role="status">{obsidianFeedback}</span>}
           </div>
         </header>
@@ -403,9 +403,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 aria-label="New task"
                 className="task-composer-input"
               />
-              <button type="button" className="control-quiet-button" onClick={openTaskOptions}
+              <button type="button" className="control-quiet-button" onClick={openTaskModes}
                 disabled={!newTitle.trim()}>
-                Options
+                Modes
               </button>
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
                 <Plus size={15} aria-hidden="true" />
@@ -736,7 +736,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   <span 
                     className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500"
                   >
-                    TASK OPTIONS
+                    SELECT CONTROL MODE
                   </span>
                 </div>
                 <h2 

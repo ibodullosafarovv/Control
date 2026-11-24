@@ -231,7 +231,8 @@
 
 .control-quiet-button { border-color: var(--control-border); }
 .control-icon-button { width: 34px; padding-inline: 0; }
-.control-quiet-button:disabled { opacity: .55; cursor: wait; }
+.control-quiet-button:disabled { opacity: .55; cursor: default; }
+.control-quiet-button:disabled[aria-busy="true"] { cursor: wait; }
 .control-profile { padding-left: 8px; border-left: 1px solid var(--control-border); }
 .control-profile button { cursor: pointer; border-radius: 8px; }
 .control-profile-trigger { padding: 3px 5px; color: var(--control-secondary); font-size: 12px; }

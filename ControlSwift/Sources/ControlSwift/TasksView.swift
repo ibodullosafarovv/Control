@@ -129,7 +129,7 @@ struct TasksView: View {
             .font(.system(size: 14, weight: .medium))
             .frame(minHeight: WorkspaceMetrics.controlHeight)
 
-            Button("Options", action: openNewTask)
+            Button("Modes", action: openTaskModes)
                 .buttonStyle(QuietButtonStyle())
                 .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
@@ -450,7 +450,7 @@ struct TasksView: View {
         }.padding(.top, 8)
     }
 
-    private func openNewTask() {
+    private func openTaskModes() {
         guard !newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         showNewTask = true
     }
