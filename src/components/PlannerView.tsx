@@ -1252,29 +1252,53 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         isSidebarOpen ? 'grid-cols-[18rem_minmax(0,1fr)]' : 'grid-cols-1'
       }`}>
         {isSidebarOpen && (
-          <div 
-            className="row-span-2 border-r p-4 overflow-y-auto space-y-5"
-            style={{ 
-              backgroundColor: isDark ? 'rgba(10, 12, 18, 0.45)' : 'rgba(255, 255, 255, 0.55)',
-              borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)' 
+          <div className="flex items-center px-3 py-2">
+            <button
+              type="button"
+              onClick={jumpToToday}
+              title="Jump to today"
+              className="rounded-xl bg-[#d43228] px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#bb2b22] active:scale-95 cursor-pointer"
+            >
+              Today
+            </button>
+          </div>
+        )}
+
+        <div className="relative flex items-center justify-center px-12 py-2">
+          <button
+            type="button"
+            aria-label="Calendar sidebar"
+            aria-expanded={isSidebarOpen}
+            title={isSidebarOpen ? 'Hide calendar sidebar' : 'Show calendar sidebar'}
+            onClick={() => setIsSidebarOpen((open) => !open)}
+            className="absolute left-3 p-1.5 rounded-lg hover:bg-white/10 active:scale-95 cursor-pointer"
+            style={{ color: isSidebarOpen ? currentTheme.accent : currentTheme.textSecondary }}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <LiquidSegmentedControl
+            aria-label="Planner view"
+            className="planner-view-switcher"
+            segments={calendarViews}
+            value={calendarView}
+            onChange={setCalendarView}
+            reducedMotion={reducedMotion}
+          />
+        </div>
+
+        {isSidebarOpen && (
+          <aside
+            aria-label="Calendar sidebar"
+            className="self-start mx-3 mb-3 max-h-[calc(100%_-_0.75rem)] overflow-y-auto rounded-2xl border p-3 space-y-4"
+            style={{
+              backgroundColor: `color-mix(in srgb, ${currentTheme.bgCard} 48%, transparent)`,
+              borderColor: currentTheme.border,
             }}
           >
-            <section
-              aria-label="Today's schedule"
-              className="rounded-2xl border px-3 py-2"
-              style={{ borderColor: currentTheme.border }}
-            >
-              <button
-                type="button"
-                onClick={jumpToToday}
-                title="Jump to today"
-                className="rounded-md px-1.5 py-1 text-xs font-semibold cursor-pointer hover:bg-current/5 active:scale-95"
-                style={{ color: isDark ? '#ff6961' : '#c52d25' }}
-              >
-                Today
-              </button>
-              {todayTasks.length > 0 && (
-                <ul className="mt-1 space-y-1.5 px-1.5 pb-1">
+            {todayTasks.length > 0 && (
+              <section>
+                <h2 className="mb-1.5 text-xs font-semibold">Today’s schedule</h2>
+                <ul className="space-y-1.5">
                   {todayTasks.map((block) => {
                     const title = stripDateSuffix(block.modeName);
                     return (
@@ -1287,10 +1311,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     );
                   })}
                 </ul>
-              )}
-            </section>
+              </section>
+            )}
 
-            <div className="p-3.5 rounded-2xl liquid-glass border space-y-2.5">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <span 
                   className="text-xs font-bold tracking-tight"
@@ -1414,7 +1438,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                 {unscheduledTasks.length === 0 && (
                   <div 
-                    className="text-center py-6 text-xs font-medium space-y-1"
+                    className="text-center py-2 text-xs font-medium space-y-1"
                     style={{ color: currentTheme.textMuted }}
                   >
                     <Sparkles className="w-5 h-5 mx-auto text-emerald-400 opacity-60 mb-2" />
@@ -1423,30 +1447,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 )}
               </div>
             </div>
-          </div>
+          </aside>
         )}
-
-        <div className="relative flex items-center justify-center px-12 py-2">
-          <button
-            type="button"
-            aria-label="Calendar sidebar"
-            aria-expanded={isSidebarOpen}
-            title={isSidebarOpen ? 'Hide calendar sidebar' : 'Show calendar sidebar'}
-            onClick={() => setIsSidebarOpen((open) => !open)}
-            className="absolute left-3 p-1.5 rounded-lg hover:bg-white/10 active:scale-95 cursor-pointer"
-            style={{ color: isSidebarOpen ? currentTheme.accent : currentTheme.textSecondary }}
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
-          <LiquidSegmentedControl
-            aria-label="Planner view"
-            className="planner-view-switcher"
-            segments={calendarViews}
-            value={calendarView}
-            onChange={setCalendarView}
-            reducedMotion={reducedMotion}
-          />
-        </div>
 
         {/* Calendar grid */}
         <div 
