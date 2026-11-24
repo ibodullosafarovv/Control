@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pencil, Shield } from 'lucide-react';
+import { ChevronUp, Pencil, Shield } from 'lucide-react';
 import type { StudyMode } from '../types';
+import { BrandIcon } from './BrandIcon';
 
 type BlockingRules = Pick<StudyMode, 'blockingStrategy' | 'blocklist'> &
   Partial<Pick<StudyMode, 'blockedApps' | 'allowlist' | 'allowedApps' |
@@ -9,29 +10,27 @@ type BlockingRules = Pick<StudyMode, 'blockingStrategy' | 'blocklist'> &
 interface FocusBlockingRulesProps {
   mode: string;
   rules: BlockingRules;
-  status: string;
+  active: boolean;
+  status?: string;
   onEdit?: () => void;
 }
 
-const previewCount = 3;
+const previewCount = 6;
 
-export function FocusBlockingRules({ mode, rules, status, onEdit }: FocusBlockingRulesProps) {
-  const [expanded, setExpanded] = useState(false);
+export function FocusBlockingRules({ mode, rules, active, status, onEdit }: FocusBlockingRulesProps) {
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const canBlock = rules.blockingStrategy !== 'none' && !rules.isChillMode;
   const appAllowlist = rules.appRestrictionMode === 'allowlist';
 
   const groups = canBlock ? [
-    { label: 'Websites to block', items: rules.blocklist, showEmpty: false },
-    { label: appAllowlist ? 'Allowed apps' : 'Apps to block', items: appAllowlist ? rules.allowedApps : rules.blockedApps, showEmpty: appAllowlist },
+    { label: 'Blocked websites', items: rules.blocklist, showEmpty: false, websites: true },
+    { label: appAllowlist ? 'Allowed apps' : 'Blocked apps', items: appAllowlist ? rules.allowedApps : rules.blockedApps, showEmpty: appAllowlist, websites: false },
     ...(appAllowlist && rules.websiteRestrictionMode === 'allowlist'
-      ? [{ label: 'Allowed sites in supported browsers', items: rules.allowlist, showEmpty: true }]
+      ? [{ label: 'Allowed sites', items: rules.allowlist, showEmpty: true, websites: true }]
       : []),
-  ].map(({ label, items, showEmpty }) => ({
-    label, showEmpty, items: [...new Set((items ?? []).map(item => item.trim()).filter(Boolean))],
+  ].map(({ label, items, showEmpty, websites }) => ({
+    label, showEmpty, websites, items: [...new Set((items ?? []).map(item => item.trim()).filter(Boolean))],
   })).filter(group => group.items.length > 0 || group.showEmpty) : [];
-
-  const hasRules = groups.length > 0;
-  const hasMore = groups.some(group => group.items.length > previewCount);
 
   return (
     <section className="focus-blocking-rules task-session-panel" aria-label="Blocking rules">
@@ -39,34 +38,55 @@ export function FocusBlockingRules({ mode, rules, status, onEdit }: FocusBlockin
         <span className="focus-shield-icon"><Shield size={17} aria-hidden="true" /></span>
         <div className="focus-blocking-title">
           <h2>Blocking</h2>
-          <p>{mode}{onEdit ? ' · Default mode' : ''} · {status}</p>
+          <div className="focus-blocking-mode">
+            <span>{mode}</span>
+            <span className="focus-blocking-status" data-active={active}>
+              {status ?? (active ? 'ON' : 'OFF')}
+            </span>
+          </div>
         </div>
         {onEdit && <button type="button" className="control-quiet-button" onClick={onEdit} aria-label="Edit default mode">
           <Pencil size={14} aria-hidden="true" /> Edit
         </button>}
       </header>
-      {!hasRules ? (
-        <p className="focus-rules-note">This mode has no blocking rules.</p>
+      {groups.length === 0 ? (
+        <p className="focus-rules-note">No rules</p>
       ) : (
-        <>
-          <div className="focus-rule-groups">
-            {groups.map(({ label, items }) => (
+        <div className="focus-rule-groups">
+          {groups.map(({ label, items, websites }) => {
+            // Both hosts remain configured. The preview needs only one X tile.
+            const containsBothXHosts = websites && items.includes('x.com') && items.includes('twitter.com');
+            const entries = containsBothXHosts ? items.filter(item => item !== 'twitter.com') : items;
+            const expanded = expandedGroups.includes(label);
+            return (
               <div className="focus-rule-group" key={label}>
                 <h3>{label}</h3>
-                <p key={String(expanded)} className="focus-rule-items">
-                  {(expanded ? items : items.slice(0, previewCount)).join(', ') || 'None selected'}
-                  {!expanded && items.length > previewCount && <span> · +{items.length - previewCount} more</span>}
-                </p>
+                {entries.length === 0 ? <p>None</p> : (
+                  <div className="focus-rule-items">
+                    {(expanded ? entries : entries.slice(0, previewCount)).map(item => {
+                      const name = websites ? item : (item.split(/[\\/]/).pop()?.replace(/\.app$/i, '') || item);
+                      const description = containsBothXHosts && item === 'x.com' ? 'x.com, twitter.com' : item;
+                      return (
+                        <span key={item} className="focus-rule-tile" role="img" aria-label={description} title={description}>
+                          <BrandIcon name={name} size={16} fallback="initials" />
+                        </span>
+                      );
+                    })}
+                    {entries.length > previewCount && (
+                      <button type="button" className="focus-rule-tile" aria-expanded={expanded}
+                        aria-label={`${expanded ? 'Show fewer' : 'Show all'} ${label.toLowerCase()}`}
+                        onClick={() => setExpandedGroups(expanded
+                          ? expandedGroups.filter(group => group !== label)
+                          : [...expandedGroups, label])}>
+                        {expanded ? <ChevronUp size={15} aria-hidden="true" /> : `+${entries.length - previewCount}`}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-          {appAllowlist && <p className="focus-rules-note">Other apps are restricted. Control and protected system apps stay available.</p>}
-          {hasMore && (
-            <button type="button" className="control-quiet-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-              {expanded ? 'Show fewer rules' : 'Show all rules'}
-            </button>
-          )}
-        </>
+            );
+          })}
+        </div>
       )}
     </section>
   );

@@ -3,7 +3,7 @@ import {
   siTwitch, siNetflix, siSpotify, siWhatsapp, siTelegram, siSnapchat, siPinterest,
   siGithub, siStackoverflow, siMedium, siSteam, siRoblox, siGoogle, siXiaohongshu,
   siZoom, siNotion, siOverleaf, siWikipedia, siQuora, siEbay, siEtsy,
-  siTumblr, siVimeo, siDailymotion, siCnn, siZillow, siAirbnb, siUber,
+  siTumblr, siVimeo, siDailymotion, siCnn, siZillow, siAirbnb, siUber, siYcombinator,
 } from 'simple-icons';
 
 export interface BrandIconData {
@@ -61,6 +61,7 @@ const BRANDS: Record<string, BrandIconData> = {
   discord: { path: siDiscord.path, hex: siDiscord.hex, title: siDiscord.title },
   reddit: { path: siReddit.path, hex: siReddit.hex, title: siReddit.title },
   youtube: { path: siYoutube.path, hex: siYoutube.hex, title: siYoutube.title },
+  ycombinator: { path: siYcombinator.path, hex: siYcombinator.hex, title: siYcombinator.title },
   x: { path: siX.path, hex: siX.hex, title: siX.title },
   instagram: { path: siInstagram.path, hex: siInstagram.hex, title: siInstagram.title },
   facebook: { path: siFacebook.path, hex: siFacebook.hex, title: siFacebook.title },
@@ -101,6 +102,7 @@ const MAPPINGS: Array<[string, string]> = [
   ['discord.com', 'discord'], ['discord', 'discord'],
   ['reddit.com', 'reddit'], ['reddit', 'reddit'],
   ['youtube.com', 'youtube'], ['youtube', 'youtube'],
+  ['news.ycombinator.com', 'ycombinator'],
   ['twitter.com', 'twitter'], ['twitter', 'twitter'],
   ['x.com', 'x'],
   ['instagram.com', 'instagram'], ['instagram', 'instagram'],

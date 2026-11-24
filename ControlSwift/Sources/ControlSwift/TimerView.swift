@@ -476,6 +476,7 @@ private struct ActiveSessionPanel: View {
 
             if let session {
                 FocusBlockingRulesView(mode: session.modeName, rules: ShieldPolicy.configured(for: session),
+                                       isOn: store.blockingStatus.active,
                                        status: store.blockingStatus.error != nil ? "Needs attention" : store.blockingStatus.label)
                     .frame(maxWidth: 672)
             }
@@ -795,7 +796,7 @@ private struct TimerLauncherView: View {
 
                 FocusBlockingRulesView(mode: store.data.defaultMode.name,
                                        rules: ShieldPolicy.configured(for: store.data.defaultMode),
-                                       status: blocking ? "Applies when you start" : "Off for the next session",
+                                       isOn: blocking,
                                        onEdit: { withAnimation(motion) { modeToEdit = store.data.defaultMode } })
                     .opacity(appeared || reduceMotion ? 1 : 0)
                     .offset(y: appeared || reduceMotion ? 0 : 8)
@@ -918,22 +919,17 @@ private struct FocusBlockingRulesView: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @EnvironmentObject private var store: ControlStore
-    @State private var expanded = false
+    @State private var expandedGroups: Set<String> = []
 
     let mode: String
     let rules: ShieldPolicy
-    let status: String
+    let isOn: Bool
+    var status: String? = nil
     var onEdit: (() -> Void)? = nil
 
-    private let previewCount = 3
+    private let previewCount = 6
 
     private var showsBrowserRules: Bool { rules.appAllowlist && rules.safariAllowlist }
-
-    private var hasMore: Bool {
-        rules.domains.count > previewCount ||
-            (rules.appAllowlist ? rules.allowedApps : rules.apps).count > previewCount ||
-            (showsBrowserRules && rules.allowedDomains.count > previewCount)
-    }
 
     var body: some View {
         SoftPanel {
@@ -946,8 +942,10 @@ private struct FocusBlockingRulesView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Blocking").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
-                        Text(onEdit == nil ? "\(mode) · \(status)" : "\(mode) · Default mode · \(status)")
-                            .foregroundStyle(theme.textSecondary)
+                        HStack(spacing: 6) {
+                            Text(mode).foregroundStyle(theme.textSecondary)
+                            statusBadge
+                        }
                     }
                     Spacer(minLength: 8)
                     if let onEdit {
@@ -957,29 +955,18 @@ private struct FocusBlockingRulesView: View {
                     }
                 }
                 if rules.domains.isEmpty, rules.apps.isEmpty, !rules.appAllowlist {
-                    Text("This mode has no blocking rules.")
+                    Text("No rules")
                         .foregroundStyle(theme.textSecondary)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 235), spacing: 16, alignment: .topLeading)],
                               alignment: .leading, spacing: 12) {
-                        if !rules.domains.isEmpty { group("Websites to block", items: rules.domains) }
+                        if !rules.domains.isEmpty { group("Blocked websites", items: rules.domains, websites: true) }
                         if rules.appAllowlist {
                             group("Allowed apps", items: rules.allowedApps)
-                            if showsBrowserRules { group("Allowed sites in supported browsers", items: rules.allowedDomains) }
+                            if showsBrowserRules { group("Allowed sites", items: rules.allowedDomains, websites: true) }
                         } else if !rules.apps.isEmpty {
-                            group("Apps to block", items: rules.apps)
+                            group("Blocked apps", items: rules.apps)
                         }
-                    }
-                    if rules.appAllowlist {
-                        Text("Other apps are restricted. Control and protected system apps stay available.")
-                            .foregroundStyle(theme.textSecondary)
-                    }
-                    if hasMore {
-                        Button(expanded ? "Show fewer rules" : "Show all rules") {
-                            let reduceMotion = systemReduceMotion || store.data.settings.reducedMotion
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() }
-                        }
-                            .buttonStyle(QuietButtonStyle())
                     }
                 }
             }
@@ -989,15 +976,92 @@ private struct FocusBlockingRulesView: View {
         }
     }
 
-    private func group(_ title: String, items: [String]) -> some View {
-        let preview = (expanded ? items : Array(items.prefix(previewCount))).joined(separator: ", ")
-        let remaining = items.count - previewCount
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(title).fontWeight(.semibold)
-            Text(items.isEmpty ? "None selected" :
-                    preview + (!expanded && remaining > 0 ? " · +\(remaining) more" : ""))
-                .foregroundStyle(theme.textSecondary)
-                .textSelection(.enabled)
+    private var statusBadge: some View {
+        let color = isOn ? Color(hex: theme.isDark ? "#65d9ad" : "#087653") : theme.textSecondary
+        return HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 5, height: 5).accessibilityHidden(true)
+            Text(status ?? (isOn ? "ON" : "OFF")).font(.system(size: 10, weight: .bold))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(color.opacity(0.10), in: Capsule())
+    }
+
+    private func group(_ title: String, items: [String], websites: Bool = false) -> some View {
+        // Combine the legacy and current X domains only in the preview.
+        let bothXHosts = websites && items.contains("x.com") && items.contains("twitter.com")
+        let featured = websites ? ["youtube.com", "x.com"].filter { items.contains($0) } : []
+        let entries = featured + items.filter { !featured.contains($0) && !(bothXHosts && $0 == "twitter.com") }
+        let expanded = expandedGroups.contains(title)
+        let visible = expanded ? entries : Array(entries.prefix(previewCount))
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 12, weight: .semibold))
+            if entries.isEmpty {
+                Text("None").foregroundStyle(theme.textSecondary)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 30, maximum: 30), spacing: 6, alignment: .leading)],
+                          alignment: .leading, spacing: 6) {
+                    ForEach(visible, id: \.self) { item in
+                        let description = bothXHosts && item == "x.com" ? "x.com, twitter.com" : item
+                        let name = item.components(separatedBy: "/").last ?? item
+                        let iconName = name.lowercased().replacingOccurrences(of: #"\.app$"#, with: "", options: .regularExpression)
+                        ruleTile {
+                            if let image = FocusBrandIcons.images[iconName] {
+                                Image(nsImage: image).resizable().scaledToFit().frame(width: 16, height: 16)
+                            } else {
+                                Text(iconName.prefix(2).uppercased())
+                            }
+                        }
+                        .help(description)
+                        .accessibilityLabel(description)
+                    }
+                    if entries.count > previewCount {
+                        Button {
+                            let reduceMotion = systemReduceMotion || store.data.settings.reducedMotion
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                                if expanded { expandedGroups.remove(title) } else { expandedGroups.insert(title) }
+                            }
+                        } label: {
+                            ruleTile {
+                                if expanded { Image(systemName: "chevron.up") }
+                                else { Text("+\(entries.count - previewCount)") }
+                            }.foregroundStyle(theme.textSecondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(expanded ? "Show fewer" : "Show all") \(title.lowercased())")
+                    }
+                }
+            }
         }
     }
+
+    private func ruleTile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .font(.system(size: 10, weight: .bold))
+            .frame(width: 30, height: 30)
+            .background(theme.textSecondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border) }
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private enum FocusBrandIcons {
+    private struct Brand: Decodable {
+        let path: String
+        let hex: String
+    }
+
+    static let images: [String: NSImage] = {
+        guard let url = Bundle.module.url(forResource: "FocusBrands", withExtension: "json", subdirectory: "Resources/Icons"),
+              let data = try? Data(contentsOf: url),
+              let brands = try? JSONDecoder().decode([String: Brand].self, from: data) else { return [:] }
+        return brands.compactMapValues { brand in
+            let svg = ##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#\##(brand.hex)" d="\##(brand.path)"/></svg>"##
+            let image = NSImage(data: Data(svg.utf8))
+            image?.isTemplate = brand.hex == "000000"
+            return image
+        }
+    }()
 }

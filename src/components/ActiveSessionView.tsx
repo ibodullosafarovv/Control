@@ -1052,7 +1052,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           </button>
         </div>
 
-        <FocusBlockingRules mode={sessionState.modeName} rules={sessionState}
+        <FocusBlockingRules mode={sessionState.modeName} rules={sessionState} active={blockingActive}
           status={blockingError ? 'Needs attention' : blockingActive ? 'Active' : blockingRequested ? 'Inactive' : 'Off'} />
 
       </div>

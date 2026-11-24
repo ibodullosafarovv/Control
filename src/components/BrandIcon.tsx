@@ -5,15 +5,14 @@ import { getBrandIcon } from '../services/brandIcons';
 interface BrandIconProps {
   name: string;
   size?: number;
-  fallback?: 'globe' | null;
+  fallback?: 'globe' | 'initials' | null;
   fallbackColor?: string;
   showLabel?: boolean;
 }
 
 /**
  * Renders the REAL brand logo (Discord, Reddit, YouTube, ...) for an app name
- * or website domain, colored with its authentic brand color. Falls back to a
- * neutral globe glyph when the brand is unknown.
+ * or website domain, with a globe or initials available for unknown brands.
  */
 export const BrandIcon: React.FC<BrandIconProps> = ({
   name,
@@ -33,7 +32,7 @@ export const BrandIcon: React.FC<BrandIconProps> = ({
         aria-hidden="true"
         style={{ flexShrink: 0 }}
       >
-        <path d={brand.path} fill={brand.hex} />
+        <path d={brand.path} fill={brand.hex === '000000' ? 'currentColor' : `#${brand.hex}`} />
       </svg>
     );
   }
@@ -41,6 +40,8 @@ export const BrandIcon: React.FC<BrandIconProps> = ({
   if (fallback === 'globe') {
     return <Globe style={{ width: size, height: size, flexShrink: 0 }} color={fallbackColor} />;
   }
+
+  if (fallback === 'initials') return <>{name.slice(0, 2).toUpperCase()}</>;
 
   return null;
 };

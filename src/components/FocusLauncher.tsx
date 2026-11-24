@@ -93,7 +93,7 @@ export function FocusLauncher({
         </div>
         <div className="focus-launcher-card">
           <FocusBlockingRules mode={mode.name} rules={mode} onEdit={() => setEditing(true)}
-            status={protectedSession ? 'Applies when you start' : 'Off for the next session'} />
+            active={protectedSession} />
         </div>
         {editing && <ModeEditor mode={mode} theme={theme} onClose={() => setEditing(false)}
           onSave={(updated) => { onSaveMode(updated); setEditing(false); }} />}
