@@ -123,14 +123,14 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "ibodullosafarov",
+        "owner": "ibodullosafarovv",
         "repo": "Control"
       }
     ]
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ibodullosafarov/Control.git"
+    "url": "https://github.com/ibodullosafarovv/Control.git"
   },
   "keywords": [
     "control",
