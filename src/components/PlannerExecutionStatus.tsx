@@ -49,8 +49,8 @@ export function PlannerExecutionStatus() {
   }, [open, refresh]);
 
   return (
-    <details className="shrink-0 px-4 py-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-xs font-semibold">Today’s automatic sessions</summary>
+    <details className="border-t pt-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-xs font-semibold">Auto-start status</summary>
       <div className="mt-2 max-h-40 overflow-y-auto space-y-2 liquid-glass-card border ui-radius-panel p-3">
         <button type="button" onClick={refresh} className="control-quiet-button">Refresh status</button>
         {unavailable ? (

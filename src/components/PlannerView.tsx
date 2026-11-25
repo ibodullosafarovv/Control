@@ -163,6 +163,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [calendarView, setCalendarView] = useState<CalendarView>('day');
 
   // Sidebar visibility toggle
+  const sidebarRef = useRef<HTMLElement>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   // Tick the clock for the Apple red current-time marker. Also refresh
@@ -1179,8 +1180,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {autoStartEnabled && <PlannerExecutionStatus />}
-
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
           className="absolute left-0 top-0 bottom-0 w-3 z-30"
@@ -1189,14 +1188,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         />
         <button
           type="button"
-          aria-label="Show mini calendar and tasks backlog"
+          id="planner-tools-button"
+          aria-label="Planner tools"
           aria-controls="planner-sidebar"
           aria-expanded={isSidebarOpen}
-          title="Mini calendar · Tasks backlog"
+          title="Planner tools"
           onMouseEnter={() => setIsSidebarOpen(true)}
           onFocus={() => setIsSidebarOpen(true)}
-          onBlur={() => setIsSidebarOpen(false)}
-          onClick={() => setIsSidebarOpen(true)}
+          onBlur={(event) => {
+            if (!event.relatedTarget?.closest('#planner-sidebar')) setIsSidebarOpen(false);
+          }}
+          onClick={(event) => {
+            setIsSidebarOpen(true);
+            if (event.detail === 0) requestAnimationFrame(() => sidebarRef.current?.focus());
+          }}
           className="absolute left-3 top-2 z-40 flex items-center gap-1.5 rounded-full liquid-glass-card border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg transition-all hover:brightness-110 active:scale-95 cursor-pointer"
           style={{
             color: currentTheme.textPrimary,
@@ -1204,7 +1209,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           }}
         >
           <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-          <span>Backlog</span>
+          <span>Planner tools</span>
           {unscheduledTasks.length > 0 && (
             <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
               {unscheduledTasks.length}
@@ -1275,10 +1280,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         {isSidebarOpen && (
           <aside
             id="planner-sidebar"
-            aria-label="Calendar sidebar"
+            ref={sidebarRef}
+            tabIndex={-1}
+            aria-label="Planner tools"
             onMouseLeave={() => setIsSidebarOpen(false)}
             onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setIsSidebarOpen(false);
+              if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget?.id !== 'planner-tools-button') {
+                setIsSidebarOpen(false);
+              }
             }}
             className="absolute z-30 left-0 top-12 ml-3 w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto ui-radius-control border p-3 space-y-4 shadow-xl backdrop-blur-xl"
             style={{
@@ -1368,6 +1377,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 })}
               </div>
             </div>
+
+            {autoStartEnabled && <PlannerExecutionStatus />}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
