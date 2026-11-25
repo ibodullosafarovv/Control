@@ -1351,7 +1351,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         </>}
         {settingsTab === 'general' && <>
-        <section className="settings-panel">
+        <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Startup</h3>
           <label className="settings-row">
             <span><strong>Launch at {PLATFORM_NAME} login</strong><small>Open Control automatically when you sign in.</small></span>
@@ -1362,12 +1362,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }} className="settings-switch" />
           </label>
         </section>
-        <section className="settings-panel">
+        <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Backup and restore</h3>
           <p>Export your Control data as a JSON backup, or restore from a previous backup.</p>
           <div className="settings-backup-actions">
-            <button type="button" onClick={onExportBackup}><Download size={15} /> Export backup</button>
-            <label><Upload size={15} /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
+            <button type="button" className="task-primary-button" onClick={onExportBackup}><Download size={15} /> Export backup</button>
+            <label className="control-quiet-button"><Upload size={15} /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
           </div>
           <p className="settings-backup-note">Restoring replaces your current data with the selected backup.</p>
         </section>
