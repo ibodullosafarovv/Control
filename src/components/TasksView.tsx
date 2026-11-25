@@ -827,7 +827,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         <div className="flex items-center space-x-1.5">
                           {idx < 9 && (
                             <kbd 
-                              className="text-[10px] font-mono px-1.5 py-0.2 rounded liquid-glass opacity-70"
+                              className="text-[10px] font-mono px-1.5 py-0.2 ui-radius-control liquid-glass opacity-70"
                               style={{ color: currentTheme.textSecondary }}
                             >
                               {idx + 1}
@@ -894,7 +894,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         </span>
                         {idx < 9 && (
                           <kbd
-                            className="text-[10px] font-mono px-1.5 py-0.2 rounded liquid-glass opacity-70 shrink-0"
+                            className="text-[10px] font-mono px-1.5 py-0.2 ui-radius-control liquid-glass opacity-70 shrink-0"
                             style={{ color: currentTheme.textSecondary }}
                           >
                             {idx + 1}
@@ -974,7 +974,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             >
               <div className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
                 <span>Press </span>
-                <kbd className="px-1.5 py-0.5 liquid-glass rounded font-bold">Enter</kbd>
+                <kbd className="px-1.5 py-0.5 liquid-glass ui-radius-control font-bold">Enter</kbd>
                 <span> to start immediately</span>
               </div>
 

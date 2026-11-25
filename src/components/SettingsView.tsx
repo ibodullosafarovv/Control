@@ -477,7 +477,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}>Obsidian</button>
         </nav>}
         {settingsTab === 'appearance' && (
-          <section aria-labelledby="theme-picker-heading" className="@container p-6 rounded-3xl liquid-glass border space-y-6">
+          <section aria-labelledby="theme-picker-heading" className="@container p-6 ui-radius-panel liquid-glass border space-y-6">
             <h2 id="theme-picker-heading" className="flex items-center gap-2 font-bold text-sm">
               <Sparkles className="w-4 h-4 text-sky-500" aria-hidden="true" />
               Themes
@@ -500,7 +500,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           key={palette.id}
                           type="button"
                           aria-pressed={selected}
-                          className={`relative flex min-w-0 flex-col justify-between rounded-2xl border p-3.5 text-left cursor-pointer motion-safe:transition-transform ${selected ? 'ring-2 ring-sky-500 shadow-md motion-safe:scale-[1.03]' : 'shadow-sm motion-safe:hover:scale-[1.01]'}`}
+                          className={`relative flex min-w-0 flex-col justify-between ui-radius-control border p-3.5 text-left cursor-pointer motion-safe:transition-transform ${selected ? 'ring-2 ring-sky-500 shadow-md motion-safe:scale-[1.03]' : 'shadow-sm motion-safe:hover:scale-[1.01]'}`}
                           style={{
                             backgroundColor: dark ? palette.bgSecondary : palette.bgPrimary,
                             borderColor: selected ? palette.accent : previewBorder,

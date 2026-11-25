@@ -643,7 +643,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                           {t.title}
                         </span>
                         {t.variables.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-violet-500/20 text-violet-400 shrink-0">
+                          <span className="px-1.5 py-0.5 ui-radius-control text-[9px] font-mono font-bold bg-violet-500/20 text-violet-400 shrink-0">
                             {t.variables.length} var{t.variables.length > 1 ? 's' : ''}
                           </span>
                         )}
@@ -771,7 +771,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                           {t.title}
                         </span>
                         {t.variables.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-violet-500/20 text-violet-400 shrink-0">
+                          <span className="px-1.5 py-0.5 ui-radius-control text-[9px] font-mono font-bold bg-violet-500/20 text-violet-400 shrink-0">
                             {t.variables.length} var{t.variables.length > 1 ? 's' : ''}
                           </span>
                         )}
