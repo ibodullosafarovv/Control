@@ -56,12 +56,12 @@
 /* Planner keeps the same atmospheric canvas as the rest of the workspace. */
 [data-section="planner"] > div > .relative > .overflow-y-auto.scroll-smooth {
   background-color: transparent !important;
-  background-image: radial-gradient(ellipse 80% 45% at 50% 0%, color-mix(in srgb, var(--control-planner-accent) 10%, transparent), transparent 75%);
+  background-image: none;
 }
 [data-section="planner"] .planner-view-switcher .liquid-segmented__surface {
   padding: 4px;
-  background: color-mix(in srgb, var(--control-surface) 76%, transparent);
-  box-shadow: inset 0 0 0 1px var(--control-border), inset 0 1px 0 rgb(255 255 255 / 12%), 0 8px 24px rgb(0 0 0 / 10%);
+  background: color-mix(in srgb, var(--control-surface) 46%, transparent);
+  box-shadow: inset 0 0 0 1px var(--control-border), inset 0 1px 0 rgb(255 255 255 / 8%), 0 4px 16px rgb(0 0 0 / 6%);
   backdrop-filter: blur(20px) saturate(140%);
 }
 [data-section="planner"] .planner-view-switcher .liquid-segmented__blob {
