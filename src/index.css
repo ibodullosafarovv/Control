@@ -983,8 +983,7 @@
 .control-account-item { display:flex; width:100%; align-items:center; gap:12px; padding:11px 10px; border-radius:var(--control-radius-control); text-align:left; font-size:13px; cursor:pointer; }
 .control-account-item svg { color:var(--control-secondary); }
 .control-preferences-backdrop { position:absolute; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.35); }
-.control-preferences-dialog { display:flex; width:min(860px, 100%); max-height:min(85vh, 900px); overflow:hidden; border:1px solid var(--control-border); border-radius:var(--control-radius-panel); background:var(--control-surface); box-shadow:0 24px 70px rgba(0,0,0,.25); }
-.control-preferences-dialog > div { max-height:min(85vh, 900px); }
+.control-preferences-dialog { display:flex; width:min(860px, 100%); height:min(85vh, 900px, 100%); overflow:hidden; border:1px solid var(--control-border); border-radius:var(--control-radius-panel); background:var(--control-surface); box-shadow:0 24px 70px rgba(0,0,0,.25); }
 @media (max-width: 760px) {
   .control-wordmark { display: none; }
 }
