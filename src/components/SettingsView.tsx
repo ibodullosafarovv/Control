@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import './SettingsView.css';
 import { 
-  Check, Moon, Power, Sparkles, ArrowLeft, Download, Upload, Sun,
+  Check, Moon, Sparkles, ArrowLeft, Download, Upload, Sun,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
-  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell
+  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Palette, Plug
 } from 'lucide-react';
 import {
   UserSettings, ThemeId, StudyMode, ControlAppData, TaskItem, ObsidianConfig,
@@ -466,15 +467,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="control-preferences-layout">
       {(
         <nav className="control-preferences-tabs" aria-label="Settings sections">
-          {([['general', 'General'], ['appearance', 'Appearance'], ['integrations', 'Integrations'], ['automation', 'Automation']] as const).map(([id, label]) => (
-            <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}>{label}</button>
+          {([['general', 'General', SlidersHorizontal], ['appearance', 'Appearance', Palette], ['integrations', 'Integrations', Plug], ['automation', 'Automation', Zap]] as const).map(([id, label, Icon]) => (
+            <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{label}</button>
           ))}
         </nav>
       )}
-      <div key={settingsTab} className="space-y-6 control-preferences-content">
+      <div key={settingsTab} className="space-y-6 control-preferences-content settings-content">
+        <header className="settings-section-heading">
+          <h2>{({ general: 'General', appearance: 'Appearance', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
+          <p>{({ general: 'Manage startup and keep your data safe.', appearance: 'Make Control feel comfortable and personal.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
+        </header>
         {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
-          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}>Google Calendar</button>
-          <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}>Obsidian</button>
+          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className={`settings-status-dot ${googleStatus.connected ? 'is-connected' : ''}`} />Google Calendar</button>
+          <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><span className={`settings-status-dot ${obsidianConfig.enabled && obsidianConfig.vaultPath ? 'is-connected' : ''}`} />Obsidian</button>
         </nav>}
         {settingsTab === 'appearance' && (
           <section aria-labelledby="theme-picker-heading" className="@container p-6 ui-radius-panel liquid-glass border space-y-6">
@@ -500,7 +505,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           key={palette.id}
                           type="button"
                           aria-pressed={selected}
-                          className={`relative flex min-w-0 flex-col justify-between ui-radius-control border p-3.5 text-left cursor-pointer motion-safe:transition-transform ${selected ? 'ring-2 ring-sky-500 shadow-md motion-safe:scale-[1.03]' : 'shadow-sm motion-safe:hover:scale-[1.01]'}`}
+                          className={`relative flex min-w-0 flex-col justify-between ui-radius-control border p-3.5 text-left cursor-pointer motion-safe:transition-transform settings-theme-card ${selected ? 'settings-theme-selected' : ''}`}
                           style={{
                             backgroundColor: dark ? palette.bgSecondary : palette.bgPrimary,
                             borderColor: selected ? palette.accent : previewBorder,
@@ -516,7 +521,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <span className="block text-xs font-bold" style={{ color: palette.textPrimary }}>{palette.name}</span>
                             <span aria-hidden="true" className="mt-0.5 block font-mono text-[10px] opacity-70" style={{ color: palette.textSecondary }}>{label}</span>
                           </div>
-                          <div aria-hidden="true" className="mt-3 flex w-full items-center gap-1.5 border-t pt-2" style={{ borderColor: previewBorder }}>
+                          <div aria-hidden="true" className="settings-theme-preview" style={{ borderColor: previewBorder }}>
                             <span className="h-2 w-3.5 rounded-full border" style={{ backgroundColor: palette.bgCard, borderColor: previewBorder }} />
                             <span className="h-2 w-3.5 rounded-full" style={{ backgroundColor: palette.accent }} />
                             <span className="h-2 w-3.5 rounded-full" style={{ backgroundColor: palette.success }} />
@@ -532,9 +537,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
         {settingsTab === 'appearance' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
-          <div className="space-y-3">
+          <div className="settings-rows">
             <div
-              className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
+              className="settings-row"
               
             >
               <div>
@@ -556,12 +561,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 checked={!!settings.reducedMotion}
                 onChange={(e) => handleUpdate({ reducedMotion: e.target.checked })}
                 aria-label="Reduce animations and motion"
-                className="accent-sky-500 w-4 h-4 cursor-pointer"
+                className="settings-switch"
               />
             </div>
 
             <div
-              className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
+              className="settings-row"
               
             >
               <div>
@@ -583,7 +588,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 checked={!!settings.dyslexicFont}
                 onChange={(e) => handleUpdate({ dyslexicFont: e.target.checked })}
                 aria-label="Dyslexia-friendly typography"
-                className="accent-sky-500 w-4 h-4 cursor-pointer"
+                className="settings-switch"
               />
             </div>
           </div>
@@ -1346,26 +1351,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         </>}
         {settingsTab === 'general' && <>
-        <div className="p-4 ui-radius-control liquid-glass border flex flex-wrap items-center justify-between gap-4 text-xs">
-          <label className="flex items-center gap-2 cursor-pointer" style={{ color: currentTheme.textPrimary }}>
-            <Power className="w-4 h-4" />
-            <span>Launch at {PLATFORM_NAME} login</span>
+        <section className="settings-panel">
+          <h3>Startup</h3>
+          <label className="settings-row">
+            <span><strong>Launch at {PLATFORM_NAME} login</strong><small>Open Control automatically when you sign in.</small></span>
             <input type="checkbox" checked={settings.launchAtLogin} onChange={(e) => {
               const enabled = e.target.checked;
               handleUpdate({ launchAtLogin: enabled });
               window.controlAPI?.setLaunchAtLogin(enabled);
-            }} className="accent-sky-500" />
+            }} className="settings-switch" />
           </label>
-
-        </div>
-        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
-          <h2 className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Backup and restore</h2>
-          <p className="text-xs" style={{ color: currentTheme.textSecondary }}>Export your Control data as a JSON backup, or restore from a previous backup.</p>
-          <div className="flex items-center gap-3" style={{ color: currentTheme.textSecondary }}>
-            <button onClick={onExportBackup} className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Download className="w-3.5 h-3.5" /> Export backup</button>
-            <label className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Upload className="w-3.5 h-3.5" /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="hidden" /></label>
+        </section>
+        <section className="settings-panel">
+          <h3>Backup and restore</h3>
+          <p>Export your Control data as a JSON backup, or restore from a previous backup.</p>
+          <div className="settings-backup-actions">
+            <button type="button" onClick={onExportBackup}><Download size={15} /> Export backup</button>
+            <label><Upload size={15} /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
           </div>
-        </div>
+          <p className="settings-backup-note">Restoring replaces your current data with the selected backup.</p>
+        </section>
         </>}
       </div>
       </div>
