@@ -1,6 +1,6 @@
 {
   "name": "control",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Personal Study & Control System for macOS and Windows",
   "main": "dist-electron/electron/main.js",
   "scripts": {
@@ -30,6 +30,7 @@
       "category": "public.app-category.productivity",
       "target": [
         "dmg",
+        "zip",
         "dir"
       ],
       "icon": "build/AppIcon.icns",

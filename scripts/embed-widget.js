@@ -32,6 +32,21 @@ export default async function afterPack(context) {
   const appName = context.packager.appInfo.productFilename; // "Control"
 
   const appBundle = path.join(appOutDir, `${appName}.app`);
+  // Directory-only builds omit electron-builder's updater configuration. They
+  // are the input to the external signing workflow, so embed the same public
+  // feed before the app is signed. JSON is a valid YAML document.
+  const publish = context.packager.config.publish;
+  const feed = (Array.isArray(publish) ? publish : [publish]).find(
+    (entry) => entry && entry.provider === 'github'
+  );
+  if (!feed || !feed.owner || !feed.repo) {
+    throw new Error('A GitHub publish configuration is required for macOS updates');
+  }
+  fs.writeFileSync(
+    path.join(appBundle, 'Contents', 'Resources', 'app-update.yml'),
+    JSON.stringify({ ...feed, updaterCacheDirName: context.packager.appInfo.updaterCacheDirName }) + '\n'
+  );
+
   const plugInsDir = path.join(appBundle, 'Contents', 'PlugIns');
   const destAppex = path.join(plugInsDir, 'ControlWidgetsExtension.appex');
 

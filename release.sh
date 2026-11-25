@@ -15,7 +15,8 @@ Set up notarization once on that Mac using the signing team's credentials:
 APP_PATH is the Electron Control.app bundle. NOTARY_PROFILE is the
 Keychain profile name (for example, control-release). If supplying a widget
 provisioning profile, use a Developer ID profile for the embedded widget.
-The script writes <app name>-Signed.dmg beside the input app.
+The script writes a versioned DMG, update ZIP, and latest-mac.yml beside
+the input app. It does not publish them.
 EOF
 }
 
@@ -50,8 +51,15 @@ xcrun --find notarytool >/dev/null
 xcrun --find stapler >/dev/null
 
 name=${input##*/}
-output="${input%/*}/${name%.app}-Signed.dmg"
-[[ ! -e $output && ! -L $output ]] || die "Output already exists: $output"
+version=$(plutil -extract CFBundleShortVersionString raw "$input/Contents/Info.plist")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Expected a stable three-part version."
+[[ $(lipo -archs "$input/Contents/MacOS/Control") == arm64 ]] || die "Expected an arm64-only app."
+output_dir=${input%/*}
+dmg_name="Control-${version}-arm64.dmg"
+zip_name="Control-${version}-arm64-mac.zip"
+for artifact in "$dmg_name" "$zip_name" latest-mac.yml; do
+  [[ ! -e $output_dir/$artifact && ! -L $output_dir/$artifact ]] || die "Output already exists: $output_dir/$artifact"
+done
 work=$(mktemp -d "${input%/*}/.control-release.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 volume="$work/volume"
@@ -130,24 +138,48 @@ esac
 sign_with_entitlements "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
+# Submit the app first so its ticket can be stapled before creating the ZIP.
+app_zip="$work/notary-app.zip"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$app_zip"
+submit() {
+  local file=$1 result=$2 status submission_id
+  xcrun notarytool submit "$file" --keychain-profile "$notary_profile" --wait --output-format json >"$result"
+  cat "$result"
+  submission_id=$(plutil -extract id raw "$result")
+  xcrun notarytool log "$submission_id" --keychain-profile "$notary_profile" "$result.log"
+  cat "$result.log"
+  status=$(plutil -extract status raw "$result")
+  [[ $status == Accepted ]] || die "Apple did not accept the notarization submission."
+}
+submit "$app_zip" "$work/app-notary.json"
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+spctl --assess --type execute --verbose=2 "$app"
+
+ditto -c -k --sequesterRsrc --keepParent "$app" "$work/$zip_name"
 ln -s /Applications "$volume/Applications"
-dmg="$work/${output##*/}"
+dmg="$work/$dmg_name"
 hdiutil create -volname "${name%.app}" -srcfolder "$volume" -format UDZO "$dmg"
 sign "$dmg" --identifier "$bundle_id.dmg"
 codesign --verify --strict --verbose=2 "$dmg"
-
-printf 'Submitting the DMG to Apple for notarization. This can take several minutes.\n'
-xcrun notarytool submit "$dmg" --keychain-profile "$notary_profile" \
-  --wait --output-format json >"$work/notary.json"
-cat "$work/notary.json"
-if [[ $(plutil -extract status raw "$work/notary.json") != Accepted ]]; then
-  submission_id=$(plutil -extract id raw "$work/notary.json")
-  xcrun notarytool log "$submission_id" --keychain-profile "$notary_profile"
-  die "Apple did not accept the notarization submission."
-fi
-
+submit "$dmg" "$work/dmg-notary.json"
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
-ln "$dmg" "$output"
-printf 'Signed and notarized: %s\n' "$output"
+
+# Metadata describes the final stapled ZIP, not the earlier unsigned candidate.
+node - "$work/$zip_name" "$version" "$work/latest-mac.yml" <<'NODE'
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const path = require('node:path');
+const [zip, version, output] = process.argv.slice(2);
+const bytes = fs.readFileSync(zip);
+const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
+const name = path.basename(zip);
+fs.writeFileSync(output, `version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${sha512}\n    size: ${bytes.length}\npath: ${name}\nsha512: ${sha512}\nreleaseDate: '${new Date().toISOString()}'\n`);
+NODE
+for artifact in "$dmg_name" "$zip_name" latest-mac.yml; do
+  ln "$work/$artifact" "$output_dir/$artifact"
+  printf 'Created: %s\n' "$output_dir/$artifact"
+done

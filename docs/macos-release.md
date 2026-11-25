@@ -1,0 +1,49 @@
+# Electron macOS release candidate
+
+Status: **not approved for publication**. Version 1.0.1 is newer than the existing GitHub release and tag v1.0.0. Confirm no newer release exists before publishing. Do not create a tag or release without the owner's approval. The frozen ControlSwift app is outside this process.
+
+## Dependency review (2026-11-25)
+
+`npm audit` reports six moderate affected packages and no high or critical findings. `npm audit --omit=dev` reports zero findings. These six entries are one transitive build-tool issue, not six independent advisories:
+
+| Package (installed) | Review |
+| --- | --- |
+| minimatch (9.0.9 and 10.2.6) | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249): crafted glob patterns may cause excessive resource use. These instances are used by build tooling. |
+| @electron/universal 2.0.3 | Depends on affected minimatch; used when packaging Electron. |
+| app-builder-lib 26.18.1 | Depends on affected minimatch and affected packaging packages. |
+| dmg-builder 26.18.1 | Depends on app-builder-lib. |
+| electron-builder-squirrel-windows 26.18.1 | Depends on app-builder-lib; Windows packaging path. |
+| electron-builder 26.18.1 | Direct development dependency, pulls in the affected packaging chain. |
+
+The build should only process trusted repository content and configuration. This limits exposure but does not eliminate the vulnerability. npm suggests a major downgrade to electron-builder 25.1.0; that is not evidence of a safe or compatible fix and was not applied. Re-run `npm audit` before release, track upstream fixes, and assess any new findings. The lockfile records exact dependencies; use `npm ci` on a supported Node version (CI uses Node 22).
+
+## Build and handoff
+
+On a trusted macOS arm64 machine with Xcode, XcodeGen, Python 3 and Pillow, and Node 22.12 or later, check out the exact approved commit, then:
+
+```sh
+npm ci
+npm run check
+npm audit
+npm run package:mac -- --arm64 --publish never --config.mac.identity=-
+codesign --verify --deep --strict --verbose=2 release/mac-arm64/Control.app
+lipo -archs release/mac-arm64/Control.app/Contents/MacOS/Control
+```
+
+The last command must print `arm64`. The app is an ad-hoc-signed input, not a distributable release. Transfer it and this repository's `release.sh` securely to the signer; independently verify the input and script against the approved commit. Do not transfer private keys or Apple credentials. If generated icons or widget tooling are unavailable and their inputs are unchanged, the repository permits `npm run build` followed by `npx electron-builder --mac --dir --arm64 --publish never --config.mac.identity=-` using existing generated assets. That fallback does not prove a clean rebuild of those assets.
+
+## Signer instructions
+
+On the signer's Mac, install Xcode and Node, import the **Developer ID Application** identity and private key into the signer's keychain, and ensure Apple notarization access for the same team. Register the widget bundle ID `com.control.widgets.ControlWidgets` and obtain a matching Developer ID provisioning profile with the required widget entitlements if the signing team requires it. The widget uses a home-relative sandbox temporary exception; Apple acceptance and actual WidgetKit behavior must be validated, not assumed. Inspect the script and the app before signing.
+
+```sh
+security find-identity -v -p codesigning
+xcrun notarytool store-credentials control-release
+bash release.sh /absolute/path/Control.app CERTIFICATE_SHA1 control-release /absolute/path/widget.provisionprofile
+```
+
+Use the 40-character SHA-1 of the intended Developer ID Application identity. Follow Apple's prompts for the credentials; never include secrets in command history. The fourth argument may be omitted only if no profile is required; test that assumption with Apple and WidgetKit. The script makes a copy, signs nested code and the app, submits the app to Apple, staples it, creates a ZIP, then signs, notarizes, and staples a DMG. It checks signatures and Gatekeeper, and writes `Control-1.0.1-arm64.dmg`, `Control-1.0.1-arm64-mac.zip`, and `latest-mac.yml` alongside the input. It refuses existing output names. Keep the full notary logs, review warnings, and stop on any failure. Signing and notarization have not yet been exercised with a Developer ID identity; this workflow requires end-to-end validation. The manually generated metadata provides a full-download update; no differential blockmap is generated.
+
+On a clean Mac, download the DMG, confirm Gatekeeper accepts it without overrides, install and launch the app, and verify widget registration and state, key functions, and persistence. Extract the ZIP and independently verify the signed/stapled app. Verify the metadata's ZIP name, size and SHA-512 against the final ZIP. Exercise upgrade from a genuinely installed older **same-team Developer ID-signed** version using a controlled GitHub release/feed and confirm download, quit, replacement, relaunch and data preservation. A first release signed by a different identity cannot be assumed to update an existing installation. The repository was public during this review. The existing v1.0.0 release contains a DMG and metadata but no update ZIP; its signing identity and migration path must be established. Do not publish a test release without approval.
+
+Once the owner approves publication, create the matching version tag and GitHub release, upload the three final files together, and verify the public feed and upgrade again. Never publish the intermediate ad-hoc bundle or regenerate the ZIP after calculating metadata. GitHub publishing configuration points to `ibodullosafarovv/Control`. The app checks the feed at startup and installs a downloaded update on quit.

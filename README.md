@@ -44,7 +44,7 @@ No account, no AI features, no cloud dependency.
 2. Open the DMG and drag **Control** into `~/Applications` (or `/Applications`).
 3. Launch Control and follow the introduction to Focus.
 
-The release is ad-hoc signed, not notarized, so macOS may show a security warning on first launch. Only install a build you trust.
+For release preparation, signing, notarization, and update verification, see [macOS release instructions](docs/macos-release.md).
 
 ### Windows
 
@@ -123,7 +123,7 @@ Stack: Electron 44, React 19, TypeScript, Vite 8, Tailwind CSS 4, electron-build
 
 ## Troubleshooting
 
-- **App won't open (macOS)** — the build is not notarized; confirm the source before bypassing Gatekeeper.
+- **App won't open (macOS)** — verify the download source and signing/notarization status; do not override a Gatekeeper warning.
 - **SmartScreen warning (Windows)** — the build is unsigned; choose "More info → Run anyway" only for a build you trust.
 - **Blocking doesn't work** — check the blocking rules on Focus. On Windows, approve the UAC prompt when a session starts or ends. On macOS, use **Help → View Introduction → Set up blocking** to install the optional passwordless helper.
 - **Google Calendar doesn't sync** — verify the OAuth client, API enablement, and connection status in Settings. See the [setup guide](docs/google-calendar-setup.md).
