@@ -54,6 +54,14 @@
   background: color-mix(in srgb, var(--control-surface) 88%, transparent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
 }
+/* Keep the moving navigation tint in sync with each workspace wash. */
+.control-header {
+  --control-timer-accent: #e77d83;
+  --control-tasks-accent: #4b9fe8;
+  --control-planner-accent: #36b99c;
+  --control-notes-accent: #dba358;
+  --control-history-accent: #9a82e6;
+}
 .control-header .liquid-segmented__surface, .control-header-actions {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-border) 80%, white 20%), inset 0 1px 0 rgb(255 255 255 / 14%), 0 8px 24px rgb(0 0 0 / 10%);
 }
