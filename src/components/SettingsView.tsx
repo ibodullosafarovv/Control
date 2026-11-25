@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Moon, Power, ArrowLeft, Download, Upload, Sun,
+  Check, Moon, Power, Sparkles, ArrowLeft, Download, Upload, Sun,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
   Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell
 } from 'lucide-react';
@@ -477,27 +477,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}>Obsidian</button>
         </nav>}
         {settingsTab === 'appearance' && (
-          <fieldset className="p-6 ui-radius-panel liquid-glass border">
-            <legend className="px-2 font-bold text-sm">Color scheme</legend>
-            <div className="control-integration-tabs">
-              {SELECTABLE_THEMES.map(({ id, name, isDark, bgPrimary, accent }) => {
-                const Icon = isDark ? Moon : Sun;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={theme === id}
-                    className="inline-flex items-center gap-2"
-                    onClick={() => handleUpdate({ theme: id })}
-                  >
-                    <span aria-hidden="true" style={{ background: bgPrimary, border: `2px solid ${accent}`, borderRadius: '50%', width: 16, height: 16 }} />
-                    <Icon size={15} aria-hidden="true" />
-                    {name}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
+          <section aria-labelledby="theme-picker-heading" className="@container p-6 rounded-3xl liquid-glass border space-y-6">
+            <h2 id="theme-picker-heading" className="flex items-center gap-2 font-bold text-sm">
+              <Sparkles className="w-4 h-4 text-sky-500" aria-hidden="true" />
+              Themes
+            </h2>
+            {([false, true] as const).map((dark) => {
+              const label = dark ? 'Dark' : 'Light';
+              const Icon = dark ? Moon : Sun;
+              return (
+                <div key={label} className="space-y-2.5">
+                  <h3 className={`flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider ${dark ? 'text-sky-400' : 'text-amber-500'}`}>
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                    {label}
+                  </h3>
+                  <div className={`grid grid-cols-2 gap-3 @sm:grid-cols-3 ${dark ? '@lg:grid-cols-4' : '@2xl:grid-cols-5'}`}>
+                    {SELECTABLE_THEMES.filter((palette) => palette.isDark === dark).map((palette) => {
+                      const selected = theme === palette.id;
+                      const previewBorder = dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+                      return (
+                        <button
+                          key={palette.id}
+                          type="button"
+                          aria-pressed={selected}
+                          className={`relative flex min-w-0 flex-col justify-between rounded-2xl border p-3.5 text-left cursor-pointer motion-safe:transition-transform ${selected ? 'ring-2 ring-sky-500 shadow-md motion-safe:scale-[1.03]' : 'shadow-sm motion-safe:hover:scale-[1.01]'}`}
+                          style={{
+                            backgroundColor: dark ? palette.bgSecondary : palette.bgPrimary,
+                            borderColor: selected ? palette.accent : previewBorder,
+                          }}
+                          onClick={() => handleUpdate({ theme: palette.id })}
+                        >
+                          {selected && (
+                            <span aria-hidden="true" className={`absolute top-2 right-2 flex size-4 items-center justify-center rounded-full ${dark ? 'bg-sky-400 text-black' : 'bg-sky-500 text-white'}`}>
+                              <Check className="size-2.5" />
+                            </span>
+                          )}
+                          <div className={selected ? 'pr-3' : undefined}>
+                            <span className="block text-xs font-bold" style={{ color: palette.textPrimary }}>{palette.name}</span>
+                            <span aria-hidden="true" className="mt-0.5 block font-mono text-[10px] opacity-70" style={{ color: palette.textSecondary }}>{label}</span>
+                          </div>
+                          <div aria-hidden="true" className="mt-3 flex w-full items-center gap-1.5 border-t pt-2" style={{ borderColor: previewBorder }}>
+                            <span className="h-2 w-3.5 rounded-full border" style={{ backgroundColor: palette.bgCard, borderColor: previewBorder }} />
+                            <span className="h-2 w-3.5 rounded-full" style={{ backgroundColor: palette.accent }} />
+                            <span className="h-2 w-3.5 rounded-full" style={{ backgroundColor: palette.success }} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
         )}
         {settingsTab === 'appearance' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
