@@ -1,18 +1,30 @@
 /* A luminous, layered workspace inspired by the depth of native glass. */
 .control-shell {
+  --ambient-primary: #56bda2;
+  --ambient-secondary: #68d6a4;
   --control-radius-panel: 22px;
   --control-radius-control: 12px;
   background-image:
-    radial-gradient(ellipse 70% 55% at 8% -8%, color-mix(in srgb, var(--control-accent) 16%, transparent), transparent 75%),
-    radial-gradient(ellipse 60% 55% at 94% 0%, color-mix(in srgb, #28c6a0 13%, transparent), transparent 72%);
+    radial-gradient(ellipse 70% 55% at 8% -8%, color-mix(in srgb, var(--ambient-primary) 16%, transparent), transparent 75%),
+    radial-gradient(ellipse 60% 55% at 94% 0%, color-mix(in srgb, var(--ambient-secondary) 13%, transparent), transparent 72%);
 }
 
 .control-shell[data-theme-mode="dark"] {
   background-image:
-    radial-gradient(ellipse 75% 60% at 4% -12%, color-mix(in srgb, var(--control-accent) 26%, transparent), transparent 75%),
-    radial-gradient(ellipse 65% 60% at 94% -5%, color-mix(in srgb, #24c992 21%, transparent), transparent 72%),
+    radial-gradient(ellipse 75% 60% at 4% -12%, color-mix(in srgb, var(--ambient-primary) 26%, transparent), transparent 75%),
+    radial-gradient(ellipse 65% 60% at 94% -5%, color-mix(in srgb, var(--ambient-secondary) 21%, transparent), transparent 72%),
     linear-gradient(160deg, transparent 35%, rgb(0 0 0 / 18%));
 }
+
+
+/* Each workspace gets its own pair of soft, diffuse color washes. */
+.control-shell:has([data-section="timer"]) { --ambient-primary: #e77d83; --ambient-secondary: #c67bd4; }
+.control-shell:has([data-section="tasks"]) { --ambient-primary: #4b9fe8; --ambient-secondary: #6d91e8; }
+.control-shell:has([data-section="planner"]) { --ambient-primary: #36b99c; --ambient-secondary: #8bcf77; }
+.control-shell:has([data-section="notes"]) { --ambient-primary: #dba358; --ambient-secondary: #d47f76; }
+.control-shell:has([data-section="history"]) { --ambient-primary: #9a82e6; --ambient-secondary: #5cb7d9; }
+.control-shell:has([data-section="modes"]) { --ambient-primary: #b77cdb; --ambient-secondary: #e07ba9; }
+.control-shell:has([data-section="settings"]) { --ambient-primary: #7796ba; --ambient-secondary: #7cb9a9; }
 
 .control-page-title, .control-section-title {
   font-family: ui-serif, Georgia, serif;
