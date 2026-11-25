@@ -8,6 +8,7 @@ import {
 import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_MODE_ID } from '../services/defaultData';
+import { PlannerExecutionStatus } from './PlannerExecutionStatus';
 import { DynamicIcon } from './DynamicIcon';
 import { stripDateSuffix } from '../services/taskTitles';
 import {
@@ -1177,6 +1178,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </button>
         </div>
       )}
+
+      {autoStartEnabled && <PlannerExecutionStatus />}
 
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div

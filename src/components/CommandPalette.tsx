@@ -4,7 +4,7 @@ import {
   Moon, Sun, Play, Plus, Volume2, Sparkles, X, ArrowRight, StickyNote
 } from 'lucide-react';
 import { StudyMode, TaskItem, ThemeId } from '../types';
-import { THEMES } from '../styles/themes';
+import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
 import { shortcutLabel } from '../services/platform';
 import { NavTab } from './Header';
 
@@ -133,7 +133,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     })),
 
     // 3. Appearance
-    ...Object.values(THEMES).map((t) => ({
+    ...SELECTABLE_THEMES.map((t) => ({
       id: `theme-${t.id}`,
       category: 'Appearance' as const,
       title: `Use ${t.name} Appearance`,

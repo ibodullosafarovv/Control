@@ -316,3 +316,5 @@ export const THEMES: Record<ThemeId, ThemeColors> = {
     danger: '#f43f5e',
   },
 };
+
+export const SELECTABLE_THEMES = Object.values(THEMES).filter(({ id }) => id !== 'moder' && id !== 'serika');

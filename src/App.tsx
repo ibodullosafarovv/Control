@@ -1771,7 +1771,6 @@ export const App: React.FC = () => {
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onBackToTasks={() => setActiveTab('tasks')}
-            onOpenPlanner={() => setActiveTab('planner')}
             theme={theme}
           />
         )}
@@ -1787,7 +1786,7 @@ export const App: React.FC = () => {
             <Suspense fallback={<WorkspaceLoading />}>
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
-                onBackToTasks={() => setPreferencesSection(null)} onOpenPlanner={() => { setPreferencesSection(null); setActiveTab('planner'); }} theme={theme} section={preferencesSection} />
+                onBackToTasks={() => setPreferencesSection(null)} theme={theme} section={preferencesSection} />
             </Suspense>
           </div>
         </div>

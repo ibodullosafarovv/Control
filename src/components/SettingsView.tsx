@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Moon, Power, ArrowLeft, Download, Upload, Sun,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
@@ -6,12 +6,10 @@ import {
 } from 'lucide-react';
 import {
   UserSettings, ThemeId, StudyMode, ControlAppData, TaskItem, ObsidianConfig,
-  GoogleCalendarConfig, GoogleCalendarOption, AutoExecuteConfig, AutoExecStatus,
-  AutoExecOccurrence,
+  GoogleCalendarConfig, GoogleCalendarOption, AutoExecuteConfig,
 } from '../types';
-import { THEMES } from '../styles/themes';
+import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
-import { stripDateSuffix } from '../services/taskTitles';
 import { useGoogleSyncStatus } from '../services/googleSync';
 import { dataFileLabel, IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 
@@ -25,7 +23,6 @@ interface SettingsViewProps {
   onBackToTasks: () => void;
   theme: ThemeId;
   section?: 'settings' | 'appearance' | 'obsidian' | 'calendar';
-  onOpenPlanner?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -38,9 +35,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onBackToTasks,
   theme,
   section = 'settings',
-  onOpenPlanner,
 }) => {
-  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation' | 'data'>(section === 'appearance' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation'>(section === 'appearance' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
@@ -127,56 +123,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     enabled: true,
     notifyLeadMinutes: 5,
   };
-  const [execStatus, setExecStatus] = useState<AutoExecStatus | null>(null);
-  const loadExecStatus = useCallback(async () => {
-    if (!window.controlAPI?.autoExecGetStatus) return;
-    try {
-      const status = await window.controlAPI.autoExecGetStatus();
-      let supported = status.notificationsSupported;
-      try {
-        supported = (await window.controlAPI.autoExecNotifyStatus()).supported;
-      } catch {
-        /* keep the scheduler-reported value */
-      }
-      setExecStatus({ ...status, notificationsSupported: supported });
-    } catch {
-      /* scheduler unavailable (browser mode) */
-    }
-  }, []);
+  const [notificationsSupported, setNotificationsSupported] = useState<boolean | null>(null);
   useEffect(() => {
-    loadExecStatus();
-  }, [loadExecStatus]);
+    if (settingsTab !== 'automation' || !autoExecute.enabled || !window.controlAPI?.autoExecNotifyStatus) return;
+    let cancelled = false;
+    window.controlAPI.autoExecNotifyStatus().then(({ supported }) => {
+      if (!cancelled) setNotificationsSupported(supported);
+    }).catch(() => {
+      if (!cancelled) setNotificationsSupported(null);
+    });
+    return () => { cancelled = true; };
+  }, [settingsTab, autoExecute.enabled]);
 
   const handleUpdateAutoExecute = (updates: Partial<AutoExecuteConfig>) => {
     handleUpdate({ autoExecute: { ...autoExecute, ...updates } });
-    // The scheduler reconciles on save; refresh the visible status after it lands.
-    setTimeout(() => {
-      loadExecStatus();
-    }, 1500);
-  };
-
-  const execStateLabel = (o: AutoExecOccurrence): string => {
-    switch (o.state) {
-      case 'pending': return 'Scheduled';
-      case 'notified': return 'Reminder sent';
-      case 'starting': return 'Starting…';
-      case 'running': return 'In session';
-      case 'completed': return 'Done';
-      case 'failed': return o.error || 'Failed';
-      case 'skipped': {
-        const reasons: Record<string, string> = {
-          missed: 'missed the window',
-          'multiple-missed': 'several due at once',
-          'session-active': 'another session was running',
-          'event-deleted': 'event removed',
-          'event-completed': 'already completed',
-          'mode-missing': 'mode missing',
-          declined: 'declined',
-          'session-differs': 'session changed',
-        };
-        return `Skipped (${reasons[o.skipReason || ''] || o.skipReason || 'no longer due'})`;
-      }
-    }
   };
 
   // ── Google Calendar sync controls ────────────────────────────────────────
@@ -506,7 +466,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="control-preferences-layout">
       {(
         <nav className="control-preferences-tabs" aria-label="Settings sections">
-          {([['general', 'General'], ['appearance', 'Appearance'], ['integrations', 'Integrations'], ['automation', 'Automation'], ['data', 'Data']] as const).map(([id, label]) => (
+          {([['general', 'General'], ['appearance', 'Appearance'], ['integrations', 'Integrations'], ['automation', 'Automation']] as const).map(([id, label]) => (
             <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}>{label}</button>
           ))}
         </nav>
@@ -520,7 +480,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <fieldset className="p-6 ui-radius-panel liquid-glass border">
             <legend className="px-2 font-bold text-sm">Color scheme</legend>
             <div className="control-integration-tabs">
-              {Object.values(THEMES).map(({ id, name, isDark, bgPrimary, accent }) => {
+              {SELECTABLE_THEMES.map(({ id, name, isDark, bgPrimary, accent }) => {
                 const Icon = isDark ? Moon : Sun;
                 return (
                   <button
@@ -1237,16 +1197,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
 
           {gcalApi && (
-            <div className="pt-2 border-t border-white/5">
+            <details className="pt-2 border-t border-white/5">
+              <summary className="cursor-pointer text-xs font-semibold">Troubleshooting</summary>
               <button
                 onClick={handleCopyDiagnostics}
-                className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-medium hover:bg-white/10 transition-all cursor-pointer"
-                style={{ color: currentTheme.textSecondary }}
+                className="mt-2 control-quiet-button"
                 title="Copy sanitized sync diagnostics (no tokens or secrets) for troubleshooting"
               >
                 Copy diagnostics
               </button>
-            </div>
+            </details>
           )}
 
           {/* Feedback */}
@@ -1332,18 +1292,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                   <span style={{ color: currentTheme.textSecondary }}>min before each session</span>
                 </label>
-                <button
-                  onClick={loadExecStatus}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer"
-                  style={{ color: currentTheme.textSecondary }}
-                  title="Reload today's execution status"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Refresh</span>
-                </button>
               </div>
 
-              {execStatus && !execStatus.notificationsSupported && (
+              {notificationsSupported === false && (
                 <div className="flex items-start space-x-2 text-[11px] text-amber-500">
                   <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                   <span>
@@ -1354,61 +1305,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </span>
                 </div>
               )}
-
-              <details className="p-4 ui-radius-panel liquid-glass-card border space-y-2">
-                <summary className="cursor-pointer text-xs font-semibold">Today’s execution status</summary>
-                {onOpenPlanner && <button type="button" onClick={onOpenPlanner} className="control-quiet-button">Open Planner</button>}
-                <span className="text-[11px] font-mono uppercase tracking-wider font-bold opacity-70" style={{ color: currentTheme.textSecondary }}>
-                  Today{execStatus ? '' : ' (open the desktop app to load status)'}
-                </span>
-                {!execStatus && (
-                  <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
-                    Execution status needs the desktop app. Your toggle and lead time are saved regardless.
-                  </p>
-                )}
-                {execStatus && execStatus.occurrences.length === 0 && (
-                  <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
-                    No eligible sessions today. Sessions need a start time, a valid mode, and an
-                    enabled timer to be picked up.
-                  </p>
-                )}
-                {execStatus?.occurrences.map((o) => (
-                  <div key={o.key} className="flex items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center space-x-2 min-w-0">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          o.state === 'running' || o.state === 'starting'
-                            ? 'animate-pulse bg-emerald-400'
-                            : o.state === 'completed'
-                              ? 'bg-slate-400'
-                              : o.state === 'failed'
-                                ? 'bg-rose-400'
-                                : o.state === 'skipped'
-                                  ? 'bg-amber-400'
-                                  : o.state === 'notified'
-                                    ? 'bg-violet-400'
-                                    : 'bg-sky-400'
-                        }`}
-                      />
-                      <span className="font-mono font-bold shrink-0" style={{ color: currentTheme.textSecondary }}>
-                        {o.startTime}
-                      </span>
-                      <span className="font-semibold truncate" style={{ color: currentTheme.textPrimary }}>
-                        {stripDateSuffix(o.title)}
-                      </span>
-                    </div>
-                    <span className="shrink-0 opacity-80" style={{ color: currentTheme.textSecondary }}>
-                      {execStateLabel(o)}
-                      {(o.state === 'running' || o.state === 'starting' || o.state === 'completed') &&
-                        o.blockingEnforced === false && (
-                          <span className="text-amber-500" title={o.blockingError || 'This mode enforces no blocklists'}>
-                            {' '}· {o.blockingError ? 'blocking failed' : 'no blocking'}
-                          </span>
-                        )}
-                    </span>
-                  </div>
-                ))}
-              </details>
 
               <p className="text-[10px] leading-relaxed opacity-70" style={{ color: currentTheme.textSecondary }}>
                 Runs while Control is open, even minimized. Manual sessions take priority; starts
@@ -1431,15 +1327,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
 
         </div>
-        </>}
-        {settingsTab === 'data' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <h2 className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Backup and restore</h2>
           <p className="text-xs" style={{ color: currentTheme.textSecondary }}>Export your Control data as a JSON backup, or restore from a previous backup.</p>
           <div className="flex items-center gap-3" style={{ color: currentTheme.textSecondary }}>
             <button onClick={onExportBackup} className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Download className="w-3.5 h-3.5" /> Export backup</button>
             <label className="flex items-center gap-1 hover:opacity-70 cursor-pointer"><Upload className="w-3.5 h-3.5" /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="hidden" /></label>
           </div>
-        </div>}
+        </div>
+        </>}
       </div>
       </div>
     </div>
