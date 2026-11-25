@@ -520,7 +520,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <fieldset className="p-6 ui-radius-panel liquid-glass border">
             <legend className="px-2 font-bold text-sm">Color scheme</legend>
             <div className="control-integration-tabs">
-              {Object.values(THEMES).map(({ id, name, isDark }) => {
+              {Object.values(THEMES).map(({ id, name, isDark, bgPrimary, accent }) => {
                 const Icon = isDark ? Moon : Sun;
                 return (
                   <button
@@ -530,6 +530,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="inline-flex items-center gap-2"
                     onClick={() => handleUpdate({ theme: id })}
                   >
+                    <span aria-hidden="true" style={{ background: bgPrimary, border: `2px solid ${accent}`, borderRadius: '50%', width: 16, height: 16 }} />
                     <Icon size={15} aria-hidden="true" />
                     {name}
                   </button>

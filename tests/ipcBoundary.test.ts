@@ -122,15 +122,12 @@ describe('privileged payloads', () => {
   });
 
   it.each([
-    ['moder', 'light'],
-    ['paper', 'light'],
-    ['serika', 'dark'],
-    ['dracula', 'dark'],
-  ])('migrates the %s palette to %s before validating the snapshot', (before, after) => {
-    const legacy = { ...INITIAL_APP_DATA, settings: { ...INITIAL_APP_DATA.settings, theme: before } };
-    const data = decodeStore(legacy);
-    expect(data?.settings.theme).toBe(after);
-    expect(data?.tasks).toEqual(legacy.tasks);
+    'light', 'dark', 'moder', 'soft_paper', 'lavender', 'matcha', 'sunset', 'abyss', 'paper', 'serika', 'carbon', 'nord', 'emerald', 'dracula', 'mocha',
+  ])('preserves the %s palette when decoding and saving a snapshot', (theme) => {
+    const saved = { ...INITIAL_APP_DATA, settings: { ...INITIAL_APP_DATA.settings, theme } };
+    const data = decodeStore(saved);
+    expect(data?.settings.theme).toBe(theme);
+    expect(data?.tasks).toEqual(saved.tasks);
     expect(contracts['control:saveData'].accepts([data])).toBe(true);
   });
 

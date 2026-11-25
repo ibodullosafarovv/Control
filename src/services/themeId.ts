@@ -1,16 +1,10 @@
 import type { ThemeId } from '../types';
 
-/** Keep the light or dark appearance when migrating a saved palette. */
+const THEME_IDS: readonly string[] = [
+  'light', 'dark', 'moder', 'soft_paper', 'lavender', 'matcha', 'sunset', 'abyss', 'paper', 'serika', 'carbon', 'nord', 'emerald', 'dracula', 'mocha',
+];
+
+/** Preserve supported palettes when loading saved settings and backups. */
 export function normalizeThemeId(value: unknown): ThemeId {
-  switch (value) {
-    case 'light':
-    case 'moder':
-    case 'soft_paper':
-    case 'lavender':
-    case 'matcha':
-    case 'paper':
-      return 'light';
-    default:
-      return 'dark';
-  }
+  return typeof value === 'string' && THEME_IDS.includes(value) ? value as ThemeId : 'dark';
 }
