@@ -76,6 +76,7 @@ The first-run introduction previews blocking and the focus timer. Choose **Later
 - [Day planner templates](docs/creating-templates.md)
 - [Planner calendar interactions](docs/day-planner-calendar.md)
 - [Google Calendar setup](docs/google-calendar-setup.md)
+- [Control Analytics setup](backend/README.md)
 
 ## Markdown template quick start
 

@@ -1,0 +1,109 @@
+# Control Analytics backend
+
+Cloudflare Worker with D1 (structured data) and R2 (private screenshot attachments). It backs both the in-app feedback composer in Control and the Control Analytics dashboard.
+
+## What is collected
+
+| Endpoint | Data | Privacy rule |
+| --- | --- | --- |
+| `POST /v1/feedback` | type, subject, description, optional contact email, optional screenshot, **opt-in** sanitized diagnostics | Only whitelisted diagnostic keys are persisted. Task names, notes, browsing history, blocked websites, and calendar contents cannot be submitted: unknown fields are discarded by `src/validation.ts`. |
+| `POST /v1/telemetry` | random installation UUID v4, app version, macOS version, architecture, locale, event type | Requires `consent: true`. Never includes task content. |
+| `POST /v1/downloads` | request/install event, optional installation UUID, version, platform, referrer **origin only**, channel | Full referrer paths and query strings are discarded. |
+
+Administrative secrets are never embedded in distributed app builds. Clients post public ingestion events without a secret; only `/v1/admin/*` requires a bearer token.
+
+## Endpoints
+
+Public:
+
+- `GET /v1/health`
+- `POST /v1/feedback` — JSON or `multipart/form-data` (`type`, `subject`, `description`, `contactEmail`, `appVersion`, `diagnostics` JSON, optional `screenshot` PNG/JPEG/WebP ≤ 5 MB). Returns `{ ok, id, createdAt }`.
+- `POST /v1/telemetry` — JSON with explicit consent.
+- `POST /v1/downloads` — JSON request/install event.
+
+Admin (`Authorization: Bearer <token>`):
+
+- `GET /v1/admin/session`
+- `GET /v1/admin/overview?from=YYYY-MM-DD&to=YYYY-MM-DD`
+- `GET /v1/admin/users?from=&to=`
+- `GET /v1/admin/downloads?from=&to=&limit=`
+- `GET /v1/admin/reports?status=&type=&q=&sort=&limit=&cursor=`
+- `GET|PATCH|DELETE /v1/admin/reports/:id`
+- `GET /v1/admin/reports/:id/attachment`
+- `DELETE /v1/admin/installations/:installationId`
+- `POST /v1/admin/retention/run`
+
+PATCH body accepts `status`, `priority`, `unread`, `internalNotes`. Every mutation is written to `admin_audit`.
+
+## Deploy
+
+Prerequisites: Node 20+, a Cloudflare account with D1 and R2, and Wrangler.
+
+```bash
+cd backend
+npm ci --prefix ..                                  # install dashboard dependencies
+npm install                                         # install Worker development tools
+npx wrangler login
+
+# 1. Create resources and copy IDs/names into wrangler.toml
+npx wrangler d1 create control-analytics
+npx wrangler r2 bucket create control-analytics-attachments
+
+# 2. Apply migrations (local, then remote)
+npx wrangler d1 migrations apply control-analytics --local
+npx wrangler d1 migrations apply control-analytics --remote
+
+# 3. Set secrets (the values themselves are never committed)
+npx wrangler secret put ADMIN_TOKEN_HASH   # sha256 hex of a high-entropy token
+npx wrangler secret put IP_SALT            # high-entropy random string
+
+# 4. Test and deploy
+npx vitest run tests
+npx tsc -p tsconfig.json --noEmit
+npm run deploy
+```
+
+Generate the admin token and its hash:
+
+```bash
+TOKEN="$(openssl rand -hex 32)"                         # keep the token in a password manager
+printf '%s' "$TOKEN" | shasum -a 256 | awk '{print $1}'  # ADMIN_TOKEN_HASH
+```
+
+The Worker serves the compiled dashboard and API on the same origin. Configure `ALLOWED_ORIGINS` in `wrangler.toml` for browser clients. Native clients send no `Origin` header. Update the placeholder D1 `database_id` and R2 bucket name before deploying.
+
+A daily cron (`0 3 * * *`) calls the `scheduled` handler, which deletes reports, telemetry, activity, downloads, and attachments older than the configured retention windows. Administrators can trigger the same cleanup with `POST /v1/admin/retention/run`. Removal of a single installation (privacy request) is supported with `DELETE /v1/admin/installations/:installationId`.
+
+## Local development
+
+From `backend/`, create a local-only token and store its SHA-256 hash and a random IP salt in the ignored `.dev.vars` file.
+
+```bash
+TOKEN="$(openssl rand -hex 32)"
+printf 'ADMIN_TOKEN_HASH=%s\nIP_SALT=%s\n' \
+  "$(printf '%s' "$TOKEN" | shasum -a 256 | cut -d ' ' -f 1)" \
+  "$(openssl rand -hex 32)" > .dev.vars
+npm run analytics:build --prefix ..
+npm run migrate:local
+npm run dev
+```
+
+Open the [local dashboard](http://127.0.0.1:8787). It opens with labeled sample data. Click **Connect** and enter the token you generated. The dashboard keeps the token in memory for the current browser session. Activity windows and chart dates use UTC.
+
+For frontend development with hot reload, keep the Worker running on port 8787 and run `npm run analytics:dev` from the repository root. Vite serves the dashboard on port 5174 and proxies `/v1` to Wrangler.
+
+```bash
+curl -s http://localhost:8787/v1/health
+curl -s -X POST http://localhost:8787/v1/feedback \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"general","subject":"Hello","description":"First report"}'
+```
+
+D1 migrations must be applied with `--local` before `wrangler dev --local` can serve data endpoints. Run `npm test` from the repository root to include the backend tests. Run `npm run typecheck` in `backend/` to check the Worker.
+
+## Operational notes
+
+- Rate limits use a D1 counter keyed by salted IP hash for feedback and by installation hash for telemetry/downloads. They are intended to deter abuse, not to replace a CDN-level WAF; configure Cloudflare rate limiting at the edge for stronger guarantees.
+- Attachments are private in R2 and streamed only after admin authentication. Object keys use random UUIDs and contain no user-supplied data.
+- Retention values are environment variables in `wrangler.toml`; changing them changes both the cron cleanup and the manual endpoint.
+- `admin_audit` records admin actions with a hash of the token, not the token itself.

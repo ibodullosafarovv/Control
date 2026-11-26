@@ -1,0 +1,19 @@
+{
+  "name": "control-analytics-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "deploy": "npm run analytics:build --prefix .. && wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply control-analytics --local",
+    "migrate:remote": "wrangler d1 migrations apply control-analytics --remote",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run tests"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^5.0.3",
+    "wrangler": "^4.0.0"
+  }
+}

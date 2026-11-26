@@ -1,0 +1,42 @@
+name = "control-analytics"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 stores reports, telemetry, downloads, and rate-limit counters.
+[[d1_databases]]
+binding = "DB"
+database_name = "control-analytics"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# R2 stores user-submitted screenshots. Objects are private and served only
+# through the authenticated admin API.
+[[r2_buckets]]
+binding = "ATTACHMENTS"
+bucket_name = "control-analytics-attachments"
+
+# Daily cleanup of data past its retention window.
+[triggers]
+crons = ["0 3 * * *"]
+
+[vars]
+DATA_RETENTION_DAYS = "365"
+TELEMETRY_RETENTION_DAYS = "180"
+DOWNLOAD_RETENTION_DAYS = "365"
+RATE_LIMIT_WINDOW_SECONDS = "3600"
+FEEDBACK_RATE_LIMIT = "8"
+TELEMETRY_RATE_LIMIT = "120"
+DOWNLOAD_RATE_LIMIT = "60"
+MAX_ATTACHMENT_BYTES = "5242880"
+ALLOWED_ORIGINS = "https://controlapp.dev,http://localhost:5173"
+
+# Secrets (never commit values):
+#   npx wrangler secret put ADMIN_TOKEN_HASH
+#   npx wrangler secret put IP_SALT
+# ADMIN_TOKEN_HASH is the hex SHA-256 of a high-entropy admin token.
+# IP_SALT is a high-entropy string used before hashing client IPs.
+
+# Serve the dashboard and authenticated API from the same origin.
+[assets]
+directory = "../analytics/dist"
+run_worker_first = ["/v1/*"]

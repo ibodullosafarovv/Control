@@ -21,7 +21,9 @@
     "package": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac",
     "package:win": "npm run build && electron-builder --win --x64",
     "package:win:dir": "npm run build && electron-builder --win --dir --x64",
-    "install:app": "npm run package:mac && bash scripts/install-app.sh"
+    "install:app": "npm run package:mac && bash scripts/install-app.sh",
+    "analytics:dev": "vite --config analytics/vite.config.mts --configLoader runner",
+    "analytics:build": "tsc -p analytics/tsconfig.json && vite build --config analytics/vite.config.mts --configLoader runner"
   },
   "build": {
     "appId": "com.control.studyapp",
