@@ -1,4 +1,5 @@
 name = "control-analytics"
+workers_dev = true
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
@@ -7,13 +8,9 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "control-analytics"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "68294435-cca3-4b0c-bf6b-01b193683eb4"
 
-# R2 stores user-submitted screenshots. Objects are private and served only
-# through the authenticated admin API.
-[[r2_buckets]]
-binding = "ATTACHMENTS"
-bucket_name = "control-analytics-attachments"
+# Screenshots are stored privately in D1 unless an ATTACHMENTS R2 binding is configured.
 
 # Daily cleanup of data past its retention window.
 [triggers]

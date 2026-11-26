@@ -7,7 +7,7 @@ import {
 
 export interface Env {
   DB: D1Database;
-  ATTACHMENTS: R2Bucket;
+  ATTACHMENTS?: R2Bucket;
   ADMIN_TOKEN_HASH: string;
   IP_SALT: string;
   ALLOWED_ORIGINS?: string;
@@ -24,6 +24,8 @@ export interface Env {
 type Row = Record<string, string | number | null>;
 
 const DAY_MS = 86_400_000;
+const ATTACHMENT_CHUNK_BYTES = 512 * 1024;
+const D1_ATTACHMENT_PREFIX = 'd1:';
 const iso = (date: Date) => date.toISOString();
 const daysAgo = (days: number) => iso(new Date(Date.now() - days * DAY_MS));
 const num = (envValue: string | undefined, fallback: number) => {
@@ -202,16 +204,14 @@ async function submitFeedback(request: Request, env: Env, cors: Record<string, s
   let attachmentType = '';
   if (screenshot) {
     const extension = screenshot.type === 'image/png' ? 'png' : screenshot.type === 'image/webp' ? 'webp' : 'jpg';
-    attachmentKey = `reports/${id}/${crypto.randomUUID()}.${extension}`;
+    attachmentKey = env.ATTACHMENTS
+      ? `reports/${id}/${crypto.randomUUID()}.${extension}`
+      : D1_ATTACHMENT_PREFIX + id;
     attachmentName = cleanString(screenshot.name, 'screenshot name', 120).slice(0, 120) || `screenshot.${extension}`;
     attachmentType = screenshot.type;
-    await env.ATTACHMENTS.put(attachmentKey, await screenshot.arrayBuffer(), {
-      httpMetadata: { contentType: screenshot.type },
-      customMetadata: { reportId: id },
-    });
   }
 
-  await env.DB.prepare(`
+  const insertReport = env.DB.prepare(`
     INSERT INTO reports (
       id, type, subject, description, contact_email, diagnostics, status, priority,
       internal_notes, is_read, attachment_key, attachment_name, attachment_type,
@@ -222,7 +222,33 @@ async function submitFeedback(request: Request, env: Env, cors: Record<string, s
     input.diagnostics ? JSON.stringify(input.diagnostics) : null,
     attachmentKey, attachmentName || null, attachmentType || null,
     idHash || null, ip, input.appVersion || null, now, now
-  ).run();
+  );
+
+  if (screenshot && attachmentKey && env.ATTACHMENTS) {
+    const bucket = env.ATTACHMENTS;
+    await bucket.put(attachmentKey, await screenshot.arrayBuffer(), {
+      httpMetadata: { contentType: attachmentType },
+      customMetadata: { reportId: id },
+    });
+    try {
+      await insertReport.run();
+    } catch (error) {
+      await bucket.delete(attachmentKey);
+      throw error;
+    }
+  } else if (screenshot) {
+    const bytes = new Uint8Array(await screenshot.arrayBuffer());
+    const statements = [insertReport];
+    for (let offset = 0; offset < bytes.length; offset += ATTACHMENT_CHUNK_BYTES) {
+      const content = bytes.subarray(offset, offset + ATTACHMENT_CHUNK_BYTES).toBase64();
+      statements.push(env.DB.prepare(
+        'INSERT INTO report_attachment_chunks (report_id, chunk_index, content) VALUES (?, ?, ?)'
+      ).bind(id, offset / ATTACHMENT_CHUNK_BYTES, content));
+    }
+    await env.DB.batch(statements);
+  } else {
+    await insertReport.run();
+  }
 
   if (idHash) await upsertInstallation(env.DB, idHash, {
     appVersion: input.appVersion,
@@ -483,13 +509,23 @@ async function patchReport(request: Request, env: Env, id: string, adminHash: st
 async function attachment(env: Env, id: string): Promise<Response> {
   const row = await env.DB.prepare('SELECT attachment_key, attachment_type, attachment_name FROM reports WHERE id = ?').bind(id).first<Row>();
   if (!row?.attachment_key) return json({ error: 'Attachment not found' }, 404);
-  const object = await env.ATTACHMENTS.get(String(row.attachment_key));
-  if (!object?.body) return json({ error: 'Attachment not found' }, 404);
-  return new Response(object.body, {
+  const key = String(row.attachment_key);
+  let body: Blob | ReadableStream<Uint8Array> | null;
+  if (key.startsWith(D1_ATTACHMENT_PREFIX)) {
+    const { results } = await env.DB.prepare(
+      'SELECT content FROM report_attachment_chunks WHERE report_id = ? ORDER BY chunk_index'
+    ).bind(id).all<{ content: string }>();
+    body = results.length ? new Blob(results.map(chunk => Uint8Array.fromBase64(chunk.content))) : null;
+  } else {
+    body = (await env.ATTACHMENTS?.get(key))?.body ?? null;
+  }
+  if (!body) return json({ error: 'Attachment not found' }, 404);
+  return new Response(body, {
     headers: {
       'Content-Type': String(row.attachment_type || 'application/octet-stream'),
       'Content-Disposition': `inline; filename="${String(row.attachment_name || 'attachment').replace(/["\r\n]/g, '')}"`,
       'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -497,7 +533,9 @@ async function attachment(env: Env, id: string): Promise<Response> {
 async function deleteReport(env: Env, id: string, adminHash: string): Promise<Response> {
   const row = await env.DB.prepare('SELECT attachment_key FROM reports WHERE id = ?').bind(id).first<Row>();
   if (!row) return json({ error: 'Report not found' }, 404);
-  if (row.attachment_key) await env.ATTACHMENTS.delete(String(row.attachment_key));
+  if (row.attachment_key && !String(row.attachment_key).startsWith(D1_ATTACHMENT_PREFIX)) {
+    await env.ATTACHMENTS?.delete(String(row.attachment_key));
+  }
   await env.DB.prepare('DELETE FROM reports WHERE id = ?').bind(id).run();
   await audit(env.DB, 'report.delete', adminHash, id);
   return json({ ok: true });
@@ -519,7 +557,9 @@ async function runRetention(env: Env, adminHash: string): Promise<Response> {
   const downloadCutoff = iso(new Date(Date.now() - num(env.DOWNLOAD_RETENTION_DAYS, 365) * DAY_MS));
   const old = await env.DB.prepare('SELECT id, attachment_key FROM reports WHERE created_at < ?').bind(reportCutoff).all<Row>();
   for (const row of old.results || []) {
-    if (row.attachment_key) await env.ATTACHMENTS.delete(String(row.attachment_key));
+    if (row.attachment_key && !String(row.attachment_key).startsWith(D1_ATTACHMENT_PREFIX)) {
+      await env.ATTACHMENTS?.delete(String(row.attachment_key));
+    }
   }
   await env.DB.prepare('DELETE FROM reports WHERE created_at < ?').bind(reportCutoff).run();
   await env.DB.prepare('DELETE FROM telemetry_events WHERE created_at < ?').bind(telemetryCutoff).run();

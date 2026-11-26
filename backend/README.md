@@ -1,6 +1,6 @@
 # Control Analytics backend
 
-Cloudflare Worker with D1 (structured data) and R2 (private screenshot attachments). It backs both the in-app feedback composer in Control and the Control Analytics dashboard.
+Cloudflare Worker with D1 for analytics, reports, and private screenshot attachments. An optional R2 binding can store screenshots instead. It backs both the in-app feedback composer in Control and the Control Analytics dashboard.
 
 ## What is collected
 
@@ -37,7 +37,7 @@ PATCH body accepts `status`, `priority`, `unread`, `internalNotes`. Every mutati
 
 ## Deploy
 
-Prerequisites: Node 20+, a Cloudflare account with D1 and R2, and Wrangler.
+Prerequisites are Node 20+, a Cloudflare account with D1, and Wrangler.
 
 ```bash
 cd backend
@@ -45,10 +45,9 @@ npm ci --prefix ..                                  # install dashboard dependen
 npm install                                         # install Worker development tools
 npx wrangler login
 
-# 1. Reuse the existing analytics D1 database and R2 bucket when available.
-#    Create only missing resources and copy the real IDs and names into wrangler.toml.
+# 1. Use the existing D1 database in wrangler.toml for Control production.
+#    For a new environment, create a dedicated database and update the configuration.
 npx wrangler d1 create control-analytics
-npx wrangler r2 bucket create control-analytics-attachments
 
 # 2. Apply migrations (local, then remote)
 npx wrangler d1 migrations apply control-analytics --local
@@ -71,7 +70,7 @@ TOKEN="$(openssl rand -hex 32)"                         # keep the token in a pa
 printf '%s' "$TOKEN" | shasum -a 256 | awk '{print $1}'  # ADMIN_TOKEN_HASH
 ```
 
-The Worker serves the compiled dashboard and API on the same origin. Configure `ALLOWED_ORIGINS` in `wrangler.toml` for browser clients. Native clients send no `Origin` header. Update the placeholder D1 `database_id` and R2 bucket name before deploying.
+The Worker serves the compiled dashboard and API on the same origin. Configure `ALLOWED_ORIGINS` in `wrangler.toml` for browser clients. Native clients send no `Origin` header. If you already have screenshots in R2, keep the original bucket configured as the `ATTACHMENTS` binding. Existing D1 screenshots stay readable if you add R2 later.
 
 A daily cron (`0 3 * * *`) calls the `scheduled` handler, which deletes reports, telemetry, activity, downloads, and attachments older than the configured retention windows. Administrators can trigger the same cleanup with `POST /v1/admin/retention/run`. Removal of a single installation (privacy request) is supported with `DELETE /v1/admin/installations/:installationId`.
 
@@ -105,6 +104,6 @@ D1 migrations must be applied with `--local` before `wrangler dev --local` can s
 ## Operational notes
 
 - Rate limits use a D1 counter keyed by salted IP hash for feedback and by installation hash for telemetry/downloads. They are intended to deter abuse, not to replace a CDN-level WAF; configure Cloudflare rate limiting at the edge for stronger guarantees.
-- Attachments are private in R2 and streamed only after admin authentication. Object keys use random UUIDs and contain no user-supplied data.
+- Attachments require admin authentication. D1 stores screenshots in chunks and removes the chunks when their report is deleted. With the optional R2 binding, object keys use random UUIDs.
 - Retention values are environment variables in `wrangler.toml`; changing them changes both the cron cleanup and the manual endpoint.
 - `admin_audit` records admin actions with a hash of the token, not the token itself.
