@@ -5,8 +5,14 @@ import {
 } from 'lucide-react';
 import { formatDay, number, reportTypes, type Count, type Downloads, type Overview, type Users } from './api';
 
-const activityModes = ['Installs', 'Active devices', 'Activity events'] as const;
-type ActivityMode = typeof activityModes[number];
+import { LiquidSegmentedControl } from '../../src/components/LiquidSegmentedControl';
+
+const activityModes = [
+  { value: 'Installs', label: 'Installs', color: 'var(--teal)' },
+  { value: 'Active devices', label: 'Devices', color: 'var(--blue)' },
+  { value: 'Activity events', label: 'Events', color: 'var(--purple)' },
+] as const;
+type ActivityMode = typeof activityModes[number]['value'];
 
 export function Metric({ label, value, icon, tone = 'mint', featured = false }: {
   label: string; value: number; icon: ReactNode; tone?: string; featured?: boolean;
@@ -61,24 +67,19 @@ function Chart({ dates, values, bars = false }: { dates: string[]; values: numbe
       }}
       onPointerLeave={() => setSelected(null)}>
       <defs>
-        <linearGradient id={bars ? 'bar-ink' : 'chart-ink'}>
-          <stop stopColor="#269f7d" />
-          <stop offset="65%" stopColor="#54e0a9" />
-          <stop offset="100%" stopColor="#bfe976" />
-        </linearGradient>
         {!bars && <linearGradient id="chart-area" x2="0" y2="1">
-          <stop stopColor="#50dba4" stopOpacity=".27" />
-          <stop offset="100%" stopColor="#50dba4" stopOpacity="0" />
+          <stop stopColor="var(--accent)" stopOpacity=".27" />
+          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
         </linearGradient>}
       </defs>
       {[24, 62, 101, 140].map(line => <line key={line} className="chart-grid" x1="0" x2={width} y1={line} y2={line} />)}
       {bars ? values.map((value, index) => value > 0 && <rect key={dates[index]} x={x(index) - step * 0.28}
-        y={y(index)} width={step * 0.56} height={height - 4 - y(index)} rx="2" fill="url(#bar-ink)" />)
+        y={y(index)} width={step * 0.56} height={height - 4 - y(index)} rx="2" fill="var(--accent)" />)
         : <>
           <path d={`${path} V ${height - 4} H ${x(0)} Z`} fill="url(#chart-area)" />
-          <path className="chart-line-glow" d={path} fill="none" stroke="url(#chart-ink)" vectorEffect="non-scaling-stroke" />
-          <path className="chart-line" d={path} fill="none" stroke="url(#chart-ink)" vectorEffect="non-scaling-stroke" />
-          <circle cx={x(active)} cy={y(active)} r="4" fill="#bde881" />
+          <path className="chart-line-glow" d={path} fill="none" stroke="var(--accent)" vectorEffect="non-scaling-stroke" />
+          <path className="chart-line" d={path} fill="none" stroke="var(--accent)" vectorEffect="non-scaling-stroke" />
+          <circle cx={x(active)} cy={y(active)} r="4" fill="var(--accent)" />
         </>}
       {selected !== null && <line className="chart-marker" x1={x(active)} x2={x(active)} y1="12" y2={height - 4} />}
     </svg>
@@ -89,8 +90,8 @@ function Chart({ dates, values, bars = false }: { dates: string[]; values: numbe
 export function OverviewView({ data, users, dates, onReport }: {
   data: Overview; users: Users; dates: string[]; onReport: (id: string) => void;
 }) {
-  const [mode, setMode] = useState<ActivityMode>('Installs');
-  const [expanded, setExpanded] = useState(true);
+  const [mode, setMode] = useState<ActivityMode>('Active devices');
+  const [expanded, setExpanded] = useState(false);
   const installs = new Map(data.installActivity.map(item => [item.day, item.count]));
   const activity = new Map(data.activity.map(item => [item.day, item]));
   const installValues = dates.map(day => installs.get(day) ?? 0);
@@ -98,24 +99,21 @@ export function OverviewView({ data, users, dates, onReport }: {
     (mode === 'Active devices' ? activity.get(day)?.installations : activity.get(day)?.events) ?? 0);
   return <div className="dashboard">
     <div className="metric-grid">
-      <Metric label="Active today" value={data.dailyActive} icon={<ActivityIcon />} featured />
-      <Metric label="Active · 7 days" value={data.weeklyActive} icon={<UsersRound />} />
-      <Metric label="Active · 30 days" value={data.monthlyActive} icon={<CalendarDays />} />
-      <Metric label="Downloads" value={data.downloads} icon={<ArrowDownToLine />} tone="cyan" />
-      <Metric label="Installs" value={data.installations} icon={<PackageCheck />} tone="violet" />
+      <Metric label="Active today" value={data.dailyActive} icon={<ActivityIcon />} tone="cyan" featured />
+      <Metric label="Active · 7 days" value={data.weeklyActive} icon={<UsersRound />} tone="violet" />
+      <Metric label="Active · 30 days" value={data.monthlyActive} icon={<CalendarDays />} tone="cyan" />
+      <Metric label="Downloads" value={data.downloads} icon={<ArrowDownToLine />} tone="mint" />
+      <Metric label="Installs" value={data.installations} icon={<PackageCheck />} tone="mint" />
       <Metric label="Open reports" value={data.openReports} icon={<Inbox />} tone="coral" />
     </div>
-    <section className="glass panel trend">
+    <section className={`glass panel trend ${mode === 'Installs' ? 'mint' : mode === 'Active devices' ? 'cyan' : 'violet'}`}>
       <div className="panel-head">
-        <h2>{mode === 'Installs' ? 'New installs' : mode}</h2>
-        <label className="select-shell">
-          <select aria-label="Chart metric" value={mode} onChange={event => setMode(event.target.value as ActivityMode)}>
-            {activityModes.map(item => <option key={item}>{item}</option>)}
-          </select>
-          <ChevronDown size={13} aria-hidden="true" />
-        </label>
+        <div><h2>Activity over time</h2><p className="panel-subtitle">{mode === 'Installs' ? 'New installs' : mode}</p></div>
+        <LiquidSegmentedControl className="chart-pill" segments={activityModes} value={mode}
+          onChange={setMode} aria-label="Chart metric" />
       </div>
-      <Chart key={mode} dates={dates} values={values} />
+      {values.some(Boolean) ? <Chart key={mode} dates={dates} values={values} /> :
+        <p className="chart-empty">No {mode.toLowerCase()} recorded in this date range.</p>}
     </section>
     <div className="breakdown-grid">
       <Breakdown title="App versions" items={users.appVersions} />
@@ -126,9 +124,10 @@ export function OverviewView({ data, users, dates, onReport }: {
       {expanded ? 'Hide details' : 'Show details'} <ChevronDown size={14} />
     </button>
     {expanded && <div className="dashboard" id="usage-details">
-      <section className="glass panel trend install-chart">
+      <section className="glass panel trend install-chart mint">
         <h2>Installs by day</h2>
-        <Chart dates={dates} values={installValues} bars />
+        {installValues.some(Boolean) ? <Chart dates={dates} values={installValues} bars /> :
+          <p className="chart-empty">No installs recorded in this date range.</p>}
       </section>
       <div className="breakdown-grid details-grid">
         <Breakdown title="Chip architecture" items={users.architectures} tone="violet" />
@@ -150,7 +149,7 @@ export function OverviewView({ data, users, dates, onReport }: {
 export function UsersView({ data }: { data: Users }) {
   return <div className="dashboard">
     <div className="summary-grid">
-      <Metric label="Tracked installations" value={data.totalInstallations} icon={<UsersRound />} featured />
+      <Metric label="Tracked installations" value={data.totalInstallations} icon={<UsersRound />} tone="violet" featured />
       <Metric label="First seen in range" value={data.newInstallations} icon={<CircleDot />} tone="cyan" />
       <Metric label="First seen outside range" value={data.returningInstallations} icon={<Clock3 />} tone="violet" />
     </div>

@@ -45,7 +45,8 @@ npm ci --prefix ..                                  # install dashboard dependen
 npm install                                         # install Worker development tools
 npx wrangler login
 
-# 1. Create resources and copy IDs/names into wrangler.toml
+# 1. Reuse the existing analytics D1 database and R2 bucket when available.
+#    Create only missing resources and copy the real IDs and names into wrangler.toml.
 npx wrangler d1 create control-analytics
 npx wrangler r2 bucket create control-analytics-attachments
 
@@ -88,7 +89,7 @@ npm run migrate:local
 npm run dev
 ```
 
-Open the [local dashboard](http://127.0.0.1:8787). It opens with labeled sample data. Click **Connect** and enter the token you generated. The dashboard keeps the token in memory for the current browser session. Activity windows and chart dates use UTC.
+Open the [local dashboard](http://127.0.0.1:8787) and click **Connect backend**. Enter the token you generated. The dashboard reads metrics and reports from the Worker and shows empty states for periods with no events. The token stays in memory until you disconnect or close or reload the page. Activity windows and chart dates use UTC. The round report button next to Settings sends a report and optional screenshot to the same Worker.
 
 For frontend development with hot reload, keep the Worker running on port 8787 and run `npm run analytics:dev` from the repository root. Vite serves the dashboard on port 5174 and proxies `/v1` to Wrangler.
 

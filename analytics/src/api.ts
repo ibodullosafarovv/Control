@@ -65,6 +65,26 @@ export class ApiError extends Error {
   }
 }
 
+async function assertSuccess(response: Response) {
+  if (response.ok) return;
+  const body = await response.json().catch(() => ({}));
+  const message = response.status === 401
+    ? 'Your admin token was rejected. Reconnect with a valid token.'
+    : body.error || `Request failed (${response.status})`;
+  throw new ApiError(response.status, message);
+}
+
+export async function submitReport(form: FormData, signal: AbortSignal) {
+  const response = await fetch('/v1/feedback', {
+    method: 'POST', body: form, signal, redirect: 'error', credentials: 'omit',
+  });
+  await assertSuccess(response);
+  const result = await response.json();
+  if (result.ok !== true || typeof result.id !== 'string') {
+    throw new Error('The analytics backend did not confirm receipt.');
+  }
+}
+
 export function createApi(token: string) {
   async function request(path: string, options: RequestInit = {}) {
     const headers = new Headers(options.headers);
@@ -73,13 +93,7 @@ export function createApi(token: string) {
     const response = await fetch(`/v1/admin/${path}`, {
       ...options, headers, cache: 'no-store', redirect: 'error', credentials: 'omit',
     });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      const message = response.status === 401
-        ? 'Your admin token was rejected. Reconnect with a valid token.'
-        : body.error || `Request failed (${response.status})`;
-      throw new ApiError(response.status, message);
-    }
+    await assertSuccess(response);
     return response;
   }
 

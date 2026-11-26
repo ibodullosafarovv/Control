@@ -4,14 +4,13 @@ import {
   formatDay, reportPriorities, reportStatuses, reportTypes,
   type Api, type FeedbackType, type Report, type ReportStatus, type ReportUpdates,
 } from './api';
-import { demoReports } from './demo';
 import { errorMessage, Modal, QueryStatus, useQuery } from './shared';
 
-export function FeedbackView({ api, onReport, updates }: {
-  api: Api | null; onReport: (id: string) => void; updates: ReadonlyMap<string, Report>;
+export function FeedbackView({ api, onReport, updates, initialQuery }: {
+  api: Api; initialQuery: string; onReport: (id: string) => void; updates: ReadonlyMap<string, Report>;
 }) {
-  const [draft, setDraft] = useState('');
-  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState<FeedbackType | ''>('');
   const [status, setStatus] = useState<ReportStatus | ''>('');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -47,19 +46,10 @@ export function FeedbackView({ api, onReport, updates }: {
 }
 
 function FeedbackList({ api, filters, updates, onReport, onPrevious, onNext }: {
-  api: Api | null; filters: string; updates: ReadonlyMap<string, Report>; onReport: (id: string) => void;
+  api: Api; filters: string; updates: ReadonlyMap<string, Report>; onReport: (id: string) => void;
   onPrevious?: () => void; onNext: (cursor: string) => void;
 }) {
-  const load = useCallback(async (signal: AbortSignal) => {
-    if (api) return api.reports(filters, signal);
-    const params = new URLSearchParams(filters);
-    const query = (params.get('q') ?? '').toLowerCase();
-    const items = demoReports.filter(report =>
-      (!params.has('status') || params.get('status') === report.status)
-      && (!params.has('type') || params.get('type') === report.type)
-      && `${report.subject} ${report.description}`.toLowerCase().includes(query));
-    return { items, nextCursor: null };
-  }, [api, filters]);
+  const load = useCallback((signal: AbortSignal) => api.reports(filters, signal), [api, filters]);
   const { data, error, retry } = useQuery(load);
   if (!data) return <QueryStatus error={error} retry={retry} />;
   const status = new URLSearchParams(filters).get('status');
@@ -87,12 +77,11 @@ function FeedbackList({ api, filters, updates, onReport, onPrevious, onNext }: {
 }
 
 export function ReportDialog({ id, api, onClose, onUpdate }: {
-  id: string; api: Api | null; onClose: () => void; onUpdate: (report: Report) => void;
+  id: string; api: Api; onClose: () => void; onUpdate: (report: Report) => void;
 }) {
   const load = useCallback(async (signal: AbortSignal) => {
-    const report = api ? (await api.report(id, signal)).report : demoReports.find(item => item.id === id);
-    if (!report) throw new Error('Report not found.');
-    if (api && !signal.aborted) onUpdate(report);
+    const { report } = await api.report(id, signal);
+    if (!signal.aborted) onUpdate(report);
     return report;
   }, [id, api, onUpdate]);
   const { data, error, retry } = useQuery(load);
@@ -101,7 +90,7 @@ export function ReportDialog({ id, api, onClose, onUpdate }: {
   </Modal>;
 }
 
-function ReportDetail({ report, api, onUpdate }: { report: Report; api: Api | null; onUpdate: (report: Report) => void }) {
+function ReportDetail({ report, api, onUpdate }: { report: Report; api: Api; onUpdate: (report: Report) => void }) {
   const initial: ReportUpdates = { status: report.status, priority: report.priority, internalNotes: report.internalNotes };
   const [updates, setUpdates] = useState(initial);
   const [saved, setSaved] = useState(initial);
@@ -121,7 +110,7 @@ function ReportDetail({ report, api, onUpdate }: { report: Report; api: Api | nu
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!api || !dirty || saving) return;
+    if (!dirty || saving) return;
     const controller = new AbortController();
     pending.current = controller;
     setSaving(true);
@@ -142,7 +131,7 @@ function ReportDetail({ report, api, onUpdate }: { report: Report; api: Api | nu
   }
 
   async function loadAttachment() {
-    if (!api || loadingAttachment) return;
+    if (loadingAttachment) return;
     const controller = new AbortController();
     pendingAttachment.current = controller;
     setLoadingAttachment(true);
@@ -163,7 +152,7 @@ function ReportDetail({ report, api, onUpdate }: { report: Report; api: Api | nu
     <h3>{report.subject}</h3>
     <p className="report-description">{report.description}</p>
     {report.contactEmail && <p className="muted">Contact · {report.contactEmail}</p>}
-    {report.hasAttachment && api && <div className="attachment">
+    {report.hasAttachment && <div className="attachment">
       {attachment ? <img src={attachment} alt="Screenshot attached to the feedback report" /> :
         <button className="button" disabled={loadingAttachment} onClick={loadAttachment}><Image size={16} />
           {loadingAttachment ? 'Loading screenshot…' : 'View screenshot'}
@@ -172,20 +161,18 @@ function ReportDetail({ report, api, onUpdate }: { report: Report; api: Api | nu
     </div>}
     <form className="report-form" onSubmit={save}>
       <div className="form-row">
-        <label><span id="report-status-label">Status</span><select aria-labelledby="report-status-label" value={updates.status} disabled={!api || saving} onChange={event => setUpdates({ ...updates, status: event.target.value as Report['status'] })}>
+        <label><span id="report-status-label">Status</span><select aria-labelledby="report-status-label" value={updates.status} disabled={saving} onChange={event => setUpdates({ ...updates, status: event.target.value as Report['status'] })}>
           {Object.entries(reportStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <label><span id="report-priority-label">Priority</span><select aria-labelledby="report-priority-label" value={updates.priority} disabled={!api || saving} onChange={event => setUpdates({ ...updates, priority: event.target.value as Report['priority'] })}>
+        <label><span id="report-priority-label">Priority</span><select aria-labelledby="report-priority-label" value={updates.priority} disabled={saving} onChange={event => setUpdates({ ...updates, priority: event.target.value as Report['priority'] })}>
           {Object.entries(reportPriorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
       </div>
-      {api && <>
-        <label>Internal notes<textarea rows={3} maxLength={20000} disabled={saving} value={updates.internalNotes}
-          onChange={event => setUpdates({ ...updates, internalNotes: event.target.value })} /></label>
-        <div className="form-actions"><span role="status">{feedback}</span>
-          <button className="button primary" type="submit" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save changes'}</button>
-        </div>
-      </>}
+      <label>Internal notes<textarea rows={3} maxLength={20000} disabled={saving} value={updates.internalNotes}
+        onChange={event => setUpdates({ ...updates, internalNotes: event.target.value })} /></label>
+      <div className="form-actions"><span role="status">{feedback}</span>
+        <button className="button primary" type="submit" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+      </div>
     </form>
   </>;
 }
