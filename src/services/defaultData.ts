@@ -110,6 +110,9 @@ export const INITIAL_SETTINGS: UserSettings = {
   minimalModeOnControl: true,
   reducedMotion: false,
   dyslexicFont: false,
+  feedbackTelemetryConsent: false,
+  installationId: '',
+  lastTelemetryDate: '',
 };
 
 export const INITIAL_APP_DATA: ControlAppData = {

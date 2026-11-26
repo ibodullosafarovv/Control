@@ -18,6 +18,7 @@ import { plannerMarkdown } from './plannerMarkdown';
 import { GoogleSyncService } from './google/service';
 import { AutoExecService } from './autoexec';
 import { activityTracker } from './activity';
+import { feedbackService } from './feedback';
 import { writeWidgetState } from './widgetBridge';
 import {
   openQuickNote,
@@ -33,6 +34,8 @@ import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, PurposeSessionRequest, TaskItem, StudyMode, ObsidianConfig, Note, NoteFolder, SessionBlockingRequest } from '../src/types';
 
 let mainWindow: BrowserWindow | null = null;
+// An isolated UI test must never alter the user's system integrations.
+const isolatedUiTest = process.env.CONTROL_UI_TEST_MODE === '1' && !!process.env.CONTROL_DATA_DIR;
 const spazioBridge = new SpazioBridge(() => mainWindow);
 let tray: Tray | null = null;
 let isQuitting = false;
@@ -41,7 +44,7 @@ let stopCompanionRequestWatcher: (() => void) | null = null;
 let widgetStatePoller: ReturnType<typeof setInterval> | null = null;
 /** Publish the current app state for the native macOS widgets (best-effort). */
 function publishWidgetState() {
-  if (!IS_MAC) return;
+  if (!IS_MAC || isolatedUiTest) return;
   try {
     writeWidgetState(localStore.get());
   } catch (err) {
@@ -413,6 +416,19 @@ function showIntroduction(): void {
   else show();
 }
 
+function showFeedback(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+  }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow.isVisible()) mainWindow.show();
+  mainWindow.focus();
+  const contents = mainWindow.webContents;
+  const show = () => contents.send('control:openFeedback');
+  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
+  else show();
+}
+
 function createApplicationMenu(): void {
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(IS_MAC
@@ -473,6 +489,10 @@ function createApplicationMenu(): void {
         {
           label: 'View Introduction',
           click: showIntroduction,
+        },
+        {
+          label: 'Send Feedback…',
+          click: showFeedback,
         },
       ],
     },
@@ -777,6 +797,8 @@ function setupLaunchAtLogin(enabled: boolean) {
 function setupIpc() {
   // Google Calendar sync (status, OAuth, sync-now, renderer apply round-trip)
   googleSync.registerIpc();
+  // Feedback and opt-in telemetry (no credentials are exposed to the renderer)
+  feedbackService.registerIpc();
   // Automatic study-day execution (scheduler status, session round-trips)
   autoExec.registerIpc();
   // Keep the Control/<tasks> folder watched so Obsidian edits flow back in
@@ -1119,7 +1141,7 @@ function setupIpc() {
 
   validatedHandle('control:activitySetEnabled', async (enabled: boolean) => {
     try {
-      if (enabled) activityTracker.start();
+      if (enabled && !isolatedUiTest) activityTracker.start();
       else activityTracker.stop();
       return { success: true, running: activityTracker.running };
     } catch (err) {
@@ -1188,11 +1210,12 @@ function setupAutoUpdater() {
   try {
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on('update-downloaded', () => {
+    autoUpdater.on('update-downloaded', (update) => {
+      feedbackService.trackUpdateDownload(update.version);
       if (Notification.isSupported()) {
         new Notification({
           title: 'Control update ready',
-          body: 'A new version is installed and will apply when you quit Control.',
+          body: 'A new version has downloaded and will be installed when you quit Control.',
         }).show();
       }
     });
@@ -1269,13 +1292,13 @@ app.whenReady().then(() => {
   applyAppDockIcon();
   watchSystemAppearanceForDockIcon();
   captureTarget = resolveCaptureTarget();
-  const quickNoteAccelerator = registerQuickNoteShortcut(openCapture);
+  const quickNoteAccelerator = isolatedUiTest ? null : registerQuickNoteShortcut(openCapture);
   if (quickNoteAccelerator) {
     console.log(`Quick-note shortcut registered: ${quickNoteAccelerator}`);
   } else {
     console.warn('Quick-note global shortcut unavailable (already taken). Tray item still works.');
   }
-  if (app.isPackaged) {
+  if (app.isPackaged && !isolatedUiTest) {
     try {
       if (!app.isDefaultProtocolClient('control')) {
         app.setAsDefaultProtocolClient('control');
@@ -1295,7 +1318,7 @@ app.whenReady().then(() => {
 
   setupIpc();
   createMainWindow();
-  spazioBridge.start();
+  if (!isolatedUiTest) spazioBridge.start();
   createApplicationMenu();
   createTray();
 
@@ -1305,11 +1328,13 @@ app.whenReady().then(() => {
     setTimeout(() => handleControlUrl(launchUrl), 300);
   }
 
-  startPurposeRequestWatcher();
-  startCompanionRequestWatcher();
-  setupAutoUpdater();
-  googleSync.start();
-  autoExec.start();
+  if (!isolatedUiTest) {
+    startPurposeRequestWatcher();
+    startCompanionRequestWatcher();
+    setupAutoUpdater();
+    googleSync.start();
+    autoExec.start();
+  }
   // Publish widget state immediately and keep it fresh for the native widgets.
   if (IS_MAC) {
     publishWidgetState();
@@ -1318,13 +1343,13 @@ app.whenReady().then(() => {
 
   const appData = localStore.get();
   const settings = appData.settings;
-  if (settings.launchAtLogin) {
+  if (settings.launchAtLogin && !isolatedUiTest) {
     setupLaunchAtLogin(true);
   }
 
   // Blocking is main-process authoritative. Resume a persisted session (or
   // clean up a stale hosts section left by a crash) before the renderer loads.
-  void (async () => {
+  if (!isolatedUiTest) void (async () => {
     try {
       const result = await sessionBlocking.reconcileAtStartup(appData.activeSession, settings);
       if (result.error) console.warn('Session blocking reconciliation:', result.error);

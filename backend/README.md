@@ -45,32 +45,19 @@ npm ci --prefix ..                                  # install dashboard dependen
 npm install                                         # install Worker development tools
 npx wrangler login
 
-# 1. Use the existing D1 database in wrangler.toml for Control production.
-#    For a new environment, create a dedicated database and update the configuration.
-npx wrangler d1 create control-analytics
-
-# 2. Apply migrations (local, then remote)
+# Apply migrations to the configured D1 database.
 npx wrangler d1 migrations apply control-analytics --local
 npx wrangler d1 migrations apply control-analytics --remote
 
-# 3. Set secrets (the values themselves are never committed)
-npx wrangler secret put ADMIN_TOKEN_HASH   # sha256 hex of a high-entropy token
-npx wrangler secret put IP_SALT            # high-entropy random string
-
-# 4. Test and deploy
+# Test and deploy. The production Worker uses the existing D1 binding in wrangler.toml.
 npx vitest run tests
 npx tsc -p tsconfig.json --noEmit
 npm run deploy
 ```
 
-Generate the admin token and its hash:
+For a first deployment, generate a random admin token and IP salt with `openssl rand -hex 32` for each. Keep the admin token in a password manager. In a private file outside the repository, set `ADMIN_TOKEN_HASH` to the token's hex SHA-256 and `IP_SALT` to the salt. Run `npm run deploy -- --secrets-file /path/to/private-file` and delete the file once the deployment succeeds. Subsequent deployments reuse the existing Worker secrets. Rotating `IP_SALT` changes the hashes used by rate limits and installation metrics.
 
-```bash
-TOKEN="$(openssl rand -hex 32)"                         # keep the token in a password manager
-printf '%s' "$TOKEN" | shasum -a 256 | awk '{print $1}'  # ADMIN_TOKEN_HASH
-```
-
-The Worker serves the compiled dashboard and API on the same origin. Configure `ALLOWED_ORIGINS` in `wrangler.toml` for browser clients. Native clients send no `Origin` header. If you already have screenshots in R2, keep the original bucket configured as the `ATTACHMENTS` binding. Existing D1 screenshots stay readable if you add R2 later.
+The Worker serves the compiled dashboard at `https://api.control.ibodullo.dev/` and the API under `/v1` on that same origin. Control uses this endpoint by default and supports `CONTROL_FEEDBACK_ENDPOINT` for local testing. Configure `ALLOWED_ORIGINS` in `wrangler.toml` for external browser clients. Native clients send no `Origin` header. If you already have screenshots in R2, keep the original bucket configured as the `ATTACHMENTS` binding. Existing D1 screenshots stay readable if you add R2 later.
 
 A daily cron (`0 3 * * *`) calls the `scheduled` handler, which deletes reports, telemetry, activity, downloads, and attachments older than the configured retention windows. Administrators can trigger the same cleanup with `POST /v1/admin/retention/run`. Removal of a single installation (privacy request) is supported with `DELETE /v1/admin/installations/:installationId`.
 

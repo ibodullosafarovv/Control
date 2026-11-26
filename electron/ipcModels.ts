@@ -5,6 +5,11 @@ import { apps, bool, calendarId, date, dictionary, domains, endTime, id, integer
 export const restrictionMode = literal('blocklist', 'allowlist');
 
 export const blockingStrategy = literal('dynamic_hosts', 'selfcontrol', 'none');
+const installationIdValue = stringOf(36, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+/** Settings store the empty string until a random ID is generated. */
+const installationIdSetting = (v: unknown): v is string => v === '' || installationIdValue(v);
+/** Empty means the consenting install has not pinged yet. */
+const telemetryDay = (v: unknown): v is string => v === '' || date(v);
 
 export const studyMode = shape<T.StudyMode>({
   id,
@@ -231,6 +236,9 @@ export const userSettings = shape<T.UserSettings>({
   reducedMotion: optional(bool),
   dyslexicFont: optional(bool),
   autoExecute: optional(autoExecuteConfig),
+  feedbackTelemetryConsent: optional(bool),
+  installationId: optional(installationIdSetting),
+  lastTelemetryDate: optional(telemetryDay),
 });
 
 export const planGoal = shape<T.PlanGoal>({
@@ -592,4 +600,41 @@ export const googleApplyMutations = shape<T.GoogleApplyMutations>({
   requestId: id,
   upserts: list(shape({ localId: id, date, block: scheduleBlock })),
   removals: list(shape({ localId: id, date: optional(date) })),
+});
+
+const feedbackType = literal('bug', 'feature', 'general');
+
+const feedbackSubmitShape = shape<T.FeedbackSubmitRequest>({
+  type: feedbackType,
+  subject: stringOf(120),
+  description: stringOf(10_000),
+  contactEmail: stringOf(254),
+  includeDiagnostics: bool,
+  theme: stringOf(20),
+  // An empty ID is allowed only when diagnostics are not requested; the
+  // renderer must not create an identifier just to open a report.
+  installationId: installationIdSetting,
+  screenshotBase64: optional(stringOf(7_000_000, /^[A-Za-z0-9+/=\s]*$/)),
+  screenshotMimeType: optional(literal('image/png', 'image/jpeg', 'image/webp')),
+  screenshotName: optional(stringOf(120)),
+});
+
+export const feedbackSubmitRequest = (value: unknown): value is T.FeedbackSubmitRequest =>
+  feedbackSubmitShape(value) && (!value.includeDiagnostics || installationIdValue(value.installationId));
+
+export const feedbackSubmitResult = shape<T.FeedbackSubmitResult>({
+  success: bool,
+  id: optional(stringOf(80)),
+  error: optional(stringOf(500)),
+  rateLimited: optional(bool),
+});
+
+export const telemetrySubmitRequest = shape<T.TelemetrySubmitRequest>({
+  installationId: installationIdValue,
+  eventType: literal('active', 'session_start', 'session_end'),
+});
+
+export const telemetrySubmitResult = shape<T.TelemetrySubmitResult>({
+  success: bool,
+  error: optional(stringOf(500)),
 });

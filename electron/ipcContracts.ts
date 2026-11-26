@@ -48,6 +48,11 @@ const spazioDataChange = (value: unknown): value is SpazioDataChange =>
   spazioTasksChange(value) || spazioSessionChange(value);
 const clientState = shape({ configured: bool, source: optional(line), hasSecret: optional(bool) });
 const diagnostics = shape({ generatedAt: line, client: clientState, status: m.googleSyncStatus, log: str });
+const feedbackFailure = (error: string, rateLimited = false) => ({ success: false, error, rateLimited });
+const telemetryFailure = (error: string) => ({ success: false, error });
+/** Empty means "unavailable"; otherwise only a random UUID v4 crosses the bridge. */
+const installationIdReply = (v: unknown): v is string => v === '' ||
+  stringOf(36, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)(v);
 
 /** Wire inventory. Every registration and every preload invoke must use a key here. */
 export const contracts = {
@@ -130,6 +135,9 @@ export const contracts = {
   'control:google:getDiagnostics': endpoint([], diagnostics, error => ({
     generatedAt: new Date().toISOString(), client: { configured: false }, status: googleFailure(error), log: '',
   })),
+  'control:feedback:installationId': endpoint([], installationIdReply, () => ''),
+  'control:feedback:submit': endpoint([m.feedbackSubmitRequest], m.feedbackSubmitResult, error => feedbackFailure(error)),
+  'control:telemetry:submit': endpoint([m.telemetrySubmitRequest], m.telemetrySubmitResult, telemetryFailure),
 };
 
 export type Channel = keyof typeof contracts;

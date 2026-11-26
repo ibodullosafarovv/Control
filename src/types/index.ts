@@ -574,6 +574,55 @@ export interface UserSettings {
   dyslexicFont?: boolean;
   /** Automatic study-day execution (notifications + scheduled control sessions). */
   autoExecute?: AutoExecuteConfig;
+  /** Opt-in anonymous product telemetry. Off unless the user explicitly enables it. */
+  feedbackTelemetryConsent?: boolean;
+  /** Random install identifier used only with telemetry consent. Never derived from the machine. */
+  installationId?: string;
+  /** UTC day (YYYY-MM-DD) of the last anonymous "active" ping. */
+  lastTelemetryDate?: string;
+}
+
+export type FeedbackType = 'bug' | 'feature' | 'general';
+
+export interface SanitizedDiagnostics {
+  appVersion: string;
+  osVersion: string;
+  arch: string;
+  locale: string;
+  theme: string;
+  installationId: string;
+}
+
+export interface FeedbackSubmitRequest {
+  type: FeedbackType;
+  subject: string;
+  description: string;
+  contactEmail: string;
+  includeDiagnostics: boolean;
+  theme: string;
+  installationId: string;
+  /** Base64 PNG/JPEG/WebP screenshot, at most 5 MB of decoded data. */
+  screenshotBase64?: string;
+  screenshotMimeType?: string;
+  screenshotName?: string;
+}
+
+export interface FeedbackSubmitResult {
+  success: boolean;
+  id?: string;
+  error?: string;
+  /** True when the server rejected the report because of rate limiting. */
+  rateLimited?: boolean;
+}
+
+export interface TelemetrySubmitRequest {
+  installationId: string;
+  eventType: 'active' | 'session_start' | 'session_end';
+}
+
+export interface TelemetrySubmitResult {
+  success: boolean;
+  error?: string;
 }
 
 export interface AutoExecuteConfig {
@@ -908,6 +957,11 @@ declare global {
       onPurposeSessionRequested: (callback: () => void) => () => void;
       onTriggerLeaveModal: (callback: () => void) => () => void;
       onViewIntroduction: (callback: () => void) => () => void;
+      onOpenFeedback: (callback: () => void) => () => void;
+      /** Generates a random v4 install ID in the main process, once per consenting install. */
+      getInstallationId: () => Promise<string>;
+      submitFeedback: (request: FeedbackSubmitRequest) => Promise<FeedbackSubmitResult>;
+      submitTelemetry: (request: TelemetrySubmitRequest) => Promise<TelemetrySubmitResult>;
       onTrayAction: (callback: (action: string) => void) => () => void;
       plannerMdStatus: (vaultPath: string) => Promise<PlannerMdStatus>;
       plannerMdListTemplates: (vaultPath: string) => Promise<PlannerTemplate[]>;

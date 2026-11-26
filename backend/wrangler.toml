@@ -1,8 +1,13 @@
 name = "control-analytics"
-workers_dev = true
+workers_dev = false
+preview_urls = false
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+
+[[routes]]
+pattern = "api.control.ibodullo.dev"
+custom_domain = true
 
 # D1 stores reports, telemetry, downloads, and rate-limit counters.
 [[d1_databases]]
@@ -25,13 +30,12 @@ FEEDBACK_RATE_LIMIT = "8"
 TELEMETRY_RATE_LIMIT = "120"
 DOWNLOAD_RATE_LIMIT = "60"
 MAX_ATTACHMENT_BYTES = "5242880"
-ALLOWED_ORIGINS = "https://controlapp.dev,http://localhost:5173"
+ALLOWED_ORIGINS = "https://controlapp.dev"
 
-# Secrets (never commit values):
-#   npx wrangler secret put ADMIN_TOKEN_HASH
-#   npx wrangler secret put IP_SALT
 # ADMIN_TOKEN_HASH is the hex SHA-256 of a high-entropy admin token.
 # IP_SALT is a high-entropy string used before hashing client IPs.
+[secrets]
+required = ["ADMIN_TOKEN_HASH", "IP_SALT"]
 
 # Serve the dashboard and authenticated API from the same origin.
 [assets]

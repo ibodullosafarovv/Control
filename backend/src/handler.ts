@@ -456,7 +456,11 @@ async function listReports(env: Env, url: URL): Promise<Response> {
   const values: unknown[] = [];
   if (status) { clauses.push('status = ?'); values.push(status); }
   if (type) { clauses.push('type = ?'); values.push(type); }
-  if (query) { clauses.push('(subject LIKE ? OR description LIKE ?)'); values.push(`%${query}%`, `%${query}%`); }
+  if (query) {
+    // D1 caps LIKE patterns at 50 bytes; report search accepts longer text.
+    clauses.push('(instr(lower(subject), lower(?)) > 0 OR instr(lower(description), lower(?)) > 0)');
+    values.push(query, query);
+  }
   if (cursor) {
     const [cursorAt, cursorId] = cursor.split('|');
     if (cursorAt && cursorId) {

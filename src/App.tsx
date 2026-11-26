@@ -40,6 +40,9 @@ import { computeOccurrences, dueActions, getAutoExecSettings } from './services/
 import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
 import { FocusLauncher } from './components/FocusLauncher';
+import { FeedbackComposer } from './components/FeedbackComposer';
+import { INSTALLATION_ID_PATTERN } from './services/feedbackComposer';
+import { useModalFocus } from './hooks/useModalFocus';
 
 // Secondary workspaces are intentionally loaded on demand. The timer and task
 // launcher remain immediately available, while planner/analytics integrations
@@ -74,6 +77,11 @@ export const App: React.FC = () => {
   const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
+  const telemetrySentRef = useRef(false);
+  /** Discards a stale opt-in if the user toggles again while the ID is generated. */
+  const telemetryToggleRef = useRef(0);
   const needsOnboarding = data.settings.setupCompleted === false;
   const showOnboarding = needsOnboarding || isIntroductionOpen;
   const [activeTab, setActiveTab] = useState<NavTab>('timer');
@@ -86,6 +94,7 @@ export const App: React.FC = () => {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [preferencesSection]);
+  const preferencesRef = useModalFocus(!!preferencesSection);
   const theme = data.settings.theme;
 
   // Active Session state & Completed Session state
@@ -200,6 +209,7 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => window.controlAPI?.onViewIntroduction?.(() => setIsIntroductionOpen(true)), []);
+  useEffect(() => window.controlAPI?.onOpenFeedback?.(() => setFeedbackOpen(true)), []);
 
   const {
     blockingActive: sessionBlockingActive,
@@ -226,6 +236,32 @@ export const App: React.FC = () => {
     },
     []
   );
+
+  // Opt-in anonymous telemetry: at most one "active" event per UTC day.
+  // Everything here is silent by design, including network failures.
+  useEffect(() => {
+    if (!isLoaded || telemetrySentRef.current) return;
+    const api = window.controlAPI;
+    const settings = dataRef.current.settings;
+    if (!api?.submitTelemetry || !settings.feedbackTelemetryConsent) return;
+    const id = settings.installationId || '';
+    if (!INSTALLATION_ID_PATTERN.test(id)) return;
+    const day = new Date().toISOString().slice(0, 10);
+    telemetrySentRef.current = true;
+    if (settings.lastTelemetryDate === day) return;
+    void (async () => {
+      try {
+        await api.submitTelemetry({ installationId: id, eventType: 'active' });
+      } catch { /* opt-in telemetry never surfaces an error to the user */ }
+      finally {
+        updateAndPersistData((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, lastTelemetryDate: day },
+        }));
+      }
+    })();
+  }, [isLoaded, data.settings.feedbackTelemetryConsent, data.settings.installationId,
+    data.settings.lastTelemetryDate, updateAndPersistData]);
 
   const commitSpazioData = useCallback((change: SpazioDataChange) => {
     const next = { ...dataRef.current, ...change };
@@ -1460,6 +1496,27 @@ export const App: React.FC = () => {
     plannerMd.setVaultPath(settings.obsidian?.vaultPath || '');
   };
 
+  // The random installation ID is created in the main process only when the
+  // user opts in, then persisted through the same settings save path.
+  const handleEnableTelemetry = (enabled: boolean) => {
+    const toggle = ++telemetryToggleRef.current;
+    if (!enabled) {
+      handleSaveSettings({ ...dataRef.current.settings, feedbackTelemetryConsent: false });
+      return;
+    }
+    const api = window.controlAPI;
+    if (!api?.getInstallationId) return;
+    void api.getInstallationId().then((id) => {
+      if (toggle !== telemetryToggleRef.current) return;
+      if (!id || !INSTALLATION_ID_PATTERN.test(id)) return;
+      handleSaveSettings({
+        ...dataRef.current.settings,
+        feedbackTelemetryConsent: true,
+        installationId: id,
+      });
+    }).catch(() => undefined);
+  };
+
   const handleDeleteSession = (sessionId: string) => {
     updateAndPersistData((prev) => ({
       ...prev,
@@ -1771,6 +1828,8 @@ export const App: React.FC = () => {
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onBackToTasks={() => setActiveTab('tasks')}
+            onOpenFeedback={() => setFeedbackOpen(true)}
+            onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
           />
         )}
@@ -1782,11 +1841,13 @@ export const App: React.FC = () => {
 
       {preferencesSection && (
         <div className="control-preferences-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreferencesSection(null); }}>
-          <div className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label="Settings">
+          <div ref={preferencesRef} tabIndex={-1} className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label="Settings">
             <Suspense fallback={<WorkspaceLoading />}>
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
-                onBackToTasks={() => setPreferencesSection(null)} theme={theme} section={preferencesSection} />
+                onBackToTasks={() => setPreferencesSection(null)}
+                onOpenFeedback={() => setFeedbackOpen(true)} onEnableTelemetry={handleEnableTelemetry}
+                theme={theme} section={preferencesSection} />
             </Suspense>
           </div>
         </div>
@@ -1832,6 +1893,14 @@ export const App: React.FC = () => {
         onMinimizeToTray={handleMinimizeToTray}
         theme={theme}
         activeSessionName={activeSession?.modeName}
+      />
+
+      {/* Feedback composer (menu bar Help → Send Feedback, or Settings) */}
+      <FeedbackComposer
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        theme={theme}
+        installationId={data.settings.installationId}
       />
     </div>
   );

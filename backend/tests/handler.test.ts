@@ -172,6 +172,23 @@ describe('worker routing and validation', () => {
     expect(await authorized.json()).toMatchObject({ ok: true, role: 'admin' });
   });
 
+  it('binds a full-length report search as a literal case-insensitive substring', async () => {
+    const env = await envWithAdmin({ adminToken: 'token' });
+    const statement = env.DB.prepare('');
+    const bind = vi.spyOn(statement, 'bind');
+    const prepare = vi.spyOn(env.DB, 'prepare').mockReturnValue(statement);
+    const query = 'The app closes before a report with a long subject can be submitted'.padEnd(120, '%');
+    const response = await createHandler(env).fetch(request(`/v1/admin/reports?q=${encodeURIComponent(query)}`, {
+      headers: { Authorization: 'Bearer token' },
+    }), {} as ExecutionContext);
+
+    expect(response.status).toBe(200);
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining(
+      'instr(lower(subject), lower(?)) > 0 OR instr(lower(description), lower(?)) > 0',
+    ));
+    expect(bind).toHaveBeenCalledWith(query, query, 51);
+  });
+
   it('serves an attachment only through the admin API', async () => {
     const env = await envWithAdmin({
       adminToken: 'token',

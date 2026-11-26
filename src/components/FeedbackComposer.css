@@ -1,0 +1,190 @@
+/* Feedback dialog: quiet borders and the shared Control surface tokens. */
+.feedback-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, .38);
+  animation: control-fade-in 160ms ease-out both;
+}
+
+.feedback-dialog {
+  --control-border-width: 1px;
+  --control-radius-control: 10px;
+  --control-radius-panel: 16px;
+  --control-radius-pill: 999px;
+  --control-duration-normal: 180ms;
+  --control-ease-standard: cubic-bezier(.2, .8, .2, 1);
+  --control-focus-width: 2px;
+  --control-focus-offset: 2px;
+  --control-shadow-dialog: 0 24px 64px rgb(15 23 42 / 22%);
+  --control-state-selected: color-mix(in srgb, var(--control-accent) 14%, var(--control-surface));
+  width: min(560px, 100%);
+  max-height: min(90vh, 900px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--control-surface);
+  border-color: var(--control-border);
+  box-shadow: var(--control-shadow-dialog);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: control-dialog-enter 220ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+[data-theme-mode="dark"] .feedback-dialog {
+  --control-shadow-dialog: 0 24px 64px rgb(0 0 0 / 48%);
+}
+
+.feedback-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 14px;
+  border-bottom: var(--control-border-width) solid var(--control-border);
+}
+
+.feedback-title-wrap { display: flex; align-items: center; gap: 12px; }
+.feedback-title-wrap h2 { margin: 0; font-size: var(--control-text-section); font-weight: 700; letter-spacing: var(--control-tracking-heading); }
+.feedback-title-wrap p { margin: 3px 0 0; font-size: var(--control-text-caption); color: var(--control-secondary); line-height: var(--control-leading-body); }
+.feedback-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: var(--control-border-width) solid var(--control-border);
+  border-radius: var(--control-radius-control);
+  color: var(--control-accent);
+  background: var(--control-state-selected);
+}
+.feedback-close { padding: 6px; display: inline-grid; place-items: center; }
+
+.feedback-body { display: flex; flex-direction: column; gap: 16px; padding: 20px 22px 22px; overflow-y: auto; }
+.feedback-fieldset { margin: 0; padding: 0; border: 0; }
+.feedback-fieldset legend,
+.feedback-field > span:first-child {
+  display: block;
+  margin-bottom: 7px;
+  font-size: var(--control-text-label);
+  font-weight: 600;
+  color: inherit;
+}
+.feedback-field > span em { margin-left: 4px; font-style: normal; font-weight: 400; opacity: .65; }
+
+.feedback-segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 4px;
+  border: var(--control-border-width) solid var(--control-border);
+  border-radius: var(--control-radius-pill);
+  background: color-mix(in srgb, var(--control-surface) 90%, transparent);
+}
+.feedback-segmented button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: var(--control-radius-pill);
+  font-size: var(--control-text-label);
+  font-weight: 600;
+  color: var(--control-secondary);
+}
+.feedback-segmented button[aria-pressed="true"] { color: var(--control-accent); }
+.feedback-segmented button:focus-visible { outline: var(--control-focus-width) solid var(--control-accent); outline-offset: 2px; }
+.feedback-segmented-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border: var(--control-border-width) solid color-mix(in srgb, var(--control-accent) 40%, transparent);
+  border-radius: var(--control-radius-pill);
+  background: var(--control-state-selected);
+  pointer-events: none;
+  transition: transform var(--control-duration-normal) var(--control-ease-standard);
+}
+
+.feedback-field input[type="text"],
+.feedback-field input[type="email"],
+.feedback-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: var(--control-border-width) solid var(--control-border);
+  border-radius: var(--control-radius-control);
+  background: color-mix(in srgb, var(--control-surface) 88%, transparent);
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--control-text-body);
+  line-height: var(--control-leading-body);
+  resize: vertical;
+}
+.feedback-field input:focus-visible,
+.feedback-field textarea:focus-visible { outline: var(--control-focus-width) solid var(--control-accent); outline-offset: var(--control-focus-offset); }
+.feedback-field input[aria-invalid="true"],
+.feedback-field textarea[aria-invalid="true"] { border-color: #ef4444; }
+
+.feedback-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: var(--control-border-width) dashed var(--control-border);
+  border-radius: var(--control-radius-control);
+  font-size: var(--control-text-label);
+  color: var(--control-secondary);
+  cursor: pointer;
+}
+.feedback-attachment > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feedback-attachment small { flex: none; opacity: .7; }
+.feedback-attachment-choose { margin-left: auto; flex: none; color: var(--control-accent); font-weight: 600; }
+.feedback-attachment:focus-within { outline: var(--control-focus-width) solid var(--control-accent); outline-offset: 2px; }
+
+.feedback-diagnostics { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.feedback-diagnostics input { margin-top: 2px; accent-color: var(--control-accent); }
+.feedback-diagnostics strong { display: block; font-size: var(--control-text-label); }
+.feedback-diagnostics small { display: block; margin-top: 2px; font-size: var(--control-text-caption); line-height: var(--control-leading-body); color: var(--control-secondary); }
+
+.feedback-privacy {
+  padding: 12px 14px;
+  border: var(--control-border-width) solid var(--control-border);
+  border-radius: var(--control-radius-control);
+  background: color-mix(in srgb, var(--control-surface) 80%, transparent);
+  font-size: var(--control-text-caption);
+  line-height: var(--control-leading-body);
+  color: var(--control-secondary);
+}
+.feedback-privacy strong { display: block; margin-bottom: 4px; font-size: var(--control-text-label); color: inherit; }
+.feedback-privacy p { margin: 0; }
+.feedback-privacy p + p { margin-top: 6px; }
+
+.feedback-error { display: block; margin-top: 5px; font-size: var(--control-text-caption); color: #ef4444; }
+.feedback-state { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--control-radius-control); font-size: var(--control-text-label); }
+.feedback-state-error { border: var(--control-border-width) solid color-mix(in srgb, #ef4444 40%, transparent); color: #ef4444; background: color-mix(in srgb, #ef4444 8%, transparent); }
+.feedback-state-error button { margin-left: auto; flex: none; }
+.feedback-state-success { flex-direction: column; text-align: center; padding: 32px 22px; gap: 8px; color: #22c55e; }
+.feedback-state-success h3 { margin: 0; font-size: var(--control-text-section); color: inherit; }
+.feedback-state-success p { margin: 0; font-size: var(--control-text-label); color: var(--control-secondary); }
+.feedback-report-id code { font-size: var(--control-text-caption); }
+
+.feedback-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 2px; }
+.feedback-actions button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 8px 14px; }
+.feedback-spin { animation: feedback-spin 900ms linear infinite; }
+@keyframes feedback-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .feedback-backdrop, .feedback-dialog, .feedback-segmented-indicator, .feedback-spin { animation: none; transition: none; }
+}
+[data-reduced-motion="true"] .feedback-backdrop,
+[data-reduced-motion="true"] .feedback-dialog,
+[data-reduced-motion="true"] .feedback-segmented-indicator,
+[data-reduced-motion="true"] .feedback-spin { animation: none; transition: none; }

@@ -3,7 +3,7 @@ import './SettingsView.css';
 import { 
   Check, Moon, Sparkles, ArrowLeft, Download, Upload, Sun,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
-  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Palette, Plug
+  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Palette, Plug, MessageSquare
 } from 'lucide-react';
 import {
   UserSettings, ThemeId, StudyMode, ControlAppData, TaskItem, ObsidianConfig,
@@ -22,6 +22,8 @@ interface SettingsViewProps {
   onExportBackup: () => void;
   onImportBackup: (data: ControlAppData) => void;
   onBackToTasks: () => void;
+  onOpenFeedback: () => void;
+  onEnableTelemetry: (enabled: boolean) => void;
   theme: ThemeId;
   section?: 'settings' | 'appearance' | 'obsidian' | 'calendar';
 }
@@ -34,6 +36,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportBackup,
   onImportBackup,
   onBackToTasks,
+  onOpenFeedback,
+  onEnableTelemetry,
   theme,
   section = 'settings',
 }) => {
@@ -1361,6 +1365,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               window.controlAPI?.setLaunchAtLogin(enabled);
             }} className="settings-switch" />
           </label>
+        </section>
+        <section className="settings-panel liquid-glass ui-radius-panel border">
+          <h3>Feedback & privacy</h3>
+          <p>Send a report, or choose whether to share anonymous usage signals.</p>
+          <div className="settings-backup-actions">
+            <button type="button" className="task-primary-button" onClick={onOpenFeedback}>
+              <MessageSquare size={15} /> Send Feedback…
+            </button>
+          </div>
+          <label className="settings-row">
+            <span>
+              <strong>Anonymous usage telemetry</strong>
+              <small>
+                Off by default. Sends one anonymous “app opened” event per UTC day. A random install ID is generated in Control
+                and shared with that event — it is never derived from your machine.
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.feedbackTelemetryConsent === true}
+              onChange={(event) => onEnableTelemetry(event.target.checked)}
+              className="settings-switch"
+            />
+          </label>
+          <p className="settings-backup-note">
+            Telemetry never includes task names, notes, browsing history, blocked sites, or calendar contents.
+            Turning this off stops future events immediately.
+          </p>
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Backup and restore</h3>

@@ -9,6 +9,7 @@ import type {
   GoogleDisconnectResult, GoogleListCalendarsResult, GoogleSyncNowResult,
   AutoExecStatus, AutoExecStartRequest, AutoExecStartResult, AutoExecEndRequest, AutoExecEndResult,
   CompanionCommand, SessionBlockingRequest, SessionBlockingResult, BlockerHelperStatus,
+  FeedbackSubmitRequest, FeedbackSubmitResult, TelemetrySubmitRequest, TelemetrySubmitResult,
 } from '../src/types';
 
 import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../src/types/spazio';
@@ -155,6 +156,18 @@ contextBridge.exposeInMainWorld('controlAPI', {
       ipcRenderer.removeListener('control:viewIntroduction', handler);
     };
   },
+  onOpenFeedback: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('control:openFeedback', handler);
+    return () => {
+      ipcRenderer.removeListener('control:openFeedback', handler);
+    };
+  },
+  getInstallationId: (): Promise<string> => invoke('control:feedback:installationId'),
+  submitFeedback: (request: FeedbackSubmitRequest): Promise<FeedbackSubmitResult> =>
+    invoke('control:feedback:submit', request),
+  submitTelemetry: (request: TelemetrySubmitRequest): Promise<TelemetrySubmitResult> =>
+    invoke('control:telemetry:submit', request),
   onTrayAction: (callback: (action: string) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, action: string) => callback(action);
     ipcRenderer.on('control:trayAction', handler);
