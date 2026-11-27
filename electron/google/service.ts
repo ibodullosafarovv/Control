@@ -252,6 +252,15 @@ export class GoogleSyncService {
 
   private lastKnownEmail: string | undefined;
 
+  private checkOAuthClientChange(previousId: string | undefined): void {
+    if (previousId === this.clientConfig().config?.clientId || !this.isConnected()) return;
+    this.needsReauth = true;
+    const state = this.stateStore.load();
+    state.lastErrorCode = 'auth_required';
+    this.stateStore.save(state);
+    appendDiagLine(this.dataDir, 'client id changed (re-auth required)');
+  }
+
   pushStatus(): void {
     const status = this.getStatus();
     const win = this.opts.getWindow();
@@ -277,25 +286,27 @@ export class GoogleSyncService {
     });
 
     validatedHandle(GOOGLE_CHANNELS.setClientId, (clientId: string, clientSecret?: string) => {
+      if (this.connecting || this.running) {
+        return { success: false, error: 'Wait for Google sign-in or sync to finish before updating credentials.' };
+      }
       const previousId = this.clientConfig().config?.clientId;
       const res = saveClientConfig(
         String(clientId || ''),
         this.dataDir,
         typeof clientSecret === 'string' ? clientSecret : undefined
       );
-      if (res.success && previousId && previousId !== String(clientId || '').trim()) {
-        // Refresh tokens are bound to the OAuth client: a rotated ID can no
-        // longer refresh, so surface re-auth immediately instead of failing
-        // background syncs until the user notices.
-        this.needsReauth = true;
-        appendDiagLine(this.dataDir, 'client id changed (re-auth required)');
-      }
+      if (res.success) this.checkOAuthClientChange(previousId);
       this.pushStatus();
       return res;
     });
 
     validatedHandle(GOOGLE_CHANNELS.clearClientId, () => {
+      if (this.connecting || this.running) {
+        return { success: false, error: 'Wait for Google sign-in or sync to finish before updating credentials.' };
+      }
+      const previousId = this.clientConfig().config?.clientId;
       const res = clearClientConfig(this.dataDir);
+      if (res.removed) this.checkOAuthClientChange(previousId);
       appendDiagLine(this.dataDir, 'client cleared', `removed=${!!res.removed}`);
       this.pushStatus();
       return res;

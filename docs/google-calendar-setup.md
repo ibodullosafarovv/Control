@@ -1,9 +1,8 @@
 # Google Calendar Two-Way Sync — Setup & Reference
 
 Control mirrors Day Planner events with Google Calendar in both directions.
-All Google communication runs in the Electron **main process**; the renderer
-only ever receives a filtered `GoogleSyncStatus` — OAuth tokens and client
-secrets never cross the process boundary.
+All Google communication runs in the Electron **main process**. Status and
+diagnostics omit OAuth tokens and stored client secrets.
 
 ## 1. Connect your account
 
@@ -11,6 +10,11 @@ In Control, open **Settings → Google Calendar** and click **Connect Google
 Calendar**. Choose your account and approve access in your default browser,
 then return to Control. **Reconnect** opens the same browser flow when your
 authorization expires.
+
+To supply your own credentials, choose **Enter Client ID**, enter the ID
+and the matching secret if Google supplied one, and click **Save**. Use
+**Edit Client ID → Remove custom credentials** to return to the bundled
+client when one is available.
 
 ## 2. Configure Google Calendar for a desktop build
 
@@ -31,9 +35,8 @@ authorization expires.
 
 For development, runtime environment variables and an existing
 `google-oauth.json` in the app data folder take precedence over the bundled
-client. If no client is available, the app reports that Google sign-in is
-unavailable. For troubleshooting, **Copy diagnostics** includes status and
-error codes.
+client. For troubleshooting, **Copy diagnostics** includes status and error
+codes.
 
 ## 3. How sync behaves
 

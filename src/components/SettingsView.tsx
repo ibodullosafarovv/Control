@@ -155,8 +155,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const [gcalCalendars, setGcalCalendars] = useState<GoogleCalendarOption[]>([]);
+  const [gcalClient, setGcalClient] = useState<{ configured: boolean; source?: string; hasSecret?: boolean }>();
+  const [showClientForm, setShowClientForm] = useState(false);
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
   const [gcalBusy, setGcalBusy] = useState<
-    'connect' | 'sync' | 'full' | 'disconnect' | 'list' | null
+    'connect' | 'sync' | 'full' | 'disconnect' | 'list' | 'credentials' | null
   >(null);
   const [gcalFeedback, setGcalFeedback] = useState<{
     type: 'success' | 'error';
@@ -164,6 +168,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   } | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [removeRemoteOnDisconnect, setRemoveRemoteOnDisconnect] = useState(false);
+
+  React.useEffect(() => {
+    void gcalApi?.getClientState().then(setGcalClient).catch(() => undefined);
+  }, [gcalApi]);
 
   React.useEffect(() => {
     if (!gcalApi || !googleStatus.connected) {
@@ -196,6 +204,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         handleGcalFeedback('success', 'Connected. Initial sync has started.');
       } else {
         handleGcalFeedback('error', res.error || 'Could not connect to Google Calendar.');
+        if (res.code === 'not_configured' || /client_secret|invalid_client/i.test(res.error || '')) {
+          setShowClientForm(true);
+        }
       }
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
@@ -273,6 +284,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     handleUpdate({
       googleCalendar: { ...googleCalendarConfig, autoSync: enabled },
     });
+  };
+
+  const handleUpdateGcalClient = async (remove: boolean) => {
+    if (!gcalApi) return;
+    setGcalBusy('credentials');
+    try {
+      const result = await (remove
+        ? gcalApi.clearClientId()
+        : gcalApi.setClientId(clientId.trim(), clientSecret.trim() || undefined));
+      if (!result.success) {
+        handleGcalFeedback('error', result.error || 'Could not update Google Calendar credentials.');
+        return;
+      }
+      setClientId('');
+      setClientSecret('');
+      setShowClientForm(false);
+      handleGcalFeedback('success', remove ? 'Custom credentials removed.' : 'Google Calendar credentials saved.');
+      await gcalApi.getClientState().then(setGcalClient).catch(() => undefined);
+    } catch (err) {
+      handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
+    } finally {
+      setGcalBusy(null);
+    }
   };
 
   const handleCopyDiagnostics = async () => {
@@ -783,7 +817,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : !googleStatus.connected ? (
               <button
                 onClick={handleGcalConnect}
-                disabled={gcalBusy === 'connect' || googleStatus.phase === 'connecting'}
+                disabled={gcalBusy === 'connect' || gcalBusy === 'credentials' || googleStatus.phase === 'connecting'}
                 className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
@@ -891,7 +925,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                     <button
                       onClick={handleGcalConnect}
-                      disabled={gcalBusy === 'connect'}
+                      disabled={gcalBusy === 'connect' || gcalBusy === 'credentials'}
                       className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
@@ -986,6 +1020,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <p className="text-[11px] pt-2 border-t border-white/5" style={{ color: currentTheme.textSecondary }}>
               Google Calendar sync requires the desktop app. Open Control in Electron to connect.
             </p>
+          )}
+
+          {gcalApi && (
+            <div className="pt-2 border-t border-white/5 space-y-2">
+              <button
+                type="button"
+                className="control-quiet-button"
+                aria-expanded={showClientForm}
+                onClick={() => setShowClientForm(!showClientForm)}
+              >
+                {gcalClient?.source === 'config-file' ? 'Edit Client ID' : 'Enter Client ID'}
+              </button>
+              {showClientForm && (
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleUpdateGcalClient(false);
+                  }}
+                >
+                  {gcalClient?.source === 'environment' && (
+                    <p className="text-xs">This session uses credentials set by the launch environment.</p>
+                  )}
+                  <label className="block text-xs font-semibold">
+                    OAuth Client ID
+                    <input
+                      className="mt-1 block w-full px-3 py-1.5 ui-radius-control liquid-glass-input border font-mono"
+                      value={clientId}
+                      onChange={(event) => setClientId(event.target.value)}
+                      placeholder="….apps.googleusercontent.com"
+                      required
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold">
+                    Client Secret (if supplied with the Client ID)
+                    <input
+                      className="mt-1 block w-full px-3 py-1.5 ui-radius-control liquid-glass-input border font-mono"
+                      type="password"
+                      autoComplete="new-password"
+                      value={clientSecret}
+                      onChange={(event) => setClientSecret(event.target.value)}
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="submit" className="control-quiet-button" disabled={!clientId.trim() || gcalBusy !== null || googleStatus.phase === 'connecting'}>
+                      Save
+                    </button>
+                    {gcalClient?.source === 'config-file' && (
+                      <button type="button" className="control-quiet-button" onClick={() => void handleUpdateGcalClient(true)} disabled={gcalBusy !== null || googleStatus.phase === 'connecting'}>
+                        Remove custom credentials
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
           {gcalApi && (

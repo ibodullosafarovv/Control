@@ -105,6 +105,13 @@ describe('saveClientConfig', () => {
     expect('clientSecret' in readConfig(dir)).toBe(false);
   });
 
+  it('drops the previous secret when saving a different client ID without a secret', () => {
+    const dir = tmpDir();
+    saveClientConfig('old.apps.googleusercontent.com', dir, 'old-secret');
+    expect(saveClientConfig('new.apps.googleusercontent.com', dir).success).toBe(true);
+    expect(readConfig(dir)).toEqual({ clientId: 'new.apps.googleusercontent.com' });
+  });
+
   it('rejects invalid client ids without touching disk', () => {
     const dir = tmpDir();
     const res = saveClientConfig('bogus', dir, 'secret');
@@ -188,6 +195,9 @@ describe('resolveClientConfig', () => {
       source: 'bundled',
       config: { clientId: 'bundled-id.apps.googleusercontent.com', clientSecret: 'bundled-secret' },
     });
+
+    saveClientConfig('bundled-id.apps.googleusercontent.com', dir);
+    expect(resolveClientConfig({}, dir, bundledDir).config?.clientSecret).toBe('bundled-secret');
 
     saveClientConfig('previous-id.apps.googleusercontent.com', dir);
     expect(resolveClientConfig({}, dir, bundledDir)).toEqual({

@@ -44,7 +44,7 @@ export interface ClientConfigResult {
   source?: 'environment' | 'config-file' | 'bundled';
 }
 
-export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Google Calendar sign-in is unavailable in this build of Control.';
+export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Enter your Google OAuth Client ID in Settings → Google Calendar to connect.';
 
 export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -188,13 +188,14 @@ export function resolveClientConfig(
       source: 'environment',
     };
   }
+  const bundled = readConfigFile(bundledDir);
   if (fileCfg?.clientId) {
+    const bundledSecret = bundled?.clientId === fileCfg.clientId ? bundled.clientSecret : undefined;
     return {
-      config: { clientId: fileCfg.clientId, clientSecret: fileCfg.clientSecret },
+      config: { clientId: fileCfg.clientId, clientSecret: fileCfg.clientSecret ?? bundledSecret },
       source: 'config-file',
     };
   }
-  const bundled = readConfigFile(bundledDir);
   if (bundled?.clientId) {
     return {
       config: { clientId: bundled.clientId, clientSecret: bundled.clientSecret },
@@ -267,13 +268,12 @@ export function saveClientConfig(
     } catch {
       existing = {};
     }
-    existing.clientId = clientId.trim();
-    if (clientSecret !== undefined) {
-      // Web-application clients require their secret at the token endpoint;
-      // an empty value clears a previously stored one.
-      if (clientSecret.trim()) existing.clientSecret = clientSecret.trim();
+    const nextId = clientId.trim();
+    if (clientSecret !== undefined || nextId !== existing.clientId) {
+      if (clientSecret?.trim()) existing.clientSecret = clientSecret.trim();
       else delete existing.clientSecret;
     }
+    existing.clientId = nextId;
     atomicText(file, JSON.stringify(existing, null, 2));
     return { success: true };
   } catch (err) {
