@@ -18,6 +18,7 @@ import {
   AuthTokens,
   Cipher,
   ClientConfigResult,
+  GOOGLE_SIGN_IN_UNAVAILABLE,
   TokenStore,
   plainCipher,
   resolveClientConfig,
@@ -358,7 +359,9 @@ export class GoogleSyncService {
 
   async connect(): Promise<GoogleConnectResult> {
     if (this.connecting) return { success: false, code: 'connection_in_progress' };
-    if (!this.clientConfig().config) return { success: false, code: 'not_configured' };
+    if (!this.clientConfig().config) {
+      return { success: false, code: 'not_configured', error: GOOGLE_SIGN_IN_UNAVAILABLE };
+    }
     if (this.isConnected() && !this.authBroken()) return { success: false, code: 'already_connected' };
 
     this.connecting = true;

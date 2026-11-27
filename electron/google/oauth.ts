@@ -1,7 +1,7 @@
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import * as crypto from 'crypto';
-import { AuthTokens, GOOGLE_SCOPES, OAuthClientConfig } from './credentials';
+import { AuthTokens, GOOGLE_SCOPES, GOOGLE_SIGN_IN_UNAVAILABLE, OAuthClientConfig } from './credentials';
 
 /**
  * System-browser OAuth 2.0 flow for a desktop (installed) application.
@@ -172,10 +172,7 @@ export class OAuthFlow {
   private async run(): Promise<OAuthFlowResult> {
     const client = this.opts.getClientConfig();
     if (!client) {
-      throw new OAuthError(
-        'not_configured',
-        'Google OAuth client credentials are not configured. Add your Client ID in Preferences → Google Calendar.'
-      );
+      throw new OAuthError('not_configured', GOOGLE_SIGN_IN_UNAVAILABLE);
     }
 
     const fetchFn = this.opts.fetchFn ?? fetch;
@@ -200,8 +197,7 @@ export class OAuthFlow {
       authUrl.searchParams.set('scope', GOOGLE_SCOPES);
       authUrl.searchParams.set('access_type', 'offline');
       // Guarantees a refresh_token on first authorization.
-      authUrl.searchParams.set('prompt', 'consent');
-      authUrl.searchParams.set('include_granted_scopes', 'true');
+      authUrl.searchParams.set('prompt', 'select_account consent');
       authUrl.searchParams.set('state', state);
       authUrl.searchParams.set('code_challenge', codeChallenge);
       authUrl.searchParams.set('code_challenge_method', 'S256');
@@ -244,9 +240,7 @@ export class OAuthFlow {
         if (errCode === 'invalid_client') {
           throw new OAuthError(
             'auth_failed',
-            'Google rejected the OAuth client (invalid_client). ' +
-              'If your client is a Web application, paste its Client Secret in Settings → Google Calendar ' +
-              '(or switch to a Desktop-type client ID, which needs no secret).'
+            'Google rejected this build’s sign-in configuration (invalid_client).'
           );
         }
         throw new OAuthError(

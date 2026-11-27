@@ -12,7 +12,7 @@ import {
 import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { useGoogleSyncStatus } from '../services/googleSync';
-import { dataFileLabel, IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
+import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 
 interface SettingsViewProps {
   settings: UserSettings;
@@ -154,13 +154,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     defaultReminderMinutes: 10,
   };
 
-  const [gcalClient, setGcalClient] = useState<{
-    configured: boolean;
-    source?: string;
-    hasSecret?: boolean;
-  }>({
-    configured: false,
-  });
   const [gcalCalendars, setGcalCalendars] = useState<GoogleCalendarOption[]>([]);
   const [gcalBusy, setGcalBusy] = useState<
     'connect' | 'sync' | 'full' | 'disconnect' | 'list' | null
@@ -169,20 +162,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [showClientIdForm, setShowClientIdForm] = useState(false);
-  const [clientIdValue, setClientIdValue] = useState('');
-  const [clientSecretValue, setClientSecretValue] = useState('');
-  const [confirmClearClient, setConfirmClearClient] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [removeRemoteOnDisconnect, setRemoveRemoteOnDisconnect] = useState(false);
-
-  React.useEffect(() => {
-    if (!gcalApi) return;
-    gcalApi
-      .getClientState()
-      .then(setGcalClient)
-      .catch(() => undefined);
-  }, [gcalApi]);
 
   React.useEffect(() => {
     if (!gcalApi || !googleStatus.connected) {
@@ -213,23 +194,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const res = await gcalApi.connect();
       if (res.success) {
         handleGcalFeedback('success', 'Connected. Initial sync has started.');
-        const client = await gcalApi.getClientState().catch(() => null);
-        if (client) setGcalClient(client);
-        setShowClientIdForm(false);
       } else {
-        const message = res.error || res.code || 'Could not connect to Google Calendar.';
-        handleGcalFeedback('error', message);
-        // A secret problem is fixable right here: open the credentials form
-        // instead of leaving the user with a bare error toast.
-        if (/secret|invalid_client/i.test(message)) {
-          const client = await gcalApi.getClientState().catch(() => null);
-          if (client) {
-            setGcalClient(client);
-            if (!client.hasSecret) setShowClientIdForm(true);
-          } else {
-            setShowClientIdForm(true);
-          }
-        }
+        handleGcalFeedback('error', res.error || 'Could not connect to Google Calendar.');
       }
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
@@ -303,42 +269,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleSaveClientId = async () => {
-    if (!gcalApi) return;
-    const secret = clientSecretValue.trim();
-    const res = await gcalApi.setClientId(clientIdValue.trim(), secret || undefined);
-    if (res.success) {
-      const client = await gcalApi.getClientState().catch(() => null);
-      if (client) setGcalClient(client);
-      handleGcalFeedback(
-        'success',
-        secret ? 'OAuth Client ID and secret saved.' : 'OAuth Client ID saved.'
-      );
-      setShowClientIdForm(false);
-      setClientIdValue('');
-      setClientSecretValue('');
-      setConfirmClearClient(false);
-    } else {
-      handleGcalFeedback('error', res.error || 'Invalid Client ID.');
-    }
-  };
-
-  const handleClearClientId = async () => {
-    if (!gcalApi) return;
-    const res = await gcalApi.clearClientId().catch(() => ({ success: false as const, error: 'Failed to remove Client ID.' }));
-    if (res.success) {
-      const client = await gcalApi.getClientState().catch(() => null);
-      if (client) setGcalClient(client);
-      handleGcalFeedback(
-        'success',
-        res.removed ? 'OAuth Client ID and secret removed.' : 'Nothing stored — already cleared.'
-      );
-    } else {
-      handleGcalFeedback('error', res.error || 'Could not remove Client ID.');
-    }
-    setConfirmClearClient(false);
-  };
-
   const handleToggleAutoSync = (enabled: boolean) => {
     handleUpdate({
       googleCalendar: { ...googleCalendarConfig, autoSync: enabled },
@@ -362,63 +292,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
     }
   };
-
-  // OAuth Client ID + secret form, shared by the disconnected panel and the
-  // expired-authorization banner (stored values are never shown back).
-  const clientIdForm = (
-    <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2.5">
-      <label className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-        OAuth Client ID
-      </label>
-      {gcalClient.configured && (
-        <p className="text-[10px] opacity-70" style={{ color: currentTheme.textSecondary }}>
-          Re-enter your Client ID together with the secret (stored values are never shown back).
-        </p>
-      )}
-      {googleStatus.connected && (
-        <p className="text-[10px] text-amber-500">
-          Changing the Client ID signs out the current connection — you'll need to reconnect afterwards.
-        </p>
-      )}
-      <div className="flex items-center space-x-2">
-        <input
-          type="text"
-          value={clientIdValue}
-          onChange={(e) => setClientIdValue(e.target.value)}
-          placeholder="xxxxxxxx.apps.googleusercontent.com"
-          className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
-          style={{ color: currentTheme.textPrimary }}
-        />
-        <button
-          onClick={handleSaveClientId}
-          disabled={!clientIdValue.trim()}
-          className="px-3.5 py-1.5 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
-        >
-          Save
-        </button>
-      </div>
-      <label className="text-xs font-bold block pt-1" style={{ color: currentTheme.textPrimary }}>
-        Client Secret{' '}
-        <span className="font-medium opacity-60">
-          (required for Web-application clients; leave empty for Desktop clients)
-        </span>
-      </label>
-      <input
-        type="password"
-        value={clientSecretValue}
-        onChange={(e) => setClientSecretValue(e.target.value)}
-        placeholder={gcalClient.hasSecret ? '•••••••• (saved — enter a new one to replace)' : 'GOCSPX-…'}
-        autoComplete="off"
-        className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
-        style={{ color: currentTheme.textPrimary }}
-      />
-      <p className="text-[10px] opacity-70" style={{ color: currentTheme.textSecondary }}>
-        Stored locally in {dataFileLabel('google-oauth.json')} (never leaves this device).
-        A missing secret is the usual cause of “client_secret is missing” at sign-in — but
-        Desktop-type OAuth clients don't need one at all.
-      </p>
-    </div>
-  );
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1024,16 +897,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                       <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Reconnect'}</span>
                     </button>
-                    {!gcalClient.hasSecret && !showClientIdForm && (
-                      <button
-                        onClick={() => setShowClientIdForm(true)}
-                        className="px-3 py-2 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
-                      >
-                        Add Client Secret first
-                      </button>
-                    )}
                   </div>
-                  {showClientIdForm && clientIdForm}
                 </div>
               )}
 
@@ -1115,118 +979,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span>Full Resync</span>
                 </button>
               </div>
-            </div>
-          )}
-
-          {/* Not connected: explanation + OAuth client setup */}
-          {gcalApi && !googleStatus.connected && (
-            <div className="space-y-4 pt-2 border-t border-white/5">
-              <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                Events in the next 45 days sync both ways. OAuth tokens never leave this device.
-              </p>
-
-              {!gcalClient.configured && !showClientIdForm && (
-                <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2">
-                  <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
-                    <AlertCircle className="w-4 h-4" />
-                    <span>Google OAuth Client ID not configured</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    Create a <span className="font-semibold">Web application</span> OAuth client in
-                    Google Cloud Console with redirect URI
-                    <code className="font-mono"> http://127.0.0.1:*&#47;callback</code>, then paste
-                    the Client ID below. See <code className="font-mono">docs/google-calendar-setup.md</code>.
-                  </p>
-                  <button
-                    onClick={() => setShowClientIdForm(true)}
-                    className="px-3 py-1.5 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
-                  >
-                    Enter Client ID
-                  </button>
-                </div>
-              )}
-
-              {showClientIdForm && clientIdForm}
-
-              {gcalClient.configured && (
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <p className="text-[11px] flex items-center space-x-1.5 text-emerald-500">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>
-                      OAuth client ready
-                      {gcalClient.source ? ` (${gcalClient.source})` : ''}
-                      {gcalClient.hasSecret ? ' + secret' : ''} — click Connect above.
-                    </span>
-                  </p>
-                  {gcalClient.source === 'environment' ? (
-                    <span className="text-[10px] opacity-70" style={{ color: currentTheme.textSecondary }}>
-                      Managed via GOOGLE_OAUTH_CLIENT_ID — unset it and restart to use stored values.
-                    </span>
-                  ) : !showClientIdForm && !confirmClearClient ? (
-                    <div className="flex items-center space-x-1.5">
-                      <button
-                        onClick={() => setShowClientIdForm(true)}
-                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-white/10 transition-all cursor-pointer"
-                        style={{ color: currentTheme.textSecondary }}
-                      >
-                        Replace…
-                      </button>
-                      <button
-                        onClick={() => setConfirmClearClient(true)}
-                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-bold hover:bg-rose-500/15 hover:text-rose-400 transition-all cursor-pointer"
-                        style={{ color: currentTheme.textSecondary }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              )}
-
-              {confirmClearClient && (
-                <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
-                  <span className="text-xs font-bold text-rose-400">
-                    Remove the stored OAuth Client ID{gcalClient.hasSecret ? ' and secret' : ''}?
-                  </span>
-                  <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    You'll need to enter a Client ID again before connecting. This does not
-                    sign you out of an active connection.
-                  </p>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={handleClearClientId}
-                      className="px-3 py-1.5 ui-radius-control bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                    <button
-                      onClick={() => setConfirmClearClient(false)}
-                      className="px-3 py-1.5 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
-                      style={{ color: currentTheme.textSecondary }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {gcalClient.configured && !gcalClient.hasSecret && !showClientIdForm && !confirmClearClient && (
-                <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2">
-                  <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
-                    <AlertCircle className="w-4 h-4" />
-                    <span>No Client Secret stored</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    Web-application clients also need a Client Secret. Desktop clients don&apos;t.
-                  </p>
-                  <button
-                    onClick={() => setShowClientIdForm(true)}
-                    className="px-3 py-1.5 ui-radius-control bg-amber-500/20 border border-amber-500/40 text-amber-500 text-xs font-bold hover:bg-amber-500/30 transition-all cursor-pointer"
-                  >
-                    Add Client Secret
-                  </button>
-                </div>
-              )}
             </div>
           )}
 

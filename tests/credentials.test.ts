@@ -179,8 +179,25 @@ describe('resolveClientConfig', () => {
     expect(res.config?.clientSecret).toBe('file-secret');
   });
 
+  it('uses the packaged credentials for a fresh install and preserves a local override', () => {
+    const dir = tmpDir();
+    const bundledDir = tmpDir();
+    saveClientConfig('bundled-id.apps.googleusercontent.com', bundledDir, 'bundled-secret');
+
+    expect(resolveClientConfig({}, dir, bundledDir)).toEqual({
+      source: 'bundled',
+      config: { clientId: 'bundled-id.apps.googleusercontent.com', clientSecret: 'bundled-secret' },
+    });
+
+    saveClientConfig('previous-id.apps.googleusercontent.com', dir);
+    expect(resolveClientConfig({}, dir, bundledDir)).toEqual({
+      source: 'config-file',
+      config: { clientId: 'previous-id.apps.googleusercontent.com', clientSecret: undefined },
+    });
+  });
+
   it('returns null config when nothing is configured', () => {
-    const res = resolveClientConfig({}, tmpDir());
+    const res = resolveClientConfig({}, tmpDir(), tmpDir());
     expect(res.config).toBeNull();
   });
 });

@@ -9,9 +9,8 @@ import { DATA_DIR } from '../platform';
  *
  * - Access/refresh tokens are encrypted with an injected cipher (Electron
  *   safeStorage → OS credential store on macOS) before touching disk.
- * - The OAuth client (client id/secret) is developer-supplied configuration,
- *   never hardcoded. It is resolved from the environment or
- *   ~/.control-app/google-oauth.json and stays in the main process.
+ * - The OAuth client configuration is read in the main process from
+ *   environment variables, a local override, or the app bundle.
  *
  * This module deliberately has no `electron` import so it can be unit tested;
  * service.ts wires in the safeStorage-backed cipher.
@@ -42,8 +41,10 @@ export interface OAuthClientConfig {
 
 export interface ClientConfigResult {
   config: OAuthClientConfig | null;
-  source?: 'environment' | 'config-file';
+  source?: 'environment' | 'config-file' | 'bundled';
 }
+
+export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Google Calendar sign-in is unavailable in this build of Control.';
 
 export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -164,7 +165,7 @@ export class TokenStore {
 
 /**
  * Resolve developer-supplied OAuth client credentials.
- * Order: environment variables → ~/.control-app/google-oauth.json.
+ * Order: environment variables → local google-oauth.json → bundled configuration.
  *
  * The secret may live in either place independently: when the ID comes from
  * the environment but the secret was entered in Settings (or vice versa),
@@ -172,7 +173,8 @@ export class TokenStore {
  */
 export function resolveClientConfig(
   env: NodeJS.ProcessEnv = process.env,
-  configDir: string = DATA_DIR
+  configDir: string = DATA_DIR,
+  bundledDir: string = path.join(__dirname, 'bundled')
 ): ClientConfigResult {
   const fileCfg = readConfigFile(configDir);
   const envId = (env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
@@ -190,6 +192,13 @@ export function resolveClientConfig(
     return {
       config: { clientId: fileCfg.clientId, clientSecret: fileCfg.clientSecret },
       source: 'config-file',
+    };
+  }
+  const bundled = readConfigFile(bundledDir);
+  if (bundled?.clientId) {
+    return {
+      config: { clientId: bundled.clientId, clientSecret: bundled.clientSecret },
+      source: 'bundled',
     };
   }
   return { config: null };

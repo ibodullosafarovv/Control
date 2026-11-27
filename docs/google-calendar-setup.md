@@ -5,61 +5,35 @@ All Google communication runs in the Electron **main process**; the renderer
 only ever receives a filtered `GoogleSyncStatus` — OAuth tokens and client
 secrets never cross the process boundary.
 
-## 1. Create a Google OAuth client
+## 1. Connect your account
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create
-   (or pick) a project.
-2. **APIs & Services → Library**: enable **Google Calendar API**.
-3. **APIs & Services → OAuth consent screen**:
-   - User type: **External**, add yourself as a **test user**
-     (while the app is in testing mode).
-   - Scopes: `calendar.events`, `calendar.calendarlist.readonly`, `openid`, `email`
-     (Control requests exactly these — see `GOOGLE_SCOPES` in
-     `electron/google/credentials.ts`).
-4. **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
-   - Application type: **Desktop app** (recommended — needs no Client Secret).
-   - **Web application** also works, but you must then paste its **Client Secret**
-     into Control too, or sign-in fails with `client_secret is missing`.
-   - For **Web application** add an authorized redirect URI — Control uses a
-     loopback server on an ephemeral port, so any
-     `http://127.0.0.1:<port>/callback` form works; Google accepts the
-     loopback pattern for installed apps.
-5. Copy the **Client ID** (it ends with `.apps.googleusercontent.com`).
-   For a Web-application client also copy its **Client Secret**.
-   If sign-in fails with `invalid_client`, that almost always means the secret
-   is missing or wrong — re-enter both in Settings → Google Calendar.
+In Control, open **Settings → Google Calendar** and click **Connect Google
+Calendar**. Choose your account and approve access in your default browser,
+then return to Control. **Reconnect** opens the same browser flow when your
+authorization expires.
 
-## 2. Give Control the Client ID
+## 2. Configure Google Calendar for a desktop build
 
-Pick one (first match wins):
+1. Enable the **Google Calendar API** in the [Google Cloud Console](https://console.cloud.google.com/).
+2. Configure the OAuth consent screen for Control. Register
+   `calendar.events`, `calendar.calendarlist.readonly`, `openid`, and `email`.
+   Add the accounts that will connect as test users while the project is in
+   testing mode.
+3. Create an OAuth client of type **Desktop app**. Set
+   `CONTROL_GOOGLE_DESKTOP_CLIENT_ID` to its client ID and
+   `CONTROL_GOOGLE_DESKTOP_CLIENT_SECRET` to its desktop client secret if provided.
+   Set these variables in the build environment before running the normal
+   desktop packaging command. Desktop OAuth credentials are distributed
+   with the app. Keep confidential web client credentials on the server.
+4. Launch the packaged app and connect a test account. Google redirects to
+   a loopback listener on `127.0.0.1`, and Control uses PKCE (S256) and state
+   to complete sign-in.
 
-| Source | How |
-|---|---|
-| Environment | `GOOGLE_OAUTH_CLIENT_ID` (and `GOOGLE_OAUTH_CLIENT_SECRET` for Web-application clients) before launching Control |
-| Settings UI | Preferences → Google Calendar → **Enter Client ID**, plus the **Client Secret** field when your client needs one (stored in the app data folder: `~/.control-app/google-oauth.json` on macOS, `%APPDATA%\Control\google-oauth.json` on Windows) |
-
-Then click **Connect Google Calendar**. Your browser opens for consent
-(system browser, never a webview); Control listens on
-`http://127.0.0.1:<ephemeral>/callback` with PKCE (S256) + random `state`.
-
-> **Which client type?** A **Desktop** client needs only the Client ID — the
-> secret field stays empty. A **Web application** client *requires* its Client
-> Secret at sign-in (Google's rule, not Control's — no app can skip it); without
-> it you'll get `client_secret is missing` / `invalid_client`. If sign-in fails
-> that way, Control opens the credentials form automatically — just add the secret.
->
-> **Rotating the Client ID?** Tokens are bound to the OAuth client, so saving a
-> different ID signs out the current connection — hit **Reconnect** afterwards.
-> If sync ever reports "authorization expired", the same Reconnect button in
-> Settings → Google Calendar fixes it; planner data and mappings are kept.
->
-> **Secret in Settings but still failing?** If `GOOGLE_OAUTH_CLIENT_ID` is set in
-> your shell environment, it takes precedence — Control merges the Settings-file
-> secret under it, but unsetting the env var and restarting is cleaner.
->
-> **Still stuck?** Hit **Copy diagnostics** at the bottom of the Google Calendar
-> section and share the output — it contains error codes and the event log but
-> never tokens or secrets (`google-sync/diagnostics.log` inside the app data folder).
+For development, runtime environment variables and an existing
+`google-oauth.json` in the app data folder take precedence over the bundled
+client. If no client is available, the app reports that Google sign-in is
+unavailable. For troubleshooting, **Copy diagnostics** includes status and
+error codes.
 
 ## 3. How sync behaves
 
@@ -92,7 +66,7 @@ All state is local, inside the app data folder: `~/.control-app/` on macOS and
 | File | Contents |
 |---|---|
 | `google-tokens.json` | OAuth tokens, encrypted with the OS keychain when available (`insecureStorage` is reported in Settings otherwise) |
-| `google-oauth.json` | OAuth Client ID you entered in Settings |
+| `google-oauth.json` | Local OAuth client override from earlier versions or developer setup |
 | `google-sync/state.json` | Mappings, sync tokens, pending ops, counters (atomic writes) |
 | `data.json` | Your planner data (sole writer: the renderer) |
 

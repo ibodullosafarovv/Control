@@ -6,7 +6,7 @@
   "scripts": {
     "dev:vite": "vite --configLoader runner",
     "build:vite": "vite build --configLoader runner",
-    "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
+    "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json && node scripts/bundle-google-oauth.cjs",
     "build": "npm run build:vite && npm run build:electron",
     "icons": "bash scripts/build-icons.sh",
     "widgets:build": "bash macos/ControlWidgets/bundle.sh",

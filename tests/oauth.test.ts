@@ -86,7 +86,7 @@ describe('OAuthFlow', () => {
     expect(u.searchParams.get('client_id')).toBe('test-id.apps.googleusercontent.com');
     expect(u.searchParams.get('response_type')).toBe('code');
     expect(u.searchParams.get('access_type')).toBe('offline');
-    expect(u.searchParams.get('prompt')).toBe('consent');
+    expect(u.searchParams.get('prompt')).toBe('select_account consent');
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
     expect(u.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(u.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]+$/);
@@ -137,7 +137,7 @@ describe('OAuthFlow', () => {
     }
   });
 
-  it('explains invalid_client as a missing client secret', async () => {
+  it('reports invalid_client as a sign-in configuration error', async () => {
     const callback = inMemoryCallback();
     let authUrl = '';
     const flow = new OAuthFlow({
@@ -165,7 +165,7 @@ describe('OAuthFlow', () => {
     if (!outcome.ok) {
       expect(outcome.err).toBeInstanceOf(OAuthError);
       expect((outcome.err as OAuthError).code).toBe('auth_failed');
-      expect((outcome.err as Error).message).toMatch(/Client Secret/);
+      expect((outcome.err as Error).message).toMatch(/sign-in configuration \(invalid_client\)/);
     }
   });
 
