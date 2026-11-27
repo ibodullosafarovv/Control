@@ -7,7 +7,7 @@ const flag = optional(bool);
 const timestamp = shape({ date: text, dateTime: text, timeZone: text }, true);
 const person = shape({ email: text, displayName: text, self: flag, responseStatus: text }, true);
 export const eventResource = shape({
-  id: calendarId, eventType: text, status: text, etag: text, htmlLink: text, summary: text, description: text,
+  id: calendarId, eventType: text, kind: text, taskId: text, status: text, etag: text, htmlLink: text, summary: text, description: text,
   location: text, colorId: text, created: text, updated: text, start: optional(timestamp), end: optional(timestamp),
   recurrence: optional(list(str)), recurringEventId: text, originalStartTime: optional(timestamp),
   iCalUID: text, transparency: text, visibility: text, guestsCanInviteOthers: flag, locked: flag,

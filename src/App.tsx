@@ -552,13 +552,18 @@ export const App: React.FC = () => {
   }, [isLoaded, handleObsidianTasksChanged]);
 
   // Task Handlers
-  const handleAddTask = (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number): TaskItem => {
+  const handleAddTask = (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number, destination?: TaskItem['googleTask']): TaskItem => {
+    const tasksSync = googleStatus.tasks;
+    const googleTask = destination && tasksSync?.authorized && tasksSync.enabled &&
+      tasksSync.accountId === destination.accountId && tasksSync.selectedListIds.includes(destination.listId)
+      ? destination : undefined;
     const newTask: TaskItem = {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       title: title.trim(),
       completed: false,
       order: dataRef.current.tasks.length,
       modeId: modeId,
+      ...(googleTask ? { googleTask } : {}),
       ...(cycles !== undefined ? { cycles: clampCycles(cycles, 1) } : {}),
       ...(workMinutes !== undefined ? { workMinutes } : {}),
       ...(breakMinutes !== undefined ? { breakMinutes } : {}),
@@ -635,7 +640,24 @@ export const App: React.FC = () => {
       window.alert('This task changed. Review its current values before editing it again.');
       return false;
     }
-    updateAndPersistData(prev => ({ ...prev, tasks: prev.tasks.map(item => item === expected ? task : item) }));
+    updateAndPersistData(prev => {
+      if (!expected.googleTask && task.googleTask && task.source === 'calendar' && task.sourceId) {
+        const blockId = task.sourceId;
+        const block = Object.values(prev.plans).flatMap(plan => plan.blocks).find(item => item.id === blockId);
+        const plans = Object.fromEntries(Object.entries(prev.plans).map(([date, plan]) => [
+          date, plan.blocks.some(block => block.id === blockId) ? {
+            ...plan, blocks: plan.blocks.map(block => block.id === blockId ? { ...block, taskId: task.id } : block),
+          } : plan,
+        ]));
+        const native = {
+          ...task, source: 'manual' as const, sourceId: undefined,
+          scheduledDate: task.scheduledDate ?? block?.date,
+          scheduledTime: task.scheduledTime ?? block?.startTime,
+        };
+        return { ...prev, plans, tasks: prev.tasks.map(item => item === expected ? native : item) };
+      }
+      return { ...prev, tasks: prev.tasks.map(item => item === expected ? task : item) };
+    });
     syncToObsidianIfEnabled();
     return true;
   };
@@ -1453,6 +1475,7 @@ export const App: React.FC = () => {
               id: `task-cal-${b.id}`,
               title: display,
               completed: b.status === 'completed',
+              description: b.description,
               order: tasks.length,
               // A block planned without a mode becomes a task with no mode.
               modeId: b.modeId || undefined,

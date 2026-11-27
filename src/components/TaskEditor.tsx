@@ -29,7 +29,7 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
   const active = !!googleAccount && googleTasks?.enabled && googleTasks.authorized;
   const selectedLists = active ? googleTasks.lists.filter(list => googleTasks.selectedListIds.includes(list.id)) : [];
   const link = task.googleTask;
-  const canChooseList = !link && !task.spazioProjectId && task.source !== 'calendar' && selectedLists.length > 0;
+  const canChooseList = !link && !task.spazioProjectId && selectedLists.length > 0;
   const linkedAccount = link?.accountId ?? googleAccount;
   const canChooseParent = !!listId && !!linkedAccount && (
     !link || (link.accountId === googleAccount && active && selectedLists.some(list => list.id === listId))

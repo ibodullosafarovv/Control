@@ -195,14 +195,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setGcalFeedback({ type, message });
   };
 
-  const handleGcalConnect = async (includeTasks = false) => {
+  const handleGcalConnect = async (includeTasks = true) => {
     if (!gcalApi) return;
     setGcalBusy('connect');
     setGcalFeedback(null);
     try {
       const res = await gcalApi.connect(includeTasks);
       if (res.success) {
-        handleGcalFeedback('success', includeTasks ? 'Google permissions updated.' : 'Connected. Initial sync has started.');
+        handleGcalFeedback('success', googleStatus.connected ? 'Google permissions updated.' : 'Connected. Initial sync has started.');
       } else if (res.code !== 'auth_cancelled') {
         handleGcalFeedback('error', res.error || 'Could not connect to Google Calendar.');
         if (res.code === 'not_configured' || /client_secret|invalid_client/i.test(res.error || '')) {
@@ -808,7 +808,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
-                <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Connect Google Calendar'}</span>
+                <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Connect Google'}</span>
               </button>
             ) : confirmDisconnect ? (
               <div className="flex items-center space-x-2">
@@ -938,7 +938,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                   {taskSync.authorized && taskSync.enabled && (
                     <div className="space-y-1.5 pl-5">
-                      <p>Choose task lists to sync. To send a Control task to Google, choose a list when editing the task.</p>
+                      <p>Choose task lists to sync. To send a Control task to Google, choose a list when adding or editing the task.</p>
                       {taskSync.lists.map(list => (
                         <label key={list.id} className="flex items-center gap-2">
                           <input type="checkbox" checked={taskSync.selectedListIds.includes(list.id)}

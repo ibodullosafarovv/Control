@@ -173,7 +173,6 @@ export class GoogleSyncService {
       stateStore: this.stateStore,
       localData: {
         getPlans: () => this.opts.getData().plans || {},
-        getGoogleTaskIds: () => new Set(this.opts.getData().tasks.filter(task => task.googleTask).map(task => task.id)),
         apply: (mutations) => this.applyMutations(mutations),
       },
       api: this.api,
@@ -451,7 +450,7 @@ export class GoogleSyncService {
     return next;
   }
 
-  async connect(includeTasks = false): Promise<GoogleConnectResult> {
+  async connect(includeTasks = true): Promise<GoogleConnectResult> {
     if (this.connecting || this.running) return { success: false, code: 'connection_in_progress', error: 'Wait for the current Google sync to finish.' };
     if (!this.clientConfig().config) {
       return { success: false, code: 'not_configured', error: GOOGLE_SIGN_IN_UNAVAILABLE };
@@ -481,6 +480,7 @@ export class GoogleSyncService {
         throw new OAuthError('auth_failed', 'Google did not grant offline access. Reconnect and approve access to continue.');
       }
       const state = this.stateForAccount(accountId, email);
+      if (includeTasks && this.hasTasksAccess(tokens) && state.tasksEnabled === undefined) state.tasksEnabled = true;
       state.connectedAt = new Date().toISOString();
       state.userEmail = email;
       delete state.lastError;
@@ -656,8 +656,12 @@ export class GoogleSyncService {
     }
     try {
       this.taskLists = await this.api.listTaskLists();
-      if (JSON.stringify(this.taskLists) !== JSON.stringify(state.taskLists) || state.taskRetryAt) {
+      // Turning on Tasks with a single available list needs no extra setup.
+      // An explicitly cleared selection stays empty on later syncs.
+      const onlyList = state.taskListIds === undefined && this.taskLists.length === 1 ? this.taskLists[0] : undefined;
+      if (onlyList || JSON.stringify(this.taskLists) !== JSON.stringify(state.taskLists) || state.taskRetryAt) {
         state.taskLists = this.taskLists;
+        if (onlyList) state.taskListIds = [onlyList.id];
         delete state.taskRetryAt;
         this.stateStore.save(state);
       }

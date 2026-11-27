@@ -27,6 +27,26 @@ import {
 } from './mapping';
 import { pruneTombstones } from './state';
 
+function isGoogleTaskRecord(event: GoogleEventResource): boolean {
+  return event.kind === 'tasks#task' || event.eventType === 'task' ||
+    (typeof event.taskId === 'string' && !!event.taskId);
+}
+
+function hasTaskResource(block: ScheduleBlock): boolean {
+  if (!block.googleRaw) return false;
+  try {
+    const event = JSON.parse(block.googleRaw) as GoogleEventResource | null;
+    return !!event && isGoogleTaskRecord(event);
+  } catch {
+    return false;
+  }
+}
+
+function isTaskBlock(block: ScheduleBlock): boolean {
+  if (block.kind) return block.kind === 'task';
+  return block.source !== 'google' && !block.googleCalendarEventId;
+}
+
 /**
  * The two-way sync engine.
  *
@@ -197,8 +217,15 @@ export class SyncEngine {
   // ── 1. Reconcile: local blocks → pending ops ─────────────────────────────
 
   private async reconcile(state: SyncState, local: Map<string, BlockRef>, window: SyncWindow): Promise<void> {
+    const taskIds = new Set<string>();
     for (const { block, date } of local.values()) {
       const mapping = state.mappings[block.id];
+      if (isTaskBlock(block) || hasTaskResource(block)) {
+        taskIds.add(block.id);
+        if (mapping) mapping.taskBoundary = true;
+        continue;
+      }
+      if (mapping?.taskBoundary) delete mapping.taskBoundary;
       if (mapping && !mapping.date) mapping.date = date;
       const queued = state.ops.find((op) => op.localId === block.id);
       if (queued) queued.date = date;
@@ -254,9 +281,12 @@ export class SyncEngine {
       this.upsertOp(state, { kind: 'create', localId: block.id, date, hash: contentHash(block) });
     }
 
+    // Discard queued writes from builds that treated task blocks as events.
+    state.ops = state.ops.filter(op => !taskIds.has(op.localId) && !state.mappings[op.localId]?.taskBoundary);
+
     // Mappings whose local block is gone → the user deleted it locally.
     for (const mapping of Object.values(state.mappings)) {
-      if (local.has(mapping.localId)) continue;
+      if (local.has(mapping.localId) || mapping.taskBoundary) continue;
       if (!mapping.date) {
         // Old state files lack a date for links whose local copy was deleted.
         try {
@@ -717,12 +747,17 @@ export class SyncEngine {
       resynced: false,
     };
 
+    for (const { block, date } of local.values()) {
+      if (block.source === 'google' && hasTaskResource(block)) {
+        this.removeTaskProjection(state, block, date, plan);
+      }
+    }
     const { timeMin, timeMax } = window;
     const bounds = { timeMin, timeMax };
     const calendars = Array.from(
       new Set([
         state.targetCalendarId,
-        ...Object.values(state.mappings).filter((m) => window.includes(m.date)).map((m) => m.calendarId),
+        ...Object.values(state.mappings).filter((m) => !m.taskBoundary && window.includes(m.date)).map((m) => m.calendarId),
       ])
     ).filter((c) => !!c);
 
@@ -765,7 +800,7 @@ export class SyncEngine {
 
     for (const mapping of Object.values(state.mappings)) {
       const seen = fullListings.get(mapping.calendarId);
-      if (!seen || !window.includes(mapping.date) || seen.has(mapping.googleEventId) || plan.events.has(mapping.localId)) continue;
+      if (mapping.taskBoundary || !seen || !window.includes(mapping.date) || seen.has(mapping.googleEventId) || plan.events.has(mapping.localId)) continue;
 
       // A bounded listing can also omit older or rescheduled events. Check the
       // event directly before deciding that its local copy should be removed.
@@ -821,7 +856,7 @@ export class SyncEngine {
     window: SyncWindow
   ): void {
     const { calendarId, event } = tagged;
-    if (!event?.id || event.eventType === 'task') return;
+    if (!event?.id) return;
     if (state.tombstones.google[event.id]) return;
 
     const controlId = controlBlockIdOf(event);
@@ -829,6 +864,21 @@ export class SyncEngine {
     const localId = knownId || (controlId && !state.excludedCalendarBlocks?.includes(controlId) ? controlId : undefined);
     const mapping = localId ? state.mappings[localId] : undefined;
     const existing = localId ? local.get(localId) : undefined;
+    if (isGoogleTaskRecord(event)) {
+      if (existing?.block.source === 'google') this.removeTaskProjection(state, existing.block, existing.date, plan);
+      return;
+    }
+    if (existing && isTaskBlock(existing.block)) {
+      if (!mapping && controlId === existing.block.id) {
+        state.mappings[existing.block.id] = {
+          localId: existing.block.id, googleEventId: event.id, calendarId, date: existing.date,
+          contentHash: null, taskBoundary: true,
+        };
+        state.googleToLocal[event.id] = existing.block.id;
+      }
+      return;
+    }
+    if (mapping?.taskBoundary || (localId && plan.cancelledLocalIds.has(localId))) return;
     if (localId && state.tombstones.local[localId] && !local.has(localId)) return;
 
     // Remote deletion of a mapped event.
@@ -876,6 +926,14 @@ export class SyncEngine {
     if (local.has(block.id)) return;
     plan.upserts.push({ localId: block.id, date: block.date, block });
     plan.events.set(block.id, { calendarId, event });
+  }
+
+  private removeTaskProjection(state: SyncState, block: ScheduleBlock, date: string, plan: PullPlan): void {
+    if (isTaskBlock(block) || plan.cancelledLocalIds.has(block.id)) return;
+    const hash = state.mappings[block.id]?.contentHash;
+    if (hash && hash !== contentHash(block)) return;
+    plan.removals.push({ localId: block.id, date });
+    plan.cancelledLocalIds.add(block.id);
   }
 
   /**
@@ -975,12 +1033,10 @@ export class SyncEngine {
     const map = new Map<string, BlockRef>();
     const plans = this.ports.localData.getPlans();
     const excluded = new Set(state.excludedCalendarBlocks);
-    const taskIds = this.ports.localData.getGoogleTaskIds?.();
     for (const plan of Object.values(plans || {})) {
       if (!plan) continue;
       for (const block of plan.blocks || []) {
         if (!block?.id || excluded.has(block.id)) continue;
-        if (block.kind === 'task' && block.taskId && taskIds?.has(block.taskId) && !block.googleCalendarEventId && !state.mappings[block.id]) continue;
         map.set(block.id, { block, date: block.date || plan.date });
       }
     }

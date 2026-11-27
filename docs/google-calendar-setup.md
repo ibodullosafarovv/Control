@@ -4,12 +4,12 @@ Control uses one Google desktop connection for Calendar events and Google Tasks.
 
 ## Connect and choose what to sync
 
-1. Select **Connect Google** and grant Calendar permissions in the system browser.
-2. Select **Authorize Google Tasks** if you want task sync, then return to Control and enable **Sync tasks**.
-3. Select the Google task lists to sync. Control imports their tasks into **Tasks** and uses the list name to show where each task belongs. To upload a Control task, edit it and choose one of the selected lists.
+1. Select **Connect Google** to grant Calendar and Tasks permissions in one browser prompt. If you grant Calendar access and skip Tasks, Calendar sync stays available.
+2. If you already have a Calendar-only connection, select **Authorize Google Tasks** to add Tasks access to the same account.
+3. Select the Google task lists to sync. If there is only one list and you have yet to choose a list, Control selects it automatically. Control imports their tasks into **Tasks** and uses the list name to show where each task belongs. To upload a Control task, choose one of the selected lists when adding or editing it.
 4. Use **Sync Now** to check for changes immediately. Background auto-sync runs on local edits, window focus and a five-minute interval. Turning off a sync switch or deselecting a list pauses that data stream. Disconnecting retains your local data and the account's sync mappings.
 
-Scheduled tasks appear in the Planner's **Scheduled tasks** section and can start focus sessions. A date-only task shows **Date only**. Use **Time in Control** to store a local time, or schedule a focus block from the task's Planner action. The date syncs to Google, while the time and focus blocks stay in Control. Google Calendar events, including appointments returned as Calendar events, appear as events in the Planner. [Google Tasks resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) · [Google Calendar event types](https://developers.google.com/workspace/calendar/api/guides/event-types)
+Scheduled tasks appear in the Planner's **Scheduled tasks** section and can start focus sessions. A date-only task shows **Date only**. Use **Time in Control** to store a local time, or schedule a focus block from the task's Planner action. The date syncs to Google, while the time and focus blocks stay in Control. Google Calendar events, including appointments returned as Calendar events, appear as events in the Planner. Use the Tasks list picker to sync a Control Planner task. Calendar sync skips task blocks, including Google time blocks explicitly linked to a task. [Google Tasks resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) · [Google Calendar event types](https://developers.google.com/workspace/calendar/api/guides/event-types)
 
 ## Google Cloud Console setup
 
@@ -25,7 +25,7 @@ Scheduled tasks appear in the Planner's **Scheduled tasks** section and can star
 | `openid`, `email` | Identify the connected Google account to keep sync data separate across accounts, and display the connected address in Settings. |
 | `calendar.calendarlist.readonly` | Show calendar choices so the user can select the calendar for event sync. |
 | `calendar.events` | Read Google events into the Planner and propagate eligible Control event creation, changes and deletions. Calendar read-only access cannot support those writes. |
-| `tasks` | List Google task lists and read tasks only from the lists selected for sync. Create tasks the user assigns to a selected list, and update titles, notes, scheduled dates, completion status and supported parent links. Propagate explicit user deletions for linked tasks. `tasks.readonly` cannot provide those writes. Control requests the write scope when the user selects **Authorize Google Tasks**. |
+| `tasks` | List Google task lists and read tasks only from the lists selected for sync. Create tasks the user assigns to a selected list, and update titles, notes, scheduled dates, completion status and supported parent links. Propagate explicit user deletions for linked tasks. `tasks.readonly` cannot provide those writes. Control requests the write scope when the user selects **Connect Google** or upgrades a Calendar-only connection with **Authorize Google Tasks**. |
 
 ## Reliability and limits
 
@@ -48,7 +48,7 @@ Before publishing the updated integration, update the public privacy policy and 
 
 ## Verification demo checklist
 
-- Record the packaged desktop app with a dedicated test account and fake task data. Show Control's name, the consent screen in the system browser, and the user approving each requested permission. Use English in the consent screen and demo. Keep credentials, tokens and private data out of the recording.
+- Record the packaged desktop app with a dedicated test account and fake task data. Show Control's name, the consent screen in the system browser, and the user approving each requested permission. Use English in the consent screen and demo. Show the first-time flow granting both scopes in one browser prompt. Keep credentials, tokens and private data out of the recording.
 - Show a Calendar-only connection and event creation and editing on both sides. Show an event entered through a booking in the Calendar view if a test booking is available.
 - In the existing connection select **Authorize Google Tasks**, show the new consent, turn on **Sync tasks**, and choose one list while leaving another unchecked.
 - Show a Google task arriving as a native task, including notes, date-only Planner display, starting a focus session, and completion. Show a Control task assigned to a selected list and edited, completed, reopened and deleted in both directions. Demonstrate a subtask where supported.

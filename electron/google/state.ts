@@ -88,6 +88,7 @@ export function migrateState(raw: unknown): SyncState {
         calendarId: calendarId(m.calendarId) && m.calendarId ? m.calendarId : state.targetCalendarId,
         contentHash: typeof m.contentHash === 'string' ? m.contentHash : null,
       };
+      if (m.taskBoundary === true) mapping.taskBoundary = true;
       if (typeof m.etag === 'string') mapping.etag = m.etag;
       if (date(m.date)) mapping.date = m.date;
       if (typeof m.lastPushedAt === 'string') mapping.lastPushedAt = m.lastPushedAt;

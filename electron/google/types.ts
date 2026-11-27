@@ -12,6 +12,8 @@ import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskListOption,
 /** Loose shape of a Google Calendar API event resource (only known fields typed). */
 export interface GoogleEventResource {
   eventType?: string;
+  kind?: string;
+  taskId?: string;
   id: string;
   status?: string;
   etag?: string;
@@ -55,6 +57,8 @@ export interface GoogleCalendarListEntry {
 
 /** Durable local-id ↔ Google-event link. Survives restarts in the state file. */
 export interface EventMapping {
+  /** Retired Calendar link for an entry now owned by task sync. */
+  taskBoundary?: boolean;
   localId: string;
   googleEventId: string;
   calendarId: string;
@@ -201,7 +205,6 @@ export interface SyncStateStorePort {
 export interface LocalDataPort {
   /** Current day plans (source of truth for local events). */
   getPlans(): Record<string, DayPlan>;
-  getGoogleTaskIds?(): Set<string>;
   /**
    * Fold remote changes into the renderer's plans and persist them.
    * Resolves only after the renderer confirmed the save, so a sync token is

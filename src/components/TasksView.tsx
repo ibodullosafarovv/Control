@@ -28,7 +28,7 @@ interface TasksViewProps {
   sessions?: ControlSession[];
   dailyGoalMinutes?: number;
   obsidianConfig?: ObsidianConfig;
-  onAddTask: (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number) => TaskItem;
+  onAddTask: (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number, destination?: TaskItem['googleTask']) => TaskItem;
   onUpdateTask: (task: TaskItem, expected: TaskItem) => boolean;
   onDeleteTask: (taskId: string) => void;
   onReorderTasks: (reordered: TaskItem[]) => void;
@@ -90,6 +90,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const [newTitle, setNewTitle] = useState('');
+  const [destination, setDestination] = useState<TaskItem['googleTask']>();
+  const availableLists = googleTasks?.enabled && googleTasks.authorized
+    ? googleTasks.lists.filter(list => googleTasks.selectedListIds.includes(list.id))
+    : [];
+  const selectedDestination = destination?.accountId === googleTasks?.accountId ? destination : undefined;
   const [selectedModeId, setSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const editingTaskId = editingTask?.id;
@@ -141,8 +146,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    onAddTask(newTitle.trim());
+    onAddTask(newTitle.trim(), undefined, undefined, undefined, undefined, selectedDestination);
     setNewTitle('');
+    setDestination(undefined);
   };
 
   const openTaskModes = () => {
@@ -163,16 +169,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
       modalSelectedModeId,
       pendingTaskCycles,
       pendingTaskWorkMinutes,
-      pendingTaskBreakMinutes
+      pendingTaskBreakMinutes,
+      selectedDestination,
     );
     setNewTitle('');
+    setDestination(undefined);
     setPendingTaskTitle('');
     setIsModeModalOpen(false);
 
     if (action === 'start') {
       onStartControlWithTask(newTask, chosenMode);
     }
-  }, [modalSelectedModeId, modes, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskTitle, pendingTaskWorkMinutes, selectedMode]);
+  }, [modalSelectedModeId, modes, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskTitle, pendingTaskWorkMinutes, selectedDestination, selectedMode]);
 
   // Keyboard navigation inside the Mode Selection Modal
   useEffect(() => {
@@ -391,6 +399,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 disabled={!newTitle.trim()}>
                 Modes
               </button>
+              {availableLists.length > 0 && googleTasks && (
+                <select aria-label="New task destination" className="liquid-glass-input ui-radius-control max-w-40 border px-2 py-1.5 text-xs"
+                  value={selectedDestination?.listId ?? ''}
+                  onChange={event => setDestination(event.target.value ? {
+                    accountId: googleTasks.accountId, listId: event.target.value,
+                  } : undefined)}>
+                  <option value="">Control only</option>
+                  {availableLists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
+                </select>
+              )}
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
                 <Plus size={15} aria-hidden="true" />
                 Add Task

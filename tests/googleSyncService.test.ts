@@ -42,15 +42,45 @@ afterEach(() => {
 const calendarReply = () => Response.json({ items: [], nextSyncToken: 'initial-calendar-cursor' });
 
 describe('Google integration account and consent', () => {
+  it('requests both permissions on first connect and shows list choices after one grant', async () => {
+    const oauth = vi.spyOn(OAuthFlow.prototype, 'authorize')
+      .mockResolvedValue(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));
+    const http = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/users/@me/lists')) return Response.json({ items: [{ id: 'my-list', title: 'My list' }] });
+      return url.hostname === 'tasks.googleapis.com' ? Response.json({ items: [] }) : calendarReply();
+    });
+    const { service } = createService(http);
+    expect(await service.connect()).toEqual({ success: true });
+    expect(oauth.mock.calls).toEqual([[true]]);
+    expect(await service.syncNow()).toMatchObject({ success: true });
+    expect(service.getStatus()).toMatchObject({
+      calendarEnabled: true,
+      tasks: { authorized: true, enabled: true, selectedListIds: ['my-list'], lists: [{ id: 'my-list', title: 'My list' }] },
+    });
+  });
+
+  it('connects Calendar when Tasks is unchecked in the first consent prompt', async () => {
+    const oauth = vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection());
+    const { service } = createService(async () => calendarReply());
+    expect(await service.connect()).toEqual({ success: true });
+    expect(oauth.mock.calls).toEqual([[true]]);
+    expect(await service.syncNow()).toMatchObject({ success: true });
+    expect(service.getStatus()).toMatchObject({ connected: true, calendarEnabled: true, tasks: { authorized: false, enabled: false } });
+  });
+
   it('preserves Calendar tokens when the extra Tasks grant is declined; reauthorizes and persists preferences', async () => {
     const oauth = vi.spyOn(OAuthFlow.prototype, 'authorize')
       .mockResolvedValueOnce(fakeConnection())
       .mockResolvedValueOnce(fakeConnection())
       .mockResolvedValueOnce(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));
-    const http = vi.fn(async (input: RequestInfo | URL) => new URL(String(input)).hostname === 'tasks.googleapis.com'
-      ? Response.json({ items: [{ id: 'my-list', title: 'My list' }] }) : calendarReply());
+    const http = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/users/@me/lists')) return Response.json({ items: [{ id: 'my-list', title: 'My list' }] });
+      return url.hostname === 'tasks.googleapis.com' ? Response.json({ items: [] }) : calendarReply();
+    });
     const { service, restart } = createService(http);
-    expect(await service.connect()).toEqual({ success: true });
+    expect(await service.connect(false)).toEqual({ success: true });
     expect(await service.connect(true)).toMatchObject({ success: false, code: 'auth_denied' });
     expect(service.getStatus()).toMatchObject({ connected: true, calendarEnabled: true, tasks: { authorized: false } });
     expect((await service.syncNow()).success).toBe(true);
@@ -59,7 +89,7 @@ describe('Google integration account and consent', () => {
     expect(await service.connect(true)).toEqual({ success: true });
     await service.syncNow();
     expect(service.getStatus().tasks).toMatchObject({
-      authorized: true, accountId: '111', enabled: false, lists: [],
+      authorized: true, accountId: '111', enabled: true, lists: [{ id: 'my-list', title: 'My list' }],
     });
     expect(oauth.mock.calls.map(([tasks]) => tasks)).toEqual([false, true, true]);
     expect(restart().getStatus().tasks).toMatchObject({ authorized: true, accountId: '111' });
@@ -80,6 +110,19 @@ describe('Google integration account and consent', () => {
     expect(await running.syncNow()).toMatchObject({ success: false, error: expect.stringContaining('Tasks access was denied') });
     expect(running.getStatus()).toMatchObject({ connected: true, needsReauth: false, tasks: { error: expect.stringContaining('denied') } });
     expect(http.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith('/events'))).toBe(true);
+  });
+
+  it('keeps a deliberately cleared list selection empty after a restart', async () => {
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));
+    const http = vi.fn(async (input: RequestInfo | URL) => new URL(String(input)).pathname.endsWith('/users/@me/lists')
+      ? Response.json({ items: [{ id: 'a', title: 'A' }] }) : calendarReply());
+    const { service, restart, state } = createService(http);
+    await service.connect();
+    state.commit({ ...state.load(), calendarEnabled: false, taskListIds: [] });
+    const next = restart();
+    await next.syncNow();
+    expect(http.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/tasks/v1/users/@me/lists']);
+    expect(next.getStatus().tasks?.selectedListIds).toEqual([]);
   });
 
   it('runs Tasks independently of Calendar and only reads selected lists', async () => {
@@ -110,6 +153,6 @@ describe('Google integration account and consent', () => {
     await old.disconnect();
     await old.connect(true);
     expect(old.getStatus()).toMatchObject({ calendarId: 'old-calendar', tasks: { accountId: '111', enabled: true, selectedListIds: ['old-list'] } });
-    expect(oauth.mock.calls.map(([tasks]) => tasks)).toEqual([true, false, true]);
+    expect(oauth.mock.calls.map(([tasks]) => tasks)).toEqual([true, true, true]);
   });
 });

@@ -314,9 +314,7 @@ export function googleEventToBlock(event: GoogleEventResource, opts: GoogleToBlo
   const block: ScheduleBlock = {
     id: existing?.id || controlBlockIdOf(event) || `gcal-${event.id}`,
     date,
-    // Preserve an explicit local kind. Brand-new imports are calendar events
-    // (not tasks); previously pushed Control sessions carry controlModeId.
-    kind: existing?.kind ?? (privateProps.controlModeId ? 'task' : 'event'),
+    kind: existing?.kind ?? 'event',
     startTime,
     endTime,
     modeId,

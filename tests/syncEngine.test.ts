@@ -18,6 +18,7 @@ const { timeMin, timeMax } = calendarSyncWindow(NOW);
 function makeBlock(id: string, date: string, overrides: Partial<ScheduleBlock> = {}): ScheduleBlock {
   return {
     id,
+    kind: 'event',
     date,
     startTime: '09:00',
     endTime: '10:00',
@@ -213,6 +214,39 @@ describe('SyncEngine.reconcile', () => {
     expect(h.applied.flatMap(({ upserts }) => upserts).map(({ localId }) => localId)).toEqual(['gcal-next']);
     expect(h.api.deleteEvent).not.toHaveBeenCalled();
     expect(h.state.current.mappings.historical).toBeDefined();
+  });
+
+  it('keeps new and previously mirrored Planner tasks out of Calendar writes', async () => {
+    const legacy = makeBlock('legacy', TODAY, { kind: undefined });
+    const task = makeBlock('task', TODAY, { kind: 'task', googleCalendarEventId: 'old-event' });
+    const plan = makePlan(TODAY, [task, legacy]);
+    const event = timedEvent('old-event', TODAY, '14:00', '15:00', {
+      extendedProperties: { private: { controlBlockId: 'task' } },
+    });
+    const h = makeHarness({
+      plans: { [TODAY]: plan },
+      listEventsImpl: async () => ({ items: [event], nextSyncToken: 'tok-1' }),
+    });
+    expect((await h.engine.syncOnce()).success).toBe(true);
+    expect(h.api.insertEvent).not.toHaveBeenCalled();
+    expect(h.api.patchEvent).not.toHaveBeenCalled();
+    expect(h.applied).toEqual([]);
+    expect(h.state.current.mappings.task?.taskBoundary).toBe(true);
+    plan.blocks = [];
+    await h.engine.syncOnce();
+    expect(h.api.deleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('removes an already-imported task time block from Control without deleting anything in Google', async () => {
+    const remote = timedEvent('task-time', TODAY, '14:00', '15:00', { eventType: 'focusTime', taskId: 'tasks-id' });
+    const local = makeBlock('gcal-task-time', TODAY, {
+      source: 'google', googleCalendarEventId: remote.id, googleRaw: JSON.stringify(remote),
+    });
+    const h = makeHarness({ plans: { [TODAY]: makePlan(TODAY, [local]) } });
+    expect((await h.engine.syncOnce()).success).toBe(true);
+    expect(h.applied[0].removals).toEqual([{ localId: local.id, date: TODAY }]);
+    expect(h.api.deleteEvent).not.toHaveBeenCalled();
+    expect(h.api.patchEvent).not.toHaveBeenCalled();
   });
 
   it('queues a create op for a new eligible block', async () => {
@@ -456,12 +490,14 @@ describe('SyncEngine.pull', () => {
   it('imports Calendar bookings as events and ignores task resources', async () => {
     const booking = timedEvent('booking', TODAY, '12:00', '13:00', { summary: 'Booked appointment', eventType: 'default' });
     const task = timedEvent('task', TODAY, '14:00', '15:00', { eventType: 'task' });
+    const taskTimeBlock = timedEvent('task-time', TODAY, '14:00', '15:00', { eventType: 'focusTime', taskId: 'tasks-id' });
+    const focus = timedEvent('focus', TODAY, '15:00', '16:00', { eventType: 'focusTime' });
     const h = makeHarness({
       plans: {},
-      listEventsImpl: async () => ({ items: [booking, task], nextSyncToken: 'calendar-cursor' }),
+      listEventsImpl: async () => ({ items: [booking, task, taskTimeBlock, focus], nextSyncToken: 'calendar-cursor' }),
     });
-    expect((await h.engine.syncOnce()).imported).toBe(1);
-    expect(h.applied[0].upserts[0].block).toMatchObject({ kind: 'event', modeName: 'Booked appointment' });
+    expect((await h.engine.syncOnce()).imported).toBe(2);
+    expect(h.applied[0].upserts.map(entry => entry.block.modeName)).toEqual(['Booked appointment', 'Event focus']);
   });
 
   it('does not advance the cursor when the renderer rejects the apply', async () => {
