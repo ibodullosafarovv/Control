@@ -43,7 +43,7 @@ export interface OAuthCallbackListener {
   close(): void;
 }
 
-export type OAuthErrorCode = 'auth_failed' | 'auth_denied' | 'auth_timeout' | 'not_configured' | 'connection_in_progress';
+export type OAuthErrorCode = 'auth_failed' | 'auth_denied' | 'auth_timeout' | 'auth_cancelled' | 'not_configured' | 'connection_in_progress';
 
 export class OAuthError extends Error {
   constructor(
@@ -134,42 +134,60 @@ async function createLoopbackCallbackListener(expectedState: string, port = 0): 
   };
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
+function waitForCallback(promise: Promise<OAuthCallback>, timeoutMs: number, signal: AbortSignal): Promise<OAuthCallback> {
+  signal.throwIfAborted();
+  let timer: ReturnType<typeof setTimeout>;
+  let abort: () => void;
+  return new Promise<OAuthCallback>((resolve, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    timer = setTimeout(
       () => reject(new OAuthError('auth_timeout', 'Google sign-in timed out. Please try again.')),
       timeoutMs
     );
-    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+    void promise.then(resolve, reject);
+  }).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
   });
 }
 
 export class OAuthFlow {
-  private pending: Promise<OAuthFlowResult> | null = null;
+  private controller: AbortController | null = null;
 
   constructor(private readonly opts: OAuthFlowOptions) {}
 
   get inProgress(): boolean {
-    return this.pending !== null;
+    return this.controller !== null;
+  }
+
+  cancel(): void {
+    this.controller?.abort(new OAuthError('auth_cancelled', 'Google sign-in was cancelled.'));
   }
 
   /**
    * Run the full authorization flow. Rejects with OAuthError carrying a
    * user-presentable code.
    */
-  authorize(): Promise<OAuthFlowResult> {
-    if (this.pending) {
-      return Promise.reject(
-        new OAuthError('connection_in_progress', 'A Google sign-in is already in progress.')
-      );
+  async authorize(): Promise<OAuthFlowResult> {
+    if (this.controller) {
+      throw new OAuthError('connection_in_progress', 'A Google sign-in is already in progress.');
     }
-    this.pending = this.run().finally(() => {
-      this.pending = null;
-    });
-    return this.pending;
+    const controller = new AbortController();
+    this.controller = controller;
+    try {
+      const result = await this.run(controller.signal);
+      controller.signal.throwIfAborted();
+      return result;
+    } catch (err) {
+      controller.signal.throwIfAborted();
+      throw err;
+    } finally {
+      this.controller = null;
+    }
   }
 
-  private async run(): Promise<OAuthFlowResult> {
+  private async run(signal: AbortSignal): Promise<OAuthFlowResult> {
     const client = this.opts.getClientConfig();
     if (!client) {
       throw new OAuthError('not_configured', GOOGLE_SIGN_IN_UNAVAILABLE);
@@ -188,6 +206,7 @@ export class OAuthFlow {
       : createLoopbackCallbackListener(state, this.opts.port));
 
     try {
+      signal.throwIfAborted();
       const { redirectUri } = listener;
 
       const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -204,7 +223,8 @@ export class OAuthFlow {
 
       await this.opts.openUrl(authUrl.toString());
 
-      const callback = await withTimeout(listener.wait, timeoutMs);
+      const callback = await waitForCallback(listener.wait, timeoutMs, signal);
+      signal.throwIfAborted();
       if (callback.error) {
         throw new OAuthError(
           callback.error === 'access_denied' ? 'auth_denied' : 'auth_failed',
@@ -231,6 +251,7 @@ export class OAuthFlow {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
+        signal,
       });
       const json = (await res.json()) as Record<string, unknown>;
       if (!res.ok || typeof json.access_token !== 'string') {
@@ -264,7 +285,7 @@ export class OAuthFlow {
         email = emailFromIdToken(json.id_token);
       }
       if (!email) {
-        email = await this.fetchUserInfoEmail(tokens.accessToken, fetchFn).catch(() => undefined);
+        email = await this.fetchUserInfoEmail(tokens.accessToken, fetchFn, signal).catch(() => undefined);
       }
 
       return { tokens, email };
@@ -273,9 +294,10 @@ export class OAuthFlow {
     }
   }
 
-  private async fetchUserInfoEmail(accessToken: string, fetchFn: typeof fetch): Promise<string | undefined> {
+  private async fetchUserInfoEmail(accessToken: string, fetchFn: typeof fetch, signal: AbortSignal): Promise<string | undefined> {
     const res = await fetchFn('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
     });
     if (!res.ok) return undefined;
     const json = (await res.json()) as { email?: string };

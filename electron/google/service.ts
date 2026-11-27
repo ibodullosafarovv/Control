@@ -286,8 +286,8 @@ export class GoogleSyncService {
     });
 
     validatedHandle(GOOGLE_CHANNELS.setClientId, (clientId: string, clientSecret?: string) => {
-      if (this.connecting || this.running) {
-        return { success: false, error: 'Wait for Google sign-in or sync to finish before updating credentials.' };
+      if (this.running || (this.connecting && !this.oauth.inProgress)) {
+        return { success: false, error: 'Google Calendar is finishing a connection or sync. Try saving again in a moment.' };
       }
       const previousId = this.clientConfig().config?.clientId;
       const res = saveClientConfig(
@@ -295,18 +295,24 @@ export class GoogleSyncService {
         this.dataDir,
         typeof clientSecret === 'string' ? clientSecret : undefined
       );
-      if (res.success) this.checkOAuthClientChange(previousId);
+      if (res.success) {
+        this.oauth.cancel();
+        this.checkOAuthClientChange(previousId);
+      }
       this.pushStatus();
       return res;
     });
 
     validatedHandle(GOOGLE_CHANNELS.clearClientId, () => {
-      if (this.connecting || this.running) {
-        return { success: false, error: 'Wait for Google sign-in or sync to finish before updating credentials.' };
+      if (this.running || (this.connecting && !this.oauth.inProgress)) {
+        return { success: false, error: 'Google Calendar is finishing a connection or sync. Try again in a moment.' };
       }
       const previousId = this.clientConfig().config?.clientId;
       const res = clearClientConfig(this.dataDir);
-      if (res.removed) this.checkOAuthClientChange(previousId);
+      if (res.removed) {
+        this.oauth.cancel();
+        this.checkOAuthClientChange(previousId);
+      }
       appendDiagLine(this.dataDir, 'client cleared', `removed=${!!res.removed}`);
       this.pushStatus();
       return res;
@@ -415,6 +421,10 @@ export class GoogleSyncService {
       this.pushStatus();
       const code: GoogleConnectResult['code'] =
         err instanceof OAuthError ? err.code : 'auth_failed';
+      if (code === 'auth_cancelled') {
+        appendDiagLine(this.dataDir, 'connect cancelled after credentials changed');
+        return { success: false, code };
+      }
       const message = err instanceof Error ? err.message : String(err);
       appendDiagLine(this.dataDir, 'connect fail', `code=${code} error=${message}`);
       gcalLogger.warn('Google connect failed', {

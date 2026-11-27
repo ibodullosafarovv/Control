@@ -49,6 +49,31 @@ describe('OAuthFlow', () => {
     expect(flow.inProgress).toBe(false);
   });
 
+  it('cancels an attempt waiting on the browser and allows another attempt', async () => {
+    const callback = inMemoryCallback();
+    const close = vi.fn();
+    const openUrl = vi.fn();
+    const flow = new OAuthFlow({
+      getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
+      openUrl,
+      createCallbackListener: async () => ({
+        ...await callback.options.createCallbackListener(),
+        close,
+      }),
+    });
+    const first = flow.authorize();
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+    flow.cancel();
+    await expect(first).rejects.toMatchObject({ code: 'auth_cancelled' });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(flow.inProgress).toBe(false);
+
+    const second = flow.authorize();
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledTimes(2));
+    flow.cancel();
+    await expect(second).rejects.toMatchObject({ code: 'auth_cancelled' });
+  });
+
   it('completes the loopback flow with PKCE and returns tokens + email', async () => {
     const callback = inMemoryCallback();
     let authUrl = '';

@@ -587,7 +587,7 @@ export const googleSyncNowResult = shape<T.GoogleSyncNowResult>({
 export const googleConnectResult = shape<T.GoogleConnectResult>({
   success: bool,
   error: optional(str),
-  code: optional(literal('not_configured', 'already_connected', 'connection_in_progress', 'auth_failed', 'auth_denied', 'auth_timeout', 'unavailable')),
+  code: optional(literal('not_configured', 'already_connected', 'connection_in_progress', 'auth_failed', 'auth_denied', 'auth_cancelled', 'auth_timeout', 'unavailable')),
 });
 
 export const googleDisconnectResult = shape<T.GoogleDisconnectResult>({

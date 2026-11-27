@@ -464,6 +464,7 @@ export interface GoogleConnectResult {
     | 'connection_in_progress'
     | 'auth_failed'
     | 'auth_denied'
+    | 'auth_cancelled'
     | 'auth_timeout'
     | 'unavailable';
 }

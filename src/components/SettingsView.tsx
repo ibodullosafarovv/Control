@@ -159,8 +159,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showClientForm, setShowClientForm] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
+  const [savingGcalClient, setSavingGcalClient] = useState(false);
   const [gcalBusy, setGcalBusy] = useState<
-    'connect' | 'sync' | 'full' | 'disconnect' | 'list' | 'credentials' | null
+    'connect' | 'sync' | 'full' | 'disconnect' | 'list' | null
   >(null);
   const [gcalFeedback, setGcalFeedback] = useState<{
     type: 'success' | 'error';
@@ -202,7 +203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const res = await gcalApi.connect();
       if (res.success) {
         handleGcalFeedback('success', 'Connected. Initial sync has started.');
-      } else {
+      } else if (res.code !== 'auth_cancelled') {
         handleGcalFeedback('error', res.error || 'Could not connect to Google Calendar.');
         if (res.code === 'not_configured' || /client_secret|invalid_client/i.test(res.error || '')) {
           setShowClientForm(true);
@@ -288,7 +289,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleUpdateGcalClient = async (remove: boolean) => {
     if (!gcalApi) return;
-    setGcalBusy('credentials');
+    setSavingGcalClient(true);
     try {
       const result = await (remove
         ? gcalApi.clearClientId()
@@ -305,7 +306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
     } finally {
-      setGcalBusy(null);
+      setSavingGcalClient(false);
     }
   };
 
@@ -817,7 +818,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : !googleStatus.connected ? (
               <button
                 onClick={handleGcalConnect}
-                disabled={gcalBusy === 'connect' || gcalBusy === 'credentials' || googleStatus.phase === 'connecting'}
+                disabled={gcalBusy === 'connect' || savingGcalClient || googleStatus.phase === 'connecting'}
                 className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
@@ -925,7 +926,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                     <button
                       onClick={handleGcalConnect}
-                      disabled={gcalBusy === 'connect' || gcalBusy === 'credentials'}
+                      disabled={gcalBusy === 'connect' || savingGcalClient || googleStatus.phase === 'connecting'}
                       className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
@@ -1043,6 +1044,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {gcalClient?.source === 'environment' && (
                     <p className="text-xs">This session uses credentials set by the launch environment.</p>
                   )}
+                  {googleStatus.phase === 'connecting' && (
+                    <p className="text-xs">Saving ends the current sign-in attempt.</p>
+                  )}
                   <label className="block text-xs font-semibold">
                     OAuth Client ID
                     <input
@@ -1064,11 +1068,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    <button type="submit" className="control-quiet-button" disabled={!clientId.trim() || gcalBusy !== null || googleStatus.phase === 'connecting'}>
+                    <button type="submit" className="control-quiet-button" disabled={!clientId.trim() || savingGcalClient || googleStatus.syncing}>
                       Save
                     </button>
                     {gcalClient?.source === 'config-file' && (
-                      <button type="button" className="control-quiet-button" onClick={() => void handleUpdateGcalClient(true)} disabled={gcalBusy !== null || googleStatus.phase === 'connecting'}>
+                      <button type="button" className="control-quiet-button" onClick={() => void handleUpdateGcalClient(true)} disabled={savingGcalClient || googleStatus.syncing}>
                         Remove custom credentials
                       </button>
                     )}
