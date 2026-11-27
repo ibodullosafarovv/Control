@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { ControlAppData, GoogleApplyMutations, GoogleApplyResult, GoogleTaskFields, GoogleTaskLink, TaskItem } from '../../src/types';
 import { date } from '../validation';
-import { GoogleApiError } from './api';
+import { GoogleApiError, isNotFoundError } from './api';
 import type { GoogleTaskResource, GoogleTasksApi } from './tasksApi';
 
 type TaskChange = NonNullable<GoogleApplyMutations['taskChanges']>[number];
 type Deletions = NonNullable<GoogleApplyMutations['acknowledgedTaskDeletions']>;
-type TaskApi = Pick<GoogleTasksApi, 'listTasks' | 'insertTask' | 'patchTask' | 'moveTask' | 'deleteTask'>;
+type TaskApi = Pick<GoogleTasksApi, 'listTasks' | 'insertTask' | 'patchTask' | 'moveTask' | 'getTask' | 'deleteTask'>;
 
 interface TaskSyncPorts {
   api: TaskApi;
@@ -209,6 +209,7 @@ export class TaskSyncEngine {
       return seen.size;
     };
     for (const entry of deletions.sort((a, b) => depth(remoteForLink(b.localId, b.link)?.id) - depth(remoteForLink(a.localId, a.link)?.id))) {
+      if (this.ports.getData().tasks.some(item => item.id === entry.localId)) continue;
       const task = remoteForLink(entry.localId, entry.link);
       if (!task && !entry.link.remoteId && entry.link.createAttempted) {
         warning ??= 'A deleted task’s upload could not be confirmed. Control is checking for it before retrying.';
@@ -225,14 +226,27 @@ export class TaskSyncEngine {
           await this.ports.api.deleteTask(listId, task.id, task.etag);
           children.get(task.parent ?? '')?.delete(task.id);
         } catch (error) {
-          recordFailure(error);
-          continue;
+          if (!isNotFoundError(error)) {
+            recordFailure(error);
+            continue;
+          }
         }
       }
-      // Missing rows are also inconclusive for a locally requested delete.
-      if (!task) {
-        warning ??= 'A linked task is missing from its Google list. Control kept the pending deletion.';
-        continue;
+      // A missing list row alone proves nothing. Confirm an explicit delete
+      // has already landed with an ID-addressed read before acknowledging it.
+      if (!task && entry.link.remoteId) {
+        try {
+          const direct = await this.ports.api.getTask(listId, entry.link.remoteId);
+          if (!direct.deleted) {
+            warning ??= 'A linked task is missing from its Google list. Control kept the pending deletion.';
+            continue;
+          }
+        } catch (error) {
+          if (!isNotFoundError(error)) {
+            recordFailure(error);
+            continue;
+          }
+        }
       }
       await this.apply([], [entry]);
     }

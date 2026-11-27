@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ScheduleBlock, GoogleApplyMutations } from '../../src/types';
+import { ScheduleBlock, GoogleApplyMutations, GoogleTaskCalendarDeletion } from '../../src/types';
 import {
   EnginePorts,
   EventMapping,
@@ -120,12 +120,23 @@ export class SyncEngine {
     const window = calendarSyncWindow(this.ports.now());
 
     const local = this.snapshotLocal(state);
+    const taskDeletions = (this.ports.localData.getTaskCalendarDeletions?.() ?? [])
+      .filter(entry => entry.accountId === state.accountId);
     const defaultMode = this.ports.getDefaultMode();
 
     try {
+      // A legacy task deletion must go through the ownership check, even if
+      // this is the first run since upgrading from the event mirror.
+      const taskDeletionIds = new Set(taskDeletions.map(entry => entry.blockId));
+      for (const id of taskDeletionIds) {
+        if (state.mappings[id]) state.mappings[id].taskBoundary = true;
+        if (!local.has(id)) state.tombstones.local[id] = new Date(this.ports.now()).toISOString();
+      }
+      state.ops = state.ops.filter(op => !taskDeletionIds.has(op.localId));
       await this.reconcile(state, local, window);
       this.save(state);
 
+      const taskDeleteWarning = await this.deleteTaskCalendarCopies(state, taskDeletions, result);
       const push = await this.drainOps(state, local, window, result);
       if (push.removals.length > 0) {
         const ok = await this.applyToRenderer({
@@ -183,6 +194,12 @@ export class SyncEngine {
         result.error = `${pending} still pending.${failed?.lastError ? ` ${failed.lastError}` : ' Control will retry automatically.'}`;
         state.lastError = result.error;
         state.lastErrorCode = result.errorCode;
+      } else if (taskDeleteWarning) {
+        result.success = false;
+        result.errorCode = 'pending_changes';
+        result.error = taskDeleteWarning;
+        state.lastErrorCode = result.errorCode;
+        state.lastError = result.error;
       } else {
         state.lastSyncedAt = new Date(this.ports.now()).toISOString();
         delete state.lastError;
@@ -597,6 +614,65 @@ export class SyncEngine {
 
     this.recordMapping(state, block.id, event, mapping.calendarId, ref.date, contentHash(block), false);
     result.updated++;
+  }
+
+  private async deleteTaskCalendarCopies(
+    state: SyncState, deletions: GoogleTaskCalendarDeletion[], result: SyncRunResult
+  ): Promise<string | undefined> {
+    let warning: string | undefined;
+    for (const entry of deletions) {
+      const restored = () => Object.values(this.ports.localData.getPlans())
+        .some(plan => plan.blocks.some(block => block.id === entry.blockId));
+      if (restored()) {
+        warning ??= 'A Planner block was restored. Its Google Calendar deletion is paused.';
+        continue;
+      }
+      const mapping = state.mappings[entry.blockId];
+      const eventId = mapping?.googleEventId ?? entry.eventId;
+      const calendarId = mapping?.calendarId ?? entry.calendarId ?? state.targetCalendarId;
+      if (eventId && state.excludedCalendarBlocks?.includes(entry.blockId)) {
+        warning ??= 'An older task copy belongs to a different Google Calendar connection. Its deletion is paused.';
+        continue;
+      }
+
+      try {
+        if (eventId) {
+          const event = await this.ports.api.getEvent(calendarId, eventId);
+          if (event.status !== 'cancelled') {
+            if (event.extendedProperties?.private?.controlSync !== '1' ||
+                controlBlockIdOf(event) !== entry.blockId || isGoogleTaskRecord(event) || !event.etag) {
+              warning ??= 'Control could not verify an older task copy in Google Calendar. Its deletion is still pending.';
+              continue;
+            }
+            if (restored()) continue;
+            await this.ports.api.deleteEvent(calendarId, eventId, event.etag);
+            result.deleted++;
+          }
+        }
+      } catch (error) {
+        if (!isNotFoundError(error)) {
+          if (isConflictError(error)) {
+            warning ??= 'An older task copy changed in Google Calendar. Control will verify it again before deleting it.';
+            continue;
+          }
+          throw error;
+        }
+      }
+
+      // Keep the request until the renderer durably commits the acknowledgement.
+      const saved = await this.applyToRenderer({
+        requestId: this.newRequestId('task-copy-delete'),
+        upserts: [], removals: [], acknowledgedTaskCalendarDeletions: [entry],
+      });
+      if (!saved) throw new FatalSyncError('Could not save the Calendar deletion result. Control will retry.', 'apply_failed');
+      if (mapping) delete state.mappings[entry.blockId];
+      if (eventId) {
+        if (state.googleToLocal[eventId] === entry.blockId) delete state.googleToLocal[eventId];
+        state.tombstones.google[eventId] = new Date(this.ports.now()).toISOString();
+      }
+      this.save(state);
+    }
+    return warning;
   }
 
   private async executeDelete(

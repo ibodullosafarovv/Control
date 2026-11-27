@@ -105,6 +105,13 @@ export interface GoogleTaskLink {
   createAttempted?: boolean;
 }
 
+export interface GoogleTaskCalendarDeletion {
+  accountId: string;
+  blockId: string;
+  eventId?: string;
+  calendarId?: string;
+}
+
 export interface GoogleTaskDeletion {
   localId: string;
   link: GoogleTaskLink;
@@ -456,6 +463,7 @@ export type GoogleSyncPhase =
   | 'error';
 
 export interface GoogleSyncStatus {
+  calendarAccountId?: string;
   calendarEnabled?: boolean;
   tasks?: GoogleTaskSyncStatus;
   /** False when running outside Electron (no controlAPI bridge). */
@@ -534,6 +542,7 @@ export interface GoogleApplyMutations {
   requestId: string;
   taskChanges?: Array<{ localId: string; expected: TaskItem | null; task: TaskItem | null; mergeEdits?: boolean }>;
   acknowledgedTaskDeletions?: GoogleTaskDeletion[];
+  acknowledgedTaskCalendarDeletions?: GoogleTaskCalendarDeletion[];
   upserts: Array<{ localId: string; date: string; block: ScheduleBlock; expectedExisting?: boolean }>;
   removals: Array<{ localId: string; date?: string }>;
 }
@@ -763,6 +772,7 @@ export interface ControlAppData {
   sessions: ControlSession[];
   tasks: TaskItem[];
   googleTaskDeletions?: GoogleTaskDeletion[];
+  googleTaskCalendarDeletions?: GoogleTaskCalendarDeletion[];
   activeSession: ActiveSessionState | null;
   settings: UserSettings;
   plans: Record<string, DayPlan>; // keyed by YYYY-MM-DD

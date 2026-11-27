@@ -6,7 +6,7 @@ import { GoogleTasksApi, type GoogleTaskResource } from '../electron/google/task
 import { controlAppData, googleApplyMutations } from '../electron/ipcModels';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 import { applyGoogleTaskChanges, deleteTasksFromData } from '../src/services/googleTaskData';
-import type { ControlAppData, GoogleTaskFields, TaskItem } from '../src/types';
+import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../src/types';
 
 const account = '1234';
 const listId = 'list-a';
@@ -53,6 +53,7 @@ function harness(initial: TaskItem[] = []) {
       write(id, fields, get(id, etag))),
     moveTask: vi.fn(async (_list: string, id: string, parentId: string | null, etag?: string) =>
       write(id, {}, { ...get(id, etag), parent: parentId ?? undefined })),
+    getTask: vi.fn(async (_list: string, id: string) => get(id)),
     deleteTask: vi.fn(async (_list: string, id: string, etag?: string) => {
       get(id, etag);
       remote.set(id, { id, deleted: true });
@@ -107,6 +108,45 @@ describe('native Google Tasks reconciliation', () => {
     expect(h.data.googleTaskDeletions).toEqual([]);
     expect(h.data.tasks).toEqual([]);
     expect(h.api.insertTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms a queued deletion directly when Google omits its tombstone from the list', async () => {
+    const h = harness();
+    h.remote.set('vanished', { id: 'vanished', title: 'Before deletion' });
+    await h.sync();
+    h.remove();
+    h.remote.clear();
+    h.restart();
+    await h.sync();
+    expect(h.api.getTask).toHaveBeenCalledWith(listId, 'vanished');
+    expect(h.api.deleteTask).not.toHaveBeenCalled();
+    expect(h.data.googleTaskDeletions).toEqual([]);
+  });
+
+  it('removes only the Planner blocks tied to the explicitly deleted task and queues Calendar copies', () => {
+    const task = localTask({ source: 'calendar', sourceId: 'mirror', googleTask: { ...profile, remoteId: 'native' } });
+    const block = (id: string, overrides: Partial<ScheduleBlock>): ScheduleBlock => ({
+      id, date: day, kind: 'task', startTime: '09:00', endTime: '10:00', modeId: '',
+      modeName: 'Test', modeIcon: '', modeColor: '', workDuration: 60, breakDuration: 0, cycles: 1, status: 'approved', ...overrides,
+    });
+    const blocks = [
+      block('mirror', { googleCalendarEventId: 'calendar-copy' }),
+      block('cycle', { taskId: task.id }),
+      block('similar-title', {}),
+      block('actual-event', { kind: 'event', taskId: task.id }),
+    ];
+    const data = { ...structuredClone(INITIAL_APP_DATA), tasks: [task], plans: {
+      [day]: { date: day, blocks, goals: [], timeWindows: [], isApproved: false, updatedAt: '' },
+    } };
+    const next = deleteTasksFromData(data, () => true, { calendarAccountId: account });
+    expect(controlAppData(next)).toBe(true);
+    expect(next.plans[day].blocks.map(item => item.id)).toEqual(['similar-title', 'actual-event']);
+    expect(next.googleTaskCalendarDeletions).toEqual([
+      { accountId: account, blockId: 'mirror', eventId: 'calendar-copy', calendarId: undefined },
+      { accountId: account, blockId: 'cycle', eventId: undefined, calendarId: undefined },
+    ]);
+    expect(next.googleTaskDeletions).toEqual([{ localId: task.id, link: task.googleTask }]);
+    expect(deleteTasksFromData(data, () => true, { keepPlannerBlocks: true }).plans).toBe(data.plans);
   });
 
   it('imports and updates a native task without calendar blocks, then completes, reopens and deletes it', async () => {

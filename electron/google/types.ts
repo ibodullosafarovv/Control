@@ -1,4 +1,4 @@
-import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskListOption, ScheduleBlock } from '../../src/types';
+import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, GoogleTaskListOption, ScheduleBlock } from '../../src/types';
 
 /**
  * Internal types for the Google Calendar sync subsystem.
@@ -205,6 +205,7 @@ export interface SyncStateStorePort {
 export interface LocalDataPort {
   /** Current day plans (source of truth for local events). */
   getPlans(): Record<string, DayPlan>;
+  getTaskCalendarDeletions?(): GoogleTaskCalendarDeletion[];
   /**
    * Fold remote changes into the renderer's plans and persist them.
    * Resolves only after the renderer confirmed the save, so a sync token is
@@ -239,7 +240,7 @@ export interface CalendarApiPort {
     body: Partial<GoogleEventResource>,
     ifMatch?: string
   ): Promise<GoogleEventResource>;
-  deleteEvent(calendarId: string, eventId: string): Promise<void>;
+  deleteEvent(calendarId: string, eventId: string, ifMatch?: string): Promise<void>;
 }
 
 export interface SyncLogger {

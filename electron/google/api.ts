@@ -376,11 +376,11 @@ export class GoogleCalendarApi implements CalendarApiPort {
     );
   }
 
-  async deleteEvent(calendarId: string, eventId: string): Promise<void> {
+  async deleteEvent(calendarId: string, eventId: string, ifMatch?: string): Promise<void> {
     await this.request(empty,
       'DELETE',
       `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`,
-      { allowAuthRetry: false }
+      { allowAuthRetry: false, ifMatch }
     );
   }
 }

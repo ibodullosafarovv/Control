@@ -9,7 +9,7 @@ import {
   SyncOp,
   SyncState,
 } from '../electron/google/types';
-import { DayPlan, GoogleApplyMutations, GoogleApplyResult, ScheduleBlock } from '../src/types';
+import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, ScheduleBlock } from '../src/types';
 
 const NOW = localDateTime('2026-10-09', '12:00').getTime();
 const TODAY = todayLocal(NOW);
@@ -99,6 +99,7 @@ interface Harness {
 
 function makeHarness(opts: {
   plans?: Record<string, DayPlan>;
+  taskCalendarDeletions?: GoogleTaskCalendarDeletion[];
   state?: SyncState;
   listEventsImpl?: CalendarApiPort['listEvents'];
   applyImpl?: (m: GoogleApplyMutations) => Promise<GoogleApplyResult>;
@@ -146,6 +147,7 @@ function makeHarness(opts: {
     },
     localData: {
       getPlans: () => opts.plans ?? {},
+      getTaskCalendarDeletions: () => opts.taskCalendarDeletions ?? [],
       apply: async (m: GoogleApplyMutations) => {
         applied.push(m);
         return applyImpl(m);
@@ -247,6 +249,47 @@ describe('SyncEngine.reconcile', () => {
     expect(h.applied[0].removals).toEqual([{ localId: local.id, date: TODAY }]);
     expect(h.api.deleteEvent).not.toHaveBeenCalled();
     expect(h.api.patchEvent).not.toHaveBeenCalled();
+  });
+
+  it('deletes only an explicitly requested, verified legacy task copy, even outside the normal window', async () => {
+    const entry = { accountId: 'owner', blockId: 'legacy-task', eventId: 'old-copy', calendarId: 'calendar-a' };
+    const h = makeHarness({
+      state: emptyState({ accountId: 'owner' }),
+      taskCalendarDeletions: [entry, { ...entry, accountId: 'someone-else', eventId: 'foreign-copy' }],
+    });
+    h.api.getEvent.mockResolvedValue(timedEvent('old-copy', addDays(TODAY, -60), '08:00', '09:00', {
+      extendedProperties: { private: { controlBlockId: 'legacy-task', controlSync: '1' } },
+    }));
+    const result = await h.engine.syncOnce();
+    expect(h.api.getEvent.mock.calls).toEqual([['calendar-a', 'old-copy']]);
+    expect(h.api.deleteEvent.mock.calls).toEqual([['calendar-a', 'old-copy', 'etag-old-copy']]);
+    expect(h.applied[0].acknowledgedTaskCalendarDeletions).toEqual([entry]);
+    expect(result).toMatchObject({ success: true, deleted: 1 });
+  });
+
+  it('keeps an unverified Calendar deletion pending without deleting an unrelated Calendar event', async () => {
+    const h = makeHarness({
+      state: emptyState({ accountId: 'owner' }),
+      taskCalendarDeletions: [{ accountId: 'owner', blockId: 'legacy-task', eventId: 'normal-event' }],
+    });
+    h.api.getEvent.mockResolvedValue(timedEvent('normal-event', TODAY, '08:00', '09:00'));
+    expect(await h.engine.syncOnce()).toMatchObject({ success: false, errorCode: 'pending_changes' });
+    expect(h.api.deleteEvent).not.toHaveBeenCalled();
+    expect(h.applied).toEqual([]);
+  });
+
+  it('retries a Calendar deletion after an interrupted acknowledgement', async () => {
+    const entry = { accountId: 'owner', blockId: 'legacy-task', eventId: 'old-copy' };
+    const h = makeHarness({ state: emptyState({ accountId: 'owner' }), taskCalendarDeletions: [entry] });
+    h.api.getEvent.mockResolvedValueOnce(timedEvent('old-copy', TODAY, '08:00', '09:00', {
+      extendedProperties: { private: { controlBlockId: 'legacy-task', controlSync: '1' } },
+    }));
+    h.setApplyImpl(async () => ({ success: false }));
+    expect(await h.engine.syncOnce()).toMatchObject({ success: false, errorCode: 'apply_failed' });
+    h.setApplyImpl(async () => ({ success: true }));
+    expect(await h.engine.syncOnce()).toMatchObject({ success: true });
+    expect(h.api.deleteEvent).toHaveBeenCalledTimes(1);
+    expect(h.applied[1].acknowledgedTaskCalendarDeletions).toEqual([entry]);
   });
 
   it('queues a create op for a new eligible block', async () => {

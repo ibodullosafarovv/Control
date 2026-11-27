@@ -1,6 +1,19 @@
-import type { ControlAppData, GoogleApplyMutations, TaskItem } from '../types';
+import type { ControlAppData, GoogleApplyMutations, ScheduleBlock, TaskItem } from '../types';
+import { blockMirrorsTask } from './scheduleBlockKind';
 
-export function deleteTasksFromData(data: ControlAppData, remove: (task: TaskItem) => boolean): ControlAppData {
+export function queueTaskCalendarDeletions(data: ControlAppData, blocks: ScheduleBlock[], accountId?: string): ControlAppData {
+  if (!accountId || !blocks.length) return data;
+  const queued = data.googleTaskCalendarDeletions ?? [];
+  const known = new Set(queued.filter(item => item.accountId === accountId).map(item => item.blockId));
+  const additions = blocks.filter(block => blockMirrorsTask(block) && !known.has(block.id)).map(block => ({
+    accountId, blockId: block.id, eventId: block.googleCalendarEventId, calendarId: block.googleCalendarId,
+  }));
+  return additions.length ? { ...data, googleTaskCalendarDeletions: [...queued, ...additions] } : data;
+}
+
+export function deleteTasksFromData(data: ControlAppData, remove: (task: TaskItem) => boolean,
+  options: { calendarAccountId?: string; keepPlannerBlocks?: boolean } = {},
+): ControlAppData {
   const removed = data.tasks.filter(remove);
   if (!removed.length) return data;
   const removedIds = new Set(removed.map(task => task.id));
@@ -8,18 +21,32 @@ export function deleteTasksFromData(data: ControlAppData, remove: (task: TaskIte
     const link = task.googleTask;
     return link && (link.remoteId || link.createAttempted) ? [{ localId: task.id, link }] : [];
   });
-  return {
-    ...data,
+  const sourceIds = new Set(removed.flatMap(task => task.source === 'calendar' && task.sourceId ? [task.sourceId] : []));
+  const removedBlocks: ScheduleBlock[] = [];
+  let plans = data.plans;
+  for (const [day, plan] of Object.entries(options.keepPlannerBlocks ? {} : data.plans)) {
+    const blocks = plan.blocks.filter(block => {
+      if (!blockMirrorsTask(block) || (!sourceIds.has(block.id) && !removedIds.has(block.taskId ?? ''))) return true;
+      removedBlocks.push(block);
+      return false;
+    });
+    if (blocks.length === plan.blocks.length) continue;
+    if (plans === data.plans) plans = { ...plans };
+    plans[day] = { ...plan, blocks, updatedAt: new Date().toISOString() };
+  }
+  return queueTaskCalendarDeletions({
+    ...data, plans,
     tasks: data.tasks.filter(task => !removedIds.has(task.id)),
     googleTaskDeletions: deletions.length ? [...(data.googleTaskDeletions ?? []), ...deletions] : data.googleTaskDeletions,
-  };
+  }, removedBlocks, options.calendarAccountId);
 }
 
 /** Keep concurrent user edits for content changes and verify the snapshot before structural changes. */
 export function applyGoogleTaskChanges(data: ControlAppData, mutations: GoogleApplyMutations): ControlAppData | null {
   const changes = mutations.taskChanges ?? [];
   const acknowledgements = mutations.acknowledgedTaskDeletions ?? [];
-  if (!changes.length && !acknowledgements.length) return data;
+  const acknowledgedCalendar = new Set((mutations.acknowledgedTaskCalendarDeletions ?? []).map(entry => JSON.stringify(entry)));
+  if (!changes.length && !acknowledgements.length && !acknowledgedCalendar.size) return data;
   const tasks = new Map(data.tasks.map(task => [task.id, task]));
   for (const { localId, expected, task, mergeEdits } of changes) {
     const current = tasks.get(localId) ?? null;
@@ -49,6 +76,7 @@ export function applyGoogleTaskChanges(data: ControlAppData, mutations: GoogleAp
   return {
     ...data,
     tasks: [...tasks.values()],
+    googleTaskCalendarDeletions: data.googleTaskCalendarDeletions?.filter(entry => !acknowledgedCalendar.has(JSON.stringify(entry))),
     googleTaskDeletions: data.googleTaskDeletions?.filter(deletion => !acknowledged.has(JSON.stringify(deletion))),
   };
 }

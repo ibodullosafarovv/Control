@@ -122,6 +122,9 @@ const googleTaskLink = shape<T.GoogleTaskLink>({
   baseline: optional(googleTaskFields), createAttempted: optional(bool),
 });
 
+const googleTaskCalendarDeletion = shape<T.GoogleTaskCalendarDeletion>({
+  accountId: id, blockId: id, eventId: optional(calendarId), calendarId: optional(calendarId),
+});
 const googleTaskDeletion = shape<T.GoogleTaskDeletion>({ localId: id, link: googleTaskLink });
 export const googleTaskListOption = shape<T.GoogleTaskListOption>({ id: calendarId, title: str });
 
@@ -330,6 +333,7 @@ export const controlAppData = shape<T.ControlAppData>({
   sessions: list(controlSession),
   tasks: list(taskItem),
   googleTaskDeletions: optional(list(googleTaskDeletion)),
+  googleTaskCalendarDeletions: optional(list(googleTaskCalendarDeletion)),
   activeSession: nullable(activeSessionState),
   settings: userSettings,
   plans: dictionary(dayPlan, date),
@@ -433,6 +437,7 @@ export const installedAppInfo = shape<T.InstalledAppInfo>({
 export const googleSyncPhase = literal('unavailable', 'unconfigured', 'disconnected', 'connecting', 'syncing', 'idle', 'offline', 'auth_required', 'error');
 
 export const googleSyncStatus = shape<T.GoogleSyncStatus>({
+  calendarAccountId: optional(id),
   calendarEnabled: optional(bool),
   tasks: optional(shape<T.GoogleTaskSyncStatus>({
     accountId: id, authorized: bool, enabled: bool, lists: list(googleTaskListOption),
@@ -622,6 +627,7 @@ export const googleApplyMutations = shape<T.GoogleApplyMutations>({
   requestId: id,
   taskChanges: optional(list(shape({ localId: id, expected: nullable(taskItem), task: nullable(taskItem), mergeEdits: optional(bool) }), 100)),
   acknowledgedTaskDeletions: optional(list(googleTaskDeletion, 100)),
+  acknowledgedTaskCalendarDeletions: optional(list(googleTaskCalendarDeletion, 100)),
   upserts: list(shape({ localId: id, date, block: scheduleBlock, expectedExisting: optional(bool) })),
   removals: list(shape({ localId: id, date: optional(date) })),
 });

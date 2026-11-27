@@ -84,6 +84,10 @@ export class GoogleTasksApi extends GoogleCalendarApi {
     });
   }
 
+  getTask(listId: string, remoteId: string): Promise<GoogleTaskResource> {
+    return this.request(taskResource, 'GET', tasksPath(listId, remoteId), { baseUrl });
+  }
+
   async deleteTask(listId: string, remoteId: string, etag?: string): Promise<void> {
     await this.request(empty, 'DELETE', tasksPath(listId, remoteId), { baseUrl, ifMatch: etag });
   }

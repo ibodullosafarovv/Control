@@ -112,7 +112,7 @@ export function googleSyncMessage(result: GoogleSyncNowResult): string {
   if (result.updated) changes.push(`${result.updated} updated`);
   if (result.deleted) changes.push(`${result.deleted} deleted`);
   if (result.imported) changes.push(`${result.imported} imported`);
-  return changes.length ? `Sync complete — ${changes.join(', ')}.` : 'Google Calendar is up to date.';
+  return changes.length ? `Sync complete — ${changes.join(', ')}.` : 'Google sync finished.';
 }
 
 export function useGoogleSyncStatus(): GoogleSyncStatus {

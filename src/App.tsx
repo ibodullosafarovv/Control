@@ -39,7 +39,7 @@ import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkM
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
-import { applyGoogleTaskChanges, deleteTasksFromData } from './services/googleTaskData';
+import { applyGoogleTaskChanges, deleteTasksFromData, queueTaskCalendarDeletions } from './services/googleTaskData';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { INSTALLATION_ID_PATTERN } from './services/feedbackComposer';
@@ -233,6 +233,7 @@ export const App: React.FC = () => {
       if (next === dataRef.current) return;
       const previous = dataRef.current;
       const durable = next.googleTaskDeletions !== previous.googleTaskDeletions ||
+        next.googleTaskCalendarDeletions !== previous.googleTaskCalendarDeletions ||
         (next.tasks !== previous.tasks && next.tasks.some(task => task.googleTask));
       dataRef.current = next;
       setData(next);
@@ -665,8 +666,14 @@ export const App: React.FC = () => {
   const handleDeleteTask = (taskId: string) => {
     const task = dataRef.current.tasks.find(item => item.id === taskId);
     if (task?.spazioProjectId && !confirm(`Delete “${task.title}” from Control and its linked Spazio project?`)) return;
-    if (task?.googleTask && !confirm(`Delete “${task.title}” from Control and its linked Google task list?`)) return;
-    updateAndPersistData((prev) => deleteTasksFromData(prev, item => item.id === taskId));
+    if (!task) return;
+    const current = dataRef.current;
+    const next = deleteTasksFromData(current, item => item.id === taskId, { calendarAccountId: googleStatus.calendarAccountId });
+    const linked = [];
+    if (task.googleTask) linked.push('its Google Task');
+    if (next.plans !== current.plans) linked.push('its Planner blocks and any older copies Control created in Google Calendar');
+    if (linked.length && !confirm(`Delete “${task.title}” and ${linked.join(' and ')}?`)) return;
+    updateAndPersistData(next);
     syncToObsidianIfEnabled();
   };
 
@@ -689,7 +696,7 @@ export const App: React.FC = () => {
     if (linkedCount && !confirm(`Clear all completed tasks, including ${linkedCount} linked to Spazio?`)) return;
     const googleCount = dataRef.current.tasks.filter(task => task.completed && task.googleTask).length;
     if (googleCount && !confirm(`Clear all completed tasks, including ${googleCount} linked to Google Tasks?`)) return;
-    updateAndPersistData((prev) => deleteTasksFromData(prev, task => task.completed));
+    updateAndPersistData((prev) => deleteTasksFromData(prev, task => task.completed, { keepPlannerBlocks: true }));
     syncToObsidianIfEnabled();
   };
 
@@ -1381,7 +1388,7 @@ export const App: React.FC = () => {
     updateAndPersistData((prev) => ({ ...prev, notes, noteFolders }));
   };
 
-  const handleSavePlan = (date: string, plan: DayPlan) => {
+  const handleSavePlan = (date: string, plan: DayPlan, deletedTaskBlock?: ScheduleBlock) => {
     // Mirror planner blocks to tasks so events appear in the Tasks view.
     // Functional update: rapid successive saves (drag + modal + template)
     // must never operate on a stale task list and duplicate mirrors.
@@ -1530,7 +1537,7 @@ export const App: React.FC = () => {
         tasks,
       };
       syncToObsidianIfEnabled(tasks);
-      return updated;
+      return deletedTaskBlock ? queueTaskCalendarDeletions(updated, [deletedTaskBlock], googleStatus.calendarAccountId) : updated;
     });
   };
 

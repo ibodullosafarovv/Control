@@ -173,6 +173,7 @@ export class GoogleSyncService {
       stateStore: this.stateStore,
       localData: {
         getPlans: () => this.opts.getData().plans || {},
+        getTaskCalendarDeletions: () => this.opts.getData().googleTaskCalendarDeletions ?? [],
         apply: (mutations) => this.applyMutations(mutations),
       },
       api: this.api,
@@ -251,13 +252,16 @@ export class GoogleSyncService {
       needsReauth: this.needsReauth,
       phase,
       syncing: this.running,
-      pendingOps: state.ops.filter((op) => window.includes(op.date)).length,
+      pendingOps: state.ops.filter((op) => window.includes(op.date)).length +
+        (this.opts.getData().googleTaskDeletions ?? []).filter(item => item.link.accountId === state.accountId).length +
+        (this.opts.getData().googleTaskCalendarDeletions ?? []).filter(item => item.accountId === state.accountId).length,
       conflictCount: state.counters.conflicts,
       insecureStorage: tokens ? !this.tokenStore.usesSecureStorage : false,
       importedCount: state.counters.imported,
       pushedCount: state.counters.pushed,
     };
     if (cfg.source) status.configSource = cfg.source;
+    if (state.accountId) status.calendarAccountId = state.accountId;
     if (connected) {
       status.userEmail = state.userEmail;
       status.calendarId = state.targetCalendarId;
@@ -364,6 +368,7 @@ export class GoogleSyncService {
     validatedHandle(GOOGLE_CHANNELS.getDiagnostics, () => {
       const cfg = this.clientConfig();
       const status = this.getStatus();
+      delete status.calendarAccountId;
       delete status.tasks; // Task list names and identifiers are unnecessary in copied diagnostics.
       return {
         generatedAt: new Date().toISOString(),
@@ -633,8 +638,15 @@ export class GoogleSyncService {
       this.offline = result.errorCode === 'offline';
       if (result.success) this.offline = false;
       if (!this.authBroken() && this.hasTasksAccess(this.tokenStore.load())) await this.syncTasks(state);
-      if (result.success && state.tasksEnabled && this.taskError) {
+      if (!result.success) return result;
+      const data = this.opts.getData();
+      const pendingTaskDeletion = (data.googleTaskDeletions ?? []).some(item => item.link.accountId === state.accountId);
+      if (pendingTaskDeletion) this.taskError ??= 'Google Tasks deletions are pending. Check Tasks access and the selected task lists.';
+      if (this.taskError && (state.tasksEnabled || pendingTaskDeletion)) {
         return { ...result, success: false, error: this.taskError, errorCode: this.offline ? 'offline' : undefined };
+      }
+      if ((data.googleTaskCalendarDeletions ?? []).some(item => item.accountId === state.accountId)) {
+        return { ...result, success: false, error: 'A task copy deletion is pending in Google Calendar. Check that Calendar sync is enabled.' };
       }
       return result;
     } finally {

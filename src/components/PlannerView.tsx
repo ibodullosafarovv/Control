@@ -55,7 +55,7 @@ interface PlannerViewProps {
   tasks?: TaskItem[];
   onOpenTask?: (task: TaskItem) => void;
   onStartTask?: (task: TaskItem) => void;
-  onSavePlan: (date: string, plan: DayPlan) => void;
+  onSavePlan: (date: string, plan: DayPlan, deletedTaskBlock?: ScheduleBlock) => void;
   onOpenCalendarSettings: () => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
   theme: ThemeId;
@@ -913,7 +913,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
     const updated = targetDateBlocks.filter((b) => b.id !== block.id);
-    persistBlocksForDate(targetDate, updated);
+    persistBlocksForDate(targetDate, updated, kind === 'task' ? block : undefined);
     if (editingBlockId === block.id) setIsEditModalOpen(false);
   };
 

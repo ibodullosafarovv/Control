@@ -6,6 +6,7 @@ import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../electron/google/credential
 import { OAuthFlow } from '../electron/google/oauth';
 import { GoogleSyncService } from '../electron/google/service';
 import { SyncStateStore } from '../electron/google/state';
+import type { ControlAppData } from '../src/types';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 
 vi.mock('electron', () => ({
@@ -25,10 +26,10 @@ function fakeConnection(scope = GOOGLE_SCOPES, accountId = '111') {
   };
 }
 
-function createService(fetchFn: typeof fetch) {
+function createService(fetchFn: typeof fetch, data: ControlAppData = INITIAL_APP_DATA) {
   const path = mkdtempSync(join(tmpdir(), 'control-google-sync-test-'));
   tempDirs.push(path);
-  const settings = { getWindow: () => null, getData: () => structuredClone(INITIAL_APP_DATA),
+  const settings = { getWindow: () => null, getData: () => structuredClone(data),
     dataDir: path, env: { GOOGLE_OAUTH_CLIENT_ID: 'test.apps.googleusercontent.com' }, fetchFn };
   const restart = () => new GoogleSyncService(settings);
   return { service: restart(), restart, state: new SyncStateStore(join(path, 'google-sync', 'state.json')) };
@@ -123,6 +124,19 @@ describe('Google integration account and consent', () => {
     await next.syncNow();
     expect(http.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/tasks/v1/users/@me/lists']);
     expect(next.getStatus().tasks?.selectedListIds).toEqual([]);
+  });
+
+  it('reports pending native deletions when the task list is deselected', async () => {
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));
+    const { service, state, restart } = createService(async () => Response.json({ items: [{ id: 'a', title: 'A' }] }), {
+      ...INITIAL_APP_DATA,
+      googleTaskDeletions: [{ localId: 'task', link: { accountId: '111', listId: 'a', remoteId: 'remote' } }],
+    });
+    await service.connect();
+    state.commit({ ...state.load(), calendarEnabled: false, taskListIds: [] });
+    const running = restart();
+    expect(running.getStatus().pendingOps).toBe(1);
+    expect(await running.syncNow()).toMatchObject({ success: false, error: expect.stringContaining('deletions are pending') });
   });
 
   it('runs Tasks independently of Calendar and only reads selected lists', async () => {

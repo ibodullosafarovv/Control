@@ -5,7 +5,7 @@ import { buildPlanWithBlocks } from './planBlocks';
 interface PlannerBlocksOptions {
   plans: Record<string, DayPlan>;
   selectedDate: string;
-  onSavePlan: (date: string, plan: DayPlan) => void;
+  onSavePlan: (date: string, plan: DayPlan, deletedTaskBlock?: ScheduleBlock) => void;
 }
 
 /** Owns the visible day's draft blocks and the plan save boundary. */
@@ -16,7 +16,7 @@ export function usePlannerBlocks({ plans, selectedDate, onSavePlan }: PlannerBlo
     setBlocks(plans[selectedDate]?.blocks || []);
   }, [selectedDate, plans]);
 
-  const persistBlocksForDate = (date: string, updatedBlocks: ScheduleBlock[]) => {
+  const persistBlocksForDate = (date: string, updatedBlocks: ScheduleBlock[], deletedTaskBlock?: ScheduleBlock) => {
     const plan = buildPlanWithBlocks(
       date,
       updatedBlocks,
@@ -25,7 +25,7 @@ export function usePlannerBlocks({ plans, selectedDate, onSavePlan }: PlannerBlo
       new Date().toISOString(),
     );
     if (date === selectedDate) setBlocks(plan.blocks);
-    onSavePlan(date, plan);
+    onSavePlan(date, plan, deletedTaskBlock);
   };
 
   return { blocks, persistBlocksForDate };
