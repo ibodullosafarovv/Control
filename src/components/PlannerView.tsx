@@ -168,6 +168,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Sidebar visibility toggle
   const sidebarRef = useRef<HTMLElement>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+  const sidebarCloseTimeout = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(sidebarCloseTimeout.current), []);
+
+  const openSidebar = () => {
+    window.clearTimeout(sidebarCloseTimeout.current);
+    setIsSidebarOpen(true);
+  };
+
+  const scheduleSidebarClose = () => {
+    window.clearTimeout(sidebarCloseTimeout.current);
+    // Give the pointer time to cross the gap between the button and panel.
+    sidebarCloseTimeout.current = window.setTimeout(() => setIsSidebarOpen(false), 150);
+  };
 
   // Tick the clock for the Apple red current-time marker. Also refresh
   // immediately on focus/wake so the marker and "today" snap back to reality
@@ -1212,7 +1226,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
           className="absolute left-0 top-0 bottom-0 w-3 z-30"
-          onMouseEnter={() => setIsSidebarOpen(true)}
+          onMouseEnter={openSidebar}
+          onMouseLeave={scheduleSidebarClose}
           aria-hidden="true"
         />
         <button
@@ -1222,13 +1237,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           aria-controls="planner-sidebar"
           aria-expanded={isSidebarOpen}
           title="Planner tools"
-          onMouseEnter={() => setIsSidebarOpen(true)}
-          onFocus={() => setIsSidebarOpen(true)}
+          onMouseEnter={openSidebar}
+          onMouseLeave={scheduleSidebarClose}
+          onFocus={openSidebar}
           onBlur={(event) => {
             if (!event.relatedTarget?.closest('#planner-sidebar')) setIsSidebarOpen(false);
           }}
           onClick={(event) => {
-            setIsSidebarOpen(true);
+            openSidebar();
             if (event.detail === 0) requestAnimationFrame(() => sidebarRef.current?.focus());
           }}
           className="absolute left-3 top-2 z-40 flex items-center gap-1.5 rounded-full liquid-glass-card border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg transition-all hover:brightness-110 active:scale-95 cursor-pointer"
@@ -1322,7 +1338,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             ref={sidebarRef}
             tabIndex={-1}
             aria-label="Planner tools"
-            onMouseLeave={() => setIsSidebarOpen(false)}
+            onMouseEnter={openSidebar}
+            onMouseLeave={scheduleSidebarClose}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget?.id !== 'planner-tools-button') {
                 setIsSidebarOpen(false);
