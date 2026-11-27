@@ -501,7 +501,6 @@ export interface GoogleApplyResult {
 export interface GoogleDisconnectResult {
   success: boolean;
   error?: string;
-  removedRemote?: number;
 }
 
 export type ObsidianSyncFormat = 'individual' | 'consolidated' | 'both';
@@ -1039,7 +1038,7 @@ declare global {
           log: string;
         }>;
         connect: () => Promise<GoogleConnectResult>;
-        disconnect: (options?: { removeSyncedEvents?: boolean }) => Promise<GoogleDisconnectResult>;
+        disconnect: () => Promise<GoogleDisconnectResult>;
         listCalendars: () => Promise<GoogleListCalendarsResult>;
         selectCalendar: (calendarId: string) => Promise<{ success: boolean; error?: string }>;
         syncNow: (options?: { full?: boolean }) => Promise<GoogleSyncNowResult>;

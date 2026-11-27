@@ -82,6 +82,7 @@ interface Harness {
   state: { current: SyncState };
   api: CalendarApiPort & {
     listEvents: ReturnType<typeof vi.fn>;
+    getEvent: ReturnType<typeof vi.fn<CalendarApiPort['getEvent']>>;
     insertEvent: ReturnType<typeof vi.fn>;
     patchEvent: ReturnType<typeof vi.fn>;
     deleteEvent: ReturnType<typeof vi.fn>;
@@ -110,7 +111,7 @@ function makeHarness(opts: {
   const api = {
     listCalendars: vi.fn(async () => []),
     getUserEmail: vi.fn(async () => 'user@example.com'),
-    getEvent: vi.fn(async () => {
+    getEvent: vi.fn<CalendarApiPort['getEvent']>(async () => {
       throw new GoogleApiError('missing', 404, 'not_found');
     }),
     findEventByControlBlockId: vi.fn(async () => null),
@@ -274,7 +275,7 @@ describe('SyncEngine.reconcile', () => {
       state: emptyState({ ops: [op] }),
     });
     const res = await h.engine.syncOnce();
-    expect(res.success).toBe(true);
+    expect(res).toMatchObject({ success: false, error: '1 change is still pending. Control will retry automatically.' });
     expect(h.api.insertEvent).not.toHaveBeenCalled();
     expect(h.state.current.ops).toHaveLength(1);
   });
@@ -301,7 +302,7 @@ describe('SyncEngine.create idempotency', () => {
     const h = makeHarness({ plans: { [TODAY]: makePlan(TODAY, [block]) } });
     h.api.insertEvent.mockRejectedValueOnce(new GoogleApiError('duplicate', 409, 'permanent'));
     const first = await h.engine.syncOnce();
-    expect(first.success).toBe(true);
+    expect(first.success).toBe(false);
     expect(h.state.current.ops).toHaveLength(1);
     expect(h.state.current.ops[0].uncertain).toBe(true);
     expect(h.state.current.ops[0].permanent).toBeFalsy();
@@ -492,7 +493,7 @@ describe('SyncEngine.pull', () => {
     // rename must NOT overwrite the local edit (local wins while pending).
     h.api.patchEvent.mockRejectedValue(new GoogleApiError('flaky', 500, 'transient'));
     const res = await h.engine.syncOnce();
-    expect(res.success).toBe(true);
+    expect(res.success).toBe(false);
     expect(h.state.current.ops).toHaveLength(1);
     expect(h.applied).toHaveLength(0);
     expect(h.state.current.cursors.primary?.syncToken).toBe('tok-b');
@@ -555,7 +556,7 @@ describe('SyncEngine.pull', () => {
     expect(h.applied).toHaveLength(0);
   });
 
-  it('force-full drops cursors before pulling', async () => {
+  it('force-full requests a fresh listing in place of the previous cursor', async () => {
     const seen: string[] = [];
     const state = emptyState({ cursors: { primary: { syncToken: 'old' } } });
     const h = makeHarness({
@@ -570,6 +571,57 @@ describe('SyncEngine.pull', () => {
     expect(res.success).toBe(true);
     expect(seen).toEqual(['(full)']);
     expect(h.state.current.cursors.primary?.syncToken).toBe('tok-new');
+  });
+
+  it.each([true, false])('verifies missing links after a full pull (manual: %s)', async (manual) => {
+    const deleted = makeBlock('deleted', TODAY);
+    const oldDate = addDays(TODAY, -90);
+    const remote = timedEvent('g-old', oldDate, '09:00', '10:00');
+    const older = makeBlock('older', oldDate);
+    const h = makeHarness({
+      plans: { [TODAY]: makePlan(TODAY, [deleted]), [oldDate]: makePlan(oldDate, [older]) },
+      state: emptyState({
+        cursors: { primary: { syncToken: 'previous' } },
+        mappings: {
+          deleted: { localId: deleted.id, googleEventId: 'g-deleted', calendarId: 'primary', contentHash: contentHash(deleted) },
+          older: { localId: older.id, googleEventId: remote.id, calendarId: 'primary', contentHash: contentHash(older) },
+        },
+        googleToLocal: { 'g-deleted': deleted.id, [remote.id]: older.id },
+      }),
+      listEventsImpl: async (_calendar, { syncToken }) => {
+        if (syncToken) throw new GoogleApiError('expired', 410, 'gone');
+        return { items: [], nextSyncToken: 'fresh' };
+      },
+    });
+    h.api.getEvent.mockImplementation(async (_calendar, eventId) => {
+      if (eventId === remote.id) return remote;
+      throw new GoogleApiError('missing', 404, 'not_found');
+    });
+
+    h.setApplyImpl(async () => ({ success: false }));
+    expect(await h.engine.syncOnce({ full: manual })).toMatchObject({ success: false, errorCode: 'apply_failed' });
+    expect(h.state.current.cursors.primary.syncToken).toBe('previous');
+    expect(h.state.current.mappings.deleted).toBeDefined();
+
+    h.setApplyImpl(async () => ({ success: true }));
+    expect(await h.engine.syncOnce({ full: manual })).toMatchObject({ success: true });
+    expect(h.applied.at(-1)?.removals).toEqual([{ localId: deleted.id, date: TODAY }]);
+    expect(h.state.current.mappings.deleted).toBeUndefined();
+    expect(h.state.current.mappings.older).toBeDefined();
+    expect(h.state.current.cursors.primary.syncToken).toBe('fresh');
+  });
+
+  it('reports a rejected push even when the pull succeeds', async () => {
+    const block = makeBlock('b1', TODAY);
+    const h = makeHarness({ plans: { [TODAY]: makePlan(TODAY, [block]) } });
+    h.api.insertEvent.mockRejectedValue(new GoogleApiError('Calendar is read-only.', 403, 'permanent'));
+
+    const result = await h.engine.syncOnce();
+
+    expect(result).toMatchObject({ success: false, error: '1 change is still pending. Calendar is read-only.' });
+    expect(h.state.current.lastSyncedAt).toBeUndefined();
+    expect(h.state.current.lastError).toBe(result.error);
+    expect(h.state.current.cursors.primary?.syncToken).toBe('tok-1');
   });
 
   it('surfaces a disabled Calendar API as a config error, not auth_required', async () => {
@@ -601,12 +653,12 @@ describe('SyncEngine.op coalescing', () => {
     // findOwnedEvent search happens first — return null (no remote copy).
     h.api.findEventByControlBlockId.mockResolvedValue(null);
     const first = await h.engine.syncOnce();
-    expect(first.success).toBe(true);
+    expect(first.success).toBe(false);
     expect(h.state.current.ops).toHaveLength(1);
 
     // Reconcile runs again on the next sync: same content must not duplicate.
     const second = await h.engine.syncOnce();
-    expect(second.success).toBe(true);
+    expect(second.success).toBe(false);
     expect(h.state.current.ops).toHaveLength(1);
   });
 });

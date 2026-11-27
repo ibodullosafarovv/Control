@@ -126,7 +126,7 @@ export const contracts = {
   'control:google:setClientId': op(stringOf(256, /^[\w.-]+\.apps\.googleusercontent\.com$/), optional(line)),
   'control:google:clearClientId': endpoint([], shape({ success: bool, removed: optional(bool), error: optional(str) }), fail),
   'control:google:connect': endpoint([], m.googleConnectResult, fail),
-  'control:google:disconnect': endpoint([optional(shape({ removeSyncedEvents: optional(bool) }))], m.googleDisconnectResult, fail),
+  'control:google:disconnect': endpoint([], m.googleDisconnectResult, fail),
   'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
   'control:google:selectCalendar': op(calendarId),
   'control:google:syncNow': endpoint([optional(shape({ full: optional(bool) }))], m.googleSyncNowResult, fail),

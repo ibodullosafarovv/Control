@@ -3,7 +3,7 @@ import {
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2, 
   CheckCircle2, Sparkles, X, Edit3,
   CalendarCheck, ListPlus, MoveRight,
-  Layers, Target, FileText, Bell
+  Layers, Target, FileText, Bell, RefreshCw
 } from 'lucide-react';
 import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem } from '../types';
 import { THEMES } from '../styles/themes';
@@ -34,6 +34,7 @@ import { ModeViewToggle } from './ModeViewToggle';
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
 import { useModeViewPref } from './useModeViewPref';
 import { usePlannerBlocks } from '../features/planner/usePlannerBlocks';
+import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 
 type CalendarView = 'day' | 'week';
 
@@ -53,6 +54,7 @@ interface PlannerViewProps {
   plans: Record<string, DayPlan>;
   tasks?: TaskItem[];
   onSavePlan: (date: string, plan: DayPlan) => void;
+  onOpenCalendarSettings: () => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
   theme: ThemeId;
 }
@@ -83,6 +85,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   plans,
   tasks = [],
   onSavePlan,
+  onOpenCalendarSettings,
   onStartBlockInTimer,
   theme,
 }) => {
@@ -184,6 +187,32 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const { blocks, persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate, onSavePlan });
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [requestingSync, setRequestingSync] = useState(false);
+  const googleStatus = useGoogleSyncStatus();
+  const calendarSyncing = requestingSync || googleStatus.syncing;
+
+  const syncCalendar = async () => {
+    const api = window.controlAPI?.googleCalendar;
+    if (!api || !googleStatus.connected || googleStatus.phase === 'auth_required') {
+      onOpenCalendarSettings();
+      return;
+    }
+
+    setRequestingSync(true);
+    setSyncFeedback(null);
+    try {
+      const result = await api.syncNow();
+      if (result.code === 'not_connected' || result.code === 'auth_required') {
+        onOpenCalendarSettings();
+        return;
+      }
+      setSyncFeedback({ type: result.success ? 'success' : 'error', message: googleSyncMessage(result) });
+    } catch (err) {
+      setSyncFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Google Calendar sync failed.' });
+    } finally {
+      setRequestingSync(false);
+    }
+  };
 
   // Mini Month Calendar state (for left sidebar)
   const [miniCalendarMonth, setMiniCalendarMonth] = useState<Date>(() => new Date(selectedDate + 'T00:00:00'));
@@ -1170,11 +1199,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
             : 'bg-sky-500/15 border-sky-500/30 text-sky-400'
         }`}>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2" role="status">
             <CheckCircle2 className="w-4 h-4" />
             <span>{syncFeedback.message}</span>
           </div>
-          <button onClick={() => setSyncFeedback(null)} className="hover:opacity-70 cursor-pointer">
+          <button onClick={() => setSyncFeedback(null)} aria-label="Dismiss message" className="hover:opacity-70 cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1226,6 +1255,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             reducedMotion={reducedMotion}
           />
         </div>
+        <button
+          type="button"
+          className="absolute right-3 top-2 z-40 flex items-center gap-1.5 rounded-full liquid-glass-card border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg enabled:cursor-pointer enabled:hover:brightness-110 disabled:opacity-60"
+          style={{ color: currentTheme.textPrimary, borderColor: currentTheme.border }}
+          disabled={calendarSyncing}
+          onClick={() => void syncCalendar()}
+        >
+          <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 text-sky-400 ${calendarSyncing ? 'motion-safe:animate-spin' : ''}`} />
+          {calendarSyncing ? 'Syncing…' : 'Sync'}
+        </button>
 
         {calendarView === 'week' && (
               <div

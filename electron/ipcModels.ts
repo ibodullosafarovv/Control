@@ -593,7 +593,6 @@ export const googleConnectResult = shape<T.GoogleConnectResult>({
 export const googleDisconnectResult = shape<T.GoogleDisconnectResult>({
   success: bool,
   error: optional(str),
-  removedRemote: optional(num),
 });
 
 export const googleApplyMutations = shape<T.GoogleApplyMutations>({

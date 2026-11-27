@@ -320,10 +320,7 @@ export class GoogleSyncService {
 
     validatedHandle(GOOGLE_CHANNELS.connect, () => this.connect());
 
-    validatedHandle(
-      GOOGLE_CHANNELS.disconnect,
-      (options?: { removeSyncedEvents?: boolean }) => this.disconnect(options)
-    );
+    validatedHandle(GOOGLE_CHANNELS.disconnect, () => this.disconnect());
 
     validatedHandle(GOOGLE_CHANNELS.listCalendars, () => this.listCalendars());
 
@@ -439,24 +436,11 @@ export class GoogleSyncService {
     }
   }
 
-  async disconnect(options?: { removeSyncedEvents?: boolean }): Promise<GoogleDisconnectResult> {
+  async disconnect(): Promise<GoogleDisconnectResult> {
     if (this.running) {
       return { success: false, error: 'A sync is in progress. Try again in a moment.' };
     }
     const state = this.stateStore.load();
-    let removedRemote = 0;
-
-    if (options?.removeSyncedEvents && this.isConnected()) {
-      for (const mapping of Object.values(state.mappings)) {
-        try {
-          await this.api.deleteEvent(mapping.calendarId, mapping.googleEventId);
-          removedRemote++;
-        } catch {
-          /* already gone or inaccessible — keep going */
-        }
-      }
-    }
-
     const tokens = this.tokenStore.load();
     if (tokens?.refreshToken) await revokeToken(tokens.refreshToken, this.opts.fetchFn ?? fetch);
     else if (tokens?.accessToken) await revokeToken(tokens.accessToken, this.opts.fetchFn ?? fetch);
@@ -469,7 +453,7 @@ export class GoogleSyncService {
     this.offline = false;
     this.lastKnownEmail = undefined;
     this.pushStatus();
-    return { success: true, removedRemote };
+    return { success: true };
   }
 
   async listCalendars(): Promise<GoogleListCalendarsResult> {
@@ -524,9 +508,9 @@ export class GoogleSyncService {
   // ── Sync runs ────────────────────────────────────────────────────────────
 
   async syncNow(options?: { full?: boolean }): Promise<GoogleSyncNowResult> {
-    if (this.running) return { success: false, code: 'sync_in_progress' };
-    if (!this.isConnected()) return { success: false, code: 'not_connected' };
-    if (this.authBroken()) return { success: false, code: 'auth_required' };
+    if (this.running) return { success: false, code: 'sync_in_progress', error: 'Google Calendar is already syncing.' };
+    if (!this.isConnected()) return { success: false, code: 'not_connected', error: 'Connect Google Calendar in Settings.' };
+    if (this.authBroken()) return { success: false, code: 'auth_required', error: 'Reconnect Google Calendar in Settings.' };
 
     const result = await this.runSync({ full: !!options?.full });
     if (result.success) {

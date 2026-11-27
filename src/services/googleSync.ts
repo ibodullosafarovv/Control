@@ -4,6 +4,7 @@ import {
   ControlAppData,
   GoogleApplyMutations,
   GoogleApplyResult,
+  GoogleSyncNowResult,
   GoogleSyncStatus,
   ScheduleBlock,
 } from '../types';
@@ -102,6 +103,17 @@ class GoogleSyncClient {
 }
 
 export const googleSync = new GoogleSyncClient();
+
+export function googleSyncMessage(result: GoogleSyncNowResult): string {
+  if (!result.success) return result.error || 'Google Calendar sync failed.';
+
+  const changes = [];
+  if (result.created) changes.push(`${result.created} created`);
+  if (result.updated) changes.push(`${result.updated} updated`);
+  if (result.deleted) changes.push(`${result.deleted} deleted`);
+  if (result.imported) changes.push(`${result.imported} imported`);
+  return changes.length ? `Sync complete — ${changes.join(', ')}.` : 'Google Calendar is up to date.';
+}
 
 export function useGoogleSyncStatus(): GoogleSyncStatus {
   return useSyncExternalStore(

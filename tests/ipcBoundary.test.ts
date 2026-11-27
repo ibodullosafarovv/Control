@@ -113,7 +113,8 @@ describe('privileged payloads', () => {
     expect(sessionBlockingRequest({ ...req, websiteRestrictionMode: 'other' })).toBe(false);
     expect(contracts['control:autoExec:getStatus'].accepts(['2024-02-29'])).toBe(true);
     expect(contracts['control:autoExec:getStatus'].accepts(['2025-02-29'])).toBe(false);
-    expect(contracts['control:google:disconnect'].accepts([{ removeSyncedEvents: 'no' }])).toBe(false);
+    expect(contracts['control:google:disconnect'].accepts([])).toBe(true);
+    expect(contracts['control:google:disconnect'].accepts([{ removeSyncedEvents: true }])).toBe(false);
     expect(contracts['control:google:selectCalendar'].accepts(['..'])).toBe(false);
     expect(contracts['control:google:applyChanges'].accepts([{ success: true, applied: Infinity }, 'r1'])).toBe(false);
     expect(contracts['control:autoExec:endResult'].accepts([{ success: true, started: true }, 'r1'])).toBe(false);

@@ -300,8 +300,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
     clearClientId: (): Promise<{ success: boolean; error?: string; removed?: boolean }> =>
       invoke('control:google:clearClientId'),
     connect: (): Promise<GoogleConnectResult> => invoke('control:google:connect'),
-    disconnect: (options?: { removeSyncedEvents?: boolean }): Promise<GoogleDisconnectResult> =>
-      invoke('control:google:disconnect', options),
+    disconnect: (): Promise<GoogleDisconnectResult> => invoke('control:google:disconnect'),
     listCalendars: (): Promise<GoogleListCalendarsResult> =>
       invoke('control:google:listCalendars'),
     selectCalendar: (calendarId: string): Promise<{ success: boolean; error?: string }> =>

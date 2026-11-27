@@ -58,8 +58,11 @@ codes.
   `controlBlockId` extended property before inserting).
 - **Triggers**: after connect, ~4 s after launch, window control (debounced),
   every 5 minutes, ~1.5 s after local saves, on reconnect, and **Sync Now**.
-- **Full Resync** drops all sync tokens and re-imports — use it if the two
-  sides ever look inconsistent.
+- **Sync** in the Planner runs a sync immediately when connected. Otherwise,
+  it opens Settings → Integrations → Google Calendar.
+- **Full Resync** fetches a fresh listing and checks linked events missing from
+  that listing. It removes planner copies of confirmed deletions and retains
+  events that still exist outside the listing window.
 
 ## 4. Where state lives
 
@@ -73,9 +76,8 @@ All state is local, inside the app data folder: `~/.control-app/` on macOS and
 | `google-sync/state.json` | Mappings, sync tokens, pending ops, counters (atomic writes) |
 | `data.json` | Your planner data (sole writer: the renderer) |
 
-**Disconnect** clears tokens and sync state. Your planner data is always kept.
-Optionally also delete the events Control created in Google Calendar
-(checkbox in the disconnect confirmation).
+**Disconnect** clears tokens and sync state. It keeps your planner data and
+Google Calendar events.
 
 ## 5. Limitations
 

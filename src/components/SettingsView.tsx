@@ -11,7 +11,7 @@ import {
 } from '../types';
 import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
-import { useGoogleSyncStatus } from '../services/googleSync';
+import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 
 interface SettingsViewProps {
@@ -168,7 +168,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     message: string;
   } | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [removeRemoteOnDisconnect, setRemoveRemoteOnDisconnect] = useState(false);
 
   React.useEffect(() => {
     void gcalApi?.getClientState().then(setGcalClient).catch(() => undefined);
@@ -214,7 +213,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } finally {
       setGcalBusy(null);
       setConfirmDisconnect(false);
-      setRemoveRemoteOnDisconnect(false);
     }
   };
 
@@ -223,15 +221,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setGcalBusy('disconnect');
     setGcalFeedback(null);
     try {
-      const res = await gcalApi.disconnect({ removeSyncedEvents: removeRemoteOnDisconnect });
+      const res = await gcalApi.disconnect();
       if (res.success) {
-        const removed = res.removedRemote || 0;
-        handleGcalFeedback(
-          'success',
-          removed > 0
-            ? `Disconnected. ${removed} synced event${removed === 1 ? '' : 's'} removed from Google Calendar.`
-            : 'Disconnected from Google Calendar. Your planner data was kept.'
-        );
+        handleGcalFeedback('success', 'Disconnected from Google Calendar.');
       } else {
         handleGcalFeedback('error', res.error || 'Could not disconnect.');
       }
@@ -240,7 +232,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } finally {
       setGcalBusy(null);
       setConfirmDisconnect(false);
-      setRemoveRemoteOnDisconnect(false);
     }
   };
 
@@ -250,19 +241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setGcalFeedback(null);
     try {
       const res = await gcalApi.syncNow({ full });
-      if (res.success) {
-        const parts: string[] = [];
-        if (res.created) parts.push(`${res.created} created`);
-        if (res.updated) parts.push(`${res.updated} updated`);
-        if (res.deleted) parts.push(`${res.deleted} deleted`);
-        if (res.imported) parts.push(`${res.imported} imported`);
-        handleGcalFeedback(
-          'success',
-          parts.length ? `Sync complete — ${parts.join(', ')}.` : 'Sync complete — everything is up to date.'
-        );
-      } else {
-        handleGcalFeedback('error', res.error || res.code || 'Sync failed.');
-      }
+      handleGcalFeedback(res.success ? 'success' : 'error', googleSyncMessage(res));
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
     } finally {
@@ -835,10 +814,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Confirm'}</span>
                 </button>
                 <button
-                  onClick={() => {
-                    setConfirmDisconnect(false);
-                    setRemoveRemoteOnDisconnect(false);
-                  }}
+                  onClick={() => setConfirmDisconnect(false)}
                   className="px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
@@ -863,18 +839,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="text-xs font-bold text-rose-400">
                 Disconnect Google Calendar?
               </span>
-              <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                Planner data stays. Choose whether Control&apos;s Google events are removed too.
-              </p>
-              <label className="flex items-center space-x-2 text-[11px] cursor-pointer" style={{ color: currentTheme.textPrimary }}>
-                <input
-                  type="checkbox"
-                  checked={removeRemoteOnDisconnect}
-                  onChange={(e) => setRemoveRemoteOnDisconnect(e.target.checked)}
-                  className="rounded"
-                />
-                <span>Also remove synced events from Google Calendar</span>
-              </label>
             </div>
           )}
 

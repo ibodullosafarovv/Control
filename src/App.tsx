@@ -1771,6 +1771,7 @@ export const App: React.FC = () => {
             plans={data.plans}
             tasks={data.tasks}
             onSavePlan={handleSavePlan}
+            onOpenCalendarSettings={() => setPreferencesSection('calendar')}
             onStartBlockInTimer={(block) => {
               const task = data.tasks.find((item) => item.id === block.taskId);
               const preset = data.modes.find((mode) => mode.id === block.modeId) ??
