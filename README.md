@@ -59,7 +59,7 @@ The first-run introduction previews blocking and the focus timer. Choose **Later
 1. Add a few concrete tasks in **Tasks**.
 2. Create or adjust a preset in **Modes**.
 3. Pick a task and start a session.
-4. Open **Planner** if you want timed blocks; connect Obsidian or Google Calendar if you use them.
+4. Open **Planner** if you want timed blocks; connect Obsidian or Google if you use them.
 5. Review **Stats** to see where the time went.
 
 ## Data and privacy
@@ -67,7 +67,7 @@ The first-run introduction previews blocking and the focus timer. Choose **Later
 - macOS: app data is stored at `~/.control-app/data.json`.
 - Windows: app data is stored at `%APPDATA%\Control\data.json`.
 - Set `CONTROL_DATA_DIR` to use a different directory.
-- Google Calendar sync is optional. OAuth credentials and tokens stay on this device.
+- Google Calendar and Google Tasks sync are optional. OAuth credentials and tokens stay on this device.
 - Website and app blocking changes system-level configuration while active.
 - Back up the `data.json` file before reinstalling or troubleshooting. External files such as your Obsidian vault are not included in that backup.
 
@@ -75,7 +75,7 @@ The first-run introduction previews blocking and the focus timer. Choose **Later
 
 - [Day planner templates](docs/creating-templates.md)
 - [Planner calendar interactions](docs/day-planner-calendar.md)
-- [Google Calendar setup](docs/google-calendar-setup.md)
+- [Google sync setup and OAuth verification](docs/google-calendar-setup.md)
 - [Control Analytics setup](backend/README.md)
 
 ## Markdown template quick start

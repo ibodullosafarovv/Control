@@ -1,97 +1,56 @@
-# Google Calendar Two-Way Sync — Setup & Reference
+# Google sync in Control
 
-Control mirrors Day Planner events with Google Calendar in both directions.
-All Google communication runs in the Electron **main process**. Status and
-diagnostics omit OAuth tokens and stored client secrets.
+Control uses one Google desktop connection for Calendar events and Google Tasks. **Settings → Integrations → Google** has independent **Sync calendar events** and **Sync tasks** switches. Existing Calendar connections keep their event sync preferences and can grant Tasks access separately.
 
-## 1. Connect your account
+## Connect and choose what to sync
 
-In Control, open **Settings → Google Calendar** and click **Connect Google
-Calendar**. Choose your account and approve access in your default browser,
-then return to Control. **Reconnect** opens the same browser flow when your
-authorization expires.
+1. Select **Connect Google** and grant Calendar permissions in the system browser.
+2. Select **Authorize Google Tasks** if you want task sync, then return to Control and enable **Sync tasks**.
+3. Select the Google task lists to sync. Control imports their tasks into **Tasks** and uses the list name to show where each task belongs. To upload a Control task, edit it and choose one of the selected lists.
+4. Use **Sync Now** to check for changes immediately. Background auto-sync runs on local edits, window focus and a five-minute interval. Turning off a sync switch or deselecting a list pauses that data stream. Disconnecting retains your local data and the account's sync mappings.
 
-To supply your own credentials, choose **Enter Client ID**, enter the ID
-and the matching secret if Google supplied one, and click **Save**. Use
-**Edit Client ID → Remove custom credentials** to return to the bundled
-client when one is available.
+Scheduled tasks appear in the Planner's **Scheduled tasks** section and can start focus sessions. A date-only task shows **Date only**. Use **Time in Control** to store a local time, or schedule a focus block from the task's Planner action. The date syncs to Google, while the time and focus blocks stay in Control. Google Calendar events, including appointments returned as Calendar events, appear as events in the Planner. [Google Tasks resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) · [Google Calendar event types](https://developers.google.com/workspace/calendar/api/guides/event-types)
 
-## 2. Configure Google Calendar for a desktop build
+## Google Cloud Console setup
 
-1. Enable the **Google Calendar API** in the [Google Cloud Console](https://console.cloud.google.com/).
-2. Configure the OAuth consent screen for Control. Register
-   `calendar.events`, `calendar.calendarlist.readonly`, `openid`, and `email`.
-   Add the accounts that will connect as test users while the project is in
-   testing mode.
-3. Create an OAuth client of type **Desktop app**. Set
-   `CONTROL_GOOGLE_DESKTOP_CLIENT_ID` to its client ID and
-   `CONTROL_GOOGLE_DESKTOP_CLIENT_SECRET` to its desktop client secret if provided.
-   Set these variables in the build environment before running the normal
-   desktop packaging command. Desktop OAuth credentials are distributed
-   with the app. Keep confidential web client credentials on the server.
-4. Launch the packaged app and connect a test account. Google redirects to
-   a loopback listener on `127.0.0.1`, and Control uses PKCE (S256) and state
-   to complete sign-in.
+1. Enable the **Google Calendar API** and **Google Tasks API** in the same [Google Cloud project](https://console.cloud.google.com/).
+2. Configure Google Auth Platform **Branding**, **Audience** and **Data Access**. Declare `openid`, `email`, `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and `https://www.googleapis.com/auth/tasks`. Add dedicated test accounts under **Audience → Test users** while the app is in Testing.
+3. Use an OAuth client with application type **Desktop app**. Control uses the system browser, a loopback callback on `127.0.0.1`, OAuth state and PKCE. For packaged builds, set `CONTROL_GOOGLE_DESKTOP_CLIENT_ID` and the corresponding `CONTROL_GOOGLE_DESKTOP_CLIENT_SECRET` if Google provided one. For development, set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` or use the custom credentials form in Settings.
+4. Verify the authorized domain and publish the app homepage and privacy policy on it. Link them from Branding. Submit the added scope in the Verification Center according to its classification in Data Access. Test Calendar-only consent and Tasks consent with the actual desktop client before releasing. [OAuth for desktop apps](https://developers.google.com/identity/protocols/oauth2/native-app) · [Google verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification)
 
-For development, runtime environment variables and an existing
-`google-oauth.json` in the app data folder take precedence over the bundled
-client. For troubleshooting, **Copy diagnostics** includes status and error
-codes.
+### OAuth scope justification for verification
 
-## 3. How sync behaves
+| Scope | Purpose |
+| --- | --- |
+| `openid`, `email` | Identify the connected Google account to keep sync data separate across accounts, and display the connected address in Settings. |
+| `calendar.calendarlist.readonly` | Show calendar choices so the user can select the calendar for event sync. |
+| `calendar.events` | Read Google events into the Planner and propagate eligible Control event creation, changes and deletions. Calendar read-only access cannot support those writes. |
+| `tasks` | List Google task lists and read tasks only from the lists selected for sync. Create tasks the user assigns to a selected list, and update titles, notes, scheduled dates, completion status and supported parent links. Propagate explicit user deletions for linked tasks. `tasks.readonly` cannot provide those writes. Control requests the write scope when the user selects **Authorize Google Tasks**. |
 
-- **Sync window** covers the current Monday through Sunday in the computer's
-  local time. On Saturday and Sunday it also includes the following week.
-  The same window applies to imports and outgoing changes. Existing planner
-  blocks outside the window stay in the planner.
-- **First connect** and changes to the date window fetch a fresh listing.
-  Within the same window, Control uses per-calendar sync tokens for updates.
-  Sync reads Day Planner blocks. Tasks, templates and session history are local.
-- **Conflict policy**: concurrent edits → **local wins** (ETag `412` is
-  retried without the precondition); a remote **deletion** beats a pending
-  local edit and removes the planner block.
-- **Sync tokens advance only after the app confirms** the imported changes
-  were saved to `data.json` in the app data folder. A crash can repeat work but never
-  loses acknowledged imports or creates duplicates (every push searches by the
-  `controlBlockId` extended property before inserting).
-- **Triggers**: after connect, ~4 s after launch, window control (debounced),
-  every 5 minutes, ~1.5 s after local saves, on reconnect, and **Sync Now**.
-- **Deleting a Planner event during sync** takes effect immediately in the
-  Planner. Control sends the linked deletion in a follow-up sync.
-- **Sync** in the Planner runs a sync immediately when connected. Otherwise,
-  it opens Settings → Integrations → Google Calendar.
-- **Full Resync** fetches a fresh listing for the same window and verifies
-  missing links before removing planner copies of confirmed deletions.
+## Reliability and limits
 
-## 4. Where state lives
+- Google Tasks exposes the date without the time. Control stores the date as a calendar day and keeps its separate local time when a Google edit changes or clears the date.
+- Task lists and their names are read from Google. Create, rename or delete lists in Google Tasks, then sync to refresh the selection. If Google moves a task between two selected lists and exposes the same task ID, Control keeps the native task and its focus history. Control can set a task's list on first upload and can reparent subtasks within a list. Google restricts reparenting for some tasks. Tasks assigned from Google Docs or Chat, recurring-task rules and sibling ordering are outside this sync. [Tasks listing](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list) · [Task placement restrictions](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/move)
+- Control uploads an explicit task deletion only for the linked account and list. Deleting a parent is paused while Google still lists children under it. Missing rows or unavailable lists leave local tasks intact. Explicit Google deletion records remove the linked local task.
+- Independent field changes merge. Control's edit wins if the same field was changed on both sides. An explicit Google deletion wins over a local edit. When Google rejects a conditional write because the version changed, Control reads the latest resource on the next run.
+- Edits, chosen lists and queued deletions survive restarts. Google assigns new task IDs. Control writes a temporary marker into the Google task's notes during upload and removes it after the ID is saved locally. If a response is lost, Control checks the marker on later reads. If Google never confirms the insert, Control keeps the local task and surfaces a pending upload rather than replaying an ambiguous insert.
+- Calendar event sync covers the current Monday–Sunday in local time. On Saturday and Sunday it also includes the following week. Recurring Calendar events appear as individual instances. Appointment booking availability and scheduling pages are managed in Google Calendar. [Calendar API overview](https://developers.google.com/workspace/calendar/api/guides/overview)
 
-All state is local, inside the app data folder: `~/.control-app/` on macOS and
-`%APPDATA%\Control\` on Windows (override with `CONTROL_DATA_DIR`).
+## Privacy policy requirements
 
-| File | Contents |
-|---|---|
-| `google-tokens.json` | OAuth tokens, encrypted with the OS keychain when available (`insecureStorage` is reported in Settings otherwise) |
-| `google-oauth.json` | Local OAuth client override from earlier versions or developer setup |
-| `google-sync/state.json` | Mappings, sync tokens, pending ops, counters (atomic writes) |
-| `data.json` | Your planner data (sole writer: the renderer) |
+Before publishing the updated integration, update the public privacy policy and consent disclosures to cover these points. [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
 
-**Disconnect** clears tokens and sync state. It keeps your planner data and
-Google Calendar events.
+- List the Google data accessed and the purpose. Include Google account ID and email, calendar and list identifiers and names, Calendar event fields, and task titles, notes, dates, completion state and parent links. Mention the temporary retry marker sent to Google when uploading a Control task.
+- Explain where data is stored. The desktop app keeps native tasks, task links and queued changes in `data.json`; account preferences, list metadata and Calendar mappings and cursors are stored under `google-sync/`. OAuth tokens stay on the device in `google-tokens.json`, encrypted with the OS credential service where available. Control displays a storage warning if encryption is unavailable.
+- Disclose which data is sent to Google as part of two-way sync. Describe the product's actual retention, disconnect, backup and deletion behavior. Disconnect clears local credentials and attempts to revoke them at Google. Device copies and sync mappings persist until removed locally. Users can revoke access in their Google account.
+- State how the app complies with Google's Limited Use requirements. Keep Google task content out of analytics and diagnostics and explain user-controlled exports, including native Control backups. State whether anyone else can receive or read that data, under what conditions and with whose consent, and how users can contact the developer about access or deletion.
+- Update the visible disclosure before asking for the new scope. Publish the policy at the verified homepage domain and link it from Google Auth Platform Branding.
 
-## 5. Limitations
+## Verification demo checklist
 
-- Recurring Google events arrive as individual instances within the sync
-  window (no series mastering in the planner).
-- Overnight timed events are shown single-day (`23:59` end); the true end is
-  preserved and round-trips losslessly.
-- Only calendars writable by your account can be selected as the push target
-  (read-only/hidden calendars are filtered out).
-- Pull covers the selected target calendar plus any calendar holding mapped
-  events; other calendars are never imported.
-- Offline edits queue durably in `google-sync/state.json` and flush on
-  reconnect with exponential backoff.
-- Events created from Markdown templates (Schedule/Apply flows) sync as
-  ordinary Day Planner events — no separate path, no special setup. Completing
-  a block after an auto-executed session syncs as a normal local edit.
-- The automatic execution scheduler never touches Google: reminders and
-  session starts are local-only; only the underlying planner edits sync.
+- Record the packaged desktop app with a dedicated test account and fake task data. Show Control's name, the consent screen in the system browser, and the user approving each requested permission. Use English in the consent screen and demo. Keep credentials, tokens and private data out of the recording.
+- Show a Calendar-only connection and event creation and editing on both sides. Show an event entered through a booking in the Calendar view if a test booking is available.
+- In the existing connection select **Authorize Google Tasks**, show the new consent, turn on **Sync tasks**, and choose one list while leaving another unchecked.
+- Show a Google task arriving as a native task, including notes, date-only Planner display, starting a focus session, and completion. Show a Control task assigned to a selected list and edited, completed, reopened and deleted in both directions. Demonstrate a subtask where supported.
+- Show a local time remaining intact after a Google date change. Toggle event sync off while task sync is on, then show that declining Tasks access leaves Calendar sync working. Show disconnect and the retained local copy.
+- Upload an unlisted demo and submit the URL and scope justification in Google Auth Platform's Verification Center. [Google demo and verification guidance](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification)

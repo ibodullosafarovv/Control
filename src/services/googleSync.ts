@@ -65,7 +65,7 @@ class GoogleSyncClient {
     const unsubStatus = api.onStatus((status) => this.setStatus(status));
     const unsubApply = api.onApplyChanges(async (mutations) => {
       if (!this.applyHandler) {
-        return { success: false, error: 'Calendar sync handler is not ready.' } as GoogleApplyResult;
+        return { success: false, error: 'Google sync handler is not ready.' } as GoogleApplyResult;
       }
       return this.applyHandler(mutations);
     });
@@ -105,7 +105,7 @@ class GoogleSyncClient {
 export const googleSync = new GoogleSyncClient();
 
 export function googleSyncMessage(result: GoogleSyncNowResult): string {
-  if (!result.success) return result.error || 'Google Calendar sync failed.';
+  if (!result.success) return result.error || 'Google sync failed.';
 
   const changes = [];
   if (result.created) changes.push(`${result.created} created`);

@@ -5,21 +5,23 @@ import {
   Shield, X, Sparkles, Layers, Calendar,
   FolderSync, Flame, Target, RotateCcw
 } from 'lucide-react';
-import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession } from '../types';
+import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_BLOCKLIST, DEFAULT_MODE_ID } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
-import { stripDateSuffix, preserveDateSuffix } from '../services/taskTitles';
+import { stripDateSuffix } from '../services/taskTitles';
 import { groupModesByFolder } from '../services/modeFolders';
 import { localDayKey, minutesOnDay } from '../services/progress';
 import { clampCycles, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES, DEFAULT_CYCLES, checkQuestionDensity } from '../services/sessionFlow';
 import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
 import { ModeViewToggle } from './ModeViewToggle';
 import { useModeViewPref } from './useModeViewPref';
+import { TaskEditor } from './TaskEditor';
 
 interface TasksViewProps {
   tasks: TaskItem[];
+  googleTasks?: GoogleTaskSyncStatus;
   taskNavigation?: { taskId: string } | null;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
@@ -41,6 +43,7 @@ interface TasksViewProps {
 
 export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
+  googleTasks,
   taskNavigation,
   modes,
   modeFolders,
@@ -99,9 +102,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: 'center' });
   }, [taskNavigation]);
-  const [editTitle, setEditTitle] = useState('');
-  const [editEstimate, setEditEstimate] = useState('');
-  const [editTargetCount, setEditTargetCount] = useState('');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [modePickerView, setModePickerView] = useModeViewPref();
@@ -236,22 +236,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
     onUpdateTask(updated, task);
   };
 
-  const handleSaveEdit = (task: TaskItem) => {
-    if (!editTitle.trim() || !editingTask) return;
-    const parsed = parseInt(editEstimate, 10);
-    const estimateMinutes =
-      Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 1440) : undefined;
-    const parsedCount = parseInt(editTargetCount, 10);
-    const targetCount = Number.isFinite(parsedCount) && parsedCount > 0 ? Math.min(parsedCount, 10000) : undefined;
-    onUpdateTask({
-      ...task,
-      // The input shows the clean title; re-attach the note's date suffix so
-      // the edit updates the same Obsidian note instead of renaming it.
-      title: preserveDateSuffix(task.title, editTitle.trim()),
-      estimateMinutes,
-      ...(targetCount !== undefined ? { targetCount, targetCountLabel: task.targetCountLabel || 'questions' } : { targetCount: undefined }),
-    }, editingTask);
-    setEditingTask(null);
+  const taskDetails = (task: TaskItem) => {
+    const parent = task.parentTaskId ? tasks.find(item => item.id === task.parentTaskId) : undefined;
+    const list = task.googleTask?.accountId === googleTasks?.accountId
+      ? googleTasks?.lists.find(item => item.id === task.googleTask?.listId)?.title : undefined;
+    const schedule = task.scheduledDate
+      ? `${task.scheduledDate} · ${task.scheduledTime || 'Date only'}` : undefined;
+    const details = [task.googleTask && (list || 'Google Tasks'), schedule, parent && `Subtask of ${parent.title}`].filter(Boolean).join(' · ');
+    return details && <span className="block text-[11px] opacity-70">{details}</span>;
   };
 
   const todayKey = localDayKey(new Date());
@@ -491,65 +483,22 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           <Check size={12} aria-hidden="true" />
                         </button>
 
-                        {editingTaskId === task.id ? (
-                          <div className="flex-1 flex items-center gap-2 min-w-0">
-                            <input
-                              type="text"
-                              value={editTitle}
-                              onChange={(e) => setEditTitle(e.target.value)}
-                              onBlur={() => handleSaveEdit(task)}
-                              onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
-                              autoFocus
-                              className="task-row-title flex-1 bg-transparent outline-none border-b border-sky-500 min-w-0"
-                              style={{ color: currentTheme.textPrimary }}
-                            />
-                            <input
-                              type="number"
-                              min="1"
-                              max="1440"
-                              value={editEstimate}
-                              onChange={(e) => setEditEstimate(e.target.value)}
-                              onBlur={() => handleSaveEdit(task)}
-                              onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
-                              placeholder="est m"
-                              className="w-14 bg-transparent text-xs font-mono outline-none border-b border-sky-500 text-center shrink-0"
-                              style={{ color: currentTheme.textPrimary }}
-                              title="Estimated minutes for this task"
-                            />
-                            <input
-                              type="number"
-                              min="1"
-                              max="10000"
-                              value={editTargetCount}
-                              onChange={(e) => setEditTargetCount(e.target.value)}
-                              onBlur={() => handleSaveEdit(task)}
-                              onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(task)}
-                              placeholder="Qs"
-                              className="w-14 bg-transparent text-xs font-mono outline-none border-b border-emerald-500 text-center shrink-0"
-                              style={{ color: currentTheme.textPrimary }}
-                              title="Question/item target (e.g. 50)"
-                            />
-                          </div>
-                        ) : (
-                          <div className="flex items-center space-x-2 flex-1 min-w-0">
+                        <div className="flex items-center space-x-2 flex-1 min-w-0">
+                          <div className="min-w-0">
                             <span
-                              onDoubleClick={() => {
-                                setEditingTask(task);
-                                setEditTitle(stripDateSuffix(task.title));
-                                setEditEstimate(task.estimateMinutes?.toString() || '');
-                                setEditTargetCount(task.targetCount?.toString() || '');
-                              }}
+                              onDoubleClick={() => setEditingTask(task)}
                               className="task-row-title min-w-0 wrap-anywhere cursor-pointer hover:opacity-80"
                               style={{ color: currentTheme.textPrimary }}
                               title="Double click to edit"
                             >
-                              {stripDateSuffix(task.title)}
+                              {stripDateSuffix(task.title) || 'Untitled task'}
                             </span>
+                            {taskDetails(task)}
+                          </div>
 
                             {dueForReview.some((review) => review.id === task.id) && <span className="text-xs text-violet-500 shrink-0">Review due</span>}
 
-                          </div>
-                        )}
+                        </div>
                       </div>
 
                       {/* Actions: Reorder, Fast Control, Delete */}
@@ -578,7 +527,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             {task.spazioProjectId && (
                               <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
                             )}
-                            <button type="button" className="control-quiet-button" onClick={() => { setEditingTask(task); setEditTitle(stripDateSuffix(task.title)); setEditEstimate(task.estimateMinutes?.toString() || ''); setEditTargetCount(task.targetCount?.toString() || ''); }}>Edit task</button>
+                            <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>Edit task</button>
                             <label className="task-preset-field">
                               Preset
                               <select value={modes.some((mode) => mode.id === task.modeId) ? task.modeId : ''}
@@ -682,6 +631,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         </span>
                       </div>
 
+                      {taskDetails(task)}
+                      <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>Edit task</button>
                       {task.spazioProjectId && (
                         <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
                       )}
@@ -704,6 +655,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
       {/* =========================================================================
           OPTIONAL TASK SETTINGS
           ========================================================================= */}
+      {editingTask && <TaskEditor key={editingTask.id} task={editingTask} tasks={tasks} googleTasks={googleTasks}
+        theme={theme} onSave={onUpdateTask} onClose={() => setEditingTask(null)} />}
+
       {isModeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
           {/* Backdrop */}

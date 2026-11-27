@@ -17,6 +17,7 @@ import { DATA_DIR } from '../platform';
  */
 
 export interface AuthTokens {
+  accountId?: string;
   accessToken: string;
   refreshToken?: string;
   /** Epoch ms when the access token expires. */
@@ -44,7 +45,9 @@ export interface ClientConfigResult {
   source?: 'environment' | 'config-file' | 'bundled';
 }
 
-export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Enter your Google OAuth Client ID in Settings → Google Calendar to connect.';
+export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Enter your Google OAuth Client ID in Settings → Integrations → Google to connect.';
+
+export const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
 
 export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -61,6 +64,7 @@ const tokenEnvelope = shape<{ v: 1; secure?: boolean; data: string }>({
   data: base64,
 });
 const authTokens = shape<AuthTokens>({
+  accountId: optional(line),
   accessToken: line,
   refreshToken: optional(line),
   expiresAt: num,

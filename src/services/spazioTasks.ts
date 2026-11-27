@@ -24,7 +24,7 @@ function summary(task: TaskItem): SpazioTask {
 export function spazioTaskList(data: ControlAppData, request: SpazioRequest): SpazioReply {
   const query = (request.query || '').trim().toLowerCase();
   const tasks = request.action === 'candidates'
-    ? data.tasks.filter(task => !task.spazioProjectId && task.source !== 'calendar' &&
+    ? data.tasks.filter(task => !task.spazioProjectId && !task.googleTask && task.source !== 'calendar' &&
         (task.title.toLowerCase().includes(query) || task.id.toLowerCase().includes(query))).slice(0, 75)
     : data.tasks.filter(task => task.spazioProjectId === request.projectId);
   return {
@@ -63,7 +63,7 @@ export function mutateSpazioTasks(data: ControlAppData, request: SpazioRequest):
   if (!task || (request.action !== 'link' && task.spazioProjectId !== request.projectId)) {
     return reject('This task is no longer linked to this project. Refresh the task list.');
   }
-  if (request.action === 'link' && (task.spazioProjectId || task.source === 'calendar')) {
+  if (request.action === 'link' && (task.spazioProjectId || task.googleTask || task.source === 'calendar')) {
     return reject('This task cannot be linked. It may already belong to another project.');
   }
   if (spazioRevision(task) !== request.revision) return reject('The task changed in Control. Refresh and review it before retrying.');

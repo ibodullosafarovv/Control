@@ -88,7 +88,49 @@ export interface StudyMode {
 
 export type SessionPhase = 'work' | 'short_break' | 'long_break' | 'chill' | 'idle' | 'completed';
 
+export interface GoogleTaskFields {
+  title: string;
+  description: string;
+  scheduledDate: string | null;
+  completed: boolean;
+  parentId: string | null;
+}
+
+export interface GoogleTaskLink {
+  accountId: string;
+  listId: string;
+  remoteId?: string;
+  baseline?: GoogleTaskFields;
+  /** The insert may already have reached Google. Recover by marker before linking. */
+  createAttempted?: boolean;
+}
+
+export interface GoogleTaskDeletion {
+  localId: string;
+  link: GoogleTaskLink;
+}
+
+export interface GoogleTaskListOption {
+  id: string;
+  title: string;
+}
+
+export interface GoogleTaskSyncStatus {
+  accountId: string;
+  authorized: boolean;
+  enabled: boolean;
+  lists: GoogleTaskListOption[];
+  selectedListIds: string[];
+  error?: string;
+}
+
 export interface TaskItem {
+  description?: string;
+  scheduledDate?: string;
+  /** Local wall-clock time. Google only receives the scheduled date. */
+  scheduledTime?: string;
+  parentTaskId?: string;
+  googleTask?: GoogleTaskLink;
   /** Stable ID of the Spazio project that owns this link. */
   spazioProjectId?: string;
   id: string;
@@ -414,6 +456,8 @@ export type GoogleSyncPhase =
   | 'error';
 
 export interface GoogleSyncStatus {
+  calendarEnabled?: boolean;
+  tasks?: GoogleTaskSyncStatus;
   /** False when running outside Electron (no controlAPI bridge). */
   available: boolean;
   /** OAuth client credentials resolvable (env / ~/.control-app/google-oauth.json). */
@@ -488,6 +532,8 @@ export interface GoogleSyncNowResult {
 /** Mutations the main process asks the renderer to fold into its plans. */
 export interface GoogleApplyMutations {
   requestId: string;
+  taskChanges?: Array<{ localId: string; expected: TaskItem | null; task: TaskItem | null; mergeEdits?: boolean }>;
+  acknowledgedTaskDeletions?: GoogleTaskDeletion[];
   upserts: Array<{ localId: string; date: string; block: ScheduleBlock; expectedExisting?: boolean }>;
   removals: Array<{ localId: string; date?: string }>;
 }
@@ -716,6 +762,7 @@ export interface ControlAppData {
   noteFolders?: NoteFolder[];
   sessions: ControlSession[];
   tasks: TaskItem[];
+  googleTaskDeletions?: GoogleTaskDeletion[];
   activeSession: ActiveSessionState | null;
   settings: UserSettings;
   plans: Record<string, DayPlan>; // keyed by YYYY-MM-DD
@@ -908,7 +955,7 @@ declare global {
       /** Electron `process.platform` of the host OS. */
       platform: string;
       getData: () => Promise<ControlAppData | null>;
-      saveData: (data: ControlAppData) => Promise<boolean>;
+      saveData: (data: ControlAppData, durable?: boolean) => Promise<boolean>;
       startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
       stopBlocking: () => Promise<{ success: boolean; error?: string }>;
       getBlockerStatus: () => Promise<BlockerStatus>;
@@ -1037,11 +1084,13 @@ declare global {
           status: GoogleSyncStatus;
           log: string;
         }>;
-        connect: () => Promise<GoogleConnectResult>;
+        connect: (includeTasks?: boolean) => Promise<GoogleConnectResult>;
+        configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) => Promise<IpcActionResult>;
         disconnect: () => Promise<GoogleDisconnectResult>;
         listCalendars: () => Promise<GoogleListCalendarsResult>;
         selectCalendar: (calendarId: string) => Promise<{ success: boolean; error?: string }>;
         syncNow: (options?: { full?: boolean }) => Promise<GoogleSyncNowResult>;
+        saveApplied: (data: ControlAppData, requestId: string) => boolean;
         applyChanges: (result: GoogleApplyResult, requestId: string) => Promise<boolean>;
         /** Tell the sync engine the renderer regained network connectivity. */
         notifyOnline: () => Promise<boolean>;

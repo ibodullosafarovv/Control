@@ -21,7 +21,7 @@ function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<
 contextBridge.exposeInMainWorld('controlAPI', {
   platform: process.platform,
   getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
-  saveData: (data: ControlAppData): Promise<boolean> => invoke('control:saveData', data),
+  saveData: (data: ControlAppData, durable?: boolean): Promise<boolean> => invoke('control:saveData', data, durable),
   saveSpazioData: (change: SpazioDataChange): boolean => ipcRenderer.sendSync('control:spazioSave', change) === true,
   spazioReady: () => invoke('control:spazioReady'),
   replyToSpazio: (id: string, reply: SpazioReply) => invoke('control:spazioReply', id, reply),
@@ -299,7 +299,9 @@ contextBridge.exposeInMainWorld('controlAPI', {
       invoke('control:google:setClientId', clientId, clientSecret),
     clearClientId: (): Promise<{ success: boolean; error?: string; removed?: boolean }> =>
       invoke('control:google:clearClientId'),
-    connect: (): Promise<GoogleConnectResult> => invoke('control:google:connect'),
+    connect: (includeTasks?: boolean): Promise<GoogleConnectResult> => invoke('control:google:connect', includeTasks),
+    configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) =>
+      invoke('control:google:configure', accountId, config),
     disconnect: (): Promise<GoogleDisconnectResult> => invoke('control:google:disconnect'),
     listCalendars: (): Promise<GoogleListCalendarsResult> =>
       invoke('control:google:listCalendars'),
@@ -307,6 +309,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
       invoke('control:google:selectCalendar', calendarId),
     syncNow: (options?: { full?: boolean }): Promise<GoogleSyncNowResult> =>
       invoke('control:google:syncNow', options),
+    saveApplied: (data: ControlAppData, requestId: string): boolean => ipcRenderer.sendSync('control:google:saveApplied', data, requestId) === true,
     applyChanges: (result: GoogleApplyResult, requestId: string): Promise<boolean> =>
       invoke('control:google:applyChanges', result, requestId),
     notifyOnline: (): Promise<boolean> =>

@@ -147,6 +147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // ── Google Calendar sync controls ────────────────────────────────────────
   const gcalApi = typeof window !== 'undefined' ? window.controlAPI?.googleCalendar : undefined;
   const googleStatus = useGoogleSyncStatus();
+  const taskSync = googleStatus.tasks;
   const googleCalendarConfig: GoogleCalendarConfig = settings.googleCalendar || {
     connected: false,
     calendarId: 'primary',
@@ -188,20 +189,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [gcalApi, googleStatus.connected]);
+  }, [gcalApi, googleStatus.connected, taskSync?.accountId]);
 
   const handleGcalFeedback = (type: 'success' | 'error', message: string) => {
     setGcalFeedback({ type, message });
   };
 
-  const handleGcalConnect = async () => {
+  const handleGcalConnect = async (includeTasks = false) => {
     if (!gcalApi) return;
     setGcalBusy('connect');
     setGcalFeedback(null);
     try {
-      const res = await gcalApi.connect();
+      const res = await gcalApi.connect(includeTasks);
       if (res.success) {
-        handleGcalFeedback('success', 'Connected. Initial sync has started.');
+        handleGcalFeedback('success', includeTasks ? 'Google permissions updated.' : 'Connected. Initial sync has started.');
       } else if (res.code !== 'auth_cancelled') {
         handleGcalFeedback('error', res.error || 'Could not connect to Google Calendar.');
         if (res.code === 'not_configured' || /client_secret|invalid_client/i.test(res.error || '')) {
@@ -258,6 +259,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } else {
       handleGcalFeedback('error', res.error || 'Failed to select calendar.');
     }
+  };
+
+  const configureGoogle = async (config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) => {
+    if (!gcalApi || !taskSync) return;
+    const result = await gcalApi.configure(taskSync.accountId, config).catch(() => ({ success: false, error: 'Could not save Google sync settings.' }));
+    if (!result.success) handleGcalFeedback('error', result.error || 'Could not save Google sync settings.');
   };
 
   const handleToggleAutoSync = (enabled: boolean) => {
@@ -369,7 +376,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p>{({ general: 'Manage startup and keep your data safe.', appearance: 'Make Control feel comfortable and personal.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
         </header>
         {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
-          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className={`settings-status-dot ${googleStatus.connected ? 'is-connected' : ''}`} />Google Calendar</button>
+          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className={`settings-status-dot ${googleStatus.connected ? 'is-connected' : ''}`} />Google</button>
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><span className={`settings-status-dot ${obsidianConfig.enabled && obsidianConfig.vaultPath ? 'is-connected' : ''}`} />Obsidian</button>
         </nav>}
         {settingsTab === 'appearance' && (
@@ -774,7 +781,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="font-bold text-sm"
                     style={{ color: currentTheme.textPrimary }}
                   >
-                    Google Calendar
+                    Google
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 font-bold border border-sky-500/30">
                     {!gcalApi ? 'Unavailable' : googleStatus.connected ? 'Connected' : 'Not connected'}
@@ -784,7 +791,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Two-way sync with your Day Planner
+                  Two-way sync for calendar events and tasks
                 </p>
               </div>
             </div>
@@ -796,7 +803,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </span>
             ) : !googleStatus.connected ? (
               <button
-                onClick={handleGcalConnect}
+                onClick={() => void handleGcalConnect()}
                 disabled={gcalBusy === 'connect' || savingGcalClient || googleStatus.phase === 'connecting'}
                 className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
               >
@@ -837,7 +844,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {gcalApi && googleStatus.connected && confirmDisconnect && (
             <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
               <span className="text-xs font-bold text-rose-400">
-                Disconnect Google Calendar?
+                Disconnect Google?
               </span>
             </div>
           )}
@@ -889,7 +896,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </p>
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                     <button
-                      onClick={handleGcalConnect}
+                      onClick={() => void handleGcalConnect()}
                       disabled={gcalBusy === 'connect' || savingGcalClient || googleStatus.phase === 'connecting'}
                       className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                     >
@@ -913,6 +920,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="text-[11px] text-amber-500">{googleStatus.lastError}</div>
               )}
 
+              {taskSync && (
+                <fieldset disabled={googleStatus.syncing || gcalBusy !== null || googleStatus.phase === 'connecting'} className="space-y-2 text-xs">
+                  <legend className="sr-only">Google sync options</legend>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={googleStatus.calendarEnabled !== false}
+                      onChange={event => void configureGoogle({ calendarEnabled: event.target.checked })} />
+                    Sync calendar events
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={taskSync.enabled} disabled={!taskSync.authorized}
+                      onChange={event => void configureGoogle({ tasksEnabled: event.target.checked })} />
+                    Sync tasks
+                  </label>
+                  {(!taskSync.authorized || taskSync.error?.includes('access was denied')) && (
+                    <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect(true)}>Authorize Google Tasks</button>
+                  )}
+                  {taskSync.authorized && taskSync.enabled && (
+                    <div className="space-y-1.5 pl-5">
+                      <p>Choose task lists to sync. To send a Control task to Google, choose a list when editing the task.</p>
+                      {taskSync.lists.map(list => (
+                        <label key={list.id} className="flex items-center gap-2">
+                          <input type="checkbox" checked={taskSync.selectedListIds.includes(list.id)}
+                            onChange={event => void configureGoogle({ selectedListIds: event.target.checked
+                              ? [...taskSync.selectedListIds, list.id] : taskSync.selectedListIds.filter(id => id !== list.id) })} />
+                          {list.title}
+                        </label>
+                      ))}
+                      {!taskSync.lists.length && <p>No Google task lists available.</p>}
+                    </div>
+                  )}
+                  {taskSync.error && <p className="text-amber-500" role="status">{taskSync.error}</p>}
+                </fieldset>
+              )}
+
               {/* Target calendar */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
@@ -925,7 +966,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <select
                     value={googleStatus.calendarId || 'primary'}
                     onChange={(e) => handleSelectGcalCalendar(e.target.value)}
-                    disabled={gcalBusy === 'list'}
+                    disabled={gcalBusy === 'list' || googleStatus.syncing || googleStatus.calendarEnabled === false}
                     className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none cursor-pointer"
                     style={{ color: currentTheme.textPrimary }}
                   >

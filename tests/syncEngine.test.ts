@@ -453,6 +453,17 @@ describe('SyncEngine.pull', () => {
     expect(h.state.current.counters.imported).toBe(1);
   });
 
+  it('imports Calendar bookings as events and ignores task resources', async () => {
+    const booking = timedEvent('booking', TODAY, '12:00', '13:00', { summary: 'Booked appointment', eventType: 'default' });
+    const task = timedEvent('task', TODAY, '14:00', '15:00', { eventType: 'task' });
+    const h = makeHarness({
+      plans: {},
+      listEventsImpl: async () => ({ items: [booking, task], nextSyncToken: 'calendar-cursor' }),
+    });
+    expect((await h.engine.syncOnce()).imported).toBe(1);
+    expect(h.applied[0].upserts[0].block).toMatchObject({ kind: 'event', modeName: 'Booked appointment' });
+  });
+
   it('does not advance the cursor when the renderer rejects the apply', async () => {
     const remote = timedEvent('ev9', TODAY, '14:00', '15:00');
     const h = makeHarness({

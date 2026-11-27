@@ -1,4 +1,6 @@
-import { bounded, calendarId, date, safeKey } from '../validation';
+import { createHash } from 'node:crypto';
+import { googleTaskListOption } from '../ipcModels';
+import { bounded, calendarId, date, id, list, num, safeKey } from '../validation';
 import { readText, atomicText } from '../safeFiles';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -49,6 +51,13 @@ export function migrateState(raw: unknown): SyncState {
     counters: { ...base.counters },
   };
 
+  if (id(raw.accountId)) state.accountId = raw.accountId;
+  if (typeof raw.calendarEnabled === 'boolean') state.calendarEnabled = raw.calendarEnabled;
+  if (list(id)(raw.excludedCalendarBlocks)) state.excludedCalendarBlocks = raw.excludedCalendarBlocks;
+  if (typeof raw.tasksEnabled === 'boolean') state.tasksEnabled = raw.tasksEnabled;
+  if (list(calendarId)(raw.taskListIds)) state.taskListIds = raw.taskListIds;
+  if (list(googleTaskListOption)(raw.taskLists)) state.taskLists = raw.taskLists;
+  if (num(raw.taskRetryAt)) state.taskRetryAt = raw.taskRetryAt;
   if (typeof raw.connectedAt === 'string') state.connectedAt = raw.connectedAt;
   if (typeof raw.userEmail === 'string') state.userEmail = raw.userEmail;
   if (typeof raw.lastSyncedAt === 'string') state.lastSyncedAt = raw.lastSyncedAt;
@@ -175,6 +184,18 @@ export class SyncStateStore implements SyncStateStorePort {
     } catch (err) {
       console.error('[gcal] Failed to persist sync state:', err instanceof Error ? err.message : err);
     }
+  }
+
+  /** Account and consent state must reach disk before any request can use it. */
+  commit(state: SyncState): void {
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    atomicText(this.filePath, JSON.stringify(state));
+    this.cache = state;
+  }
+
+  forAccount(accountId: string): SyncStateStore {
+    const key = createHash('sha256').update(accountId).digest('hex');
+    return new SyncStateStore(path.join(path.dirname(this.filePath), `account-${key}.json`));
   }
 
   /** In-memory only (tests / transient previews). */

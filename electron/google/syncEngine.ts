@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ScheduleBlock, GoogleApplyMutations } from '../../src/types';
 import {
   EnginePorts,
@@ -98,7 +99,7 @@ export class SyncEngine {
     const state = this.ports.stateStore.load();
     const window = calendarSyncWindow(this.ports.now());
 
-    const local = this.snapshotLocal();
+    const local = this.snapshotLocal(state);
     const defaultMode = this.ports.getDefaultMode();
 
     try {
@@ -820,11 +821,12 @@ export class SyncEngine {
     window: SyncWindow
   ): void {
     const { calendarId, event } = tagged;
-    if (!event?.id) return;
+    if (!event?.id || event.eventType === 'task') return;
     if (state.tombstones.google[event.id]) return;
 
     const controlId = controlBlockIdOf(event);
-    const localId = controlId || state.googleToLocal[event.id];
+    const knownId = state.googleToLocal[event.id];
+    const localId = knownId || (controlId && !state.excludedCalendarBlocks?.includes(controlId) ? controlId : undefined);
     const mapping = localId ? state.mappings[localId] : undefined;
     const existing = localId ? local.get(localId) : undefined;
     if (localId && state.tombstones.local[localId] && !local.has(localId)) return;
@@ -868,6 +870,9 @@ export class SyncEngine {
 
     // New remote event → import as a block.
     const block = googleEventToBlock(event, { defaultMode });
+    if (state.excludedCalendarBlocks) {
+      block.id = `gcal-${createHash('sha256').update(JSON.stringify([state.accountId, calendarId, event.id])).digest('hex')}`;
+    }
     if (local.has(block.id)) return;
     plan.upserts.push({ localId: block.id, date: block.date, block });
     plan.events.set(block.id, { calendarId, event });
@@ -966,13 +971,16 @@ export class SyncEngine {
     return null;
   }
 
-  private snapshotLocal(): Map<string, BlockRef> {
+  private snapshotLocal(state: SyncState): Map<string, BlockRef> {
     const map = new Map<string, BlockRef>();
     const plans = this.ports.localData.getPlans();
+    const excluded = new Set(state.excludedCalendarBlocks);
+    const taskIds = this.ports.localData.getGoogleTaskIds?.();
     for (const plan of Object.values(plans || {})) {
       if (!plan) continue;
       for (const block of plan.blocks || []) {
-        if (!block?.id) continue;
+        if (!block?.id || excluded.has(block.id)) continue;
+        if (block.kind === 'task' && block.taskId && taskIds?.has(block.taskId) && !block.googleCalendarEventId && !state.mappings[block.id]) continue;
         map.set(block.id, { block, date: block.date || plan.date });
       }
     }

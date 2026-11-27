@@ -213,7 +213,7 @@ function migrateActiveSession(session: ActiveSessionState | null | undefined): A
 
 export interface ControlElectronAPI {
   getData: () => Promise<ControlAppData | null>;
-  saveData: (data: ControlAppData) => Promise<boolean>;
+  saveData: (data: ControlAppData, durable?: boolean) => Promise<boolean>;
   startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
   stopBlocking: () => Promise<{ success: boolean; error?: string }>;
   getBlockerStatus: () => Promise<BlockerStatus>;
@@ -364,7 +364,7 @@ export class StorageService {
     return this.inMemoryData;
   }
 
-  async saveData(data: ControlAppData): Promise<boolean> {
+  async saveData(data: ControlAppData, durable?: boolean): Promise<boolean> {
     this.inMemoryData = data;
     const task = this.saveQueue.then(async () => {
       // Electron owns the file store. Mirroring every save into localStorage
@@ -372,7 +372,7 @@ export class StorageService {
       // and activity sample; localStorage is only the web-app fallback.
       if (window.controlAPI) {
         try {
-          return await window.controlAPI.saveData(data);
+          return await window.controlAPI.saveData(data, durable);
         } catch (err) {
           console.warn('Error saving through controlAPI', err);
           return false;
@@ -399,6 +399,12 @@ export class StorageService {
       console.warn('Could not commit the Spazio change:', error);
       return false;
     }
+  }
+
+  saveGoogleData(data: ControlAppData, requestId: string): boolean {
+    if (!window.controlAPI?.googleCalendar?.saveApplied(data, requestId)) return false;
+    this.inMemoryData = data;
+    return true;
   }
 
   async afterPendingSaves<T>(commit: () => T): Promise<T> {

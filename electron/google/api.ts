@@ -119,20 +119,21 @@ export class GoogleCalendarApi implements CalendarApiPort {
       }
       try {
         const next = await refreshTokens(client, current.refreshToken, this.fetchFn);
-        this.opts.saveToken(next);
+        if (this.opts.getToken() !== current) return false;
+        this.opts.saveToken({ ...next, scope: next.scope ?? current.scope, accountId: current.accountId });
         return true;
       } catch (err) {
         const e = err as Error & { permanent?: boolean };
         this.opts.logger?.warn('Google token refresh failed', {
           permanent: !!e.permanent,
-          error: e.message,
         });
         if (e.permanent) {
           this.opts.onAuthLost('refresh_rejected');
           return false;
         }
         // Transient refresh failure (network / 5xx): keep old token if unexpired.
-        return this.nowFn() < (current?.expiresAt ?? 0);
+        if (this.nowFn() < current.expiresAt) return true;
+        throw new GoogleApiError('Google token refresh is temporarily unavailable.', 0, 'transient');
       }
     })().finally(() => {
       this.refreshing = null;
@@ -144,7 +145,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
    * Low-level request with backoff. Throws GoogleApiError.
    * `ifMatch` maps to the HTTP If-Match header (ETag precondition).
    */
-  private async request<T>(
+  protected async request<T>(
     validate: Guard<T>,
     method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     path: string,
@@ -154,19 +155,23 @@ export class GoogleCalendarApi implements CalendarApiPort {
       ifMatch?: string;
       /** Skip auth retry (used by endpoints where a 401 means revoked). */
       allowAuthRetry?: boolean;
+      baseUrl?: string;
+      /** Inserts with server-generated IDs must never be replayed in-flight. */
+      singleAttempt?: boolean;
     } = {}
   ): Promise<T> {
     let attempt = 0;
     let authRetried = false;
     let lastError: GoogleApiError | null = null;
 
-    while (attempt < this.maxAttempts) {
+    const maxAttempts = opts.singleAttempt ? 1 : this.maxAttempts;
+    while (attempt < maxAttempts) {
       const token = await this.getAccessToken();
       if (!token) {
         throw new GoogleApiError('Not authenticated with Google Calendar.', 401, 'auth');
       }
 
-      const url = new URL(`${this.baseUrl}${path}`);
+      const url = new URL(`${opts.baseUrl ?? this.baseUrl}${path}`);
       if (opts.query) {
         for (const [k, v] of Object.entries(opts.query)) {
           if (v === undefined) continue;
@@ -189,22 +194,23 @@ export class GoogleCalendarApi implements CalendarApiPort {
         res = await this.fetchFn(url.toString(), {
           method,
           redirect: 'error',
+          signal: AbortSignal.timeout(20_000),
           headers,
           body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         });
-      } catch (err) {
+      } catch {
         lastError = new GoogleApiError(
-          `Network error: ${err instanceof Error ? err.message : String(err)}`,
+          'Network error while contacting Google.',
           0,
           'transient'
         );
         attempt++;
-        if (attempt >= this.maxAttempts) throw lastError;
+        if (attempt >= maxAttempts) throw lastError;
         await this.sleepFn(this.backoffMs(attempt, undefined));
         continue;
       }
 
-      if (res.status === 204 || res.status === 200) {
+      if (res.ok) {
         if (res.status === 204) return checkedResponse(undefined, validate);
         const text = await res.text();
         if (!text) return checkedResponse(undefined, validate);
@@ -222,7 +228,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
         /* body-less error */
       }
       const kind = classifyStatus(res.status, body);
-      const message = body.error?.message || `HTTP ${res.status}`;
+      const message = opts.baseUrl ? `Google Tasks request failed (HTTP ${res.status}).` : body.error?.message || `HTTP ${res.status}`;
       const detail = body.error?.errors?.map((e) => e.reason).join(',');
 
       if (kind === 'auth' && (opts.allowAuthRetry === undefined || opts.allowAuthRetry) && !authRetried) {
@@ -236,7 +242,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
         const retryAfter = parseRetryAfter(res.headers.get('retry-after'));
         lastError = new GoogleApiError(message, res.status, kind, retryAfter, detail);
         attempt++;
-        if (attempt >= this.maxAttempts) throw lastError;
+        if (attempt >= maxAttempts || (opts.baseUrl && (retryAfter ?? 0) > 60_000)) throw lastError;
         await this.sleepFn(this.backoffMs(attempt, retryAfter));
         continue;
       }
@@ -283,6 +289,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
     if (!tokens) throw new GoogleApiError('Not signed in.', 401, 'auth');
     const res = await this.fetchFn('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new GoogleApiError('Unable to read account info.', res.status, 'auth');
     const json = (await res.json()) as { email?: string };

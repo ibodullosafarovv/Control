@@ -73,6 +73,7 @@ export function mergeImportedTasks(
     const modeId = file.modeName ? modeByName.get(file.modeName)?.id : undefined;
     const existing = byId.get(id);
 
+    if (existing?.googleTask || (!existing && id.startsWith('gtask-'))) continue;
     if (existing) {
       const completedAt = file.completed
         ? file.completedAt || existing.completedAt || new Date().toISOString()
@@ -111,7 +112,7 @@ export function mergeImportedTasks(
   }
 
   // Deletions: only when we previously exported the file and it is now gone.
-  const kept = next.filter((t) => !(expected.has(t.id) && !importedIds.has(t.id)));
+  const kept = next.filter((t) => t.googleTask || !(expected.has(t.id) && !importedIds.has(t.id)));
   if (kept.length !== next.length) changed = true;
 
   return { tasks: kept, changed, needsIdBackfill };
@@ -141,7 +142,7 @@ export class ObsidianService {
     if (window.controlAPI?.syncTasksToObsidian) {
       syncing = true;
       try {
-        const res = await window.controlAPI.syncTasksToObsidian(tasks, modes, config);
+        const res = await window.controlAPI.syncTasksToObsidian(tasks.filter(task => !task.googleTask), modes, config);
         if (res.success && config.syncFormat !== 'consolidated') {
           lastExportedIds = res.fileIds || [];
         } else if (res.success) {

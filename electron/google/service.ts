@@ -13,9 +13,13 @@ import {
   GoogleListCalendarsResult,
   GoogleSyncNowResult,
   GoogleSyncStatus,
+  GoogleTaskListOption,
+  IpcActionResult,
 } from '../../src/types';
 import {
   AuthTokens,
+  GOOGLE_SCOPES,
+  GOOGLE_TASKS_SCOPE,
   Cipher,
   ClientConfigResult,
   GOOGLE_SIGN_IN_UNAVAILABLE,
@@ -25,13 +29,15 @@ import {
   saveClientConfig,
   clearClientConfig,
 } from './credentials';
-import { GoogleCalendarApi } from './api';
+import { GoogleApiError, isTransientError } from './api';
+import { GoogleTasksApi } from './tasksApi';
+import { TaskSyncEngine } from './taskSync';
 import { OAuthError, OAuthFlow, revokeToken } from './oauth';
 import { SyncStateStore } from './state';
 import { appendDiagLine, readDiagTail } from './diagnostics';
 import { calendarSyncWindow } from './mapping';
 import { SyncEngine } from './syncEngine';
-import { EnginePorts, SyncLogger, emptySyncState } from './types';
+import { EnginePorts, SyncLogger } from './types';
 import { DATA_DIR } from '../platform';
 
 /**
@@ -49,6 +55,7 @@ export const GOOGLE_CHANNELS = {
   setClientId: 'control:google:setClientId',
   clearClientId: 'control:google:clearClientId',
   connect: 'control:google:connect',
+  configure: 'control:google:configure',
   disconnect: 'control:google:disconnect',
   listCalendars: 'control:google:listCalendars',
   selectCalendar: 'control:google:selectCalendar',
@@ -111,7 +118,10 @@ export class GoogleSyncService {
   private readonly env: NodeJS.ProcessEnv;
   private readonly tokenStore: TokenStore;
   private readonly stateStore: SyncStateStore;
-  private readonly api: GoogleCalendarApi;
+  private readonly api: GoogleTasksApi;
+  private readonly taskEngine: TaskSyncEngine;
+  private taskLists?: GoogleTaskListOption[];
+  private taskError?: string;
   private readonly oauth: OAuthFlow;
   private readonly engine: SyncEngine;
 
@@ -137,10 +147,10 @@ export class GoogleSyncService {
     this.tokenStore = new TokenStore(path.join(this.dataDir, 'google-tokens.json'), cipher);
     this.stateStore = new SyncStateStore(path.join(this.dataDir, 'google-sync', 'state.json'));
 
-    this.api = new GoogleCalendarApi({
+    this.api = new GoogleTasksApi({
       getToken: () => this.tokenStore.load(),
       saveToken: (tokens) => {
-        this.tokenStore.save(tokens);
+        if (!this.tokenStore.save(tokens)) throw new Error('Could not save Google authorization.');
       },
       getClientConfig: () => this.clientConfig().config,
       onAuthLost: (reason) => {
@@ -163,6 +173,7 @@ export class GoogleSyncService {
       stateStore: this.stateStore,
       localData: {
         getPlans: () => this.opts.getData().plans || {},
+        getGoogleTaskIds: () => new Set(this.opts.getData().tasks.filter(task => task.googleTask).map(task => task.id)),
         apply: (mutations) => this.applyMutations(mutations),
       },
       api: this.api,
@@ -183,6 +194,11 @@ export class GoogleSyncService {
       onStateSaved: () => this.pushStatus(),
     };
     this.engine = new SyncEngine(ports);
+    this.taskEngine = new TaskSyncEngine({
+      api: this.api,
+      getData: () => this.opts.getData(),
+      apply: (mutations) => this.applyMutations(mutations),
+    });
   }
 
   // ── Status projection (never contains tokens/credentials) ───────────────
@@ -192,7 +208,9 @@ export class GoogleSyncService {
   }
 
   isConnected(): boolean {
-    return !!(this.tokenStore.load() && this.stateStore.load().connectedAt);
+    const tokens = this.tokenStore.load();
+    const state = this.stateStore.load();
+    return !!(tokens && state.connectedAt && tokens.accountId === state.accountId);
   }
 
   /**
@@ -214,7 +232,7 @@ export class GoogleSyncService {
     const cfg = this.clientConfig();
     const tokens = this.tokenStore.load();
     const state = this.stateStore.load();
-    const connected = !!(tokens && state.connectedAt);
+    const connected = this.isConnected();
 
     let phase: GoogleSyncStatus['phase'];
     if (this.connecting) phase = 'connecting';
@@ -242,8 +260,17 @@ export class GoogleSyncService {
     };
     if (cfg.source) status.configSource = cfg.source;
     if (connected) {
-      status.userEmail = state.userEmail ?? this.lastKnownEmail;
+      status.userEmail = state.userEmail;
       status.calendarId = state.targetCalendarId;
+      status.calendarEnabled = state.calendarEnabled !== false;
+      status.tasks = {
+        accountId: state.accountId ?? 'legacy',
+        authorized: this.hasTasksAccess(tokens),
+        enabled: state.tasksEnabled === true,
+        lists: this.taskLists ?? state.taskLists ?? [],
+        selectedListIds: state.taskListIds ?? [],
+        error: this.taskError,
+      };
     }
     if (state.lastSyncedAt) status.lastSyncedAt = state.lastSyncedAt;
     if (state.lastFullSyncAt) status.lastFullSyncAt = state.lastFullSyncAt;
@@ -251,8 +278,6 @@ export class GoogleSyncService {
     if (state.lastErrorCode) status.lastErrorCode = state.lastErrorCode;
     return status;
   }
-
-  private lastKnownEmail: string | undefined;
 
   private checkOAuthClientChange(previousId: string | undefined): void {
     if (previousId === this.clientConfig().config?.clientId || !this.isConnected()) return;
@@ -320,7 +345,8 @@ export class GoogleSyncService {
       return res;
     });
 
-    validatedHandle(GOOGLE_CHANNELS.connect, () => this.connect());
+    validatedHandle(GOOGLE_CHANNELS.connect, (includeTasks?: boolean) => this.connect(includeTasks));
+    validatedHandle(GOOGLE_CHANNELS.configure, (accountId, config) => this.configure(accountId, config));
 
     validatedHandle(GOOGLE_CHANNELS.disconnect, () => this.disconnect());
 
@@ -338,6 +364,8 @@ export class GoogleSyncService {
     // or credential values (see diagnostics.ts redaction).
     validatedHandle(GOOGLE_CHANNELS.getDiagnostics, () => {
       const cfg = this.clientConfig();
+      const status = this.getStatus();
+      delete status.tasks; // Task list names and identifiers are unnecessary in copied diagnostics.
       return {
         generatedAt: new Date().toISOString(),
         client: {
@@ -345,7 +373,7 @@ export class GoogleSyncService {
           source: cfg.source,
           hasSecret: !!cfg.config?.clientSecret,
         },
-        status: this.getStatus(),
+        status,
         log: readDiagTail(this.dataDir),
       };
     });
@@ -362,100 +390,151 @@ export class GoogleSyncService {
       }
     );
 
-    validatedHandle(GOOGLE_CHANNELS.notifyOnline, () => {      if (this.offline) {
-        this.offline = false;
-        this.pushStatus();
-        if (this.isConnected()) this.scheduleSync(500);
-      }
+    validatedHandle(GOOGLE_CHANNELS.notifyOnline, () => {
+      this.offline = false;
+      if (this.isConnected()) this.scheduleSync(500);
+      this.pushStatus();
       return true;
     });
   }
 
   // ── Connect / disconnect ─────────────────────────────────────────────────
 
-  async connect(): Promise<GoogleConnectResult> {
-    if (this.connecting) return { success: false, code: 'connection_in_progress' };
+  private hasTasksAccess(tokens: AuthTokens | null): boolean {
+    return !!tokens?.accountId && (tokens.scope ?? '').split(/\s+/).includes(GOOGLE_TASKS_SCOPE);
+  }
+
+  private configure(accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }): IpcActionResult {
+    const state = this.stateStore.load();
+    if ((state.accountId ?? 'legacy') !== accountId || !this.isConnected() || this.connecting || this.running) {
+      return { success: false, error: 'Google settings changed or sync is running. Try again in a moment.' };
+    }
+    if (config.tasksEnabled && !this.hasTasksAccess(this.tokenStore.load())) {
+      return { success: false, error: 'Authorize Google Tasks first.' };
+    }
+    this.stateStore.commit({
+      ...state,
+      calendarEnabled: config.calendarEnabled ?? state.calendarEnabled,
+      tasksEnabled: config.tasksEnabled ?? state.tasksEnabled,
+      taskListIds: config.selectedListIds ? [...new Set(config.selectedListIds)] : state.taskListIds,
+    });
+    this.taskError = undefined;
+    this.pushStatus();
+    this.scheduleSync(500, true);
+    return { success: true };
+  }
+
+  private stateForAccount(accountId: string, email?: string) {
+    const previous = this.stateStore.load();
+    if (previous.accountId === accountId) return { ...previous };
+    const sameLegacyAccount = !previous.accountId && previous.userEmail && email &&
+      previous.userEmail.toLowerCase() === email.toLowerCase();
+    if (sameLegacyAccount) return { ...previous, accountId };
+
+    // Archive queues and cursors by stable subject. Existing local events
+    // stay visible but are never uploaded into an unrelated account.
+    if (previous.accountId) this.stateStore.forAccount(previous.accountId).commit(previous);
+    const next = { ...this.stateStore.forAccount(accountId).load(), accountId };
+    const replacingAccount = !!(previous.accountId || previous.connectedAt || previous.userEmail);
+    const excluded = new Set(next.excludedCalendarBlocks);
+    const queued = new Set(next.ops.map(op => op.localId));
+    for (const plan of Object.values(this.opts.getData().plans)) {
+      for (const block of plan.blocks) {
+        if ((replacingAccount || block.googleCalendarEventId) && !next.mappings[block.id] && !queued.has(block.id)) {
+          excluded.add(block.id);
+        }
+      }
+    }
+    if (replacingAccount || excluded.size) next.excludedCalendarBlocks = [...excluded];
+    // Rebuild the listing after reconnect/switch to recover missed changes.
+    next.cursors = {};
+    return next;
+  }
+
+  async connect(includeTasks = false): Promise<GoogleConnectResult> {
+    if (this.connecting || this.running) return { success: false, code: 'connection_in_progress', error: 'Wait for the current Google sync to finish.' };
     if (!this.clientConfig().config) {
       return { success: false, code: 'not_configured', error: GOOGLE_SIGN_IN_UNAVAILABLE };
     }
-    if (this.isConnected() && !this.authBroken()) return { success: false, code: 'already_connected' };
+    if (this.isConnected() && !this.authBroken() && !includeTasks) return { success: false, code: 'already_connected' };
 
+    const previous = this.stateStore.load();
+    const existingTokens = this.tokenStore.load();
     this.connecting = true;
     this.pushStatus();
-    appendDiagLine(this.dataDir, 'connect start', `hasSecret=${!!this.clientConfig().config?.clientSecret}`);
     try {
-      const { tokens, email } = await this.oauth.authorize();
-      this.tokenStore.save(tokens);
-      this.lastKnownEmail = email;
-
-      const state = this.stateStore.load();
+      const { tokens, email } = await this.oauth.authorize(includeTasks || (this.isConnected() && (previous.tasksEnabled === true || this.hasTasksAccess(existingTokens))));
+      const accountId = tokens.accountId;
+      if (!accountId) throw new OAuthError('auth_failed', 'Google did not provide a stable account identifier. Try connecting again.');
+      const sameAccount = previous.accountId === accountId ||
+        (!previous.accountId && !!previous.userEmail && previous.userEmail.toLowerCase() === email?.toLowerCase());
+      if (includeTasks && this.isConnected() && !this.authBroken() && !sameAccount) {
+        throw new OAuthError('auth_failed', 'Choose the Google account that is already connected, or disconnect before switching accounts.');
+      }
+      const granted = new Set((tokens.scope ?? '').split(/\s+/));
+      const calendarGranted = GOOGLE_SCOPES.split(' ').filter(scope => scope.includes('/auth/calendar')).every(scope => granted.has(scope));
+      if (!calendarGranted) throw new OAuthError('auth_denied', 'Google Calendar permissions were declined. Existing permissions were kept.');
+      if (includeTasks && !this.hasTasksAccess(tokens) && this.isConnected() && !this.authBroken()) {
+        throw new OAuthError('auth_denied', 'Google Tasks permission was declined. Calendar sync is still connected.');
+      }
+      if (!tokens.refreshToken) {
+        throw new OAuthError('auth_failed', 'Google did not grant offline access. Reconnect and approve access to continue.');
+      }
+      const state = this.stateForAccount(accountId, email);
       state.connectedAt = new Date().toISOString();
-      if (email) state.userEmail = email;
+      state.userEmail = email;
       delete state.lastError;
       delete state.lastErrorCode;
-      this.stateStore.save(state);
+      this.stateStore.commit(state);
+      if (!this.tokenStore.save(tokens)) {
+        this.stateStore.commit(previous);
+        throw new OAuthError('auth_failed', 'Could not save Google authorization.');
+      }
+      this.taskLists = undefined;
+      this.taskError = undefined;
       this.needsReauth = false;
       this.offline = false;
-
-      if (!email) {
-        try {
-          this.lastKnownEmail = await this.api.getUserEmail();
-          const s = this.stateStore.load();
-          if (this.lastKnownEmail) s.userEmail = this.lastKnownEmail;
-          this.stateStore.save(s);
-        } catch {
-          /* email is cosmetic — keep sync working without it */
-        }
-      }
-
+      appendDiagLine(this.dataDir, 'connect ok');
       this.connecting = false;
       this.pushStatus();
-      appendDiagLine(this.dataDir, 'connect ok');
-
-      // First run: full import + push of everything eligible.
-      void this.runSync({ full: true }).catch(() => undefined);
+      if (this.started) this.scheduleSync(0, true);
       return { success: true };
     } catch (err) {
+      const code = err instanceof OAuthError ? err.code : 'auth_failed';
+      appendDiagLine(this.dataDir, 'connect fail', `code=${code}`);
+      return { success: false, code, error: err instanceof OAuthError ? err.message : 'Could not connect to Google.' };
+    } finally {
       this.connecting = false;
       this.pushStatus();
-      const code: GoogleConnectResult['code'] =
-        err instanceof OAuthError ? err.code : 'auth_failed';
-      if (code === 'auth_cancelled') {
-        appendDiagLine(this.dataDir, 'connect cancelled after credentials changed');
-        return { success: false, code };
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      appendDiagLine(this.dataDir, 'connect fail', `code=${code} error=${message}`);
-      gcalLogger.warn('Google connect failed', {
-        code,
-        error: message,
-      });
-      return {
-        success: false,
-        code,
-        error: message,
-      };
     }
   }
 
   async disconnect(): Promise<GoogleDisconnectResult> {
-    if (this.running) {
-      return { success: false, error: 'A sync is in progress. Try again in a moment.' };
+    if (this.running || this.connecting) {
+      return { success: false, error: 'Google is busy. Try again in a moment.' };
     }
-    const state = this.stateStore.load();
-    const tokens = this.tokenStore.load();
-    if (tokens?.refreshToken) await revokeToken(tokens.refreshToken, this.opts.fetchFn ?? fetch);
-    else if (tokens?.accessToken) await revokeToken(tokens.accessToken, this.opts.fetchFn ?? fetch);
-
-    this.tokenStore.clear();
-    const fresh = emptySyncState();
-    fresh.targetCalendarId = state.targetCalendarId;
-    this.stateStore.save(fresh);
-    this.needsReauth = false;
-    this.offline = false;
-    this.lastKnownEmail = undefined;
+    this.connecting = true;
     this.pushStatus();
-    return { success: true };
+    try {
+      const state = { ...this.stateStore.load() };
+      const tokens = this.tokenStore.load();
+      // Persist the account and its mappings while removing the connection.
+      // Keeping the owner prevents any old mapping from following new tokens.
+      delete state.connectedAt;
+      this.stateStore.commit(state);
+      if (tokens?.refreshToken || tokens?.accessToken) {
+        await revokeToken(tokens.refreshToken ?? tokens.accessToken, this.opts.fetchFn ?? fetch);
+      }
+      this.tokenStore.clear();
+      this.needsReauth = false;
+      this.offline = false;
+      this.taskLists = undefined;
+      this.taskError = undefined;
+      return { success: true };
+    } finally {
+      this.connecting = false;
+      this.pushStatus();
+    }
   }
 
   async listCalendars(): Promise<GoogleListCalendarsResult> {
@@ -466,7 +545,11 @@ export class GoogleSyncService {
       return { success: false, calendars: [], error: 'Reconnect to Google Calendar first.' };
     }
     try {
+      const accountId = this.stateStore.load().accountId;
       const items = await this.api.listCalendars();
+      if (this.stateStore.load().accountId !== accountId || !this.isConnected()) {
+        return { success: false, calendars: [], error: 'Google account changed.' };
+      }
       const selectedId = this.stateStore.load().targetCalendarId;
       return {
         success: true,
@@ -494,6 +577,7 @@ export class GoogleSyncService {
   }
 
   async selectCalendar(calendarId: string): Promise<{ success: boolean; error?: string }> {
+    if (this.connecting || this.running) return { success: false, error: 'Wait for the current Google sync to finish.' };
     if (!calendarId.trim()) return { success: false, error: 'Choose a calendar first.' };
     if (!this.isConnected()) {
       return { success: false, error: 'Not connected to Google Calendar.' };
@@ -503,14 +587,14 @@ export class GoogleSyncService {
     state.targetCalendarId = calendarId;
     this.stateStore.save(state);
     this.pushStatus();
-    this.scheduleSync(500);
+    this.scheduleSync(500, true);
     return { success: true };
   }
 
   // ── Sync runs ────────────────────────────────────────────────────────────
 
   async syncNow(options?: { full?: boolean }): Promise<GoogleSyncNowResult> {
-    if (this.running) return { success: false, code: 'sync_in_progress', error: 'Google Calendar is already syncing.' };
+    if (this.running || this.connecting) return { success: false, code: 'sync_in_progress', error: 'Google Calendar is already syncing.' };
     if (!this.isConnected()) return { success: false, code: 'not_connected', error: 'Connect Google Calendar in Settings.' };
     if (this.authBroken()) return { success: false, code: 'auth_required', error: 'Reconnect Google Calendar in Settings.' };
 
@@ -541,10 +625,17 @@ export class GoogleSyncService {
     this.running = true;
     this.pushStatus();
     try {
-      const result = await this.engine.syncOnce(opts);
+      const state = this.stateStore.load();
+      const result = state.calendarEnabled !== false
+        ? await this.engine.syncOnce(opts)
+        : { success: true, created: 0, updated: 0, deleted: 0, imported: 0, errorCode: undefined, error: undefined };
       if (result.errorCode === 'auth_required') this.needsReauth = true;
       this.offline = result.errorCode === 'offline';
       if (result.success) this.offline = false;
+      if (!this.authBroken() && this.hasTasksAccess(this.tokenStore.load())) await this.syncTasks(state);
+      if (result.success && state.tasksEnabled && this.taskError) {
+        return { ...result, success: false, error: this.taskError, errorCode: this.offline ? 'offline' : undefined };
+      }
       return result;
     } finally {
       this.running = false;
@@ -556,6 +647,48 @@ export class GoogleSyncService {
     }
   }
 
+  private async syncTasks(state: ReturnType<SyncStateStore['load']>): Promise<void> {
+    this.taskError = undefined;
+    if (!state.accountId || !state.tasksEnabled) return;
+    if (Date.now() < (state.taskRetryAt ?? 0)) {
+      this.taskError = 'Google Tasks is rate limited. Control will retry.';
+      return;
+    }
+    try {
+      this.taskLists = await this.api.listTaskLists();
+      if (JSON.stringify(this.taskLists) !== JSON.stringify(state.taskLists) || state.taskRetryAt) {
+        state.taskLists = this.taskLists;
+        delete state.taskRetryAt;
+        this.stateStore.save(state);
+      }
+      const available = new Set(this.taskLists.map(list => list.id));
+      const selected = state.taskListIds ?? [];
+      this.taskError = await this.taskEngine.syncLists(state.accountId, selected.filter(listId => available.has(listId)));
+      if (selected.some(listId => !available.has(listId))) {
+        this.taskError ??= 'A selected Google task list is unavailable. Its Control tasks were kept.';
+      }
+    } catch (error) {
+      if (error instanceof GoogleApiError && isTransientError(error)) {
+        if (error.retryAfterMs !== undefined || error.kind === 'rate_limit') {
+          state.taskRetryAt = Date.now() + (error.retryAfterMs ?? 60_000);
+          this.stateStore.save(state);
+        }
+        this.offline ||= error.kind === 'transient';
+        this.taskError = 'Google Tasks is temporarily unavailable. Control will retry.';
+      } else if (error instanceof GoogleApiError && error.kind === 'auth') {
+        this.taskError = 'Google Tasks access was denied. Check Google permissions or authorize Tasks again.';
+      } else {
+        this.taskError = error instanceof GoogleApiError
+          ? 'Google Tasks is unavailable. Check that the Google Tasks API is enabled.'
+          : 'Google Tasks changes could not be saved. Control will retry.';
+      }
+    }
+  }
+
+  canSaveApplied(requestId: string): boolean {
+    return this.applyWaiters.has(requestId);
+  }
+
   // ── Renderer apply round-trip ────────────────────────────────────────────
 
   private async applyMutations(mutations: GoogleApplyMutations): Promise<GoogleApplyResult> {
@@ -563,13 +696,13 @@ export class GoogleSyncService {
     if (!win || win.isDestroyed()) {
       return { success: false, error: 'The app window is not available.' };
     }
-    if (!bounded(mutations) || !googleApplyMutations(mutations)) return { success: false, error: 'Invalid calendar changes.' };
+    if (!bounded(mutations) || !googleApplyMutations(mutations)) return { success: false, error: 'Invalid Google changes.' };
     return new Promise<GoogleApplyResult>((resolve) => {
       const timer = setTimeout(() => {
         this.applyWaiters.delete(mutations.requestId);
         resolve({
           success: false,
-          error: 'Timed out waiting for the app to save incoming calendar changes.',
+          error: 'Timed out waiting for the app to save incoming Google changes.',
         });
       }, APPLY_REPLY_TIMEOUT_MS);
       this.applyWaiters.set(mutations.requestId, { resolve, timer });
@@ -610,11 +743,12 @@ export class GoogleSyncService {
   }
 
   /** Coalesce triggers and retain edits made during an active run. */
-  private scheduleSync(delayMs: number): void {
+  private scheduleSync(delayMs: number, force = false): void {
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.syncTimer = setTimeout(() => {
       this.syncTimer = null;
-      if (this.authBroken() || !this.isConnected()) return;
+      if (this.connecting || this.authBroken() || !this.isConnected()) return;
+      if (!force && this.opts.getData().settings.googleCalendar?.autoSync === false) return;
       if (this.running) {
         this.syncRequestedWhileRunning = true;
         return;

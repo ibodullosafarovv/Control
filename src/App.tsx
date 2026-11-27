@@ -39,6 +39,7 @@ import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkM
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
+import { applyGoogleTaskChanges, deleteTasksFromData } from './services/googleTaskData';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { INSTALLATION_ID_PATTERN } from './services/feedbackComposer';
@@ -230,9 +231,12 @@ export const App: React.FC = () => {
     (updater: ControlAppData | ((prev: ControlAppData) => ControlAppData)) => {
       const next = typeof updater === 'function' ? updater(dataRef.current) : updater;
       if (next === dataRef.current) return;
+      const previous = dataRef.current;
+      const durable = next.googleTaskDeletions !== previous.googleTaskDeletions ||
+        (next.tasks !== previous.tasks && next.tasks.some(task => task.googleTask));
       dataRef.current = next;
       setData(next);
-      void storage.saveData(next);
+      void storage.saveData(next, durable);
     },
     []
   );
@@ -386,25 +390,24 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const api = window.controlAPI?.googleCalendar;
-    if (!api) return;
+    if (!api || !isLoaded) return;
 
     const stopInit = googleSync.init();
 
     // Main process asks the renderer to fold remote changes into app data.
     // The sync engine only advances its sync token after this resolves.
-    const stopApply = googleSync.registerApplyHandler(async (mutations) => {
-      try {
-        const next = applyMutationsToData(dataRef.current, mutations);
+    const stopApply = googleSync.registerApplyHandler((mutations) => storage.afterPendingSaves(() => {
+      const previous = dataRef.current;
+      const tasksApplied = applyGoogleTaskChanges(previous, mutations);
+      if (!tasksApplied) return { success: false, error: 'Tasks changed while syncing. Control will retry.' };
+      const next = applyMutationsToData(tasksApplied, mutations);
+      if (next !== previous) {
+        if (!storage.saveGoogleData(next, mutations.requestId)) return { success: false, error: 'Could not save incoming Google changes.' };
         dataRef.current = next;
         setData(next);
-        const saved = await storage.saveData(next);
-        const applied = (mutations.upserts?.length || 0) + (mutations.removals?.length || 0);
-        if (saved) return { success: true, applied };
-        return { success: false, error: 'Could not save incoming calendar changes.' };
-      } catch (err) {
-        return { success: false, error: err instanceof Error ? err.message : String(err) };
       }
-    });
+      return { success: true };
+    }));
 
     const handleOnline = () => {
       api.notifyOnline().catch(() => undefined);
@@ -416,7 +419,7 @@ export const App: React.FC = () => {
       stopApply();
       stopInit();
     };
-  }, []);
+  }, [isLoaded]);
 
   // Mirror connection flags into settings.googleCalendar so backups carry them.
   // lastSyncedAt is deliberately NOT mirrored: every sync updates it, which
@@ -640,11 +643,9 @@ export const App: React.FC = () => {
   const handleDeleteTask = (taskId: string) => {
     const task = dataRef.current.tasks.find(item => item.id === taskId);
     if (task?.spazioProjectId && !confirm(`Delete “${task.title}” from Control and its linked Spazio project?`)) return;
-    updateAndPersistData((prev) => {
-      const updatedTasks = prev.tasks.filter((t) => t.id !== taskId);
-      syncToObsidianIfEnabled(updatedTasks);
-      return { ...prev, tasks: updatedTasks };
-    });
+    if (task?.googleTask && !confirm(`Delete “${task.title}” from Control and its linked Google task list?`)) return;
+    updateAndPersistData((prev) => deleteTasksFromData(prev, item => item.id === taskId));
+    syncToObsidianIfEnabled();
   };
 
   const handleReorderTasks = (reordered: TaskItem[]) => {
@@ -664,11 +665,10 @@ export const App: React.FC = () => {
   const handleClearCompletedTasks = () => {
     const linkedCount = dataRef.current.tasks.filter(task => task.completed && task.spazioProjectId).length;
     if (linkedCount && !confirm(`Clear all completed tasks, including ${linkedCount} linked to Spazio?`)) return;
-    updateAndPersistData((prev) => {
-      const updatedTasks = prev.tasks.filter((t) => !t.completed);
-      syncToObsidianIfEnabled(updatedTasks);
-      return { ...prev, tasks: updatedTasks };
-    });
+    const googleCount = dataRef.current.tasks.filter(task => task.completed && task.googleTask).length;
+    if (googleCount && !confirm(`Clear all completed tasks, including ${googleCount} linked to Google Tasks?`)) return;
+    updateAndPersistData((prev) => deleteTasksFromData(prev, task => task.completed));
+    syncToObsidianIfEnabled();
   };
 
   // Start Control Session
@@ -1368,7 +1368,26 @@ export const App: React.FC = () => {
       const nextById = new Map(nextBlocks.map((b) => [b.id, b]));
       const cleanOf = (s: string) => stripDateSuffix(s || '').trim().toLowerCase();
 
-      let tasks = [...prev.tasks];
+      // The first placed block supplies a native task's scheduled date and
+      // local time. Moving that same block updates the schedule; other cycles
+      // can be planned independently.
+      const previousBlocks = new Map((prev.plans[date]?.blocks ?? []).map(block => [block.id, block]));
+      const firstLinkedBlocks = new Map<string, ScheduleBlock>();
+      for (const block of nextBlocks) {
+        if (!block.taskId || !blockMirrorsTask(block) || previousBlocks.has(block.id)) continue;
+        const first = firstLinkedBlocks.get(block.taskId);
+        if (!first || block.startTime < first.startTime) firstLinkedBlocks.set(block.taskId, block);
+      }
+      let tasks = prev.tasks.map(task => {
+        const moved = (task.scheduledDate === date && task.scheduledTime) ? nextBlocks.find(block => {
+          const previousBlock = previousBlocks.get(block.id);
+          return block.taskId === task.id && previousBlock?.startTime === task.scheduledTime &&
+            block.startTime !== task.scheduledTime;
+        }) : undefined;
+        const first = !task.scheduledTime ? firstLinkedBlocks.get(task.id) : undefined;
+        const scheduled = moved || first;
+        return scheduled ? { ...task, scheduledDate: date, scheduledTime: scheduled.startTime } : task;
+      });
 
       // Remove mirrored tasks for blocks that no longer exist on THIS date,
       // or that were changed into a calendar-only kind (event/reminder).
@@ -1418,6 +1437,7 @@ export const App: React.FC = () => {
           const manualMatch = tasks.find(
             (t) =>
               t.source !== 'calendar' &&
+              !t.googleTask &&
               !t.completed &&
               cleanOf(t.title) === cleanOf(display) &&
               cleanOf(display).length > 0
@@ -1457,7 +1477,7 @@ export const App: React.FC = () => {
           .map((t) => cleanOf(t.title))
       );
       tasks = tasks.filter((t) => {
-        if (t.source === 'calendar' || t.completed || !mirrorTitles.has(cleanOf(t.title))) return true;
+        if (t.source === 'calendar' || t.googleTask || t.completed || !mirrorTitles.has(cleanOf(t.title))) return true;
         const hasProgress =
           (t.controlMinutes || 0) > 0 || t.review != null || t.targetCount != null || t.estimateMinutes != null;
         return hasProgress;
@@ -1643,6 +1663,7 @@ export const App: React.FC = () => {
             modeFolders={data.modeFolders}
             sessions={data.sessions}
             dailyGoalMinutes={data.settings.dailyGoalMinutes}
+            googleTasks={googleStatus.tasks}
             onAddTask={handleAddTask}
             onUpdateTask={handleUpdateTask}
             onDeleteTask={handleDeleteTask}
@@ -1770,6 +1791,8 @@ export const App: React.FC = () => {
             sessions={data.sessions}
             plans={data.plans}
             tasks={data.tasks}
+            onOpenTask={(task) => { setTaskNavigation({ taskId: task.id }); setActiveTab('tasks'); }}
+            onStartTask={startTask}
             onSavePlan={handleSavePlan}
             onOpenCalendarSettings={() => setPreferencesSection('calendar')}
             onStartBlockInTimer={(block) => {

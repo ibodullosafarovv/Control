@@ -113,7 +113,24 @@ export const taskReviewState = shape<T.TaskReviewState>({
   reps: num,
 });
 
+const googleTaskFields = shape<T.GoogleTaskFields>({
+  title: str, description: str, scheduledDate: nullable(date), completed: bool, parentId: nullable(calendarId),
+});
+
+const googleTaskLink = shape<T.GoogleTaskLink>({
+  accountId: id, listId: calendarId, remoteId: optional(calendarId),
+  baseline: optional(googleTaskFields), createAttempted: optional(bool),
+});
+
+const googleTaskDeletion = shape<T.GoogleTaskDeletion>({ localId: id, link: googleTaskLink });
+export const googleTaskListOption = shape<T.GoogleTaskListOption>({ id: calendarId, title: str });
+
 export const taskItem = shape<T.TaskItem>({
+  description: optional(str),
+  scheduledDate: optional(date),
+  scheduledTime: optional(time),
+  parentTaskId: optional(id),
+  googleTask: optional(googleTaskLink),
   spazioProjectId: optional(stringOf(36, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)),
   id,
   title: str,
@@ -312,6 +329,7 @@ export const controlAppData = shape<T.ControlAppData>({
   noteFolders: optional(list(noteFolder)),
   sessions: list(controlSession),
   tasks: list(taskItem),
+  googleTaskDeletions: optional(list(googleTaskDeletion)),
   activeSession: nullable(activeSessionState),
   settings: userSettings,
   plans: dictionary(dayPlan, date),
@@ -415,6 +433,11 @@ export const installedAppInfo = shape<T.InstalledAppInfo>({
 export const googleSyncPhase = literal('unavailable', 'unconfigured', 'disconnected', 'connecting', 'syncing', 'idle', 'offline', 'auth_required', 'error');
 
 export const googleSyncStatus = shape<T.GoogleSyncStatus>({
+  calendarEnabled: optional(bool),
+  tasks: optional(shape<T.GoogleTaskSyncStatus>({
+    accountId: id, authorized: bool, enabled: bool, lists: list(googleTaskListOption),
+    selectedListIds: list(calendarId), error: optional(str),
+  })),
   available: bool,
   configured: bool,
   configSource: optional(str),
@@ -597,6 +620,8 @@ export const googleDisconnectResult = shape<T.GoogleDisconnectResult>({
 
 export const googleApplyMutations = shape<T.GoogleApplyMutations>({
   requestId: id,
+  taskChanges: optional(list(shape({ localId: id, expected: nullable(taskItem), task: nullable(taskItem), mergeEdits: optional(bool) }), 100)),
+  acknowledgedTaskDeletions: optional(list(googleTaskDeletion, 100)),
   upserts: list(shape({ localId: id, date, block: scheduleBlock, expectedExisting: optional(bool) })),
   removals: list(shape({ localId: id, date: optional(date) })),
 });

@@ -1,4 +1,4 @@
-import { DayPlan, GoogleApplyMutations, GoogleApplyResult, ScheduleBlock } from '../../src/types';
+import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskListOption, ScheduleBlock } from '../../src/types';
 
 /**
  * Internal types for the Google Calendar sync subsystem.
@@ -11,6 +11,7 @@ import { DayPlan, GoogleApplyMutations, GoogleApplyResult, ScheduleBlock } from 
 
 /** Loose shape of a Google Calendar API event resource (only known fields typed). */
 export interface GoogleEventResource {
+  eventType?: string;
   id: string;
   status?: string;
   etag?: string;
@@ -117,6 +118,14 @@ export interface CalendarSyncCursor {
 /** Persisted sync state (~/.control-app/google-sync/state.json). */
 export interface SyncState {
   version: number;
+  accountId?: string;
+  calendarEnabled?: boolean;
+  /** Blocks present when another Google account was active. */
+  excludedCalendarBlocks?: string[];
+  tasksEnabled?: boolean;
+  taskListIds?: string[];
+  taskLists?: GoogleTaskListOption[];
+  taskRetryAt?: number;
   connectedAt?: string;
   targetCalendarId: string;
   /** Per-calendar incremental cursors. */
@@ -192,6 +201,7 @@ export interface SyncStateStorePort {
 export interface LocalDataPort {
   /** Current day plans (source of truth for local events). */
   getPlans(): Record<string, DayPlan>;
+  getGoogleTaskIds?(): Set<string>;
   /**
    * Fold remote changes into the renderer's plans and persist them.
    * Resolves only after the renderer confirmed the save, so a sync token is

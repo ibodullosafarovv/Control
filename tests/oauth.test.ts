@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../electron/google/credentials';
 import { OAuthCallback, OAuthError, OAuthFlow, OAuthFlowOptions, refreshTokens, revokeToken } from '../electron/google/oauth';
 
 function inMemoryCallback() {
@@ -32,6 +33,26 @@ describe('OAuthFlow', () => {
     });
     await expect(flow.authorize()).rejects.toMatchObject({ code: 'not_configured' });
     expect(flow.inProgress).toBe(false);
+  });
+
+  it('requests Tasks on consent upgrade and trusts the granted scope response', async () => {
+    const callback = inMemoryCallback();
+    const openUrl = vi.fn<(url: string) => void>();
+    const flow = new OAuthFlow({
+      getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
+      openUrl,
+      fetchFn: async () => Response.json({
+        access_token: 'access', refresh_token: 'refresh', scope: GOOGLE_SCOPES,
+        id_token: `header.${b64url({ sub: '1234567', email: 'tester@example.com' })}.sig`,
+      }),
+      ...callback.options,
+    });
+    const result = flow.authorize(true);
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+    const url = new URL(openUrl.mock.calls[0][0]);
+    expect(url.searchParams.get('scope')?.split(' ')).toContain(GOOGLE_TASKS_SCOPE);
+    callback.respond({ state: url.searchParams.get('state')!, code: 'test' });
+    expect(await result).toMatchObject({ tokens: { accountId: '1234567', scope: GOOGLE_SCOPES } });
   });
 
   it('rejects a second authorize while one is in progress', async () => {

@@ -105,7 +105,10 @@ export class LocalStore {
 
   /** Commit before replacing the live snapshot so a failed bridge write changes neither. */
   saveDurably(change: SpazioDataChange): boolean {
-    const data = { ...this.cache, ...change };
+    return this.commit({ ...this.cache, ...change });
+  }
+
+  commit(data: ControlAppData): boolean {
     if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
     try {
       const next = structuredClone(data);
@@ -115,7 +118,7 @@ export class LocalStore {
       this.clearPendingFlush();
       return true;
     } catch (error) {
-      console.error('Failed to commit the Spazio change:', error);
+      console.error('Failed to commit app data:', error);
       return false;
     }
   }

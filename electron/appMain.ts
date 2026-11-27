@@ -842,9 +842,17 @@ function setupIpc() {
     publishWidgetState();
   };
 
-  validatedHandle('control:saveData', (data) => {
-    if (!localStore.save(data)) return false;
+  validatedHandle('control:saveData', (data, durable) => {
+    if (!(durable ? localStore.commit(data) : localStore.save(data))) return false;
     onDataSaved(data);
+    return true;
+  });
+  validatedSyncHandle('control:google:saveApplied', (data, requestId) => {
+    if (!googleSync.canSaveApplied(requestId) || !localStore.commit(data)) return false;
+    setImmediate(() => {
+      try { onDataSaved(localStore.get()); }
+      catch { console.warn('Could not publish the Google sync changes.'); }
+    });
     return true;
   });
   validatedSyncHandle('control:spazioSave', change => {

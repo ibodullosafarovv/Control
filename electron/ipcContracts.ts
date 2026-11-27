@@ -57,7 +57,7 @@ const installationIdReply = (v: unknown): v is string => v === '' ||
 /** Wire inventory. Every registration and every preload invoke must use a key here. */
 export const contracts = {
   'control:getData': endpoint([], nullable(m.controlAppData), () => null),
-  'control:saveData': flag(m.controlAppData),
+  'control:saveData': flag(m.controlAppData, optional(bool)),
   'control:spazioSave': flag(spazioDataChange),
   'control:spazioReady': flag(),
   'control:spazioReply': flag(spazioDispatchId, isSpazioReply),
@@ -125,11 +125,13 @@ export const contracts = {
   'control:google:getClientState': endpoint([], clientState, () => ({ configured: false })),
   'control:google:setClientId': op(stringOf(256, /^[\w.-]+\.apps\.googleusercontent\.com$/), optional(line)),
   'control:google:clearClientId': endpoint([], shape({ success: bool, removed: optional(bool), error: optional(str) }), fail),
-  'control:google:connect': endpoint([], m.googleConnectResult, fail),
+  'control:google:configure': op(id, shape({ calendarEnabled: optional(bool), tasksEnabled: optional(bool), selectedListIds: optional(list(calendarId)) })),
+  'control:google:connect': endpoint([optional(bool)], m.googleConnectResult, fail),
   'control:google:disconnect': endpoint([], m.googleDisconnectResult, fail),
   'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
   'control:google:selectCalendar': op(calendarId),
   'control:google:syncNow': endpoint([optional(shape({ full: optional(bool) }))], m.googleSyncNowResult, fail),
+  'control:google:saveApplied': flag(m.controlAppData, id),
   'control:google:applyChanges': flag(m.googleApplyResult, id),
   'control:google:notifyOnline': flag(),
   'control:google:getDiagnostics': endpoint([], diagnostics, error => ({

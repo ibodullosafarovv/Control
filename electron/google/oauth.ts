@@ -1,7 +1,8 @@
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import * as crypto from 'crypto';
-import { AuthTokens, GOOGLE_SCOPES, GOOGLE_SIGN_IN_UNAVAILABLE, OAuthClientConfig } from './credentials';
+import { id } from '../validation';
+import { AuthTokens, GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, GOOGLE_SIGN_IN_UNAVAILABLE, OAuthClientConfig } from './credentials';
 
 /**
  * System-browser OAuth 2.0 flow for a desktop (installed) application.
@@ -169,14 +170,14 @@ export class OAuthFlow {
    * Run the full authorization flow. Rejects with OAuthError carrying a
    * user-presentable code.
    */
-  async authorize(): Promise<OAuthFlowResult> {
+  async authorize(includeTasks = false): Promise<OAuthFlowResult> {
     if (this.controller) {
       throw new OAuthError('connection_in_progress', 'A Google sign-in is already in progress.');
     }
     const controller = new AbortController();
     this.controller = controller;
     try {
-      const result = await this.run(controller.signal);
+      const result = await this.run(controller.signal, includeTasks);
       controller.signal.throwIfAborted();
       return result;
     } catch (err) {
@@ -187,7 +188,7 @@ export class OAuthFlow {
     }
   }
 
-  private async run(signal: AbortSignal): Promise<OAuthFlowResult> {
+  private async run(signal: AbortSignal, includeTasks: boolean): Promise<OAuthFlowResult> {
     const client = this.opts.getClientConfig();
     if (!client) {
       throw new OAuthError('not_configured', GOOGLE_SIGN_IN_UNAVAILABLE);
@@ -213,7 +214,8 @@ export class OAuthFlow {
       authUrl.searchParams.set('client_id', client.clientId);
       authUrl.searchParams.set('redirect_uri', redirectUri);
       authUrl.searchParams.set('response_type', 'code');
-      authUrl.searchParams.set('scope', GOOGLE_SCOPES);
+      const requestedScopes = includeTasks ? `${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}` : GOOGLE_SCOPES;
+      authUrl.searchParams.set('scope', requestedScopes);
       authUrl.searchParams.set('access_type', 'offline');
       // Guarantees a refresh_token on first authorization.
       authUrl.searchParams.set('prompt', 'select_account consent');
@@ -230,7 +232,7 @@ export class OAuthFlow {
           callback.error === 'access_denied' ? 'auth_denied' : 'auth_failed',
           callback.error === 'access_denied'
             ? 'Google sign-in was cancelled or denied.'
-            : `Google returned an error: ${callback.error}`
+            : 'Google could not complete authorization.'
         );
       }
       if (!callback.code || callback.state !== state) {
@@ -251,12 +253,11 @@ export class OAuthFlow {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
-        signal,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
       });
       const json = (await res.json()) as Record<string, unknown>;
       if (!res.ok || typeof json.access_token !== 'string') {
         const errCode = typeof json.error === 'string' ? json.error : '';
-        const desc = typeof json.error_description === 'string' ? json.error_description : String(json.error || '');
         const denied = errCode === 'access_denied';
         if (errCode === 'invalid_client') {
           throw new OAuthError(
@@ -266,7 +267,7 @@ export class OAuthFlow {
         }
         throw new OAuthError(
           denied ? 'auth_denied' : 'auth_failed',
-          denied ? 'Google denied access to your calendars.' : `Token exchange failed: ${desc || res.status}`
+          denied ? 'Google denied access.' : `Google token exchange failed (HTTP ${res.status}).`
         );
       }
 
@@ -275,45 +276,41 @@ export class OAuthFlow {
         accessToken: json.access_token as string,
         refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : undefined,
         expiresAt: nowMs + (typeof json.expires_in === 'number' ? json.expires_in : 3600) * 1000,
-        scope: typeof json.scope === 'string' ? json.scope : undefined,
+        scope: typeof json.scope === 'string' ? json.scope : requestedScopes,
         tokenType: typeof json.token_type === 'string' ? json.token_type : undefined,
         obtainedAt: new Date(nowMs).toISOString(),
       };
 
-      let email: string | undefined;
-      if (typeof json.id_token === 'string') {
-        email = emailFromIdToken(json.id_token);
-      }
-      if (!email) {
-        email = await this.fetchUserInfoEmail(tokens.accessToken, fetchFn, signal).catch(() => undefined);
-      }
-
-      return { tokens, email };
+      // Claims arrive directly from Google's token/UserInfo endpoints over TLS.
+      const claims = typeof json.id_token === 'string' ? accountFromIdToken(json.id_token) : {};
+      const info = claims.sub && claims.email ? claims :
+        await this.fetchUserInfo(tokens.accessToken, fetchFn, signal).catch(() => ({}));
+      const subject = ('sub' in info ? info.sub : undefined) ?? claims.sub;
+      const email = ('email' in info ? info.email : undefined) ?? claims.email;
+      tokens.accountId = id(subject) && /^[!-~]{1,255}$/.test(subject) ? subject : undefined;
+      return { tokens, email: typeof email === 'string' ? email : undefined };
     } finally {
       listener.close();
     }
   }
 
-  private async fetchUserInfoEmail(accessToken: string, fetchFn: typeof fetch, signal: AbortSignal): Promise<string | undefined> {
+  private async fetchUserInfo(accessToken: string, fetchFn: typeof fetch, signal: AbortSignal): Promise<{ sub?: string; email?: string }> {
     const res = await fetchFn('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
-      signal,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
     });
-    if (!res.ok) return undefined;
-    const json = (await res.json()) as { email?: string };
-    return typeof json.email === 'string' ? json.email : undefined;
+    return res.ok ? await res.json() : {};
   }
 }
 
-function emailFromIdToken(idToken: string): string | undefined {
+function accountFromIdToken(idToken: string): { sub?: string; email?: string } {
   try {
     const payload = idToken.split('.')[1];
-    if (!payload) return undefined;
+    if (!payload) return {};
     const padded = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const json = JSON.parse(Buffer.from(padded, 'base64').toString('utf-8')) as { email?: string };
-    return typeof json.email === 'string' ? json.email : undefined;
+    return JSON.parse(Buffer.from(padded, 'base64').toString('utf-8')) ?? {};
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -334,12 +331,12 @@ export async function refreshTokens(
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
+    signal: AbortSignal.timeout(20_000),
   });
   const json = (await res.json()) as Record<string, unknown>;
   if (!res.ok || typeof json.access_token !== 'string') {
     const err = typeof json.error === 'string' ? json.error : String(res.status);
-    const desc = typeof json.error_description === 'string' ? json.error_description : '';
-    const e = new Error(`Token refresh failed: ${err}${desc ? ` (${desc})` : ''}`) as Error & {
+    const e = new Error(`Google token refresh failed (HTTP ${res.status}).`) as Error & {
       code?: string;
       permanent?: boolean;
     };
@@ -367,6 +364,7 @@ export async function revokeToken(token: string, fetchFn: typeof fetch = fetch):
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(8_000),
     });
   } catch {
     /* best effort — local credentials are cleared regardless */
