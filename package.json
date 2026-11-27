@@ -142,7 +142,7 @@
     "windows",
     "productivity"
   ],
-  "author": "Antigravity",
+  "author": "ibodullo.dev",
   "license": "MIT",
   "devDependencies": {
     "@eslint/js": "^9.39.5",
