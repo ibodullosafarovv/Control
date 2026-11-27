@@ -874,7 +874,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
                 {googleStatus.lastSyncedAt && (
                   <span style={{ color: currentTheme.textSecondary }}>
-                    Last sync {new Date(googleStatus.lastSyncedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    Calendar last synced {new Date(googleStatus.lastSyncedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 )}
                 <span style={{ color: currentTheme.textSecondary }}>
@@ -938,7 +938,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                   {taskSync.authorized && taskSync.enabled && (
                     <div className="space-y-1.5 pl-5">
-                      <p>Choose task lists to sync. To send a Control task to Google, choose a list when adding or editing the task.</p>
+                      <p>Choose task lists to sync. To send a Control task to Google, choose a list when adding or editing it in Tasks or Planner.</p>
                       {taskSync.lists.map(list => (
                         <label key={list.id} className="flex items-center gap-2">
                           <input type="checkbox" checked={taskSync.selectedListIds.includes(list.id)}
@@ -949,6 +949,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ))}
                       {!taskSync.lists.length && <p>No Google task lists available.</p>}
                     </div>
+                  )}
+                  {taskSync.lastSyncedAt && !taskSync.error && (
+                    <p className="opacity-70">Tasks last synced {new Date(taskSync.lastSyncedAt).toLocaleString()}</p>
                   )}
                   {taskSync.error && <p className="text-amber-500" role="status">{taskSync.error}</p>}
                 </fieldset>
@@ -987,7 +990,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="flex items-end">
                   <label className="flex items-center justify-between w-full px-1 pb-1.5 text-[11px] cursor-pointer" style={{ color: currentTheme.textPrimary }}>
-                    <span>Background auto-sync (every 5 min, on control &amp; edits)</span>
+                    <span>Background Calendar sync</span>
                     <input
                       type="checkbox"
                       checked={googleCalendarConfig.autoSync !== false}

@@ -33,7 +33,8 @@ import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/sch
 import { ModeViewToggle } from './ModeViewToggle';
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
 import { useModeViewPref } from './useModeViewPref';
-import { usePlannerBlocks } from '../features/planner/usePlannerBlocks';
+import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
+import { selectedGoogleTaskLists, taskCreationDestination, type TaskDestination } from '../services/googleTaskData';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 
 type CalendarView = 'day' | 'week';
@@ -55,7 +56,7 @@ interface PlannerViewProps {
   tasks?: TaskItem[];
   onOpenTask?: (task: TaskItem) => void;
   onStartTask?: (task: TaskItem) => void;
-  onSavePlan: (date: string, plan: DayPlan, deletedTaskBlock?: ScheduleBlock) => void;
+  onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
   onOpenCalendarSettings: () => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
   theme: ThemeId;
@@ -244,6 +245,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [blockEndTime, setBlockEndTime] = useState('10:00');
   const [blockModeId, setBlockModeId] = useState<string>('');
   const [blockKind, setBlockKind] = useState<ScheduleBlockKind>('task');
+  const [taskDestination, setTaskDestination] = useState<TaskDestination>();
+  const taskSync = googleStatus.tasks;
+  const availableTaskLists = selectedGoogleTaskLists(taskSync);
+  const chosenTaskDestination = taskCreationDestination(taskSync, taskDestination, !editingBlockId);
   const [blockCycles, setBlockCycles] = useState<number>(1);
 
   // Schedule-cycles modal: split one task into per-cycle planner blocks, each
@@ -496,6 +501,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const openRangeModal = (date: string, start: number, end: number) => {
     setEditingBlockId(null);
+    setTaskDestination(undefined);
     setBlockTitle('');
     setBlockDate(date);
     setBlockStartTime(minutesToHHMM(start));
@@ -716,6 +722,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     e.stopPropagation();
     if (isClickSuppressed()) return; // a drag just ended here
     setEditingBlockId(block.id);
+    setTaskDestination(undefined);
     setBlockTitle(block.modeName || '');
     setBlockDate(block.date || selectedDate);
     setBlockStartTime(block.startTime);
@@ -746,7 +753,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
     const editingBlock = editingBlockId ? targetDateBlocks.find((b) => b.id === editingBlockId) : null;
-    const isCycleBlock = isTaskEntry && !!editingBlock?.taskId;
+    const isCycleBlock = isTaskEntry && editingBlock?.cycleIndex != null;
 
     const cycles = !isTaskEntry ? 1 : isCycleBlock ? 1 : noMode ? 1 : clampCycles(blockCycles, 1);
     const isChill = !!chosenMode?.isChillMode;
@@ -809,7 +816,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           ...modeFields,
         };
       });
-      persistBlocksForDate(targetDate, updated);
+      const googleTask = isTaskEntry && chosenTaskDestination && !editingBlock?.taskId
+        ? { blockId: editingBlockId, destination: chosenTaskDestination } : undefined;
+      persistBlocksForDate(targetDate, updated, { googleTask });
     } else {
       // Create new block
       const newBlock: ScheduleBlock = {
@@ -820,7 +829,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         status: 'approved',
         ...modeFields,
       };
-      persistBlocksForDate(targetDate, [...targetDateBlocks, newBlock]);
+      const googleTask = isTaskEntry && chosenTaskDestination
+        ? { blockId: newBlock.id, destination: chosenTaskDestination } : undefined;
+      persistBlocksForDate(targetDate, [...targetDateBlocks, newBlock], { googleTask });
       // No extra onAddTask call here: persist → onSavePlan already mirrors
       // the block into the task queue (task-cal-*). Calling onAddTask too
       // created a second manual task with the same title (the duplication bug).
@@ -913,7 +924,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
     const updated = targetDateBlocks.filter((b) => b.id !== block.id);
-    persistBlocksForDate(targetDate, updated, kind === 'task' ? block : undefined);
+    persistBlocksForDate(targetDate, updated, { deletedTaskBlock: kind === 'task' ? block : undefined });
     if (editingBlockId === block.id) setIsEditModalOpen(false);
   };
 
@@ -1208,7 +1219,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const allDayBlocks = useMemo(() => blocks.filter((b) => b.allDay), [blocks]);
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   const visibleDates = new Set(calendarView === 'week' ? weekDaysInfo.map(day => day.dateStr) : [selectedDate]);
-  const scheduledTasks = tasks.filter(task => task.scheduledDate && visibleDates.has(task.scheduledDate))
+  const scheduledTasks = tasks.filter(task => task.scheduledDate && visibleDates.has(task.scheduledDate) &&
+    !plans[task.scheduledDate]?.blocks.some(block => block.taskId === task.id && block.startTime === task.scheduledTime))
     .sort((a, b) => (a.scheduledDate ?? '').localeCompare(b.scheduledDate ?? '') ||
       (a.scheduledTime ?? '').localeCompare(b.scheduledTime ?? ''));
   return (
@@ -2472,6 +2484,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </p>
               </div>
 
+              {blockKind === 'task' && availableTaskLists.length > 0 && taskSync && !editorTask && (
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>Task destination</span>
+                  <select className="liquid-glass-input ui-radius-control w-full border px-3 py-2 text-xs"
+                    value={chosenTaskDestination?.listId ?? ''}
+                    onChange={event => setTaskDestination({ accountId: taskSync.accountId, listId: event.target.value })}>
+                    <option value="">Control only</option>
+                    {availableTaskLists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
+                  </select>
+                </label>
+              )}
+
               {/* Event Title */}
               <div>
                 <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
@@ -2625,7 +2649,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               )}
               {blockKind === 'task' && editorMode && !editorIsChill && (() => {
                 const editingBlk = editingBlockId ? blocks.find((b) => b.id === editingBlockId) : null;
-                const isCycleBlock = !!editingBlk?.taskId;
+                const isCycleBlock = editingBlk?.cycleIndex != null;
                 const w = editorWorkMinutes;
                 const b = editorBreakMinutes;
                 if (isCycleBlock) {
@@ -2719,7 +2743,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     backgroundColor: '#007aff', // Apple Blue
                   }}
                 >
-                  {editingBlockId ? 'Update Event' : 'Add to Calendar'}
+                  {editingBlockId ? 'Save changes' : blockKind === 'task' ? 'Add task' : 'Add to Planner'}
                 </button>
               </div>
             </div>

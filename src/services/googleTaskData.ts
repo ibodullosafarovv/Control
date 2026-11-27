@@ -1,5 +1,50 @@
-import type { ControlAppData, GoogleApplyMutations, ScheduleBlock, TaskItem } from '../types';
+import type { ControlAppData, GoogleApplyMutations, GoogleTaskLink, GoogleTaskSyncStatus, ScheduleBlock, TaskItem } from '../types';
 import { blockMirrorsTask } from './scheduleBlockKind';
+
+export type TaskDestination = Pick<GoogleTaskLink, 'accountId' | 'listId'>;
+
+
+export function selectedGoogleTaskLists(status?: GoogleTaskSyncStatus) {
+  return status?.authorized && status.enabled
+    ? status.lists.filter(list => status.selectedListIds.includes(list.id))
+    : [];
+}
+
+export function taskDestinationForList(status: GoogleTaskSyncStatus | undefined, destination?: TaskDestination): TaskDestination | undefined {
+  if (!status || !destination || destination.accountId !== status.accountId) return undefined;
+  return selectedGoogleTaskLists(status).some(list => list.id === destination.listId) ? destination : undefined;
+}
+
+export function taskCreationDestination(
+  status: GoogleTaskSyncStatus | undefined, selection?: TaskDestination, defaultToSoleList = true,
+): TaskDestination | undefined {
+  if (!status) return undefined;
+  if (selection) return taskDestinationForList(status, selection);
+  const lists = selectedGoogleTaskLists(status);
+  return defaultToSoleList && lists.length === 1 ? { accountId: status.accountId, listId: lists[0].id } : undefined;
+}
+
+export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): ControlAppData {
+  const blockId = task.source === 'calendar' && task.googleTask ? task.sourceId : undefined;
+  if (!blockId) return { ...data, tasks: data.tasks.map(item => item.id === task.id ? task : item) };
+  for (const [date, plan] of Object.entries(data.plans)) {
+    const block = plan.blocks.find(item => item.id === blockId && blockMirrorsTask(item));
+    if (!block) continue;
+    const native: TaskItem = {
+      ...task, source: 'manual', sourceId: undefined,
+      scheduledDate: task.scheduledDate ?? block.date,
+      scheduledTime: task.scheduledTime ?? block.startTime,
+    };
+    return {
+      ...data,
+      tasks: data.tasks.map(item => item.id === task.id ? native : item),
+      plans: { ...data.plans, [date]: {
+        ...plan, blocks: plan.blocks.map(item => item.id === blockId ? { ...item, taskId: task.id } : item),
+      } },
+    };
+  }
+  return { ...data, tasks: data.tasks.map(item => item.id === task.id ? task : item) };
+}
 
 export function queueTaskCalendarDeletions(data: ControlAppData, blocks: ScheduleBlock[], accountId?: string): ControlAppData {
   if (!accountId || !blocks.length) return data;

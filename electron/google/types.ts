@@ -130,6 +130,7 @@ export interface SyncState {
   taskListIds?: string[];
   taskLists?: GoogleTaskListOption[];
   taskRetryAt?: number;
+  lastTasksSyncedAt?: string;
   connectedAt?: string;
   targetCalendarId: string;
   /** Per-calendar incremental cursors. */

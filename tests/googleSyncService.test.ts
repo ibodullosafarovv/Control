@@ -36,6 +36,7 @@ function createService(fetchFn: typeof fetch, data: ControlAppData = INITIAL_APP
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   for (const path of tempDirs.splice(0)) rmSync(path, { recursive: true, force: true });
 });
@@ -137,6 +138,33 @@ describe('Google integration account and consent', () => {
     const running = restart();
     expect(running.getStatus().pendingOps).toBe(1);
     expect(await running.syncNow()).toMatchObject({ success: false, error: expect.stringContaining('deletions are pending') });
+  });
+
+  it('runs scheduled Tasks sync while Calendar background sync is off, even with repeated saves', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));
+    const data = structuredClone(INITIAL_APP_DATA);
+    data.settings.googleCalendar.autoSync = false;
+    const http = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname !== 'tasks.googleapis.com') return calendarReply();
+      return Response.json({ items: url.pathname.endsWith('/users/@me/lists') ? [{ id: 'a', title: 'A' }] : [] });
+    });
+    const { service } = createService(http, data);
+    await service.connect();
+    service.start();
+    try {
+      for (let i = 0; i < 4; i++) {
+        service.onLocalDataSaved();
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(http.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/tasks/v1/users/@me/lists', '/tasks/v1/lists/a/tasks']);
+      expect(service.getStatus().tasks?.lastSyncedAt).toBeDefined();
+      expect((await service.syncNow()).success).toBe(true);
+      expect(http.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith('/events'))).toBe(true);
+    } finally {
+      service.stop();
+    }
   });
 
   it('runs Tasks independently of Calendar and only reads selected lists', async () => {

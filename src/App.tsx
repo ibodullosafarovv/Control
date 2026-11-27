@@ -39,7 +39,8 @@ import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkM
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
-import { applyGoogleTaskChanges, deleteTasksFromData, queueTaskCalendarDeletions } from './services/googleTaskData';
+import { applyGoogleTaskChanges, deleteTasksFromData, queueTaskCalendarDeletions, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
+import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { INSTALLATION_ID_PATTERN } from './services/feedbackComposer';
@@ -554,10 +555,7 @@ export const App: React.FC = () => {
 
   // Task Handlers
   const handleAddTask = (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number, destination?: TaskItem['googleTask']): TaskItem => {
-    const tasksSync = googleStatus.tasks;
-    const googleTask = destination && tasksSync?.authorized && tasksSync.enabled &&
-      tasksSync.accountId === destination.accountId && tasksSync.selectedListIds.includes(destination.listId)
-      ? destination : undefined;
+    const googleTask = taskDestinationForList(googleStatus.tasks, destination);
     const newTask: TaskItem = {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       title: title.trim(),
@@ -641,24 +639,7 @@ export const App: React.FC = () => {
       window.alert('This task changed. Review its current values before editing it again.');
       return false;
     }
-    updateAndPersistData(prev => {
-      if (!expected.googleTask && task.googleTask && task.source === 'calendar' && task.sourceId) {
-        const blockId = task.sourceId;
-        const block = Object.values(prev.plans).flatMap(plan => plan.blocks).find(item => item.id === blockId);
-        const plans = Object.fromEntries(Object.entries(prev.plans).map(([date, plan]) => [
-          date, plan.blocks.some(block => block.id === blockId) ? {
-            ...plan, blocks: plan.blocks.map(block => block.id === blockId ? { ...block, taskId: task.id } : block),
-          } : plan,
-        ]));
-        const native = {
-          ...task, source: 'manual' as const, sourceId: undefined,
-          scheduledDate: task.scheduledDate ?? block?.date,
-          scheduledTime: task.scheduledTime ?? block?.startTime,
-        };
-        return { ...prev, plans, tasks: prev.tasks.map(item => item === expected ? native : item) };
-      }
-      return { ...prev, tasks: prev.tasks.map(item => item === expected ? task : item) };
-    });
+    updateAndPersistData(prev => saveTaskWithPlannerLink(prev, task));
     syncToObsidianIfEnabled();
     return true;
   };
@@ -1388,7 +1369,7 @@ export const App: React.FC = () => {
     updateAndPersistData((prev) => ({ ...prev, notes, noteFolders }));
   };
 
-  const handleSavePlan = (date: string, plan: DayPlan, deletedTaskBlock?: ScheduleBlock) => {
+  const handleSavePlan = (date: string, plan: DayPlan, options?: PlannerSaveOptions) => {
     // Mirror planner blocks to tasks so events appear in the Tasks view.
     // Functional update: rapid successive saves (drag + modal + template)
     // must never operate on a stale task list and duplicate mirrors.
@@ -1415,7 +1396,19 @@ export const App: React.FC = () => {
         }) : undefined;
         const first = !task.scheduledTime ? firstLinkedBlocks.get(task.id) : undefined;
         const scheduled = moved || first;
-        return scheduled ? { ...task, scheduledDate: date, scheduledTime: scheduled.startTime } : task;
+        const linkedEdit = task.googleTask ? nextBlocks.find(block => {
+          const previous = previousBlocks.get(block.id);
+          return block.taskId === task.id && block.cycleIndex == null && blockMirrorsTask(block) && previous &&
+            (previous.modeName !== block.modeName || previous.description !== block.description);
+        }) : undefined;
+        if (!scheduled && !linkedEdit) return task;
+        const previous = linkedEdit ? previousBlocks.get(linkedEdit.id) : undefined;
+        return {
+          ...task,
+          ...(scheduled ? { scheduledDate: date, scheduledTime: scheduled.startTime } : {}),
+          ...(linkedEdit && previous?.modeName !== linkedEdit.modeName ? { title: linkedEdit.modeName } : {}),
+          ...(linkedEdit && previous?.description !== linkedEdit.description ? { description: linkedEdit.description } : {}),
+        };
       });
 
       // Remove mirrored tasks for blocks that no longer exist on THIS date,
@@ -1536,8 +1529,15 @@ export const App: React.FC = () => {
         },
         tasks,
       };
-      syncToObsidianIfEnabled(tasks);
-      return deletedTaskBlock ? queueTaskCalendarDeletions(updated, [deletedTaskBlock], googleStatus.calendarAccountId) : updated;
+      const destination = taskDestinationForList(googleStatus.tasks, options?.googleTask?.destination);
+      const plannerTask = destination && tasks.find(task => task.source === 'calendar' && task.sourceId === options?.googleTask?.blockId);
+      const linked = destination && plannerTask && !plannerTask.spazioProjectId
+        ? saveTaskWithPlannerLink(updated, { ...plannerTask, googleTask: destination })
+        : updated;
+      syncToObsidianIfEnabled(linked.tasks);
+      return options?.deletedTaskBlock
+        ? queueTaskCalendarDeletions(linked, [options.deletedTaskBlock], googleStatus.calendarAccountId)
+        : linked;
     });
   };
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
@@ -18,6 +18,7 @@ import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
 import { ModeViewToggle } from './ModeViewToggle';
 import { useModeViewPref } from './useModeViewPref';
 import { TaskEditor } from './TaskEditor';
+import { selectedGoogleTaskLists, taskCreationDestination, type TaskDestination } from '../services/googleTaskData';
 
 interface TasksViewProps {
   tasks: TaskItem[];
@@ -90,11 +91,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const [newTitle, setNewTitle] = useState('');
-  const [destination, setDestination] = useState<TaskItem['googleTask']>();
-  const availableLists = googleTasks?.enabled && googleTasks.authorized
-    ? googleTasks.lists.filter(list => googleTasks.selectedListIds.includes(list.id))
-    : [];
-  const selectedDestination = destination?.accountId === googleTasks?.accountId ? destination : undefined;
+  const [destination, setDestination] = useState<TaskDestination>();
+  const availableLists = selectedGoogleTaskLists(googleTasks);
+  const selectedDestination = useMemo(() => taskCreationDestination(googleTasks, destination), [googleTasks, destination]);
   const [selectedModeId, setSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const editingTaskId = editingTask?.id;
@@ -402,9 +401,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               {availableLists.length > 0 && googleTasks && (
                 <select aria-label="New task destination" className="liquid-glass-input ui-radius-control max-w-40 border px-2 py-1.5 text-xs"
                   value={selectedDestination?.listId ?? ''}
-                  onChange={event => setDestination(event.target.value ? {
-                    accountId: googleTasks.accountId, listId: event.target.value,
-                  } : undefined)}>
+                  onChange={event => setDestination({ accountId: googleTasks.accountId, listId: event.target.value })}>
                   <option value="">Control only</option>
                   {availableLists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
                 </select>

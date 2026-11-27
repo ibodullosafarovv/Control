@@ -133,6 +133,8 @@ export class GoogleSyncService {
   private needsReauth = false;
   private offline = false;
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
+  private syncDueAt = 0;
+  private forceScheduledSync = false;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private readonly applyWaiters = new Map<
     string,
@@ -273,6 +275,7 @@ export class GoogleSyncService {
         lists: this.taskLists ?? state.taskLists ?? [],
         selectedListIds: state.taskListIds ?? [],
         error: this.taskError,
+        lastSyncedAt: state.lastTasksSyncedAt,
       };
     }
     if (state.lastSyncedAt) status.lastSyncedAt = state.lastSyncedAt;
@@ -626,18 +629,22 @@ export class GoogleSyncService {
     return out;
   }
 
-  private async runSync(opts: { full?: boolean } = {}) {
+  private async runSync(opts: { full?: boolean; calendar?: boolean } = {}) {
     this.running = true;
     this.pushStatus();
     try {
       const state = this.stateStore.load();
-      const result = state.calendarEnabled !== false
+      const result = opts.calendar !== false && state.calendarEnabled !== false
         ? await this.engine.syncOnce(opts)
         : { success: true, created: 0, updated: 0, deleted: 0, imported: 0, errorCode: undefined, error: undefined };
       if (result.errorCode === 'auth_required') this.needsReauth = true;
       this.offline = result.errorCode === 'offline';
       if (result.success) this.offline = false;
-      if (!this.authBroken() && this.hasTasksAccess(this.tokenStore.load())) await this.syncTasks(state);
+      if (!this.authBroken() && this.hasTasksAccess(this.tokenStore.load())) {
+        await this.syncTasks(state);
+      } else if (state.tasksEnabled) {
+        this.taskError = 'Authorize Google Tasks in Settings to resume task sync.';
+      }
       if (!result.success) return result;
       const data = this.opts.getData();
       const pendingTaskDeletion = (data.googleTaskDeletions ?? []).some(item => item.link.accountId === state.accountId);
@@ -645,7 +652,7 @@ export class GoogleSyncService {
       if (this.taskError && (state.tasksEnabled || pendingTaskDeletion)) {
         return { ...result, success: false, error: this.taskError, errorCode: this.offline ? 'offline' : undefined };
       }
-      if ((data.googleTaskCalendarDeletions ?? []).some(item => item.accountId === state.accountId)) {
+      if (opts.calendar !== false && (data.googleTaskCalendarDeletions ?? []).some(item => item.accountId === state.accountId)) {
         return { ...result, success: false, error: 'A task copy deletion is pending in Google Calendar. Check that Calendar sync is enabled.' };
       }
       return result;
@@ -682,6 +689,10 @@ export class GoogleSyncService {
       this.taskError = await this.taskEngine.syncLists(state.accountId, selected.filter(listId => available.has(listId)));
       if (selected.some(listId => !available.has(listId))) {
         this.taskError ??= 'A selected Google task list is unavailable. Its Control tasks were kept.';
+      }
+      if (selected.length && !this.taskError) {
+        state.lastTasksSyncedAt = new Date().toISOString();
+        this.stateStore.save(state);
       }
     } catch (error) {
       if (error instanceof GoogleApiError && isTransientError(error)) {
@@ -732,7 +743,7 @@ export class GoogleSyncService {
     if (this.started) return;
     this.started = true;
     this.intervalTimer = setInterval(() => this.scheduleSync(0), SYNC_INTERVAL_MS);
-    this.syncTimer = setTimeout(() => this.scheduleSync(0), STARTUP_SYNC_DELAY_MS);
+    this.scheduleSync(STARTUP_SYNC_DELAY_MS);
   }
 
   stop(): void {
@@ -740,6 +751,7 @@ export class GoogleSyncService {
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.intervalTimer = null;
     this.syncTimer = null;
+    this.forceScheduledSync = false;
     this.syncRequestedWhileRunning = false;
     for (const [, waiter] of this.applyWaiters) {
       clearTimeout(waiter.timer);
@@ -760,16 +772,26 @@ export class GoogleSyncService {
 
   /** Coalesce triggers and retain edits made during an active run. */
   private scheduleSync(delayMs: number, force = false): void {
+    this.forceScheduledSync ||= force;
+    const due = Date.now() + delayMs;
+    if (this.syncTimer && due >= this.syncDueAt) return;
     if (this.syncTimer) clearTimeout(this.syncTimer);
+    this.syncDueAt = due;
     this.syncTimer = setTimeout(() => {
       this.syncTimer = null;
+      const forceCalendar = this.forceScheduledSync;
+      this.forceScheduledSync = false;
       if (this.connecting || this.authBroken() || !this.isConnected()) return;
-      if (!force && this.opts.getData().settings.googleCalendar?.autoSync === false) return;
+      const state = this.stateStore.load();
+      const calendar = state.calendarEnabled !== false &&
+        (forceCalendar || this.opts.getData().settings.googleCalendar?.autoSync !== false);
+      if (!calendar && (!state.tasksEnabled || !this.hasTasksAccess(this.tokenStore.load()))) return;
       if (this.running) {
         this.syncRequestedWhileRunning = true;
+        this.forceScheduledSync ||= forceCalendar;
         return;
       }
-      void this.runSync().catch((err) => {
+      void this.runSync({ calendar }).catch((err) => {
         gcalLogger.error('Scheduled sync crashed', {
           error: err instanceof Error ? err.message : String(err),
         });

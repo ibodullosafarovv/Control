@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import type { DayPlan, ScheduleBlock } from '../../types';
+import type { TaskDestination } from '../../services/googleTaskData';
 import { buildPlanWithBlocks } from './planBlocks';
+
+export interface PlannerSaveOptions {
+  deletedTaskBlock?: ScheduleBlock;
+  googleTask?: { blockId: string; destination: TaskDestination };
+}
 
 interface PlannerBlocksOptions {
   plans: Record<string, DayPlan>;
   selectedDate: string;
-  onSavePlan: (date: string, plan: DayPlan, deletedTaskBlock?: ScheduleBlock) => void;
+  onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
 }
 
 /** Owns the visible day's draft blocks and the plan save boundary. */
@@ -16,7 +22,7 @@ export function usePlannerBlocks({ plans, selectedDate, onSavePlan }: PlannerBlo
     setBlocks(plans[selectedDate]?.blocks || []);
   }, [selectedDate, plans]);
 
-  const persistBlocksForDate = (date: string, updatedBlocks: ScheduleBlock[], deletedTaskBlock?: ScheduleBlock) => {
+  const persistBlocksForDate = (date: string, updatedBlocks: ScheduleBlock[], options?: PlannerSaveOptions) => {
     const plan = buildPlanWithBlocks(
       date,
       updatedBlocks,
@@ -25,7 +31,7 @@ export function usePlannerBlocks({ plans, selectedDate, onSavePlan }: PlannerBlo
       new Date().toISOString(),
     );
     if (date === selectedDate) setBlocks(plan.blocks);
-    onSavePlan(date, plan, deletedTaskBlock);
+    onSavePlan(date, plan, options);
   };
 
   return { blocks, persistBlocksForDate };

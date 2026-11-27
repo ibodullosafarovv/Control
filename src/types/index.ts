@@ -129,6 +129,7 @@ export interface GoogleTaskSyncStatus {
   lists: GoogleTaskListOption[];
   selectedListIds: string[];
   error?: string;
+  lastSyncedAt?: string;
 }
 
 export interface TaskItem {

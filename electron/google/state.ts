@@ -58,6 +58,7 @@ export function migrateState(raw: unknown): SyncState {
   if (list(calendarId)(raw.taskListIds)) state.taskListIds = raw.taskListIds;
   if (list(googleTaskListOption)(raw.taskLists)) state.taskLists = raw.taskLists;
   if (num(raw.taskRetryAt)) state.taskRetryAt = raw.taskRetryAt;
+  if (typeof raw.lastTasksSyncedAt === 'string') state.lastTasksSyncedAt = raw.lastTasksSyncedAt;
   if (typeof raw.connectedAt === 'string') state.connectedAt = raw.connectedAt;
   if (typeof raw.userEmail === 'string') state.userEmail = raw.userEmail;
   if (typeof raw.lastSyncedAt === 'string') state.lastSyncedAt = raw.lastSyncedAt;

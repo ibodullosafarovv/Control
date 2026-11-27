@@ -441,7 +441,7 @@ export const googleSyncStatus = shape<T.GoogleSyncStatus>({
   calendarEnabled: optional(bool),
   tasks: optional(shape<T.GoogleTaskSyncStatus>({
     accountId: id, authorized: bool, enabled: bool, lists: list(googleTaskListOption),
-    selectedListIds: list(calendarId), error: optional(str),
+    selectedListIds: list(calendarId), error: optional(str), lastSyncedAt: optional(str),
   })),
   available: bool,
   configured: bool,
