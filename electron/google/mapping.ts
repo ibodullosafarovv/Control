@@ -91,23 +91,22 @@ export function todayLocal(nowMs: number): string {
   return fmtLocalDate(new Date(nowMs));
 }
 
-// ── Push eligibility ──────────────────────────────────────────────────────
+export function calendarSyncWindow(nowMs: number) {
+  const dayOfWeek = (new Date(nowMs).getDay() + 6) % 7;
+  const start = addDays(todayLocal(nowMs), -dayOfWeek);
+  const end = addDays(start, dayOfWeek >= 5 ? 14 : 7);
+  return {
+    timeMin: localDateTime(start, '00:00').toISOString(),
+    timeMax: localDateTime(end, '00:00').toISOString(),
+    includes: (date?: string) => !!date && start <= date && date < end,
+  };
+}
 
-/**
- * Safety policy (documented in docs/google-calendar.md):
- *  - Every Day Planner event is a calendar event and may sync, but existing
- *    *historical* entries are only uploaded when the user edits them after
- *    connecting (updatedAt > connectedAt). Recent (past 45 days) and future
- *    entries sync automatically so the current plan mirrors the calendar.
- *  - Tasks, Markdown templates and session history are never calendar events
- *    and are never uploaded (the engine only ever reads DayPlan.blocks).
- */
-export function isEligibleForPush(block: ScheduleBlock, today: string, connectedAt?: string): boolean {
-  if (block.googleCalendarEventId) return true; // already linked — keep both sides consistent
-  const floor = addDays(today, -45);
-  if (block.date >= floor) return true;
-  if (block.updatedAt && connectedAt && block.updatedAt > connectedAt) return true;
-  return false;
+export function googleEventDate(event: GoogleEventResource): string | undefined {
+  if (event.start?.date) return event.start.date;
+  if (!event.start?.dateTime) return undefined;
+  const time = Date.parse(event.start.dateTime);
+  return Number.isFinite(time) ? todayLocal(time) : undefined;
 }
 
 // ── Control → Google ──────────────────────────────────────────────────────

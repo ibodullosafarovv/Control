@@ -164,6 +164,7 @@ export function applyMutationsToData(
   }
 
   const nextPlans: Record<string, DayPlan> = {};
+  const existingIds = new Set<string>();
   const consumed = new Set<string>();
   const now = new Date().toISOString();
 
@@ -171,6 +172,7 @@ export function applyMutationsToData(
     let changed = false;
     const kept: ScheduleBlock[] = [];
     for (const block of plan.blocks || []) {
+      existingIds.add(block.id);
       if (removalIds.has(block.id)) {
         changed = true;
         continue;
@@ -193,7 +195,8 @@ export function applyMutationsToData(
 
   // New blocks and blocks that moved to a different date.
   for (const u of upserts) {
-    if (consumed.has(u.localId)) continue;
+    if (consumed.has(u.localId) || removalIds.has(u.localId)) continue;
+    if (u.expectedExisting && !existingIds.has(u.localId)) continue;
     const date = u.date || u.block.date;
     const base = nextPlans[date] || emptyPlan(date);
     const blocks = (base.blocks || []).filter((b) => b.id !== u.localId);

@@ -1,4 +1,4 @@
-import { bounded, calendarId, safeKey } from '../validation';
+import { bounded, calendarId, date, safeKey } from '../validation';
 import { readText, atomicText } from '../safeFiles';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -64,6 +64,7 @@ export function migrateState(raw: unknown): SyncState {
       if (typeof cur.lastFullSyncAt === 'string') c.lastFullSyncAt = cur.lastFullSyncAt;
       if (typeof cur.lastIncrementalAt === 'string') c.lastIncrementalAt = cur.lastIncrementalAt;
       if (typeof cur.timeMin === 'string') c.timeMin = cur.timeMin;
+      if (typeof cur.timeMax === 'string') c.timeMax = cur.timeMax;
       state.cursors[cal] = c;
     }
   }
@@ -79,6 +80,7 @@ export function migrateState(raw: unknown): SyncState {
         contentHash: typeof m.contentHash === 'string' ? m.contentHash : null,
       };
       if (typeof m.etag === 'string') mapping.etag = m.etag;
+      if (date(m.date)) mapping.date = m.date;
       if (typeof m.lastPushedAt === 'string') mapping.lastPushedAt = m.lastPushedAt;
       if (typeof m.lastPulledAt === 'string') mapping.lastPulledAt = m.lastPulledAt;
       state.mappings[localId] = mapping;
@@ -105,6 +107,7 @@ export function migrateState(raw: unknown): SyncState {
       if (typeof op.hash === 'string') migrated.hash = op.hash;
       if (typeof op.googleEventId === 'string') migrated.googleEventId = op.googleEventId;
       if (typeof op.calendarId === 'string') migrated.calendarId = op.calendarId;
+      if (date(op.date)) migrated.date = op.date;
       if (typeof op.lastError === 'string') migrated.lastError = op.lastError;
       if (typeof op.lastErrorCode === 'string') migrated.lastErrorCode = op.lastErrorCode;
       if (op.permanent === true) migrated.permanent = true;

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDays,
   blockToGoogleBody,
+  calendarSyncWindow,
   contentHash,
   controlBlockIdOf,
   controlTitleOf,
   googleEventToBlock,
-  isEligibleForPush,
   localDateTime,
   managedFields,
   remoteDiffers,
@@ -72,29 +71,18 @@ describe('contentHash', () => {
   });
 });
 
-describe('isEligibleForPush', () => {
-  const floor = addDays(TODAY, -45);
-  const old = addDays(TODAY, -60);
-
-  it('accepts future and recent blocks', () => {
-    expect(isEligibleForPush(makeBlock('b', TODAY), TODAY, undefined)).toBe(true);
-    expect(isEligibleForPush(makeBlock('b', addDays(TODAY, 7)), TODAY, undefined)).toBe(true);
-    expect(isEligibleForPush(makeBlock('b', floor), TODAY, undefined)).toBe(true);
-  });
-
-  it('rejects untouched history', () => {
-    expect(isEligibleForPush(makeBlock('b', old), TODAY, '2026-01-01T00:00:00.000Z')).toBe(false);
-  });
-
-  it('accepts historical blocks edited after connecting', () => {
-    const block = makeBlock('b', old, { updatedAt: '2026-10-09T11:00:00.000Z' });
-    expect(isEligibleForPush(block, TODAY, '2026-10-01T00:00:00.000Z')).toBe(true);
-    expect(isEligibleForPush(block, TODAY, '2026-10-09T12:00:01.000Z')).toBe(false);
-  });
-
-  it('always accepts already-linked blocks', () => {
-    const block = makeBlock('b', old, { googleCalendarEventId: 'g1' });
-    expect(isEligibleForPush(block, TODAY, undefined)).toBe(true);
+describe('calendarSyncWindow', () => {
+  it.each([
+    ['2026-10-09', '2026-10-05', '2026-10-12'],
+    ['2026-10-10', '2026-10-05', '2026-10-19'],
+    ['2026-10-11', '2026-10-05', '2026-10-19'],
+    ['2026-10-12', '2026-10-12', '2026-10-19'],
+  ])('uses local calendar boundaries on %s', (date, start, end) => {
+    const window = calendarSyncWindow(localDateTime(date, '12:00').getTime());
+    expect(window.timeMin).toBe(localDateTime(start, '00:00').toISOString());
+    expect(window.timeMax).toBe(localDateTime(end, '00:00').toISOString());
+    expect(window.includes(start)).toBe(true);
+    expect(window.includes(end)).toBe(false);
   });
 });
 

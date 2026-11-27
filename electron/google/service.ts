@@ -29,6 +29,7 @@ import { GoogleCalendarApi } from './api';
 import { OAuthError, OAuthFlow, revokeToken } from './oauth';
 import { SyncStateStore } from './state';
 import { appendDiagLine, readDiagTail } from './diagnostics';
+import { calendarSyncWindow } from './mapping';
 import { SyncEngine } from './syncEngine';
 import { EnginePorts, SyncLogger, emptySyncState } from './types';
 import { DATA_DIR } from '../platform';
@@ -118,7 +119,7 @@ export class GoogleSyncService {
   private started = false;
   private running = false;
   private connecting = false;
-  private applyingRemote = false;
+  private syncRequestedWhileRunning = false;
   private needsReauth = false;
   private offline = false;
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -225,6 +226,7 @@ export class GoogleSyncService {
     else if (state.lastError) phase = 'error';
     else phase = 'idle';
 
+    const window = calendarSyncWindow(Date.now());
     const status: GoogleSyncStatus = {
       available: true,
       configured: !!cfg.config,
@@ -232,7 +234,7 @@ export class GoogleSyncService {
       needsReauth: this.needsReauth,
       phase,
       syncing: this.running,
-      pendingOps: state.ops.length,
+      pendingOps: state.ops.filter((op) => window.includes(op.date)).length,
       conflictCount: state.counters.conflicts,
       insecureStorage: tokens ? !this.tokenStore.usesSecureStorage : false,
       importedCount: state.counters.imported,
@@ -547,6 +549,10 @@ export class GoogleSyncService {
     } finally {
       this.running = false;
       this.pushStatus();
+      if (this.syncRequestedWhileRunning) {
+        this.syncRequestedWhileRunning = false;
+        this.scheduleSync(LOCAL_SAVE_DEBOUNCE_MS);
+      }
     }
   }
 
@@ -558,22 +564,17 @@ export class GoogleSyncService {
       return { success: false, error: 'The app window is not available.' };
     }
     if (!bounded(mutations) || !googleApplyMutations(mutations)) return { success: false, error: 'Invalid calendar changes.' };
-    this.applyingRemote = true;
-    try {
-      return await new Promise<GoogleApplyResult>((resolve) => {
-        const timer = setTimeout(() => {
-          this.applyWaiters.delete(mutations.requestId);
-          resolve({
-            success: false,
-            error: 'Timed out waiting for the app to save incoming calendar changes.',
-          });
-        }, APPLY_REPLY_TIMEOUT_MS);
-        this.applyWaiters.set(mutations.requestId, { resolve, timer });
-        win.webContents.send(GOOGLE_CHANNELS.applyPush, mutations);
-      });
-    } finally {
-      this.applyingRemote = false;
-    }
+    return new Promise<GoogleApplyResult>((resolve) => {
+      const timer = setTimeout(() => {
+        this.applyWaiters.delete(mutations.requestId);
+        resolve({
+          success: false,
+          error: 'Timed out waiting for the app to save incoming calendar changes.',
+        });
+      }, APPLY_REPLY_TIMEOUT_MS);
+      this.applyWaiters.set(mutations.requestId, { resolve, timer });
+      win.webContents.send(GOOGLE_CHANNELS.applyPush, mutations);
+    });
   }
 
   // ── Triggers ─────────────────────────────────────────────────────────────
@@ -590,6 +591,7 @@ export class GoogleSyncService {
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.intervalTimer = null;
     this.syncTimer = null;
+    this.syncRequestedWhileRunning = false;
     for (const [, waiter] of this.applyWaiters) {
       clearTimeout(waiter.timer);
       waiter.resolve({ success: false, error: 'Application is shutting down.' });
@@ -599,7 +601,6 @@ export class GoogleSyncService {
 
   /** Renderer saved data (user edit) — debounce a sync to push it. */
   onLocalDataSaved(): void {
-    if (this.applyingRemote) return; // our own apply round-trip, not a user edit
     this.scheduleSync(LOCAL_SAVE_DEBOUNCE_MS);
   }
 
@@ -608,12 +609,16 @@ export class GoogleSyncService {
     this.scheduleSync(CONTROL_SYNC_DELAY_MS);
   }
 
-  /** Coalescing scheduler: one pending timer, skipped while a run is active. */
+  /** Coalesce triggers and retain edits made during an active run. */
   private scheduleSync(delayMs: number): void {
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.syncTimer = setTimeout(() => {
       this.syncTimer = null;
-      if (this.running || this.authBroken() || !this.isConnected()) return;
+      if (this.authBroken() || !this.isConnected()) return;
+      if (this.running) {
+        this.syncRequestedWhileRunning = true;
+        return;
+      }
       void this.runSync().catch((err) => {
         gcalLogger.error('Scheduled sync crashed', {
           error: err instanceof Error ? err.message : String(err),

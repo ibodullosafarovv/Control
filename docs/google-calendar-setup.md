@@ -40,29 +40,28 @@ codes.
 
 ## 3. How sync behaves
 
-- **First connect** runs a full sync: eligible local events are pushed, and
-  the last 45 days of the target calendar are imported. After that everything
-  is incremental via per-calendar **sync tokens**.
-- **Push eligibility** (existing history is never bulk-uploaded):
-  - events dated within the last 45 days, or
-  - older events you **edit after connecting** (`updatedAt > connectedAt`), or
-  - events already linked from a previous sync.
-  - Tasks, templates and session history are never calendar events and are
-    never uploaded — the engine only reads `DayPlan.blocks`.
+- **Sync window** covers the current Monday through Sunday in the computer's
+  local time. On Saturday and Sunday it also includes the following week.
+  The same window applies to imports and outgoing changes. Existing planner
+  blocks outside the window stay in the planner.
+- **First connect** and changes to the date window fetch a fresh listing.
+  Within the same window, Control uses per-calendar sync tokens for updates.
+  Sync reads Day Planner blocks. Tasks, templates and session history are local.
 - **Conflict policy**: concurrent edits → **local wins** (ETag `412` is
   retried without the precondition); a remote **deletion** beats a pending
-  local edit (the planner block is removed after you confirm the apply).
+  local edit and removes the planner block.
 - **Sync tokens advance only after the app confirms** the imported changes
   were saved to `data.json` in the app data folder. A crash can repeat work but never
   loses acknowledged imports or creates duplicates (every push searches by the
   `controlBlockId` extended property before inserting).
 - **Triggers**: after connect, ~4 s after launch, window control (debounced),
   every 5 minutes, ~1.5 s after local saves, on reconnect, and **Sync Now**.
+- **Deleting a Planner event during sync** takes effect immediately in the
+  Planner. Control sends the linked deletion in a follow-up sync.
 - **Sync** in the Planner runs a sync immediately when connected. Otherwise,
   it opens Settings → Integrations → Google Calendar.
-- **Full Resync** fetches a fresh listing and checks linked events missing from
-  that listing. It removes planner copies of confirmed deletions and retains
-  events that still exist outside the listing window.
+- **Full Resync** fetches a fresh listing for the same window and verifies
+  missing links before removing planner copies of confirmed deletions.
 
 ## 4. Where state lives
 

@@ -83,7 +83,7 @@ describe('GoogleCalendarApi', () => {
     expect(res.nextSyncToken).toBeUndefined();
   });
 
-  it('drops timeMin when using a syncToken (incremental sync)', async () => {
+  it('sends date bounds on a full listing and omits them with a sync token', async () => {
     const fetchFn = vi.fn(
       async (_url: string, _init?: RequestInit) =>
         new Response(JSON.stringify({ items: [], nextSyncToken: 'tok1' }), { status: 200 })
@@ -97,11 +97,16 @@ describe('GoogleCalendarApi', () => {
       getClientConfig: () => makeConfig(),
       onAuthLost: () => undefined,
     });
-    await api.listEvents('cal', { syncToken: 'tok0', timeMin: '2026-10-01T00:00:00Z', singleEvents: true, showDeleted: true });
-    const url = String(fetchFn.mock.calls[0][0]);
-    const u = new URL(url);
-    expect(u.searchParams.get('syncToken')).toBe('tok0');
-    expect(u.searchParams.has('timeMin')).toBe(false);
+    const bounds = { timeMin: '2026-10-05T00:00:00Z', timeMax: '2026-10-12T00:00:00Z' };
+    await api.listEvents('cal', { ...bounds, singleEvents: true, showDeleted: true });
+    await api.listEvents('cal', { ...bounds, syncToken: 'tok0', singleEvents: true, showDeleted: true });
+    const full = new URL(String(fetchFn.mock.calls[0][0])).searchParams;
+    const incremental = new URL(String(fetchFn.mock.calls[1][0])).searchParams;
+    expect(full.get('timeMin')).toBe(bounds.timeMin);
+    expect(full.get('timeMax')).toBe(bounds.timeMax);
+    expect(incremental.get('syncToken')).toBe('tok0');
+    expect(incremental.has('timeMin')).toBe(false);
+    expect(incremental.has('timeMax')).toBe(false);
   });
 
   it('exposes paging tokens so callers can collect all pages', async () => {

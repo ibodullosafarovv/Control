@@ -140,6 +140,14 @@ describe('applyMutationsToData', () => {
     expect(next.plans['2026-10-10'].blocks).toEqual([]);
   });
 
+  it('keeps a local deletion made while a Google update is in flight', () => {
+    const date = '2026-10-09';
+    const next = applyMutationsToData(makeData({ [date]: makePlan(date, []) }), mutations({
+      upserts: [{ localId: 'deleted', date, block: makeBlock('deleted', date), expectedExisting: true }],
+    }));
+    expect(next.plans[date].blocks).toEqual([]);
+  });
+
   it('is immutable: input plans are not mutated', () => {
     const plan = makePlan('2026-10-09', [makeBlock('a', '2026-10-09')]);
     const data = makeData({ '2026-10-09': plan });

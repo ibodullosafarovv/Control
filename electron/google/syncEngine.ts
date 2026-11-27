@@ -17,12 +17,12 @@ import {
 } from './api';
 import {
   blockToGoogleBody,
+  calendarSyncWindow,
   contentHash,
   controlBlockIdOf,
+  googleEventDate,
   googleEventToBlock,
-  isEligibleForPush,
   managedPatchBody,
-  todayLocal,
 } from './mapping';
 import { pruneTombstones } from './state';
 
@@ -42,8 +42,8 @@ import { pruneTombstones } from './state';
  * The engine never imports `electron`: all I/O arrives through EnginePorts.
  */
 
-const FULL_SYNC_LOOKBACK_MS = 45 * 24 * 60 * 60 * 1000;
 const MAX_BACKOFF_MS = 10 * 60 * 1000;
+type SyncWindow = ReturnType<typeof calendarSyncWindow>;
 
 /** Errors that abort the whole run (auth loss). */
 class FatalSyncError extends Error {
@@ -74,7 +74,7 @@ interface PullPlan {
   /** localIds whose remote event was cancelled (mapping removal after apply). */
   cancelledLocalIds: Set<string>;
   /** Cursors to write only after apply succeeds. */
-  cursorWrites: Array<{ calendarId: string; syncToken?: string; full: boolean; timeMin?: string }>;
+  cursorWrites: Array<{ calendarId: string; syncToken?: string; full: boolean }>;
   resynced: boolean;
 }
 
@@ -96,15 +96,16 @@ export class SyncEngine {
       conflicts: 0,
     };
     const state = this.ports.stateStore.load();
+    const window = calendarSyncWindow(this.ports.now());
 
     const local = this.snapshotLocal();
     const defaultMode = this.ports.getDefaultMode();
 
     try {
-      this.reconcile(state, local);
+      await this.reconcile(state, local, window);
       this.save(state);
 
-      const push = await this.drainOps(state, local, result);
+      const push = await this.drainOps(state, local, window, result);
       if (push.removals.length > 0) {
         const ok = await this.applyToRenderer({
           requestId: this.newRequestId('push'),
@@ -131,7 +132,7 @@ export class SyncEngine {
         this.save(state);
       }
 
-      const plan = await this.pull(state, local, defaultMode, opts);
+      const plan = await this.pull(state, local, defaultMode, window, opts);
       if (plan.resynced) result.resynced = true;
 
       if (plan.upserts.length > 0 || plan.removals.length > 0 || plan.cancelledLocalIds.size > 0) {
@@ -150,11 +151,12 @@ export class SyncEngine {
 
       // Renderer confirmed — now it is safe to advance cursors & mappings.
       const importedBefore = state.counters.imported;
-      this.finalizePull(state, plan);
+      this.finalizePull(state, plan, window);
       result.imported = state.counters.imported - importedBefore;
-      if (state.ops.length) {
-        const failed = state.ops.find((op) => op.permanent);
-        const pending = state.ops.length === 1 ? '1 change is' : `${state.ops.length} changes are`;
+      const pendingOps = state.ops.filter((op) => window.includes(op.date));
+      if (pendingOps.length) {
+        const failed = pendingOps.find((op) => op.permanent);
+        const pending = pendingOps.length === 1 ? '1 change is' : `${pendingOps.length} changes are`;
         result.success = false;
         result.errorCode = 'pending_changes';
         result.error = `${pending} still pending.${failed?.lastError ? ` ${failed.lastError}` : ' Control will retry automatically.'}`;
@@ -193,12 +195,13 @@ export class SyncEngine {
 
   // ── 1. Reconcile: local blocks → pending ops ─────────────────────────────
 
-  private reconcile(state: SyncState, local: Map<string, BlockRef>): void {
-    const today = todayLocal(this.ports.now());
-    const connectedAt = state.connectedAt;
-
-    for (const { block } of local.values()) {
+  private async reconcile(state: SyncState, local: Map<string, BlockRef>, window: SyncWindow): Promise<void> {
+    for (const { block, date } of local.values()) {
       const mapping = state.mappings[block.id];
+      if (mapping && !mapping.date) mapping.date = date;
+      const queued = state.ops.find((op) => op.localId === block.id);
+      if (queued) queued.date = date;
+      if (!window.includes(date)) continue;
 
       if (mapping) {
         // Keep the link in sync if the block carries a (repaired) Google id.
@@ -214,6 +217,7 @@ export class SyncEngine {
             localId: block.id,
             googleEventId: mapping.googleEventId,
             calendarId: mapping.calendarId,
+            date,
             hash,
           });
         }
@@ -228,6 +232,7 @@ export class SyncEngine {
             localId: block.id,
             googleEventId: block.googleCalendarEventId,
             calendarId: block.googleCalendarId || state.targetCalendarId,
+            date,
             contentHash: null,
             etag: block.googleEventETag,
           };
@@ -238,24 +243,38 @@ export class SyncEngine {
             localId: block.id,
             googleEventId: healed.googleEventId,
             calendarId: healed.calendarId,
+            date,
             hash: contentHash(block),
           });
         }
         continue;
       }
 
-      if (!isEligibleForPush(block, today, connectedAt)) continue;
-      this.upsertOp(state, { kind: 'create', localId: block.id, hash: contentHash(block) });
+      this.upsertOp(state, { kind: 'create', localId: block.id, date, hash: contentHash(block) });
     }
 
     // Mappings whose local block is gone → the user deleted it locally.
     for (const mapping of Object.values(state.mappings)) {
       if (local.has(mapping.localId)) continue;
+      if (!mapping.date) {
+        // Old state files lack a date for links whose local copy was deleted.
+        try {
+          const event = await this.ports.api.getEvent(mapping.calendarId, mapping.googleEventId);
+          mapping.date = googleEventDate(event);
+        } catch (err) {
+          if (!isNotFoundError(err)) throw err;
+          delete state.googleToLocal[mapping.googleEventId];
+          delete state.mappings[mapping.localId];
+          state.ops = state.ops.filter((op) => op.localId !== mapping.localId);
+        }
+      }
+      if (!window.includes(mapping.date)) continue;
       this.upsertOp(state, {
         kind: 'delete',
         localId: mapping.localId,
         googleEventId: mapping.googleEventId,
         calendarId: mapping.calendarId,
+        date: mapping.date,
       });
     }
 
@@ -266,15 +285,16 @@ export class SyncEngine {
       .map((op) => op.id);
     for (const id of orphanIds) {
       const op = state.ops.find((o) => o.id === id);
-      if (!op) continue;
+      if (!op || op.kind === 'delete') continue;
       const attempted = op.uncertain || op.attempts > 0;
       state.ops = state.ops.filter((o) => o.id !== id);
-      if (attempted && op.kind !== 'delete') {
+      if (attempted && op.date) {
         this.upsertOp(state, {
           kind: 'delete',
           localId: op.localId,
           googleEventId: op.googleEventId,
           calendarId: op.calendarId,
+          date: op.date,
         });
       }
     }
@@ -291,6 +311,7 @@ export class SyncEngine {
       localId: string;
       googleEventId?: string;
       calendarId?: string;
+      date?: string;
       hash?: string;
     }
   ): SyncOp | undefined {
@@ -307,6 +328,7 @@ export class SyncEngine {
         // Content unchanged — keep retry state; refresh link info if provided.
         if (spec.googleEventId) existing.googleEventId = spec.googleEventId;
         if (spec.calendarId) existing.calendarId = spec.calendarId;
+        if (spec.date) existing.date = spec.date;
         return existing;
       }
 
@@ -314,6 +336,7 @@ export class SyncEngine {
         id: existing.id,
         kind: spec.kind,
         localId: spec.localId,
+        date: spec.date ?? existing.date,
         attempts: 0,
         nextAttemptAt: 0,
         createdAt: existing.createdAt,
@@ -337,6 +360,7 @@ export class SyncEngine {
       id: `op-${spec.localId}-${this.ports.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       kind: spec.kind,
       localId: spec.localId,
+      date: spec.date,
       attempts: 0,
       nextAttemptAt: 0,
       createdAt: nowIso,
@@ -363,6 +387,7 @@ export class SyncEngine {
   private async drainOps(
     state: SyncState,
     local: Map<string, BlockRef>,
+    window: SyncWindow,
     result: SyncRunResult
   ): Promise<{ removals: GoogleApplyMutations['removals']; unlink: string[] }> {
     const removals: GoogleApplyMutations['removals'] = [];
@@ -371,7 +396,7 @@ export class SyncEngine {
 
     for (const queued of queue) {
       const op = state.ops.find((o) => o.id === queued.id);
-      if (!op) continue;
+      if (!op || !window.includes(op.date)) continue;
       if (op.permanent) continue;
       if (op.nextAttemptAt > this.ports.now()) continue;
 
@@ -473,7 +498,7 @@ export class SyncEngine {
       }
     }
 
-    this.recordMapping(state, block.id, event, calId, contentHash(block), true);
+    this.recordMapping(state, block.id, event, calId, ref.date, contentHash(block), true);
     if (!existingRemote) result.created++;
   }
 
@@ -539,7 +564,7 @@ export class SyncEngine {
       }
     }
 
-    this.recordMapping(state, block.id, event, mapping.calendarId, contentHash(block), false);
+    this.recordMapping(state, block.id, event, mapping.calendarId, ref.date, contentHash(block), false);
     result.updated++;
   }
 
@@ -585,6 +610,7 @@ export class SyncEngine {
     localId: string,
     event: GoogleEventResource,
     calendarId: string,
+    date: string,
     hash: string,
     isCreate: boolean
   ): void {
@@ -596,6 +622,7 @@ export class SyncEngine {
       localId,
       googleEventId: event.id,
       calendarId,
+      date,
       contentHash: hash,
       lastPushedAt: new Date(this.ports.now()).toISOString(),
     };
@@ -677,6 +704,7 @@ export class SyncEngine {
     state: SyncState,
     local: Map<string, BlockRef>,
     defaultMode: { id: string; name: string; icon: string; color: string } | null,
+    window: SyncWindow,
     opts: SyncOnceOptions
   ): Promise<PullPlan> {
     const plan: PullPlan = {
@@ -688,11 +716,12 @@ export class SyncEngine {
       resynced: false,
     };
 
-    const timeMin = new Date(this.ports.now() - FULL_SYNC_LOOKBACK_MS).toISOString();
+    const { timeMin, timeMax } = window;
+    const bounds = { timeMin, timeMax };
     const calendars = Array.from(
       new Set([
         state.targetCalendarId,
-        ...Object.values(state.mappings).map((m) => m.calendarId),
+        ...Object.values(state.mappings).filter((m) => window.includes(m.date)).map((m) => m.calendarId),
       ])
     ).filter((c) => !!c);
 
@@ -701,12 +730,15 @@ export class SyncEngine {
 
     for (const calendarId of calendars) {
       const cursor = state.cursors[calendarId] || {};
-      let full = !!opts.full || !cursor.syncToken;
+      const syncToken = !opts.full && cursor.timeMin === timeMin && cursor.timeMax === timeMax
+        ? cursor.syncToken
+        : undefined;
+      let full = !syncToken;
       let fetched: { items: TaggedEvent[]; nextSyncToken?: string };
 
-      if (!opts.full && cursor.syncToken) {
+      if (syncToken) {
         try {
-          fetched = await this.fetchCalendar(calendarId, { syncToken: cursor.syncToken });
+          fetched = await this.fetchCalendar(calendarId, { syncToken });
         } catch (err) {
           const stale =
             isSyncTokenGone(err) ||
@@ -715,24 +747,24 @@ export class SyncEngine {
           full = true;
           plan.resynced = true;
           this.ports.logger.info('Sync token invalid — performing full re-sync', { calendarId });
-          fetched = await this.fetchCalendar(calendarId, { timeMin });
+          fetched = await this.fetchCalendar(calendarId, bounds);
         }
       } else {
-        fetched = await this.fetchCalendar(calendarId, { timeMin });
+        fetched = await this.fetchCalendar(calendarId, bounds);
       }
 
-      plan.cursorWrites.push({ calendarId, syncToken: fetched.nextSyncToken, full, timeMin: full ? timeMin : undefined });
+      plan.cursorWrites.push({ calendarId, syncToken: fetched.nextSyncToken, full });
       if (full && (opts.full || cursor.syncToken)) {
         fullListings.set(calendarId, new Set(fetched.items.map(({ event }) => event.id)));
       }
       for (const tagged of fetched.items) {
-        this.classifyEvent(state, local, pendingLocalIds, defaultMode, tagged, plan);
+        this.classifyEvent(state, local, pendingLocalIds, defaultMode, tagged, plan, window);
       }
     }
 
     for (const mapping of Object.values(state.mappings)) {
       const seen = fullListings.get(mapping.calendarId);
-      if (!seen || seen.has(mapping.googleEventId) || plan.events.has(mapping.localId)) continue;
+      if (!seen || !window.includes(mapping.date) || seen.has(mapping.googleEventId) || plan.events.has(mapping.localId)) continue;
 
       // A bounded listing can also omit older or rescheduled events. Check the
       // event directly before deciding that its local copy should be removed.
@@ -743,7 +775,7 @@ export class SyncEngine {
         if (!isNotFoundError(err)) throw err;
         event = { id: mapping.googleEventId, status: 'cancelled' };
       }
-      this.classifyEvent(state, local, pendingLocalIds, defaultMode, { calendarId: mapping.calendarId, event }, plan);
+      this.classifyEvent(state, local, pendingLocalIds, defaultMode, { calendarId: mapping.calendarId, event }, plan, window);
     }
 
     return plan;
@@ -751,7 +783,7 @@ export class SyncEngine {
 
   private async fetchCalendar(
     calendarId: string,
-    params: { syncToken?: string; timeMin?: string }
+    params: { syncToken?: string; timeMin?: string; timeMax?: string }
   ): Promise<{ items: TaggedEvent[]; nextSyncToken?: string }> {
     const items: TaggedEvent[] = [];
     let pageToken: string | undefined;
@@ -761,6 +793,7 @@ export class SyncEngine {
       const res = await this.ports.api.listEvents(calendarId, {
         syncToken: params.syncToken,
         timeMin: params.timeMin,
+        timeMax: params.timeMax,
         pageToken,
         singleEvents: true,
         showDeleted: true,
@@ -783,7 +816,8 @@ export class SyncEngine {
     pendingLocalIds: Set<string>,
     defaultMode: { id: string; name: string; icon: string; color: string } | null,
     tagged: TaggedEvent,
-    plan: PullPlan
+    plan: PullPlan,
+    window: SyncWindow
   ): void {
     const { calendarId, event } = tagged;
     if (!event?.id) return;
@@ -792,14 +826,14 @@ export class SyncEngine {
     const controlId = controlBlockIdOf(event);
     const localId = controlId || state.googleToLocal[event.id];
     const mapping = localId ? state.mappings[localId] : undefined;
+    const existing = localId ? local.get(localId) : undefined;
     if (localId && state.tombstones.local[localId] && !local.has(localId)) return;
 
     // Remote deletion of a mapped event.
     if (event.status === 'cancelled') {
-      if (!localId) return;
-      const ref = local.get(localId);
-      if (ref) {
-        plan.removals.push({ localId, date: ref.date });
+      if (!localId || !window.includes(existing?.date ?? mapping?.date ?? googleEventDate(event))) return;
+      if (existing) {
+        plan.removals.push({ localId, date: existing.date });
         plan.cancelledLocalIds.add(localId);
       } else if (mapping) {
         // Mapping exists but the block is already gone locally — just unlink.
@@ -809,15 +843,16 @@ export class SyncEngine {
       }
       return;
     }
+    if (!window.includes(googleEventDate(event))) return;
 
     // A local op is pending for this block → local wins; the remote change is
     // superseded by our outgoing push (documented conflict policy).
     if (localId && pendingLocalIds.has(localId)) return;
 
-    if (localId && local.has(localId)) {
-      const existing = local.get(localId)!;
-      const rebuilt = googleEventToBlock(event, { defaultMode, existing: existing.block });
-      const rebuiltHash = contentHash(rebuilt);
+    if (existing) {
+      if (!window.includes(existing.date) && mapping?.contentHash !== contentHash(existing.block)) return;
+      const block = googleEventToBlock(event, { defaultMode, existing: existing.block });
+      const rebuiltHash = contentHash(block);
 
       if (mapping && mapping.contentHash === rebuiltHash) {
         // Mirrored content already in sync (any etag drift is cosmetic).
@@ -826,8 +861,7 @@ export class SyncEngine {
         return;
       }
 
-      const block = googleEventToBlock(event, { defaultMode, existing: existing.block });
-      plan.upserts.push({ localId: existing.block.id, date: block.date, block });
+      plan.upserts.push({ localId: existing.block.id, date: block.date, block, expectedExisting: true });
       plan.events.set(existing.block.id, { calendarId, event });
       return;
     }
@@ -843,14 +877,15 @@ export class SyncEngine {
    * Runs after the renderer confirmed the changes were saved: advances sync
    * tokens, refreshes mappings and imports counters.
    */
-  private finalizePull(state: SyncState, plan: PullPlan): void {
+  private finalizePull(state: SyncState, plan: PullPlan, window: SyncWindow): void {
     const nowIso = new Date(this.ports.now()).toISOString();
 
     for (const write of plan.cursorWrites) {
       const cursor = state.cursors[write.calendarId] || {};
       if (write.full) {
         cursor.lastFullSyncAt = nowIso;
-        if (write.timeMin) cursor.timeMin = write.timeMin;
+        cursor.timeMin = window.timeMin;
+        cursor.timeMax = window.timeMax;
         state.lastFullSyncAt = nowIso;
       } else {
         cursor.lastIncrementalAt = nowIso;
@@ -868,6 +903,7 @@ export class SyncEngine {
         localId: upsert.localId,
         googleEventId: tagged.event.id,
         calendarId: tagged.calendarId,
+        date: upsert.date,
         contentHash: contentHash(upsert.block),
         lastPulledAt: nowIso,
       };

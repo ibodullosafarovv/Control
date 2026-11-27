@@ -57,6 +57,8 @@ export interface EventMapping {
   localId: string;
   googleEventId: string;
   calendarId: string;
+  /** Last known planner date of the linked event. */
+  date?: string;
   /** Last ETag observed for the remote event — conflict detection on push. */
   etag?: string;
   /** Hash of the managed fields last known to match both sides (null = unknown). */
@@ -79,6 +81,7 @@ export interface SyncOp {
   /** Remote id for update/delete when known at enqueue time. */
   googleEventId?: string;
   calendarId?: string;
+  date?: string;
   attempts: number;
   /** Epoch ms before which this op must not be retried. */
   nextAttemptAt: number;
@@ -108,6 +111,7 @@ export interface CalendarSyncCursor {
   lastIncrementalAt?: string;
   /** RFC3339 lower bound used for the last full import. */
   timeMin?: string;
+  timeMax?: string;
 }
 
 /** Persisted sync state (~/.control-app/google-sync/state.json). */
@@ -206,6 +210,7 @@ export interface CalendarApiPort {
       syncToken?: string;
       pageToken?: string;
       timeMin?: string;
+      timeMax?: string;
       singleEvents?: boolean;
       showDeleted?: boolean;
       maxResults?: number;

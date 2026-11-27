@@ -488,7 +488,7 @@ export interface GoogleSyncNowResult {
 /** Mutations the main process asks the renderer to fold into its plans. */
 export interface GoogleApplyMutations {
   requestId: string;
-  upserts: Array<{ localId: string; date: string; block: ScheduleBlock }>;
+  upserts: Array<{ localId: string; date: string; block: ScheduleBlock; expectedExisting?: boolean }>;
   removals: Array<{ localId: string; date?: string }>;
 }
 

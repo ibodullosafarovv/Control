@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SyncEngine } from '../electron/google/syncEngine';
 import { GoogleApiError } from '../electron/google/api';
-import { todayLocal, addDays, localDateTime, contentHash } from '../electron/google/mapping';
+import { todayLocal, addDays, calendarSyncWindow, localDateTime, contentHash } from '../electron/google/mapping';
 import {
   CalendarApiPort,
   EnginePorts,
@@ -11,8 +11,9 @@ import {
 } from '../electron/google/types';
 import { DayPlan, GoogleApplyMutations, GoogleApplyResult, ScheduleBlock } from '../src/types';
 
-const NOW = Date.parse('2026-10-09T12:00:00Z');
+const NOW = localDateTime('2026-10-09', '12:00').getTime();
 const TODAY = todayLocal(NOW);
+const { timeMin, timeMax } = calendarSyncWindow(NOW);
 
 function makeBlock(id: string, date: string, overrides: Partial<ScheduleBlock> = {}): ScheduleBlock {
   return {
@@ -177,6 +178,43 @@ function emptySyncState(): SyncState {
 }
 
 describe('SyncEngine.reconcile', () => {
+  it('syncs both directions within the window and includes next week starting Saturday', async () => {
+    const nextMonday = addDays(TODAY, 3);
+    const past = addDays(TODAY, -7);
+    const afterNextWeek = addDays(nextMonday, 7);
+    const futureLocal = makeBlock('local-next', nextMonday);
+    const nextEvent = timedEvent('next', nextMonday, '08:00', '09:00');
+    const distantEvent = timedEvent('distant', afterNextWeek, '08:00', '09:00');
+    const state = emptyState({
+      mappings: {
+        historical: { localId: 'historical', googleEventId: 'g-past', calendarId: 'primary', date: past, contentHash: 'old' },
+      },
+      googleToLocal: { 'g-past': 'historical' },
+      cursors: { primary: { syncToken: 'friday', timeMin, timeMax } },
+    });
+    const h = makeHarness({
+      plans: { [nextMonday]: makePlan(nextMonday, [futureLocal]) },
+      state,
+      listEventsImpl: async () => ({ items: [nextEvent, distantEvent], nextSyncToken: 'fresh' }),
+    });
+
+    expect(await h.engine.syncOnce()).toMatchObject({ success: true, created: 0, imported: 0 });
+    expect(h.api.listEvents.mock.calls[0][1]).toMatchObject({ syncToken: 'friday' });
+    expect(h.api.deleteEvent).not.toHaveBeenCalled();
+
+    h.advanceTime(localDateTime(addDays(TODAY, 1), '12:00').getTime() - NOW);
+    h.api.getEvent.mockImplementation(async () => h.api.insertEvent.mock.results[0].value);
+    expect(await h.engine.syncOnce()).toMatchObject({ success: true, created: 1, imported: 1 });
+    expect(h.api.listEvents.mock.calls[1][1]).toMatchObject({
+      syncToken: undefined,
+      timeMin,
+      timeMax: localDateTime(afterNextWeek, '00:00').toISOString(),
+    });
+    expect(h.applied.flatMap(({ upserts }) => upserts).map(({ localId }) => localId)).toEqual(['gcal-next']);
+    expect(h.api.deleteEvent).not.toHaveBeenCalled();
+    expect(h.state.current.mappings.historical).toBeDefined();
+  });
+
   it('queues a create op for a new eligible block', async () => {
     const h = makeHarness({ plans: { [TODAY]: makePlan(TODAY, [makeBlock('b1', TODAY)]) } });
     const res = await h.engine.syncOnce();
@@ -230,7 +268,7 @@ describe('SyncEngine.reconcile', () => {
   it('queues a delete op when the local block is gone', async () => {
     const state = emptyState({
       mappings: {
-        b1: { localId: 'b1', googleEventId: 'g1', calendarId: 'primary', contentHash: 'h' },
+        b1: { localId: 'b1', googleEventId: 'g1', calendarId: 'primary', date: TODAY, contentHash: 'h' },
       },
       googleToLocal: { g1: 'b1' },
     });
@@ -247,7 +285,7 @@ describe('SyncEngine.reconcile', () => {
   it('tolerates delete of an already-gone remote event (404)', async () => {
     const state = emptyState({
       mappings: {
-        b1: { localId: 'b1', googleEventId: 'g1', calendarId: 'primary', contentHash: 'h' },
+        b1: { localId: 'b1', googleEventId: 'g1', calendarId: 'primary', date: TODAY, contentHash: 'h' },
       },
       googleToLocal: { g1: 'b1' },
     });
@@ -523,7 +561,7 @@ describe('SyncEngine.pull', () => {
 
   it('performs a full resync when the sync token is gone (410)', async () => {
     const calls: Array<{ syncToken?: string; timeMin?: string }> = [];
-    const state = emptyState({ cursors: { primary: { syncToken: 'stale' } } });
+    const state = emptyState({ cursors: { primary: { syncToken: 'stale', timeMin, timeMax } } });
     const h = makeHarness({
       plans: {},
       state,
@@ -581,7 +619,7 @@ describe('SyncEngine.pull', () => {
     const h = makeHarness({
       plans: { [TODAY]: makePlan(TODAY, [deleted]), [oldDate]: makePlan(oldDate, [older]) },
       state: emptyState({
-        cursors: { primary: { syncToken: 'previous' } },
+        cursors: { primary: { syncToken: 'previous', timeMin, timeMax } },
         mappings: {
           deleted: { localId: deleted.id, googleEventId: 'g-deleted', calendarId: 'primary', contentHash: contentHash(deleted) },
           older: { localId: older.id, googleEventId: remote.id, calendarId: 'primary', contentHash: contentHash(older) },

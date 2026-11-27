@@ -597,7 +597,7 @@ export const googleDisconnectResult = shape<T.GoogleDisconnectResult>({
 
 export const googleApplyMutations = shape<T.GoogleApplyMutations>({
   requestId: id,
-  upserts: list(shape({ localId: id, date, block: scheduleBlock })),
+  upserts: list(shape({ localId: id, date, block: scheduleBlock, expectedExisting: optional(bool) })),
   removals: list(shape({ localId: id, date: optional(date) })),
 });
 

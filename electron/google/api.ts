@@ -296,6 +296,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
       syncToken?: string;
       pageToken?: string;
       timeMin?: string;
+      timeMax?: string;
       singleEvents?: boolean;
       showDeleted?: boolean;
       maxResults?: number;
@@ -305,12 +306,16 @@ export class GoogleCalendarApi implements CalendarApiPort {
       syncToken: params.syncToken,
       pageToken: params.pageToken,
       timeMin: params.timeMin,
+      timeMax: params.timeMax,
       singleEvents: params.singleEvents,
       showDeleted: params.showDeleted,
       maxResults: params.maxResults,
     };
     // Incremental pages must resend the same base query (syncToken + paging).
-    if (params.syncToken) delete query.timeMin;
+    if (params.syncToken) {
+      delete query.timeMin;
+      delete query.timeMax;
+    }
     const res = (await this.request(eventsPage,
       'GET',
       `/calendars/${encodeSegment(calendarId)}/events`,
