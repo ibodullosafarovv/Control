@@ -11,6 +11,7 @@ import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { PlannerExecutionStatus } from './PlannerExecutionStatus';
 import { DynamicIcon } from './DynamicIcon';
 import { stripDateSuffix } from '../services/taskTitles';
+import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import {
   DRAG_THRESHOLD_PX,
   applyMoveToList,
@@ -205,7 +206,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   }, []);
 
   const { blocks, persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate, onSavePlan });
-  const [syncFeedback, setSyncFeedback] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [syncFeedback, setSyncFeedback] = useTemporaryMessage();
   const [requestingSync, setRequestingSync] = useState(false);
   const googleStatus = useGoogleSyncStatus();
   const calendarSyncing = requestingSync || googleStatus.syncing;

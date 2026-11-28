@@ -13,6 +13,7 @@ import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
+import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 
 interface SettingsViewProps {
   settings: UserSettings;
@@ -47,10 +48,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isDark = currentTheme.isDark;
 
   const [isSyncingObsidian, setIsSyncingObsidian] = useState(false);
-  const [obsidianFeedback, setObsidianFeedback] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
+  const [obsidianFeedback, setObsidianFeedback] = useTemporaryMessage();
 
   const obsidianConfig: ObsidianConfig = settings.obsidian || {
     enabled: false,
@@ -166,10 +164,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [gcalBusy, setGcalBusy] = useState<
     'connect' | 'task-times' | 'sync' | 'full' | 'disconnect' | 'list' | null
   >(null);
-  const [gcalFeedback, setGcalFeedback] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
+  const [gcalFeedback, setGcalFeedback] = useTemporaryMessage();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   React.useEffect(() => {
@@ -766,7 +761,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 {obsidianFeedback && (
-                  <div className={`px-3 py-1.5 ui-radius-control text-xs font-medium flex items-center space-x-1.5 ${
+                  <div role="status" className={`px-3 py-1.5 ui-radius-control text-xs font-medium flex items-center space-x-1.5 ${
                     obsidianFeedback.type === 'success'
                       ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                       : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
@@ -1157,7 +1152,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
               }`}
             >
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2" role="status">
                 {gcalFeedback.type === 'success' ? (
                   <CheckCircle2 className="w-3.5 h-3.5" />
                 ) : (
@@ -1165,7 +1160,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
                 <span>{gcalFeedback.message}</span>
               </div>
-              <button onClick={() => setGcalFeedback(null)} className="hover:opacity-70 cursor-pointer">
+              <button onClick={() => setGcalFeedback(null)} aria-label="Dismiss message" className="hover:opacity-70 cursor-pointer">
                 <span className="font-bold">×</span>
               </button>
             </div>
