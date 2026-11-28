@@ -101,6 +101,7 @@ export interface GoogleTaskLink {
   listId: string;
   remoteId?: string;
   baseline?: GoogleTaskFields;
+  /** Legacy Google task-time metadata retained for existing data and backups. */
   timing?: { id: string; date: string; time: string | null };
   /** The insert may already have reached Google. Recover by marker before linking. */
   createAttempted?: boolean;
@@ -131,13 +132,12 @@ export interface GoogleTaskSyncStatus {
   selectedListIds: string[];
   error?: string;
   lastSyncedAt?: string;
-  timing?: { configured: boolean; connected: boolean; error?: string };
 }
 
 export interface TaskItem {
   description?: string;
   scheduledDate?: string;
-  /** Local wall-clock time, synchronized when Google task times are connected. */
+  /** Local wall-clock time for scheduling in Control. */
   scheduledTime?: string;
   parentTaskId?: string;
   googleTask?: GoogleTaskLink;
@@ -473,7 +473,6 @@ export interface GoogleSyncStatus {
   available: boolean;
   /** OAuth client credentials resolvable (env / ~/.control-app/google-oauth.json). */
   configured: boolean;
-  taskTimesConfigured?: boolean;
   /** Where the client credentials came from (for setup guidance). */
   configSource?: string;
   connected: boolean;
@@ -514,7 +513,6 @@ export interface GoogleCalendarOption {
 export interface GoogleConnectResult {
   success: boolean;
   error?: string;
-  taskTimeError?: string;
   code?:
     | 'not_configured'
     | 'already_connected'
@@ -524,12 +522,6 @@ export interface GoogleConnectResult {
     | 'auth_cancelled'
     | 'auth_timeout'
     | 'unavailable';
-}
-
-export interface GoogleConnectOptions {
-  resume?: boolean;
-  taskTimeClientId?: string;
-  taskTimeClientSecret?: string;
 }
 
 export interface GoogleListCalendarsResult {
@@ -1105,7 +1097,7 @@ declare global {
           status: GoogleSyncStatus;
           log: string;
         }>;
-        connect: (options?: GoogleConnectOptions) => Promise<GoogleConnectResult>;
+        connect: (includeTasks?: boolean) => Promise<GoogleConnectResult>;
         configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) => Promise<IpcActionResult>;
         disconnect: () => Promise<GoogleDisconnectResult>;
         listCalendars: () => Promise<GoogleListCalendarsResult>;

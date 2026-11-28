@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ControlAppData, GoogleApplyMutations, GoogleApplyResult, GoogleTaskFields, GoogleTaskLink, TaskItem } from '../../src/types';
 import { date } from '../validation';
 import { GoogleApiError, isNotFoundError } from './api';
-import { stripTaskTimeMarker, taskTimeMarker } from './taskTimeIdentity';
 import type { GoogleTaskResource, GoogleTasksApi } from './tasksApi';
 
 type TaskChange = NonNullable<GoogleApplyMutations['taskChanges']>[number];
@@ -115,10 +114,7 @@ export class TaskSyncEngine {
     if (!result.success) throw new Error('Tasks changed while syncing or could not be saved. Control will retry.');
   }
 
-  async syncLists(
-    accountId: string, listIds: string[],
-    syncTimes?: (listings: ReadonlyMap<string, GoogleTaskResource[]>) => Promise<void>,
-  ): Promise<string | undefined> {
+  async syncLists(accountId: string, listIds: string[]): Promise<string | undefined> {
     const listings = new Map<string, GoogleTaskResource[]>();
     for (const listId of listIds) listings.set(listId, await this.ports.api.listTasks(listId));
 
@@ -162,7 +158,6 @@ export class TaskSyncEngine {
       const current = await this.reconcileList(accountId, listId, tasks);
       warning ??= current;
     }
-    await syncTimes?.(listings);
     return warning;
   }
 
@@ -265,7 +260,8 @@ export class TaskSyncEngine {
       if (pendingDeletionIds.has(task.id)) continue;
       const local = byRemote.get(task.id);
       const notes = task.notes ?? '';
-      const cleanNotes = stripTaskTimeMarker(notes, taskTimeMarker(accountId, task.id));
+      // An older timed sync could leave its identity marker in Google task notes.
+      const cleanNotes = notes.replace(`\n\n[Control time sync: ${identity(accountId, task.id)}]`, '');
       if (!task.deleted && cleanNotes !== notes) {
         if (!task.etag) {
           warning ??= 'Control is waiting to verify a Google task before restoring its notes.';
@@ -381,7 +377,6 @@ export class TaskSyncEngine {
         recordFailure(error);
         continue;
       }
-      resources.push(inserted);
       const baseline = remoteFields(inserted, marker);
       // Keep the marker until the remote ID is saved. A crash before the save
       // can recover the ID via the marker on the next complete list read.

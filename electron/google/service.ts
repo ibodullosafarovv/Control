@@ -8,7 +8,6 @@ import {
   GoogleApplyMutations,
   GoogleApplyResult,
   GoogleCalendarOption,
-  GoogleConnectOptions,
   GoogleConnectResult,
   GoogleDisconnectResult,
   GoogleListCalendarsResult,
@@ -29,13 +28,10 @@ import {
   resolveClientConfig,
   saveClientConfig,
   clearClientConfig,
-  isValidClientId,
 } from './credentials';
 import { GoogleApiError, isTransientError } from './api';
 import { GoogleTasksApi } from './tasksApi';
 import { TaskSyncEngine } from './taskSync';
-import { GoogleTaskTimesApi } from './taskTimesApi';
-import { syncTaskTimes } from './taskTimeSync';
 import { OAuthError, OAuthFlow, revokeToken } from './oauth';
 import { SyncStateStore } from './state';
 import { appendDiagLine, readDiagTail } from './diagnostics';
@@ -126,11 +122,6 @@ export class GoogleSyncService {
   private readonly taskEngine: TaskSyncEngine;
   private taskLists?: GoogleTaskListOption[];
   private taskError?: string;
-  private readonly taskTimeStore: TokenStore;
-  private readonly taskTimesApi: GoogleTaskTimesApi;
-  private taskTimeError?: string;
-  private taskTimesNeedAuth = false;
-  private taskTimesRetryAt = 0;
   private readonly oauth: OAuthFlow;
   private readonly engine: SyncEngine;
 
@@ -156,7 +147,6 @@ export class GoogleSyncService {
     const cipher = makeSafeStorageCipher();
 
     this.tokenStore = new TokenStore(path.join(this.dataDir, 'google-tokens.json'), cipher);
-    this.taskTimeStore = new TokenStore(path.join(this.taskTimesDir(), 'tokens.json'), cipher);
     this.stateStore = new SyncStateStore(path.join(this.dataDir, 'google-sync', 'state.json'));
 
     this.api = new GoogleTasksApi({
@@ -173,16 +163,6 @@ export class GoogleSyncService {
       },
       fetchFn: opts.fetchFn,
       logger: gcalLogger,
-    });
-
-    this.taskTimesApi = new GoogleTaskTimesApi({
-      getToken: () => this.taskTimesToken(this.stateStore.load().accountId),
-      saveToken: tokens => {
-        if (!this.taskTimeStore.save(tokens)) throw new Error('Could not save Google task-time authorization.');
-      },
-      getClientConfig: () => this.taskTimesClient().config,
-      onAuthLost: () => { this.taskTimesNeedAuth = true; },
-      fetchFn: opts.fetchFn,
     });
 
     this.oauth = new OAuthFlow({
@@ -229,23 +209,6 @@ export class GoogleSyncService {
     return resolveClientConfig(this.env, this.dataDir);
   }
 
-  private taskTimesDir(): string {
-    return path.join(this.dataDir, 'google-task-times');
-  }
-
-  private taskTimesClient(): ClientConfigResult {
-    return resolveClientConfig({
-      GOOGLE_OAUTH_CLIENT_ID: this.env.GOOGLE_TASK_TIMES_CLIENT_ID,
-      GOOGLE_OAUTH_CLIENT_SECRET: this.env.GOOGLE_TASK_TIMES_CLIENT_SECRET,
-    }, this.taskTimesDir(), path.join(__dirname, 'bundled', 'task-times'));
-  }
-
-  private taskTimesToken(accountId?: string): AuthTokens | null {
-    const token = this.taskTimeStore.load();
-    return accountId && token?.accountId === accountId && token.clientId === this.taskTimesClient().config?.clientId
-      && this.hasTasksAccess(token) ? token : null;
-  }
-
   isConnected(): boolean {
     const tokens = this.tokenStore.load();
     const state = this.stateStore.load();
@@ -271,8 +234,6 @@ export class GoogleSyncService {
     const cfg = this.clientConfig();
     const tokens = this.tokenStore.load();
     const state = this.stateStore.load();
-    const timingTokens = this.taskTimesToken(state.accountId);
-    const taskTimesConfigured = !!this.taskTimesClient().config;
     const connected = this.isConnected();
 
     let phase: GoogleSyncStatus['phase'];
@@ -289,7 +250,6 @@ export class GoogleSyncService {
     const status: GoogleSyncStatus = {
       available: true,
       configured: !!cfg.config,
-      taskTimesConfigured,
       connected,
       needsReauth: this.needsReauth,
       phase,
@@ -298,8 +258,7 @@ export class GoogleSyncService {
         (this.opts.getData().googleTaskDeletions ?? []).filter(item => item.link.accountId === state.accountId).length +
         (this.opts.getData().googleTaskCalendarDeletions ?? []).filter(item => item.accountId === state.accountId).length,
       conflictCount: state.counters.conflicts,
-      insecureStorage: (!!tokens && !this.tokenStore.usesSecureStorage) ||
-        (!!timingTokens && !this.taskTimeStore.usesSecureStorage),
+      insecureStorage: !!tokens && !this.tokenStore.usesSecureStorage,
       importedCount: state.counters.imported,
       pushedCount: state.counters.pushed,
     };
@@ -317,11 +276,6 @@ export class GoogleSyncService {
         selectedListIds: state.taskListIds ?? [],
         error: this.taskError,
         lastSyncedAt: state.lastTasksSyncedAt,
-        timing: {
-          configured: taskTimesConfigured,
-          connected: !!timingTokens && !this.taskTimesNeedAuth,
-          error: this.taskTimeError,
-        },
       };
     }
     if (state.lastSyncedAt) status.lastSyncedAt = state.lastSyncedAt;
@@ -397,7 +351,7 @@ export class GoogleSyncService {
       return res;
     });
 
-    validatedHandle(GOOGLE_CHANNELS.connect, options => this.connectGoogle(options));
+    validatedHandle(GOOGLE_CHANNELS.connect, includeTasks => this.connect(includeTasks));
     validatedHandle(GOOGLE_CHANNELS.configure, (accountId, config) => this.configure(accountId, config));
 
     validatedHandle(GOOGLE_CHANNELS.disconnect, () => this.disconnect());
@@ -417,11 +371,8 @@ export class GoogleSyncService {
     validatedHandle(GOOGLE_CHANNELS.getDiagnostics, () => {
       const cfg = this.clientConfig();
       const status = this.getStatus();
-      const timing = status.tasks?.timing;
       delete status.calendarAccountId;
       delete status.tasks; // Task list names and identifiers are unnecessary in copied diagnostics.
-      const log = readDiagTail(this.dataDir);
-      const taskTimes = `task times: configured=${timing?.configured ?? false} connected=${timing?.connected ?? false} lastError=${timing?.error ?? '-'}`;
       return {
         generatedAt: new Date().toISOString(),
         client: {
@@ -430,7 +381,7 @@ export class GoogleSyncService {
           hasSecret: !!cfg.config?.clientSecret,
         },
         status,
-        log: `${taskTimes}\n${log}`,
+        log: readDiagTail(this.dataDir),
       };
     });
 
@@ -507,26 +458,6 @@ export class GoogleSyncService {
     return next;
   }
 
-  async connectGoogle(options?: GoogleConnectOptions): Promise<GoogleConnectResult> {
-    if (this.connecting || this.running) {
-      return { success: false, code: 'connection_in_progress', error: 'Wait for the current Google sync to finish.' };
-    }
-    const timingNeedsAuth = this.taskTimesNeedAuth;
-    const resume = options?.resume && this.isConnected() && !this.authBroken() && this.hasTasksAccess(this.tokenStore.load());
-    if (!resume) {
-      const result = await this.connect();
-      if (!result.success) return result;
-    }
-    const accountId = this.stateStore.load().accountId;
-    if (!accountId || !this.hasTasksAccess(this.tokenStore.load()) ||
-        (this.taskTimesToken(accountId) && !timingNeedsAuth) ||
-        (!options?.taskTimeClientId && !this.taskTimesClient().config)) return { success: true };
-    const timing = await this.connectTaskTimes(accountId, options?.taskTimeClientId, options?.taskTimeClientSecret);
-    // The first authorization's scheduled sync may have fired during the second prompt.
-    if (!resume && this.started) this.scheduleSync(0, true);
-    return timing.success ? { success: true } : { success: true, taskTimeError: timing.error };
-  }
-
   async connect(includeTasks = true): Promise<GoogleConnectResult> {
     if (this.connecting || this.running) return { success: false, code: 'connection_in_progress', error: 'Wait for the current Google sync to finish.' };
     if (!this.clientConfig().config) {
@@ -569,9 +500,6 @@ export class GoogleSyncService {
       }
       this.taskLists = undefined;
       this.taskError = undefined;
-      this.taskTimeError = undefined;
-      this.taskTimesNeedAuth = false;
-      this.taskTimesRetryAt = 0;
       this.needsReauth = false;
       this.offline = false;
       appendDiagLine(this.dataDir, 'connect ok');
@@ -583,76 +511,6 @@ export class GoogleSyncService {
       const code = err instanceof OAuthError ? err.code : 'auth_failed';
       appendDiagLine(this.dataDir, 'connect fail', `code=${code}`);
       return { success: false, code, error: err instanceof OAuthError ? err.message : 'Could not connect to Google.' };
-    } finally {
-      this.connecting = false;
-      this.pushStatus();
-    }
-  }
-
-  async connectTaskTimes(accountId: string, clientId?: string, secret?: string): Promise<IpcActionResult> {
-    if (this.running || this.connecting) return { success: false, error: 'Wait for the current Google sync to finish.' };
-    const state = this.stateStore.load();
-    if (state.accountId !== accountId || !this.isConnected() || !this.hasTasksAccess(this.tokenStore.load())) {
-      return { success: false, error: 'Authorize Google Tasks first.' };
-    }
-    const existing = this.taskTimesClient();
-    const config = clientId && existing.source !== 'environment'
-      ? { clientId, clientSecret: secret?.trim() || (clientId === existing.config?.clientId ? existing.config.clientSecret : undefined) }
-      : existing.config;
-    if (!config || !isValidClientId(config.clientId)) {
-      return { success: false, error: 'Enter a separate agent-enabled Google Desktop OAuth client ID.' };
-    }
-    if (config.clientId === this.clientConfig().config?.clientId) {
-      this.taskTimeError = 'This client ID is already used for the main Google connection. Create a separate agent-enabled Desktop OAuth client for task times.';
-      appendDiagLine(this.dataDir, 'task times connect fail', 'code=client_reused');
-      this.pushStatus();
-      return { success: false, error: this.taskTimeError };
-    }
-
-    const oauth = new OAuthFlow({
-      getClientConfig: () => config,
-      scopes: `openid email ${GOOGLE_TASKS_SCOPE}`,
-      openUrl: url => this.opts.openUrl ? this.opts.openUrl(url) : shell.openExternal(url),
-      fetchFn: this.opts.fetchFn,
-    });
-    this.connecting = true;
-    this.taskTimeError = undefined;
-    this.pushStatus();
-    try {
-      const { tokens } = await oauth.authorize();
-      if (tokens.accountId !== accountId) {
-        throw new OAuthError('auth_failed', 'Choose the Google account already connected to Control.');
-      }
-      if (!this.hasTasksAccess(tokens) || !tokens.refreshToken) {
-        throw new OAuthError('auth_denied', 'Google did not grant offline Tasks access. Date-only sync can continue.');
-      }
-      const probe = new GoogleTaskTimesApi({
-        getToken: () => tokens, getClientConfig: () => config, saveToken: () => undefined,
-        onAuthLost: () => undefined, fetchFn: this.opts.fetchFn,
-      });
-      await probe.checkAccess();
-      if (clientId && existing.source !== 'environment') {
-        const saved = saveClientConfig(config.clientId, this.taskTimesDir(), config.clientSecret);
-        if (!saved.success) throw new OAuthError('auth_failed', 'Could not save the Google task-time client.');
-      }
-      if (!this.taskTimeStore.save({ ...tokens, clientId: config.clientId })) {
-        throw new OAuthError('auth_failed', 'Could not save Google task-time authorization.');
-      }
-      this.taskTimesNeedAuth = false;
-      this.taskTimesRetryAt = 0;
-      this.taskTimeError = undefined;
-      appendDiagLine(this.dataDir, 'task times connect ok');
-      this.scheduleSync(500, true);
-      return { success: true };
-    } catch (err) {
-      if (err instanceof OAuthError || err instanceof GoogleApiError) {
-        this.taskTimeError = err.message;
-      } else {
-        this.taskTimeError = 'Control could not verify access to Google task times. Try connecting again.';
-      }
-      const code = err instanceof GoogleApiError ? `http_${err.status}` : err instanceof OAuthError ? err.code : 'unknown';
-      appendDiagLine(this.dataDir, 'task times connect fail', `code=${code} error=${this.taskTimeError}`);
-      return { success: false, error: this.taskTimeError };
     } finally {
       this.connecting = false;
       this.pushStatus();
@@ -676,14 +534,6 @@ export class GoogleSyncService {
         await revokeToken(tokens.refreshToken ?? tokens.accessToken, this.opts.fetchFn ?? fetch);
       }
       this.tokenStore.clear();
-      const timeTokens = this.taskTimeStore.load();
-      this.taskTimeStore.clear();
-      if (timeTokens?.accountId === state.accountId && timeTokens) {
-        await revokeToken(timeTokens.refreshToken ?? timeTokens.accessToken, this.opts.fetchFn ?? fetch);
-      }
-      this.taskTimeError = undefined;
-      this.taskTimesNeedAuth = false;
-      this.taskTimesRetryAt = 0;
       this.needsReauth = false;
       this.offline = false;
       this.taskLists = undefined;
@@ -802,9 +652,6 @@ export class GoogleSyncService {
       if (this.taskError && (state.tasksEnabled || pendingTaskDeletion)) {
         return { ...result, success: false, error: this.taskError, errorCode: this.offline ? 'offline' : undefined };
       }
-      if (this.taskTimeError && state.tasksEnabled && this.taskTimesToken(state.accountId)) {
-        return { ...result, success: false, error: this.taskTimeError };
-      }
       if (opts.calendar !== false && (data.googleTaskCalendarDeletions ?? []).some(item => item.accountId === state.accountId)) {
         return { ...result, success: false, error: 'A task copy deletion is pending in Google Calendar. Check that Calendar sync is enabled.' };
       }
@@ -840,28 +687,7 @@ export class GoogleSyncService {
       const available = new Set(this.taskLists.map(list => list.id));
       const selected = state.taskListIds ?? [];
       const accountId = state.accountId;
-      this.taskError = await this.taskEngine.syncLists(accountId, selected.filter(listId => available.has(listId)), async listings => {
-        if (!this.taskTimesToken(accountId) || this.taskTimesNeedAuth || Date.now() < this.taskTimesRetryAt) return;
-        try {
-          this.taskTimeError = await syncTaskTimes({
-            api: this.taskTimesApi,
-            rest: this.api,
-            getData: this.opts.getData,
-            apply: mutations => this.applyMutations(mutations),
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-          }, accountId, listings);
-        } catch (error) {
-          if (error instanceof GoogleApiError && error.kind === 'auth') this.taskTimesNeedAuth = true;
-          if (error instanceof GoogleApiError && error.kind === 'permanent') {
-            this.taskTimeError = error.message;
-          } else if (this.taskTimesNeedAuth) {
-            this.taskTimeError = 'Google task times need authorization again. Dates can still sync.';
-          } else {
-            this.taskTimesRetryAt = Date.now() + (error instanceof GoogleApiError ? error.retryAfterMs ?? 60_000 : 60_000);
-            this.taskTimeError = 'Google task times are temporarily unavailable. Control will retry.';
-          }
-        }
-      });
+      this.taskError = await this.taskEngine.syncLists(accountId, selected.filter(listId => available.has(listId)));
       if (selected.some(listId => !available.has(listId))) {
         this.taskError ??= 'A selected Google task list is unavailable. Its Control tasks were kept.';
       }

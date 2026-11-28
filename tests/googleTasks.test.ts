@@ -182,12 +182,14 @@ describe('native Google Tasks reconciliation', () => {
     expect(task).toMatchObject({ scheduledDate: day, completed: false, description: 'Google notes' });
     expect(task.scheduledTime).toBeUndefined();
     expect(h.data.plans).toEqual(INITIAL_APP_DATA.plans);
-    h.edit({ scheduledTime: time, controlMinutes: 42 });
+    const legacyTiming = { id: 'legacy-timed-task', date: day, time };
+    h.edit({ scheduledTime: time, controlMinutes: 42, googleTask: { ...task.googleTask!, timing: legacyTiming } });
     h.remote.set('r', { id: 'r', title: 'Remote edit', notes: 'Updated Google notes', due: '2026-11-28T00:00:00Z',
       status: 'completed', completed: '2026-11-27T13:00:00Z' });
     await h.sync();
     expect(h.data.tasks[0]).toMatchObject({ id: task.id, title: 'Remote edit', description: 'Updated Google notes',
-      completed: true, scheduledDate: '2026-11-28', scheduledTime: time, controlMinutes: 42 });
+      completed: true, scheduledDate: '2026-11-28', scheduledTime: time, controlMinutes: 42,
+      googleTask: { timing: legacyTiming } });
     h.remote.set('r', { id: 'r', title: 'Remote edit', status: 'needsAction' });
     await h.sync();
     expect(h.data.tasks[0]).toMatchObject({ id: task.id, completed: false, scheduledDate: undefined, scheduledTime: time });

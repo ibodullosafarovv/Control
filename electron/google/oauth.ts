@@ -18,7 +18,6 @@ import { AuthTokens, GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, GOOGLE_SIGN_IN_UNAVAILAB
 
 export interface OAuthFlowOptions {
   getClientConfig(): OAuthClientConfig | null;
-  scopes?: string;
   /** Opens the authorization URL in the system browser. */
   openUrl(url: string): Promise<void> | void;
   fetchFn?: typeof fetch;
@@ -215,7 +214,7 @@ export class OAuthFlow {
       authUrl.searchParams.set('client_id', client.clientId);
       authUrl.searchParams.set('redirect_uri', redirectUri);
       authUrl.searchParams.set('response_type', 'code');
-      const requestedScopes = this.opts.scopes ?? (includeTasks ? `${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}` : GOOGLE_SCOPES);
+      const requestedScopes = includeTasks ? `${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}` : GOOGLE_SCOPES;
       authUrl.searchParams.set('scope', requestedScopes);
       authUrl.searchParams.set('access_type', 'offline');
       // Guarantees a refresh_token on first authorization.

@@ -159,8 +159,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [savingGcalClient, setSavingGcalClient] = useState(false);
-  const [taskTimeClient, setTaskTimeClient] = useState('');
-  const [taskTimeSecret, setTaskTimeSecret] = useState('');
   const [gcalBusy, setGcalBusy] = useState<
     'connect' | 'sync' | 'full' | 'disconnect' | 'list' | null
   >(null);
@@ -192,24 +190,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setGcalFeedback({ type, message });
   };
 
-  const handleGcalConnect = async (resume = false) => {
+  const handleGcalConnect = async () => {
     if (!gcalApi) return;
     setGcalBusy('connect');
     setGcalFeedback(null);
     try {
-      const res = await gcalApi.connect({
-        resume,
-        taskTimeClientId: taskTimeClient.trim() || undefined,
-        taskTimeClientSecret: taskTimeSecret.trim() || undefined,
-      });
+      const res = await gcalApi.connect();
       if (res.success) {
-        if (res.taskTimeError) {
-          handleGcalFeedback('error', res.taskTimeError);
-        } else {
-          setTaskTimeClient('');
-          setTaskTimeSecret('');
-          handleGcalFeedback('success', googleStatus.connected ? 'Google permissions updated.' : 'Connected. Initial sync has started.');
-        }
+        handleGcalFeedback('success', googleStatus.connected ? 'Google permissions updated.' : 'Connected. Initial sync has started.');
       } else if (res.code !== 'auth_cancelled') {
         handleGcalFeedback('error', res.error || 'Could not connect to Google.');
         if (res.code === 'not_configured' || /client_secret|invalid_client/i.test(res.error || '')) {
@@ -273,21 +261,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const result = await gcalApi.configure(taskSync.accountId, config).catch(() => ({ success: false, error: 'Could not save Google sync settings.' }));
     if (!result.success) handleGcalFeedback('error', result.error || 'Could not save Google sync settings.');
   };
-
-  const taskTimeClientFields = (
-    <div className="grid gap-2 text-xs sm:grid-cols-2">
-      <label>
-        Task-time OAuth Client ID (agent-enabled Desktop app)
-        <input className="liquid-glass-input w-full border ui-radius-control px-2 py-1" value={taskTimeClient}
-          onChange={event => setTaskTimeClient(event.target.value)} autoComplete="off" />
-      </label>
-      <label>
-        Task-time client secret (if supplied)
-        <input className="liquid-glass-input w-full border ui-radius-control px-2 py-1" type="password"
-          value={taskTimeSecret} onChange={event => setTaskTimeSecret(event.target.value)} autoComplete="new-password" />
-      </label>
-    </div>
-  );
 
   const handleToggleAutoSync = (enabled: boolean) => {
     handleUpdate({
@@ -813,7 +786,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Two-way sync for calendar events, task dates, and task times
+                  Two-way sync for Calendar events and Google Tasks
                 </p>
               </div>
             </div>
@@ -861,17 +834,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             )}
           </div>
-
-          {gcalApi && !googleStatus.connected && googleStatus.taskTimesConfigured && (
-            <p className="text-xs">Google will ask for two approvals. Choose the same account both times.</p>
-          )}
-          {gcalApi && !googleStatus.connected && !googleStatus.taskTimesConfigured && (
-            <details className="space-y-2 text-xs">
-              <summary className="cursor-pointer font-semibold">Set up task times with your own OAuth client</summary>
-              <p>Enter the task-time client before connecting. Google will ask for two approvals.</p>
-              {taskTimeClientFields}
-            </details>
-          )}
 
           {/* Disconnect confirmation */}
           {gcalApi && googleStatus.connected && confirmDisconnect && (
@@ -967,7 +929,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Sync tasks
                   </label>
                   {(!taskSync.authorized || taskSync.error?.includes('access was denied')) && (
-                    <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>Finish Google setup</button>
+                    <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>Authorize Google Tasks</button>
                   )}
                   {taskSync.authorized && taskSync.enabled && (
                     <div className="space-y-1.5 pl-5">
@@ -981,20 +943,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </label>
                       ))}
                       {!taskSync.lists.length && <p>No Google task lists available.</p>}
-                    </div>
-                  )}
-                  {taskSync.authorized && taskSync.timing && (
-                    <div className="space-y-2 pl-5">
-                      <p>{taskSync.timing.connected ? 'Task times connected' : 'Finish Google setup to sync task times.'}</p>
-                      {!taskSync.timing.connected && !taskSync.timing.configured && taskTimeClientFields}
-                      {!taskSync.timing.connected && !taskSync.error?.includes('access was denied') && (
-                        <button type="button" className="control-quiet-button"
-                          disabled={!taskSync.timing.configured && !taskTimeClient.trim()}
-                          onClick={() => void handleGcalConnect(true)}>
-                          {gcalBusy === 'connect' ? 'Waiting for Google…' : 'Finish Google setup'}
-                        </button>
-                      )}
-                      {taskSync.timing.error && <p className="text-amber-500" role="status">{taskSync.timing.error}</p>}
                     </div>
                   )}
                   {taskSync.lastSyncedAt && !taskSync.error && (

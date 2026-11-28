@@ -299,7 +299,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
       invoke('control:google:setClientId', clientId, clientSecret),
     clearClientId: (): Promise<{ success: boolean; error?: string; removed?: boolean }> =>
       invoke('control:google:clearClientId'),
-    connect: (options?: Args<'control:google:connect'>[0]): Promise<GoogleConnectResult> => invoke('control:google:connect', options),
+    connect: (includeTasks?: boolean): Promise<GoogleConnectResult> => invoke('control:google:connect', includeTasks),
     configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) =>
       invoke('control:google:configure', accountId, config),
     disconnect: (): Promise<GoogleDisconnectResult> => invoke('control:google:disconnect'),
