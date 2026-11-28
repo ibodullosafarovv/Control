@@ -417,8 +417,11 @@ export class GoogleSyncService {
     validatedHandle(GOOGLE_CHANNELS.getDiagnostics, () => {
       const cfg = this.clientConfig();
       const status = this.getStatus();
+      const timing = status.tasks?.timing;
       delete status.calendarAccountId;
       delete status.tasks; // Task list names and identifiers are unnecessary in copied diagnostics.
+      const log = readDiagTail(this.dataDir);
+      const taskTimes = `task times: configured=${timing?.configured ?? false} connected=${timing?.connected ?? false} lastError=${timing?.error ?? '-'}`;
       return {
         generatedAt: new Date().toISOString(),
         client: {
@@ -427,7 +430,7 @@ export class GoogleSyncService {
           hasSecret: !!cfg.config?.clientSecret,
         },
         status,
-        log: readDiagTail(this.dataDir),
+        log: `${taskTimes}\n${log}`,
       };
     });
 
@@ -581,6 +584,7 @@ export class GoogleSyncService {
     }
     if (config.clientId === this.clientConfig().config?.clientId) {
       this.taskTimeError = 'This client ID is already used for the main Google connection. Create a separate agent-enabled Desktop OAuth client for task times.';
+      appendDiagLine(this.dataDir, 'task times connect fail', 'code=client_reused');
       this.pushStatus();
       return { success: false, error: this.taskTimeError };
     }
@@ -617,6 +621,7 @@ export class GoogleSyncService {
       this.taskTimesNeedAuth = false;
       this.taskTimesRetryAt = 0;
       this.taskTimeError = undefined;
+      appendDiagLine(this.dataDir, 'task times connect ok');
       this.scheduleSync(500, true);
       return { success: true };
     } catch (err) {
@@ -625,6 +630,8 @@ export class GoogleSyncService {
       } else {
         this.taskTimeError = 'Control could not verify access to Google task times. Try connecting again.';
       }
+      const code = err instanceof GoogleApiError ? `http_${err.status}` : err instanceof OAuthError ? err.code : 'unknown';
+      appendDiagLine(this.dataDir, 'task times connect fail', `code=${code} error=${this.taskTimeError}`);
       return { success: false, error: this.taskTimeError };
     } finally {
       this.connecting = false;

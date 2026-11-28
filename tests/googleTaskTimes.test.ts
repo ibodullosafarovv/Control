@@ -155,6 +155,19 @@ describe('Google native task times', () => {
 });
 
 describe('Google task times transport', () => {
+  it('reports an HTTP 400 protocol rejection without exposing the raw Google response', async () => {
+    const api = new GoogleTaskTimesApi({
+      fetchFn: async () => Response.json({ error: {
+        status: 'INVALID_ARGUMENT', message: 'Unsupported MCP-Protocol-Version for private-project.',
+      } }, { status: 400 }),
+      getToken: () => ({ accessToken: 'test', expiresAt: Date.now() + 900_000, obtainedAt: new Date().toISOString() }),
+      getClientConfig: () => null, onAuthLost: () => undefined, saveToken: () => undefined,
+    });
+    await expect(api.checkAccess()).rejects.toMatchObject({
+      status: 400, kind: 'permanent', message: 'Google rejected the protocol version for the task-time request (HTTP 400).',
+    });
+  });
+
   it('pages through JSON and SSE and sends native task time with its IANA time zone', async () => {
     const fetchFn = vi.fn(async (url: RequestInfo | URL, request?: RequestInit) => {
       const body = JSON.parse(String(request?.body));

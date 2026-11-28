@@ -79,14 +79,28 @@ export class GoogleTaskTimesApi extends GoogleCalendarApi {
     }
     if (!response.ok) {
       const status = response.status;
-      if (status === 403) {
+      if (status === 400 || status === 403) {
         const payload: unknown = await response.json().catch(() => null);
         const error = isRecord(payload) && isRecord(payload.error) ? payload.error : undefined;
         if (Array.isArray(error?.details) && error.details.some(detail => isRecord(detail) &&
             detail.domain === 'googleapis.com' && detail.reason === 'SERVICE_DISABLED')) {
           throw new GoogleApiError('Enable the Google Tasks MCP API in the project for your task-time OAuth client.', status, 'permanent');
         }
-        throw new GoogleApiError('Google denied task-time access. Check that your Desktop OAuth client is enabled for AI-powered agents and that this account has access.', status, 'auth');
+        if (error?.code === -32021) {
+          throw new GoogleApiError('Google requires approval before accessing these task times.', status, 'permanent');
+        }
+        if (status === 403) {
+          throw new GoogleApiError('Google denied task-time access. Check that your Desktop OAuth client is enabled for AI-powered agents and that this account has access.', status, 'auth');
+        }
+        const message = typeof error?.message === 'string' ? error.message : '';
+        if (/protocol.?version/i.test(message)) {
+          throw new GoogleApiError('Google rejected the protocol version for the task-time request (HTTP 400).', status, 'permanent');
+        }
+        if (/ai.powered agent|agent.enabled|oauth client/i.test(message)) {
+          throw new GoogleApiError('Google rejected the task-time OAuth client (HTTP 400). Check that it is enabled for AI-powered agents.', status, 'permanent');
+        }
+        const reason = error?.status === 'INVALID_ARGUMENT' ? 'INVALID_ARGUMENT' : error?.code === -32602 ? 'invalid parameters' : undefined;
+        throw new GoogleApiError(`Google rejected the ${tool} task-time request (HTTP 400${reason ? `, ${reason}` : ''}).`, status, 'permanent');
       }
       await response.body?.cancel();
       throw new GoogleApiError(`Google task-time request failed (HTTP ${status}).`, status,
