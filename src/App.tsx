@@ -243,6 +243,22 @@ export const App: React.FC = () => {
     []
   );
 
+  useEffect(() => {
+    if (import.meta.env.MODE !== 'website-demo' || !isLoaded) return;
+
+    const applyDemoTheme = () => {
+      const theme = document.documentElement.dataset.controlDemoTheme;
+      if (theme !== 'soft_paper' && theme !== 'mocha') return;
+      updateAndPersistData((prev) => prev.settings.theme === theme
+        ? prev
+        : { ...prev, settings: { ...prev.settings, theme } });
+    };
+
+    applyDemoTheme();
+    document.addEventListener('control-demo-theme', applyDemoTheme);
+    return () => document.removeEventListener('control-demo-theme', applyDemoTheme);
+  }, [isLoaded, updateAndPersistData]);
+
   // Opt-in anonymous telemetry: at most one "active" event per UTC day.
   // Everything here is silent by design, including network failures.
   useEffect(() => {
