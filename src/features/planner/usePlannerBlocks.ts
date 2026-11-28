@@ -5,6 +5,7 @@ import { buildPlanWithBlocks } from './planBlocks';
 
 export interface PlannerSaveOptions {
   deletedTaskBlock?: ScheduleBlock;
+  movedFrom?: { date: string; blockId: string };
   googleTask?: { blockId: string; destination: TaskDestination };
 }
 

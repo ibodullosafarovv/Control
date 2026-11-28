@@ -1398,6 +1398,10 @@ export const App: React.FC = () => {
       // local time. Moving that same block updates the schedule; other cycles
       // can be planned independently.
       const previousBlocks = new Map((prev.plans[date]?.blocks ?? []).map(block => [block.id, block]));
+      const movedFrom = options?.movedFrom;
+      const sourcePlan = movedFrom && prev.plans[movedFrom.date];
+      const sourceBlock = sourcePlan && sourcePlan.blocks.find(block => block.id === movedFrom.blockId);
+      if (sourceBlock) previousBlocks.set(sourceBlock.id, sourceBlock);
       const firstLinkedBlocks = new Map<string, ScheduleBlock>();
       for (const block of nextBlocks) {
         if (!block.taskId || !blockMirrorsTask(block) || previousBlocks.has(block.id)) continue;
@@ -1405,10 +1409,13 @@ export const App: React.FC = () => {
         if (!first || block.startTime < first.startTime) firstLinkedBlocks.set(block.taskId, block);
       }
       let tasks = prev.tasks.map(task => {
-        const moved = (task.scheduledDate === date && task.scheduledTime) ? nextBlocks.find(block => {
+        const moved = task.scheduledDate ? nextBlocks.find(block => {
+          if (block.taskId !== task.id || !blockMirrorsTask(block)) return false;
           const previousBlock = previousBlocks.get(block.id);
-          return block.taskId === task.id && previousBlock?.startTime === task.scheduledTime &&
-            block.startTime !== task.scheduledTime;
+          return previousBlock != null && previousBlock.date === task.scheduledDate &&
+            (previousBlock.allDay ? undefined : previousBlock.startTime) === task.scheduledTime &&
+            (previousBlock.date !== block.date ||
+              (block.allDay ? undefined : block.startTime) !== task.scheduledTime);
         }) : undefined;
         const first = !task.scheduledTime ? firstLinkedBlocks.get(task.id) : undefined;
         const scheduled = moved || first;
@@ -1421,7 +1428,7 @@ export const App: React.FC = () => {
         const previous = linkedEdit ? previousBlocks.get(linkedEdit.id) : undefined;
         return {
           ...task,
-          ...(scheduled ? { scheduledDate: date, scheduledTime: scheduled.startTime } : {}),
+          ...(scheduled ? { scheduledDate: date, scheduledTime: scheduled.allDay ? undefined : scheduled.startTime } : {}),
           ...(linkedEdit && previous?.modeName !== linkedEdit.modeName ? { title: linkedEdit.modeName } : {}),
           ...(linkedEdit && previous?.description !== linkedEdit.description ? { description: linkedEdit.description } : {}),
         };
@@ -1433,7 +1440,7 @@ export const App: React.FC = () => {
       // to this date originally and is not in nextById.
       // S-13: completed mirrors and adopted manual tasks (!t.id.startsWith('task-cal-'))
       // are kept as manual tasks (user tasks and completion must not vanish).
-      const prevDateBlockIds = new Set((prev.plans[date]?.blocks || []).map((b) => b.id));
+      const prevDateBlockIds = new Set(previousBlocks.keys());
       tasks = tasks.flatMap((t) => {
         if (t.source === 'calendar' && t.sourceId && prevDateBlockIds.has(t.sourceId)) {
           const nextBlock = nextById.get(t.sourceId);
@@ -1453,16 +1460,22 @@ export const App: React.FC = () => {
       for (const b of nextBlocks) {
         if (b.taskId || !blockMirrorsTask(b)) continue;
         const existingTask = tasks.find((t) => t.source === 'calendar' && t.sourceId === b.id);
+        const wasAllDay = previousBlocks.get(b.id)?.allDay;
+        const schedule = b.allDay || wasAllDay
+          ? { scheduledDate: date, scheduledTime: b.allDay ? undefined : b.startTime }
+          : {};
         if (existingTask) {
           const mode = prev.modes.find((m) => m.id === b.modeId);
           const display = (b.modeName || mode?.name || 'Planned block').trim();
           if (
             existingTask.title !== display ||
-            (existingTask.modeId || undefined) !== (b.modeId || undefined)
+            (existingTask.modeId || undefined) !== (b.modeId || undefined) ||
+            ((b.allDay || wasAllDay) &&
+              (existingTask.scheduledDate !== date || existingTask.scheduledTime !== schedule.scheduledTime))
           ) {
             tasks = tasks.map((t) =>
               t.id === existingTask.id
-                ? { ...t, title: display, modeId: b.modeId || undefined }
+                ? { ...t, ...schedule, title: display, modeId: b.modeId || undefined }
                 : t
             );
           }
@@ -1483,11 +1496,12 @@ export const App: React.FC = () => {
           if (manualMatch) {
             tasks = tasks.map((t) =>
               t.id === manualMatch.id
-                ? { ...t, source: 'calendar' as const, sourceId: b.id, modeId: t.modeId || b.modeId || undefined }
+                ? { ...t, ...schedule, source: 'calendar' as const, sourceId: b.id, modeId: t.modeId || b.modeId || undefined }
                 : t
             );
           } else {
             const newTask: TaskItem = {
+              ...schedule,
               id: `task-cal-${b.id}`,
               title: display,
               completed: b.status === 'completed',
@@ -1541,6 +1555,13 @@ export const App: React.FC = () => {
         ...prev,
         plans: {
           ...prev.plans,
+          ...(sourcePlan && sourceBlock ? {
+            [sourcePlan.date]: {
+              ...sourcePlan,
+              blocks: sourcePlan.blocks.filter(block => block.id !== sourceBlock.id),
+              updatedAt: plan.updatedAt,
+            },
+          } : {}),
           [date]: plan,
         },
         tasks,

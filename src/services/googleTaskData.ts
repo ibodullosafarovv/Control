@@ -33,7 +33,7 @@ export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): C
     const native: TaskItem = {
       ...task, source: 'manual', sourceId: undefined,
       scheduledDate: task.scheduledDate ?? block.date,
-      scheduledTime: task.scheduledTime ?? block.startTime,
+      scheduledTime: block.allDay ? undefined : task.scheduledTime ?? block.startTime,
     };
     return {
       ...data,

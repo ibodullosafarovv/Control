@@ -97,10 +97,14 @@ describe('native Google Tasks reconciliation', () => {
     expect(taskCreationDestination(status, { accountId: 'different-account', listId })).toBeUndefined();
   });
 
-  it('links a Planner entry to the same native task and preserves the precise local time', () => {
+  it.each([
+    { allDay: false, expectedTime: time },
+    { allDay: true, expectedTime: undefined },
+  ])('links a Planner entry to the same native task (allDay=$allDay)', ({ allDay, expectedTime }) => {
     const task = localTask({ scheduledDate: undefined, scheduledTime: undefined, source: 'calendar', sourceId: 'planner' });
     const block: ScheduleBlock = {
-      id: 'planner', date: day, kind: 'task', startTime: time, endTime: '23:00', modeId: '', modeName: task.title,
+      id: 'planner', date: day, kind: 'task', allDay, startTime: allDay ? '00:00' : time,
+      endTime: allDay ? '23:59' : '23:00', modeId: '', modeName: task.title,
       modeIcon: '', modeColor: '', workDuration: 15, breakDuration: 0, cycles: 1, status: 'approved',
     };
     const data = { ...structuredClone(INITIAL_APP_DATA), tasks: [task], plans: {
@@ -108,7 +112,7 @@ describe('native Google Tasks reconciliation', () => {
     } };
     const next = saveTaskWithPlannerLink(data, task);
     expect(controlAppData(next)).toBe(true);
-    expect(next.tasks).toEqual([{ ...task, source: 'manual', sourceId: undefined, scheduledDate: day, scheduledTime: time }]);
+    expect(next.tasks).toEqual([{ ...task, source: 'manual', sourceId: undefined, scheduledDate: day, scheduledTime: expectedTime }]);
     expect(next.plans[day].blocks).toEqual([{ ...block, taskId: task.id }]);
   });
 
