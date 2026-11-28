@@ -52,11 +52,7 @@ function publishWidgetState() {
   }
 }
 
-// Google Calendar two-way sync — main process owns OAuth, tokens and the engine.
-const googleSync = new GoogleSyncService({
-  getWindow: () => mainWindow,
-  getData: () => localStore.get(),
-});
+let googleSync: GoogleSyncService;
 const autoExec = new AutoExecService({
   getWindow: () => mainWindow,
   getData: () => localStore.get(),
@@ -1297,6 +1293,11 @@ function handleControlUrl(url: string): void {
 
 // App lifecycle
 app.whenReady().then(() => {
+  // Initialize after Electron is ready so OAuth storage can use the OS key store.
+  googleSync = new GoogleSyncService({
+    getWindow: () => mainWindow,
+    getData: () => localStore.get(),
+  });
   applyAppDockIcon();
   watchSystemAppearanceForDockIcon();
   captureTarget = resolveCaptureTarget();
@@ -1404,7 +1405,7 @@ app.whenReady().then(() => {
 app.on('before-quit', (e) => {
   if (isQuitting) {
     spazioBridge.stop();
-    try { googleSync.stop(); } catch { /* ignore */ }
+    try { googleSync?.stop(); } catch { /* ignore */ }
     try { autoExec.stop(); } catch { /* ignore */ }
     try { activityTracker.stop(); } catch { /* ignore */ }
     try { unregisterQuickNoteShortcut(); } catch { /* ignore */ }

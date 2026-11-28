@@ -69,6 +69,29 @@ describe('TokenStore', () => {
     expect(new TokenStore(file, plainCipher).load()).toEqual(tokens);
     expect(store.save({ ...tokens, accessToken: 'bad\ntoken' })).toBe(false);
   });
+
+  it('upgrades a legacy token file only after encryption succeeds', () => {
+    const file = path.join(tmpDir(), 'tokens.json');
+    const tokens = { accessToken: 'access-token', expiresAt: 42, obtainedAt: '2026-11-04T00:00:00.000Z' };
+    expect(new TokenStore(file, plainCipher).save(tokens)).toBe(true);
+    const original = fs.readFileSync(file, 'utf8');
+    const secureCipher = {
+      secure: true,
+      encrypt: (plain: Buffer) => Buffer.from(plain).reverse(),
+      decrypt: (data: Buffer) => Buffer.from(data).reverse(),
+    };
+    const failing = new TokenStore(file, { ...secureCipher, encrypt: () => null });
+    expect(failing.load()).toEqual(tokens);
+    expect(failing.usesSecureStorage).toBe(false);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+
+    const upgrading = new TokenStore(file, secureCipher);
+    expect(upgrading.load()).toEqual(tokens);
+    expect(upgrading.usesSecureStorage).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).secure).toBe(true);
+    expect(new TokenStore(file, secureCipher).load()).toEqual(tokens);
+    expect(new TokenStore(file, plainCipher).load()).toBeNull();
+  });
 });
 
 describe('saveClientConfig', () => {

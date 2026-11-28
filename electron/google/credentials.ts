@@ -88,6 +88,7 @@ export const plainCipher: Cipher = {
 
 export class TokenStore {
   private cache: AuthTokens | null | undefined;
+  private storedSecurely = false;
 
   constructor(
     private readonly filePath: string,
@@ -96,7 +97,7 @@ export class TokenStore {
   ) {}
 
   get usesSecureStorage(): boolean {
-    return this.cipher.secure;
+    return this.storedSecurely;
   }
 
   load(): AuthTokens | null {
@@ -113,7 +114,7 @@ export class TokenStore {
         return null;
       }
       const buf = Buffer.from(envelope.data, 'base64');
-      const plain = this.cipher.decrypt(buf);
+      const plain = envelope.secure ? (this.cipher.secure ? this.cipher.decrypt(buf) : null) : buf;
       if (!plain) {
         this.cache = null;
         return null;
@@ -124,6 +125,8 @@ export class TokenStore {
         return null;
       }
       this.cache = tokens;
+      this.storedSecurely = envelope.secure === true;
+      if (!this.storedSecurely && this.cipher.secure) this.save(tokens);
       return tokens;
     } catch (err) {
       console.warn('[gcal] Failed to read stored credentials:', err instanceof Error ? err.message : err);
@@ -147,6 +150,7 @@ export class TokenStore {
       });
       atomicText(this.filePath, envelope);
       this.cache = tokens;
+      this.storedSecurely = this.cipher.secure;
       return true;
     } catch (err) {
       console.warn('[gcal] Failed to store credentials:', err instanceof Error ? err.message : err);
@@ -156,6 +160,7 @@ export class TokenStore {
 
   clear(): void {
     this.cache = null;
+    this.storedSecurely = false;
     try {
       if (fs.existsSync(this.filePath)) fs.unlinkSync(this.filePath);
     } catch {

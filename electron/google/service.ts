@@ -271,6 +271,7 @@ export class GoogleSyncService {
     const cfg = this.clientConfig();
     const tokens = this.tokenStore.load();
     const state = this.stateStore.load();
+    const timingTokens = this.taskTimesToken(state.accountId);
     const connected = this.isConnected();
 
     let phase: GoogleSyncStatus['phase'];
@@ -295,7 +296,8 @@ export class GoogleSyncService {
         (this.opts.getData().googleTaskDeletions ?? []).filter(item => item.link.accountId === state.accountId).length +
         (this.opts.getData().googleTaskCalendarDeletions ?? []).filter(item => item.accountId === state.accountId).length,
       conflictCount: state.counters.conflicts,
-      insecureStorage: tokens ? !this.tokenStore.usesSecureStorage : false,
+      insecureStorage: (!!tokens && !this.tokenStore.usesSecureStorage) ||
+        (!!timingTokens && !this.taskTimeStore.usesSecureStorage),
       importedCount: state.counters.imported,
       pushedCount: state.counters.pushed,
     };
@@ -315,7 +317,7 @@ export class GoogleSyncService {
         lastSyncedAt: state.lastTasksSyncedAt,
         timing: {
           configured: !!this.taskTimesClient().config,
-          connected: !!this.taskTimesToken(state.accountId) && !this.taskTimesNeedAuth,
+          connected: !!timingTokens && !this.taskTimesNeedAuth,
           error: this.taskTimeError,
         },
       };
@@ -574,8 +576,13 @@ export class GoogleSyncService {
     const config = clientId && existing.source !== 'environment'
       ? { clientId, clientSecret: secret?.trim() || (clientId === existing.config?.clientId ? existing.config.clientSecret : undefined) }
       : existing.config;
-    if (!config || !isValidClientId(config.clientId) || config.clientId === this.clientConfig().config?.clientId) {
+    if (!config || !isValidClientId(config.clientId)) {
       return { success: false, error: 'Enter a separate agent-enabled Google Desktop OAuth client ID.' };
+    }
+    if (config.clientId === this.clientConfig().config?.clientId) {
+      this.taskTimeError = 'This client ID is already used for the main Google connection. Create a separate agent-enabled Desktop OAuth client for task times.';
+      this.pushStatus();
+      return { success: false, error: this.taskTimeError };
     }
 
     const oauth = new OAuthFlow({

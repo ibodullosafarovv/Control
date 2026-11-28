@@ -137,6 +137,9 @@ describe('Google integration account and consent', () => {
     const { service, restart } = createService(http);
     const clientId = 'times.apps.googleusercontent.com';
     expect(await service.connect()).toEqual({ success: true });
+    const reused = await service.connectTaskTimes('111', 'test.apps.googleusercontent.com');
+    expect(reused).toMatchObject({ success: false, error: expect.stringContaining('already used for the main Google connection') });
+    expect(service.getStatus().tasks?.timing?.error).toBe(reused.error);
     expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('account') });
     expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('offline') });
     const error = 'Enable the Google Tasks MCP API in the project for your task-time OAuth client.';

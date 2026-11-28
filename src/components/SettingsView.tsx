@@ -924,7 +924,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-start space-x-2 text-[11px] text-amber-500">
                   <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                   <span>
-                    Credentials are stored without OS-level encryption on this machine.
+                    Google sign-in tokens are stored without encryption from your operating system.
                   </span>
                 </div>
               )}
