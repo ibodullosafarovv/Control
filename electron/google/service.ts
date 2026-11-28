@@ -8,6 +8,7 @@ import {
   GoogleApplyMutations,
   GoogleApplyResult,
   GoogleCalendarOption,
+  GoogleConnectOptions,
   GoogleConnectResult,
   GoogleDisconnectResult,
   GoogleListCalendarsResult,
@@ -58,7 +59,6 @@ export const GOOGLE_CHANNELS = {
   setClientId: 'control:google:setClientId',
   clearClientId: 'control:google:clearClientId',
   connect: 'control:google:connect',
-  connectTaskTimes: 'control:google:connectTaskTimes',
   configure: 'control:google:configure',
   disconnect: 'control:google:disconnect',
   listCalendars: 'control:google:listCalendars',
@@ -272,6 +272,7 @@ export class GoogleSyncService {
     const tokens = this.tokenStore.load();
     const state = this.stateStore.load();
     const timingTokens = this.taskTimesToken(state.accountId);
+    const taskTimesConfigured = !!this.taskTimesClient().config;
     const connected = this.isConnected();
 
     let phase: GoogleSyncStatus['phase'];
@@ -288,6 +289,7 @@ export class GoogleSyncService {
     const status: GoogleSyncStatus = {
       available: true,
       configured: !!cfg.config,
+      taskTimesConfigured,
       connected,
       needsReauth: this.needsReauth,
       phase,
@@ -316,7 +318,7 @@ export class GoogleSyncService {
         error: this.taskError,
         lastSyncedAt: state.lastTasksSyncedAt,
         timing: {
-          configured: !!this.taskTimesClient().config,
+          configured: taskTimesConfigured,
           connected: !!timingTokens && !this.taskTimesNeedAuth,
           error: this.taskTimeError,
         },
@@ -395,9 +397,7 @@ export class GoogleSyncService {
       return res;
     });
 
-    validatedHandle(GOOGLE_CHANNELS.connect, (includeTasks?: boolean) => this.connect(includeTasks));
-    validatedHandle(GOOGLE_CHANNELS.connectTaskTimes, (accountId, clientId, secret) =>
-      this.connectTaskTimes(accountId, clientId, secret));
+    validatedHandle(GOOGLE_CHANNELS.connect, options => this.connectGoogle(options));
     validatedHandle(GOOGLE_CHANNELS.configure, (accountId, config) => this.configure(accountId, config));
 
     validatedHandle(GOOGLE_CHANNELS.disconnect, () => this.disconnect());
@@ -507,6 +507,26 @@ export class GoogleSyncService {
     return next;
   }
 
+  async connectGoogle(options?: GoogleConnectOptions): Promise<GoogleConnectResult> {
+    if (this.connecting || this.running) {
+      return { success: false, code: 'connection_in_progress', error: 'Wait for the current Google sync to finish.' };
+    }
+    const timingNeedsAuth = this.taskTimesNeedAuth;
+    const resume = options?.resume && this.isConnected() && !this.authBroken() && this.hasTasksAccess(this.tokenStore.load());
+    if (!resume) {
+      const result = await this.connect();
+      if (!result.success) return result;
+    }
+    const accountId = this.stateStore.load().accountId;
+    if (!accountId || !this.hasTasksAccess(this.tokenStore.load()) ||
+        (this.taskTimesToken(accountId) && !timingNeedsAuth) ||
+        (!options?.taskTimeClientId && !this.taskTimesClient().config)) return { success: true };
+    const timing = await this.connectTaskTimes(accountId, options?.taskTimeClientId, options?.taskTimeClientSecret);
+    // The first authorization's scheduled sync may have fired during the second prompt.
+    if (!resume && this.started) this.scheduleSync(0, true);
+    return timing.success ? { success: true } : { success: true, taskTimeError: timing.error };
+  }
+
   async connect(includeTasks = true): Promise<GoogleConnectResult> {
     if (this.connecting || this.running) return { success: false, code: 'connection_in_progress', error: 'Wait for the current Google sync to finish.' };
     if (!this.clientConfig().config) {
@@ -572,8 +592,8 @@ export class GoogleSyncService {
   async connectTaskTimes(accountId: string, clientId?: string, secret?: string): Promise<IpcActionResult> {
     if (this.running || this.connecting) return { success: false, error: 'Wait for the current Google sync to finish.' };
     const state = this.stateStore.load();
-    if (state.accountId !== accountId || !this.isConnected() || !state.tasksEnabled || !this.hasTasksAccess(this.tokenStore.load())) {
-      return { success: false, error: 'Enable Google Tasks sync first.' };
+    if (state.accountId !== accountId || !this.isConnected() || !this.hasTasksAccess(this.tokenStore.load())) {
+      return { success: false, error: 'Authorize Google Tasks first.' };
     }
     const existing = this.taskTimesClient();
     const config = clientId && existing.source !== 'environment'

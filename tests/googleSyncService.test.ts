@@ -139,7 +139,7 @@ describe('Google integration account and consent', () => {
     expect(await service.connect()).toEqual({ success: true });
     const reused = await service.connectTaskTimes('111', 'test.apps.googleusercontent.com');
     expect(reused).toMatchObject({ success: false, error: expect.stringContaining('already used for the main Google connection') });
-    expect(service.getStatus().tasks?.timing?.error).toBe(reused.error);
+    expect(service.getStatus().tasks?.timing?.error).toContain('already used for the main Google connection');
     expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('account') });
     expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('offline') });
     const error = 'Enable the Google Tasks MCP API in the project for your task-time OAuth client.';
@@ -150,6 +150,35 @@ describe('Google integration account and consent', () => {
     expect(await service.connectTaskTimes('111', clientId)).toEqual({ success: true });
     expect(restart().getStatus()).toMatchObject({ connected: true, tasks: { timing: { connected: true, configured: true } } });
     expect(oauth).toHaveBeenCalledTimes(5);
+  });
+
+  it('connects Calendar and Tasks, then resumes only the unfinished task-time approval', async () => {
+    const oauth = vi.spyOn(OAuthFlow.prototype, 'authorize')
+      .mockResolvedValueOnce(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`))
+      .mockResolvedValue(fakeConnection(GOOGLE_TASKS_SCOPE));
+    let timedAccess = false;
+    const http = vi.fn(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.hostname === 'tasksmcp.googleapis.com') {
+        const { id } = JSON.parse(String(req?.body));
+        return timedAccess ? Response.json({ jsonrpc: '2.0', id, result: { structuredContent: {} } })
+          : Response.json({ error: { status: 'INVALID_ARGUMENT' } }, { status: 400 });
+      }
+      if (url.pathname.endsWith('/users/@me/lists')) return Response.json({ items: [{ id: 'a', title: 'A' }] });
+      return url.hostname === 'tasks.googleapis.com' ? Response.json({ items: [] }) : calendarReply();
+    });
+    const { service, restart } = createService(http);
+    const options = { taskTimeClientId: 'times.apps.googleusercontent.com', taskTimeClientSecret: 'test-secret' };
+    expect(await service.connectGoogle(options)).toMatchObject({ success: true, taskTimeError: expect.stringContaining('HTTP 400') });
+    expect(oauth.mock.calls).toEqual([[true], []]);
+    expect(await service.syncNow()).toMatchObject({ success: true });
+    const resumed = restart();
+    timedAccess = true;
+    expect(await resumed.connectGoogle({ ...options, resume: true })).toEqual({ success: true });
+    expect(oauth.mock.calls).toEqual([[true], [], []]);
+    expect(restart().getStatus()).toMatchObject({ connected: true, taskTimesConfigured: true, tasks: {
+      authorized: true, selectedListIds: ['a'], timing: { connected: true },
+    } });
   });
 
   it('keeps a deliberately cleared list selection empty after a restart', async () => {

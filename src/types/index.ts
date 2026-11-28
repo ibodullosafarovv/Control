@@ -473,6 +473,7 @@ export interface GoogleSyncStatus {
   available: boolean;
   /** OAuth client credentials resolvable (env / ~/.control-app/google-oauth.json). */
   configured: boolean;
+  taskTimesConfigured?: boolean;
   /** Where the client credentials came from (for setup guidance). */
   configSource?: string;
   connected: boolean;
@@ -513,6 +514,7 @@ export interface GoogleCalendarOption {
 export interface GoogleConnectResult {
   success: boolean;
   error?: string;
+  taskTimeError?: string;
   code?:
     | 'not_configured'
     | 'already_connected'
@@ -522,6 +524,12 @@ export interface GoogleConnectResult {
     | 'auth_cancelled'
     | 'auth_timeout'
     | 'unavailable';
+}
+
+export interface GoogleConnectOptions {
+  resume?: boolean;
+  taskTimeClientId?: string;
+  taskTimeClientSecret?: string;
 }
 
 export interface GoogleListCalendarsResult {
@@ -1088,7 +1096,6 @@ declare global {
       ) => () => void;
       googleCalendar?: {
         getStatus: () => Promise<GoogleSyncStatus>;
-        connectTaskTimes: (accountId: string, clientId?: string, clientSecret?: string) => Promise<IpcActionResult>;
         getClientState: () => Promise<{ configured: boolean; source?: string; hasSecret?: boolean }>;
         setClientId: (clientId: string, clientSecret?: string) => Promise<{ success: boolean; error?: string }>;
         clearClientId: () => Promise<{ success: boolean; error?: string; removed?: boolean }>;
@@ -1098,7 +1105,7 @@ declare global {
           status: GoogleSyncStatus;
           log: string;
         }>;
-        connect: (includeTasks?: boolean) => Promise<GoogleConnectResult>;
+        connect: (options?: GoogleConnectOptions) => Promise<GoogleConnectResult>;
         configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) => Promise<IpcActionResult>;
         disconnect: () => Promise<GoogleDisconnectResult>;
         listCalendars: () => Promise<GoogleListCalendarsResult>;

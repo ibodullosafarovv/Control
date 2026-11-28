@@ -450,6 +450,7 @@ export const googleSyncStatus = shape<T.GoogleSyncStatus>({
   available: bool,
   configured: bool,
   configSource: optional(str),
+  taskTimesConfigured: optional(bool),
   connected: bool,
   needsReauth: bool,
   userEmail: optional(str),
@@ -619,6 +620,7 @@ export const googleSyncNowResult = shape<T.GoogleSyncNowResult>({
 export const googleConnectResult = shape<T.GoogleConnectResult>({
   success: bool,
   error: optional(str),
+  taskTimeError: optional(str),
   code: optional(literal('not_configured', 'already_connected', 'connection_in_progress', 'auth_failed', 'auth_denied', 'auth_cancelled', 'auth_timeout', 'unavailable')),
 });
 
