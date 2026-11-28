@@ -78,10 +78,19 @@ export class GoogleTaskTimesApi extends GoogleCalendarApi {
       response = await send();
     }
     if (!response.ok) {
-      await response.body?.cancel();
       const status = response.status;
-      throw new GoogleApiError('Google task times request failed.', status,
-        status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'transient',
+      if (status === 403) {
+        const payload: unknown = await response.json().catch(() => null);
+        const error = isRecord(payload) && isRecord(payload.error) ? payload.error : undefined;
+        if (Array.isArray(error?.details) && error.details.some(detail => isRecord(detail) &&
+            detail.domain === 'googleapis.com' && detail.reason === 'SERVICE_DISABLED')) {
+          throw new GoogleApiError('Enable the Google Tasks MCP API in the project for your task-time OAuth client.', status, 'permanent');
+        }
+        throw new GoogleApiError('Google denied task-time access. Check that your Desktop OAuth client is enabled for AI-powered agents and that this account has access.', status, 'auth');
+      }
+      await response.body?.cancel();
+      throw new GoogleApiError(`Google task-time request failed (HTTP ${status}).`, status,
+        status === 401 ? 'auth' : status === 429 ? 'rate_limit' : 'transient',
         parseRetryAfter(response.headers.get('retry-after')));
     }
     return parseResult(await response.text(), response.headers.get('Content-Type') ?? '', id);
@@ -89,7 +98,7 @@ export class GoogleTaskTimesApi extends GoogleCalendarApi {
 
   async checkAccess(): Promise<void> {
     const result = await this.call('list_tasks', { filter: { state: 'ALL' }, pageSize: 1 });
-    if (!tasksPage(result)) throw new Error('Invalid Google task-time list.');
+    if (!tasksPage(result)) throw new GoogleApiError('Google sign-in succeeded, but Control received an invalid task-time list.', 200, 'permanent');
   }
 
   async listTimedTasks(): Promise<TimedTaskResource[]> {

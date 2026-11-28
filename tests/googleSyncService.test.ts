@@ -125,7 +125,9 @@ describe('Google integration account and consent', () => {
     const http = vi.fn(async (input: RequestInfo | URL, req?: RequestInit) => {
       const url = new URL(String(input));
       if (url.hostname === 'tasksmcp.googleapis.com') {
-        if (!mcpAllowed) return new Response(null, { status: 403 });
+        if (!mcpAllowed) return Response.json({
+          error: { details: [{ domain: 'googleapis.com', reason: 'SERVICE_DISABLED', metadata: { consumer: 'private-project' } }] },
+        }, { status: 403 });
         const request = JSON.parse(String(req?.body));
         return Response.json({ jsonrpc: '2.0', id: request.id, result: { structuredContent: {} } });
       }
@@ -137,8 +139,9 @@ describe('Google integration account and consent', () => {
     expect(await service.connect()).toEqual({ success: true });
     expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('account') });
     expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('offline') });
-    expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('MCP API') });
-    expect(service.getStatus()).toMatchObject({ connected: true, tasks: { timing: { connected: false } } });
+    const error = 'Enable the Google Tasks MCP API in the project for your task-time OAuth client.';
+    expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error });
+    expect(service.getStatus()).toMatchObject({ connected: true, tasks: { timing: { connected: false, error } } });
     expect(await service.syncNow()).toMatchObject({ success: true });
     mcpAllowed = true;
     expect(await service.connectTaskTimes('111', clientId)).toEqual({ success: true });

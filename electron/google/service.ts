@@ -585,14 +585,15 @@ export class GoogleSyncService {
       fetchFn: this.opts.fetchFn,
     });
     this.connecting = true;
+    this.taskTimeError = undefined;
     this.pushStatus();
     try {
       const { tokens } = await oauth.authorize();
       if (tokens.accountId !== accountId) {
-        return { success: false, error: 'Choose the Google account already connected to Control.' };
+        throw new OAuthError('auth_failed', 'Choose the Google account already connected to Control.');
       }
       if (!this.hasTasksAccess(tokens) || !tokens.refreshToken) {
-        return { success: false, error: 'Google did not grant offline Tasks access. Date-only sync can continue.' };
+        throw new OAuthError('auth_denied', 'Google did not grant offline Tasks access. Date-only sync can continue.');
       }
       const probe = new GoogleTaskTimesApi({
         getToken: () => tokens, getClientConfig: () => config, saveToken: () => undefined,
@@ -601,10 +602,10 @@ export class GoogleSyncService {
       await probe.checkAccess();
       if (clientId && existing.source !== 'environment') {
         const saved = saveClientConfig(config.clientId, this.taskTimesDir(), config.clientSecret);
-        if (!saved.success) return { success: false, error: 'Could not save the Google task-time client.' };
+        if (!saved.success) throw new OAuthError('auth_failed', 'Could not save the Google task-time client.');
       }
       if (!this.taskTimeStore.save({ ...tokens, clientId: config.clientId })) {
-        return { success: false, error: 'Could not save Google task-time authorization.' };
+        throw new OAuthError('auth_failed', 'Could not save Google task-time authorization.');
       }
       this.taskTimesNeedAuth = false;
       this.taskTimesRetryAt = 0;
@@ -612,8 +613,12 @@ export class GoogleSyncService {
       this.scheduleSync(500, true);
       return { success: true };
     } catch (err) {
-      return { success: false, error: err instanceof OAuthError ? err.message
-        : 'Could not access Google task times. Check that the Google Tasks MCP API is enabled for this OAuth client.' };
+      if (err instanceof OAuthError || err instanceof GoogleApiError) {
+        this.taskTimeError = err.message;
+      } else {
+        this.taskTimeError = 'Control could not verify access to Google task times. Try connecting again.';
+      }
+      return { success: false, error: this.taskTimeError };
     } finally {
       this.connecting = false;
       this.pushStatus();
@@ -763,7 +768,9 @@ export class GoogleSyncService {
       if (this.taskError && (state.tasksEnabled || pendingTaskDeletion)) {
         return { ...result, success: false, error: this.taskError, errorCode: this.offline ? 'offline' : undefined };
       }
-      if (this.taskTimeError && state.tasksEnabled) return { ...result, success: false, error: this.taskTimeError };
+      if (this.taskTimeError && state.tasksEnabled && this.taskTimesToken(state.accountId)) {
+        return { ...result, success: false, error: this.taskTimeError };
+      }
       if (opts.calendar !== false && (data.googleTaskCalendarDeletions ?? []).some(item => item.accountId === state.accountId)) {
         return { ...result, success: false, error: 'A task copy deletion is pending in Google Calendar. Check that Calendar sync is enabled.' };
       }
