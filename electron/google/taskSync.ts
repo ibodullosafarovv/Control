@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ControlAppData, GoogleApplyMutations, GoogleApplyResult, GoogleTaskFields, GoogleTaskLink, TaskItem } from '../../src/types';
 import { date } from '../validation';
 import { GoogleApiError, isNotFoundError } from './api';
+import { stripTaskTimeMarker, taskTimeMarker } from './taskTimeIdentity';
 import type { GoogleTaskResource, GoogleTasksApi } from './tasksApi';
 
 type TaskChange = NonNullable<GoogleApplyMutations['taskChanges']>[number];
@@ -88,7 +89,10 @@ function withRemoteFields(
     completed: fields.completed,
     completedAt: fields.completed ? remote.completed || task.completedAt || new Date().toISOString() : undefined,
     parentTaskId: fields.parentId ? localIdForRemote(fields.parentId) : undefined,
-    googleTask: { accountId: link.accountId, listId: link.listId, remoteId: remote.id, baseline: fields },
+    googleTask: {
+      accountId: link.accountId, listId: link.listId, remoteId: remote.id, baseline: fields,
+      ...(link.remoteId === remote.id && link.timing ? { timing: link.timing } : {}),
+    },
   };
 }
 
@@ -111,7 +115,10 @@ export class TaskSyncEngine {
     if (!result.success) throw new Error('Tasks changed while syncing or could not be saved. Control will retry.');
   }
 
-  async syncLists(accountId: string, listIds: string[]): Promise<string | undefined> {
+  async syncLists(
+    accountId: string, listIds: string[],
+    syncTimes?: (listings: ReadonlyMap<string, GoogleTaskResource[]>) => Promise<void>,
+  ): Promise<string | undefined> {
     const listings = new Map<string, GoogleTaskResource[]>();
     for (const listId of listIds) listings.set(listId, await this.ports.api.listTasks(listId));
 
@@ -155,6 +162,7 @@ export class TaskSyncEngine {
       const current = await this.reconcileList(accountId, listId, tasks);
       warning ??= current;
     }
+    await syncTimes?.(listings);
     return warning;
   }
 
@@ -256,6 +264,21 @@ export class TaskSyncEngine {
     for (const task of remote.values()) {
       if (pendingDeletionIds.has(task.id)) continue;
       const local = byRemote.get(task.id);
+      const notes = task.notes ?? '';
+      const cleanNotes = stripTaskTimeMarker(notes, taskTimeMarker(accountId, task.id));
+      if (!task.deleted && cleanNotes !== notes) {
+        if (!task.etag) {
+          warning ??= 'Control is waiting to verify a Google task before restoring its notes.';
+          continue;
+        }
+        try {
+          const cleaned = await this.ports.api.patchTask(listId, task.id, { description: cleanNotes }, task.etag);
+          Object.assign(task, cleaned, { notes: cleaned.notes ?? '' });
+        } catch (error) {
+          recordFailure(error);
+          continue;
+        }
+      }
       if (task.deleted) {
         if (local) changes.push({ localId: local.id, expected: local, task: null });
       } else if (!local) {
@@ -358,6 +381,7 @@ export class TaskSyncEngine {
         recordFailure(error);
         continue;
       }
+      resources.push(inserted);
       const baseline = remoteFields(inserted, marker);
       // Keep the marker until the remote ID is saved. A crash before the save
       // can recover the ID via the marker on the next complete list read.

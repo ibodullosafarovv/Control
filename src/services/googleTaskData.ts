@@ -111,6 +111,8 @@ export function applyGoogleTaskChanges(data: ControlAppData, mutations: GoogleAp
       title: current.title === expected.title ? task.title : current.title,
       description: current.description === expected.description ? task.description : current.description,
       scheduledDate: current.scheduledDate === expected.scheduledDate ? task.scheduledDate : current.scheduledDate,
+      scheduledTime: current.scheduledTime === expected.scheduledTime && current.scheduledDate === expected.scheduledDate
+        ? task.scheduledTime : current.scheduledTime,
       completed: keepLocalCompletion ? current.completed : task.completed,
       completedAt: keepLocalCompletion ? current.completedAt : task.completedAt,
       parentTaskId: current.parentTaskId === expected.parentTaskId ? task.parentTaskId : current.parentTaskId,

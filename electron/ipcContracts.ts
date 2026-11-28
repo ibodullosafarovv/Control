@@ -127,6 +127,7 @@ export const contracts = {
   'control:google:clearClientId': endpoint([], shape({ success: bool, removed: optional(bool), error: optional(str) }), fail),
   'control:google:configure': op(id, shape({ calendarEnabled: optional(bool), tasksEnabled: optional(bool), selectedListIds: optional(list(calendarId)) })),
   'control:google:connect': endpoint([optional(bool)], m.googleConnectResult, fail),
+  'control:google:connectTaskTimes': op(id, optional(stringOf(256, /^[\w.-]+\.apps\.googleusercontent\.com$/)), optional(line)),
   'control:google:disconnect': endpoint([], m.googleDisconnectResult, fail),
   'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
   'control:google:selectCalendar': op(calendarId),

@@ -101,6 +101,7 @@ export interface GoogleTaskLink {
   listId: string;
   remoteId?: string;
   baseline?: GoogleTaskFields;
+  timing?: { id: string; date: string; time: string | null };
   /** The insert may already have reached Google. Recover by marker before linking. */
   createAttempted?: boolean;
 }
@@ -130,12 +131,13 @@ export interface GoogleTaskSyncStatus {
   selectedListIds: string[];
   error?: string;
   lastSyncedAt?: string;
+  timing?: { configured: boolean; connected: boolean; error?: string };
 }
 
 export interface TaskItem {
   description?: string;
   scheduledDate?: string;
-  /** Local wall-clock time. Google only receives the scheduled date. */
+  /** Local wall-clock time, synchronized when Google task times are connected. */
   scheduledTime?: string;
   parentTaskId?: string;
   googleTask?: GoogleTaskLink;
@@ -1086,6 +1088,7 @@ declare global {
       ) => () => void;
       googleCalendar?: {
         getStatus: () => Promise<GoogleSyncStatus>;
+        connectTaskTimes: (accountId: string, clientId?: string, clientSecret?: string) => Promise<IpcActionResult>;
         getClientState: () => Promise<{ configured: boolean; source?: string; hasSecret?: boolean }>;
         setClientId: (clientId: string, clientSecret?: string) => Promise<{ success: boolean; error?: string }>;
         clearClientId: () => Promise<{ success: boolean; error?: string; removed?: boolean }>;

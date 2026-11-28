@@ -161,8 +161,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [savingGcalClient, setSavingGcalClient] = useState(false);
+  const [taskTimeClient, setTaskTimeClient] = useState('');
+  const [taskTimeSecret, setTaskTimeSecret] = useState('');
   const [gcalBusy, setGcalBusy] = useState<
-    'connect' | 'sync' | 'full' | 'disconnect' | 'list' | null
+    'connect' | 'task-times' | 'sync' | 'full' | 'disconnect' | 'list' | null
   >(null);
   const [gcalFeedback, setGcalFeedback] = useState<{
     type: 'success' | 'error';
@@ -265,6 +267,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!gcalApi || !taskSync) return;
     const result = await gcalApi.configure(taskSync.accountId, config).catch(() => ({ success: false, error: 'Could not save Google sync settings.' }));
     if (!result.success) handleGcalFeedback('error', result.error || 'Could not save Google sync settings.');
+  };
+
+  const handleConnectTaskTimes = async () => {
+    if (!gcalApi || !taskSync) return;
+    setGcalBusy('task-times');
+    try {
+      const result = await gcalApi.connectTaskTimes(taskSync.accountId, taskTimeClient.trim() || undefined, taskTimeSecret.trim() || undefined);
+      handleGcalFeedback(result.success ? 'success' : 'error',
+        result.success ? 'Google task times connected.' : result.error || 'Could not connect Google task times.');
+    } catch {
+      handleGcalFeedback('error', 'Could not connect Google task times.');
+    } finally {
+      setTaskTimeClient('');
+      setTaskTimeSecret('');
+      setGcalBusy(null);
+    }
   };
 
   const handleToggleAutoSync = (enabled: boolean) => {
@@ -948,6 +966,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </label>
                       ))}
                       {!taskSync.lists.length && <p>No Google task lists available.</p>}
+                    </div>
+                  )}
+                  {taskSync.authorized && taskSync.enabled && taskSync.timing && (
+                    <div className="space-y-2 pl-5">
+                      <p>{taskSync.timing.connected ? 'Task times connected' : 'Task times are stored in Control until you connect timed sync.'}</p>
+                      {!taskSync.timing.connected && !taskSync.timing.configured && (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label>
+                            Agent-enabled Desktop OAuth Client ID
+                            <input className="liquid-glass-input w-full border ui-radius-control px-2 py-1" value={taskTimeClient}
+                              onChange={event => setTaskTimeClient(event.target.value)} autoComplete="off" />
+                          </label>
+                          <label>
+                            Desktop OAuth client secret (if required)
+                            <input className="liquid-glass-input w-full border ui-radius-control px-2 py-1" type="password"
+                              value={taskTimeSecret} onChange={event => setTaskTimeSecret(event.target.value)} autoComplete="off" />
+                          </label>
+                        </div>
+                      )}
+                      {!taskSync.timing.connected && (
+                        <button type="button" className="control-quiet-button"
+                          disabled={!taskSync.timing.configured && !taskTimeClient.trim()}
+                          onClick={() => void handleConnectTaskTimes()}>
+                          {gcalBusy === 'task-times' ? 'Waiting for Google…' : 'Connect Google task times'}
+                        </button>
+                      )}
+                      {taskSync.timing.error && <p className="text-amber-500" role="status">{taskSync.timing.error}</p>}
                     </div>
                   )}
                   {taskSync.lastSyncedAt && !taskSync.error && (

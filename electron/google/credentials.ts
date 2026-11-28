@@ -18,6 +18,7 @@ import { DATA_DIR } from '../platform';
 
 export interface AuthTokens {
   accountId?: string;
+  clientId?: string;
   accessToken: string;
   refreshToken?: string;
   /** Epoch ms when the access token expires. */
@@ -65,6 +66,7 @@ const tokenEnvelope = shape<{ v: 1; secure?: boolean; data: string }>({
 });
 const authTokens = shape<AuthTokens>({
   accountId: optional(line),
+  clientId: optional(line),
   accessToken: line,
   refreshToken: optional(line),
   expiresAt: num,

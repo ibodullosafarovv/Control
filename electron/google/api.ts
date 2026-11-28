@@ -95,7 +95,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
     this.baseUrl = opts.baseUrl ?? DEFAULT_BASE_URL;
   }
 
-  private async getAccessToken(): Promise<string | null> {
+  protected async getAccessToken(): Promise<string | null> {
     let tokens = this.opts.getToken();
     if (!tokens) return null;
     if (tokens.expiresAt - this.nowFn() < 60_000 && tokens.refreshToken) {
@@ -108,7 +108,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
   }
 
   /** Single-flight token refresh. Returns true when a usable access token exists. */
-  private refreshOnce(): Promise<boolean> {
+  protected refreshOnce(): Promise<boolean> {
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
       const client = this.opts.getClientConfig();
@@ -120,7 +120,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
       try {
         const next = await refreshTokens(client, current.refreshToken, this.fetchFn);
         if (this.opts.getToken() !== current) return false;
-        this.opts.saveToken({ ...next, scope: next.scope ?? current.scope, accountId: current.accountId });
+        this.opts.saveToken({ ...next, scope: next.scope ?? current.scope, accountId: current.accountId, clientId: current.clientId });
         return true;
       } catch (err) {
         const e = err as Error & { permanent?: boolean };
@@ -385,7 +385,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
   }
 }
 
-function parseRetryAfter(header: string | null): number | undefined {
+export function parseRetryAfter(header: string | null): number | undefined {
   if (!header) return undefined;
   const secs = Number(header);
   if (Number.isFinite(secs)) return Math.max(0, secs * 1000);

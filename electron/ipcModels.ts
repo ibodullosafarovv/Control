@@ -120,6 +120,9 @@ const googleTaskFields = shape<T.GoogleTaskFields>({
 const googleTaskLink = shape<T.GoogleTaskLink>({
   accountId: id, listId: calendarId, remoteId: optional(calendarId),
   baseline: optional(googleTaskFields), createAttempted: optional(bool),
+  timing: optional(shape<NonNullable<T.GoogleTaskLink['timing']>>({
+    id: stringOf(512, /^[!-~]+$/), date, time: nullable(time),
+  })),
 });
 
 const googleTaskCalendarDeletion = shape<T.GoogleTaskCalendarDeletion>({
@@ -442,6 +445,7 @@ export const googleSyncStatus = shape<T.GoogleSyncStatus>({
   tasks: optional(shape<T.GoogleTaskSyncStatus>({
     accountId: id, authorized: bool, enabled: bool, lists: list(googleTaskListOption),
     selectedListIds: list(calendarId), error: optional(str), lastSyncedAt: optional(str),
+    timing: optional(shape({ configured: bool, connected: bool, error: optional(str) })),
   })),
   available: bool,
   configured: bool,

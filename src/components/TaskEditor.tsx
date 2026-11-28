@@ -30,6 +30,8 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
   const selectedLists = active ? googleTasks.lists.filter(list => googleTasks.selectedListIds.includes(list.id)) : [];
   const link = task.googleTask;
   const canChooseList = !link && !task.spazioProjectId && selectedLists.length > 0;
+  const syncsTime = !!googleTasks?.timing?.connected && selectedLists.some(list => list.id === listId) &&
+    (!link || link.accountId === googleAccount);
   const linkedAccount = link?.accountId ?? googleAccount;
   const canChooseParent = !!listId && !!linkedAccount && (
     !link || (link.accountId === googleAccount && active && selectedLists.some(list => list.id === listId))
@@ -83,7 +85,7 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
               <input className={input} type="date" value={scheduledDate} onChange={event => setScheduledDate(event.target.value)} />
             </label>
             <label>
-              Time in Control
+              {syncsTime ? 'Scheduled time' : 'Time in Control'}
               <input className={input} type="time" value={scheduledTime} onChange={event => setScheduledTime(event.target.value)} />
             </label>
             <label>
@@ -121,7 +123,7 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
               </select>
             </label>
           )}
-          {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the scheduled date. The time stays in Control.</p>}
+          {!!listId && !syncsTime && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the scheduled date. The time stays in Control.</p>}
           <div className="flex justify-end gap-2">
             <button className="control-quiet-button" type="button" onClick={onClose}>Cancel</button>
             <button className="control-quiet-button" type="submit">Save task</button>

@@ -1,5 +1,5 @@
 import type { GoogleTaskFields, GoogleTaskListOption } from '../../src/types';
-import { bool, calendarId, empty, list, literal, optional, shape, str } from '../validation';
+import { bool, calendarId, empty, isRecord, list, literal, optional, shape, str } from '../validation';
 import { GoogleCalendarApi } from './api';
 
 const taskResource = shape({
@@ -7,6 +7,8 @@ const taskResource = shape({
   etag: optional(str),
   title: optional(str),
   notes: optional(str),
+  webViewLink: optional(str),
+  assignmentInfo: optional(isRecord),
   due: optional(str),
   status: optional(literal('needsAction', 'completed')),
   completed: optional(str),

@@ -114,6 +114,38 @@ describe('Google integration account and consent', () => {
     expect(http.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith('/events'))).toBe(true);
   });
 
+  it('authorizes task times for the already-connected account and leaves date-only sync available after a denial', async () => {
+    const oauth = vi.spyOn(OAuthFlow.prototype, 'authorize')
+      .mockResolvedValueOnce(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`))
+      .mockResolvedValueOnce(fakeConnection(GOOGLE_TASKS_SCOPE, '222'))
+      .mockResolvedValueOnce(fakeConnection('openid email'))
+      .mockResolvedValueOnce(fakeConnection(GOOGLE_TASKS_SCOPE))
+      .mockResolvedValueOnce(fakeConnection(GOOGLE_TASKS_SCOPE));
+    let mcpAllowed = false;
+    const http = vi.fn(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.hostname === 'tasksmcp.googleapis.com') {
+        if (!mcpAllowed) return new Response(null, { status: 403 });
+        const request = JSON.parse(String(req?.body));
+        return Response.json({ jsonrpc: '2.0', id: request.id, result: { structuredContent: {} } });
+      }
+      if (url.pathname.endsWith('/users/@me/lists')) return Response.json({ items: [{ id: 'a', title: 'A' }] });
+      return url.hostname === 'tasks.googleapis.com' ? Response.json({ items: [] }) : calendarReply();
+    });
+    const { service, restart } = createService(http);
+    const clientId = 'times.apps.googleusercontent.com';
+    expect(await service.connect()).toEqual({ success: true });
+    expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('account') });
+    expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('offline') });
+    expect(await service.connectTaskTimes('111', clientId)).toMatchObject({ success: false, error: expect.stringContaining('MCP API') });
+    expect(service.getStatus()).toMatchObject({ connected: true, tasks: { timing: { connected: false } } });
+    expect(await service.syncNow()).toMatchObject({ success: true });
+    mcpAllowed = true;
+    expect(await service.connectTaskTimes('111', clientId)).toEqual({ success: true });
+    expect(restart().getStatus()).toMatchObject({ connected: true, tasks: { timing: { connected: true, configured: true } } });
+    expect(oauth).toHaveBeenCalledTimes(5);
+  });
+
   it('keeps a deliberately cleared list selection empty after a restart', async () => {
     vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));
     const http = vi.fn(async (input: RequestInfo | URL) => new URL(String(input)).pathname.endsWith('/users/@me/lists')
