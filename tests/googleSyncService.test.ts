@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { safeStorage } from 'electron';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../electron/google/credentials';
 import { OAuthFlow } from '../electron/google/oauth';
@@ -44,6 +45,21 @@ afterEach(() => {
 const calendarReply = () => Response.json({ items: [], nextSyncToken: 'initial-calendar-cursor' });
 
 describe('Google integration account and consent', () => {
+  it('defers access to encrypted storage until there are credentials', async () => {
+    const checkEncryption = vi.spyOn(safeStorage, 'isEncryptionAvailable');
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection());
+    const { service } = createService(async () => calendarReply());
+    expect(service.getStatus().connected).toBe(false);
+    service.start();
+    try {
+      expect(checkEncryption).not.toHaveBeenCalled();
+      expect(await service.connect()).toEqual({ success: true });
+      expect(checkEncryption).toHaveBeenCalledTimes(1);
+    } finally {
+      service.stop();
+    }
+  });
+
   it('requests both permissions on first connect and shows list choices after one grant', async () => {
     const oauth = vi.spyOn(OAuthFlow.prototype, 'authorize')
       .mockResolvedValue(fakeConnection(`${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}`));

@@ -86,7 +86,7 @@ export interface GoogleSyncServiceOptions {
   openUrl?(url: string): Promise<void> | void;
 }
 
-function makeSafeStorageCipher(): Cipher {
+function resolveSafeStorageCipher(): Cipher {
   try {
     if (safeStorage.isEncryptionAvailable()) {
       return {
@@ -105,6 +105,18 @@ function makeSafeStorageCipher(): Cipher {
     /* fall through to plain storage */
   }
   return plainCipher;
+}
+
+function makeSafeStorageCipher(): Cipher {
+  // macOS can prompt for Keychain access even during the availability check.
+  // Resolve the cipher only when the token store has credentials to process.
+  let cipher: Cipher | undefined;
+  const getCipher = () => (cipher ??= resolveSafeStorageCipher());
+  return {
+    get secure() { return getCipher().secure; },
+    encrypt: (plain) => getCipher().encrypt(plain),
+    decrypt: (data) => getCipher().decrypt(data),
+  };
 }
 
 const gcalLogger: SyncLogger = {
