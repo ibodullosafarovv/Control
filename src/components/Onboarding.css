@@ -162,7 +162,6 @@
   letter-spacing: -.06em;
   text-wrap: balance;
 }
-.onboarding-copy h1:focus { outline: none; }
 .onboarding-copy p {
   margin-top: 12px;
   color: var(--control-secondary);
@@ -202,7 +201,7 @@
 .onboarding-later { color: var(--control-secondary); }
 .onboarding-later:hover:not(:disabled) { background: var(--onboarding-line); }
 .onboarding button:disabled { opacity: .55; }
-.onboarding button:focus-visible { outline: 2px solid var(--control-accent); outline-offset: 4px; }
+.onboarding button:focus-visible { filter: brightness(.8); }
 
 .onboarding-progress {
   display: flex;

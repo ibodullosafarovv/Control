@@ -761,8 +761,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       className={`p-3.5 ui-radius-control text-left transition-all cursor-pointer border relative group ${
                         isSelected
                           ? isDark
-                            ? 'bg-sky-500/15 border-sky-400 shadow-[0_0_15px_rgba(56,189,248,0.25)] ring-1 ring-sky-400/50'
-                            : 'bg-sky-50 border-sky-500 shadow-md ring-1 ring-sky-500/40'
+                            ? 'bg-sky-500/15 border-sky-400 shadow-[0_0_15px_rgba(56,189,248,0.25)]'
+                            : 'bg-sky-50 border-sky-500 shadow-md'
                           : 'liquid-glass border hover:scale-[1.01]'
                       }`}
                       style={{

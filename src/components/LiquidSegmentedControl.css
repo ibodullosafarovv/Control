@@ -114,12 +114,11 @@
   gap: 5px;
 }
 
-.liquid-segmented__option:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -3px;
+.liquid-segmented__option:focus-visible:not([data-pointer-focus]) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-
-.liquid-segmented__option[data-pointer-focus] { outline: none; }
 
 @media (forced-colors: active) {
   .liquid-segmented__blob {
@@ -200,8 +199,11 @@
 }
 
 @media (forced-colors: active) {
-  [data-navigation] .liquid-segmented__option:focus-visible { outline-color: Highlight; }
-  [data-navigation] .liquid-segmented__option[aria-current]:focus-visible { outline-color: HighlightText; }
+  .liquid-segmented__option:focus-visible:not([data-pointer-focus]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 .liquid-segmented:not([data-dragging], [data-motion-reduced]) .liquid-segmented__option:active { transform: scale(.9); }

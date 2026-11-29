@@ -688,7 +688,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       key={c}
                       type="button"
                       onClick={() => updateFolder(folder.id, { color: c })}
-                      className={`w-7 h-7 rounded-full border transition-all cursor-pointer ${folder.color === c ? 'scale-110 border-white ring-2 ring-white/40' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                      className={`w-7 h-7 rounded-full border transition-all cursor-pointer ${folder.color === c ? 'scale-110 border-white' : 'border-transparent opacity-70 hover:opacity-100'}`}
                       style={{ backgroundColor: c }}
                     />
                   ))}
@@ -703,7 +703,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       key={icon}
                       type="button"
                       onClick={() => updateFolder(folder.id, { icon })}
-                      className={`p-2 ui-radius-control border transition-all cursor-pointer ${folder.icon === icon ? 'ring-2' : 'opacity-70 hover:opacity-100'}`}
+                      className={`p-2 ui-radius-control border transition-all cursor-pointer ${folder.icon === icon ? 'bg-current/10' : 'opacity-70 hover:opacity-100'}`}
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)', color: folder.icon === icon ? (folder.color || currentTheme.accent) : currentTheme.textSecondary }}
                     >
                       <DynamicIcon name={icon} className="w-4 h-4" />

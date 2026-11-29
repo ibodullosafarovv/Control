@@ -301,7 +301,7 @@
 }
 
 .task-composer { padding-inline-start: var(--control-space-4); }
-.task-composer:focus-within { border-color: var(--control-accent); }
+.control-shell .task-composer:focus-within { background: color-mix(in srgb, var(--control-accent) 8%, var(--control-surface)); }
 
 .task-composer-input {
   flex: 1;
@@ -312,7 +312,7 @@
   line-height: var(--control-leading-body);
 }
 
-.task-composer-input:focus { outline: none; }
+.task-composer-input:focus-visible { background-color: transparent; }
 .task-composer-input::placeholder { color: var(--control-secondary); opacity: 1; }
 
 .task-mode-picker,
@@ -373,7 +373,7 @@
   line-height: var(--control-leading-label);
 }
 .task-queue-row:has(.task-row-options[open]) { position: relative; z-index: 1; }
-.task-queue-row:focus { outline: 2px solid var(--control-accent); outline-offset: 2px; }
+.control-shell .task-queue-row:focus { background: color-mix(in srgb, var(--control-accent) 12%, var(--control-surface)); }
 .task-row-actions { display: flex; align-items: center; gap: var(--control-space-1); flex: none; }
 .task-row-actions .control-quiet-button { border-color: transparent; }
 
@@ -564,10 +564,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Subtle accessible keyboard focus ring */
+  :focus {
+    outline: none;
+  }
+
   :focus-visible {
-    outline: 2px solid var(--control-accent, light-dark(#2563eb, #38bdf8));
-    outline-offset: 2px;
+    background-color: color-mix(in srgb, var(--control-accent, #2563eb) 14%, transparent);
+  }
+
+  :where(button, a, summary, [role="button"]):focus-visible {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   /* Custom sleek minimalist liquid scrollbar */
@@ -1084,11 +1091,6 @@
 .focus-duration-digits:hover,
 .focus-duration-digits:focus {
   background: color-mix(in srgb, var(--control-accent) 7%, transparent);
-}
-
-.focus-duration-digits:focus {
-  outline: 1px solid color-mix(in srgb, var(--control-accent) 45%, transparent);
-  outline-offset: 2px;
 }
 
 .focus-duration-digits[aria-invalid="true"] { color: var(--control-danger); }

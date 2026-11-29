@@ -18,8 +18,6 @@
   --control-radius-pill: 999px;
   --control-duration-normal: 180ms;
   --control-ease-standard: cubic-bezier(.2, .8, .2, 1);
-  --control-focus-width: 2px;
-  --control-focus-offset: 2px;
   --control-shadow-dialog: 0 24px 64px rgb(15 23 42 / 22%);
   --control-state-selected: color-mix(in srgb, var(--control-accent) 14%, var(--control-surface));
   width: min(560px, 100%);
@@ -100,7 +98,7 @@
   color: var(--control-secondary);
 }
 .feedback-segmented button[aria-pressed="true"] { color: var(--control-accent); }
-.feedback-segmented button:focus-visible { outline: var(--control-focus-width) solid var(--control-accent); outline-offset: 2px; }
+.feedback-segmented button:focus-visible { background-color: color-mix(in srgb, var(--control-accent) 14%, transparent); }
 .feedback-segmented-indicator {
   position: absolute;
   top: 4px;
@@ -129,7 +127,7 @@
   resize: vertical;
 }
 .feedback-field input:focus-visible,
-.feedback-field textarea:focus-visible { outline: var(--control-focus-width) solid var(--control-accent); outline-offset: var(--control-focus-offset); }
+.feedback-field textarea:focus-visible { border-color: var(--control-accent); }
 .feedback-field input[aria-invalid="true"],
 .feedback-field textarea[aria-invalid="true"] { border-color: #ef4444; }
 
@@ -147,7 +145,7 @@
 .feedback-attachment > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feedback-attachment small { flex: none; opacity: .7; }
 .feedback-attachment-choose { margin-left: auto; flex: none; color: var(--control-accent); font-weight: 600; }
-.feedback-attachment:focus-within { outline: var(--control-focus-width) solid var(--control-accent); outline-offset: 2px; }
+.feedback-attachment:focus-within { border-color: var(--control-accent); }
 
 .feedback-diagnostics { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .feedback-diagnostics input { margin-top: 2px; accent-color: var(--control-accent); }

@@ -398,7 +398,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           key={palette.id}
                           type="button"
                           aria-pressed={selected}
-                          className={`relative flex min-w-0 flex-col justify-between ui-radius-control border p-3.5 text-left cursor-pointer motion-safe:transition-transform settings-theme-card ${selected ? 'settings-theme-selected' : ''}`}
+                          className="relative flex min-w-0 flex-col justify-between ui-radius-control border p-3.5 text-left cursor-pointer motion-safe:transition-transform settings-theme-card"
                           style={{
                             backgroundColor: dark ? palette.bgSecondary : palette.bgPrimary,
                             borderColor: selected ? palette.accent : previewBorder,
