@@ -1667,8 +1667,11 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showOnboarding]);
 
-  const handleSectionSwipe = useSectionSwipe(activeTab, setActiveTab,
-    !showOnboarding && !preferencesSection && !isCommandPaletteOpen && !feedbackOpen && !isLeaveModalOpen);
+  useSectionSwipe(activeTab, (tab) => {
+    setPreferencesSection(null);
+    setIsCommandPaletteOpen(false);
+    setActiveTab(tab);
+  }, isLoaded && !showOnboarding && !feedbackOpen && !isLeaveModalOpen);
 
   if (!isLoaded) return <WorkspaceLoading />;
 
@@ -1723,7 +1726,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <main onWheel={handleSectionSwipe} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
+      <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
