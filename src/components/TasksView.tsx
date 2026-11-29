@@ -1,13 +1,14 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
+import React, { useState, useEffect, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
   Shield, X, Sparkles, Layers, Calendar,
-  FolderSync, Flame, Target, RotateCcw
+  ChevronDown, FolderSync, Flame, Target, RotateCcw
 } from 'lucide-react';
 import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
-import { DEFAULT_BLOCKLIST, DEFAULT_MODE_ID } from '../services/defaultData';
+import { DEFAULT_BLOCKLIST } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -18,7 +19,7 @@ import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
 import { ModeViewToggle } from './ModeViewToggle';
 import { useModeViewPref } from './useModeViewPref';
 import { TaskEditor } from './TaskEditor';
-import { selectedGoogleTaskLists, taskCreationDestination, type TaskDestination } from '../services/googleTaskData';
+import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 
 interface TasksViewProps {
   tasks: TaskItem[];
@@ -91,10 +92,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const [newTitle, setNewTitle] = useState('');
-  const [destination, setDestination] = useState<TaskDestination>();
-  const availableLists = selectedGoogleTaskLists(googleTasks);
-  const selectedDestination = useMemo(() => taskCreationDestination(googleTasks, destination), [googleTasks, destination]);
-  const [selectedModeId, setSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
+  const googleDestination = defaultGoogleTaskDestination(googleTasks);
+  const [composerMode, setComposerMode] = useState<{
+    modeId?: string;
+    cycles?: number;
+    workMinutes?: number;
+    breakMinutes?: number;
+  }>({});
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const editingTaskId = editingTask?.id;
   useEffect(() => {
@@ -112,16 +116,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   // Mode Selection Modal state for adding task
   const [isModeModalOpen, setIsModeModalOpen] = useState(false);
-  const [pendingTaskTitle, setPendingTaskTitle] = useState('');
-  const [modalSelectedModeId, setModalSelectedModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
+  const taskSettingsRef = useModalFocus(isModeModalOpen);
+  const [modalSelectedModeId, setModalSelectedModeId] = useState<string>();
   // Time and cycles chosen for the task being written (per-task, not per-mode).
   const [pendingTaskCycles, setPendingTaskCycles] = useState<number>(DEFAULT_CYCLES);
   const [pendingTaskWorkMinutes, setPendingTaskWorkMinutes] = useState<number>(DEFAULT_WORK_MINUTES);
   const [pendingTaskBreakMinutes, setPendingTaskBreakMinutes] = useState<number>(DEFAULT_BREAK_MINUTES);
 
-  // Mode change modal for existing task
-
-  const selectedMode = modes.find((m) => m.id === selectedModeId) || modes[0];
+  const selectedMode = modes.find((m) => m.id === composerMode.modeId) || modes[0];
 
   // Folder-grouped mode ordering for the pickers (flat key order untouched).
   const folderNameById = new Map((modeFolders || []).map((f) => [f.id, f.name]));
@@ -145,41 +147,49 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    onAddTask(newTitle.trim(), undefined, undefined, undefined, undefined, selectedDestination);
+    onAddTask(newTitle.trim(), selectedMode?.id, composerMode.cycles, composerMode.workMinutes, composerMode.breakMinutes, googleDestination);
     setNewTitle('');
-    setDestination(undefined);
+    setComposerMode({ modeId: selectedMode?.id });
   };
 
   const openTaskModes = () => {
-    if (!newTitle.trim()) return;
-    setPendingTaskTitle(newTitle.trim());
-    setModalSelectedModeId(selectedModeId);
-    setPendingTaskCycles(DEFAULT_CYCLES);
-    setPendingTaskWorkMinutes(DEFAULT_WORK_MINUTES);
-    setPendingTaskBreakMinutes(DEFAULT_BREAK_MINUTES);
+    setModalSelectedModeId(selectedMode?.id);
+    setPendingTaskCycles(composerMode.cycles ?? DEFAULT_CYCLES);
+    setPendingTaskWorkMinutes(composerMode.workMinutes ?? DEFAULT_WORK_MINUTES);
+    setPendingTaskBreakMinutes(composerMode.breakMinutes ?? DEFAULT_BREAK_MINUTES);
     setIsModeModalOpen(true);
   };
 
+  const applyTaskMode = () => {
+    setComposerMode({
+      modeId: modalSelectedModeId,
+      cycles: pendingTaskCycles,
+      workMinutes: pendingTaskWorkMinutes,
+      breakMinutes: pendingTaskBreakMinutes,
+    });
+    setIsModeModalOpen(false);
+  };
+
   const handleConfirmAdd = useCallback((action: 'start' | 'queue') => {
-    if (!pendingTaskTitle.trim()) return;
+    const title = newTitle.trim();
+    if (!title) return;
     const chosenMode = modes.find((m) => m.id === modalSelectedModeId) || selectedMode;
     const newTask = onAddTask(
-      pendingTaskTitle.trim(),
-      modalSelectedModeId,
+      title,
+      chosenMode?.id,
       pendingTaskCycles,
       pendingTaskWorkMinutes,
       pendingTaskBreakMinutes,
-      selectedDestination,
+      googleDestination,
     );
     setNewTitle('');
-    setDestination(undefined);
-    setPendingTaskTitle('');
+    setComposerMode({ modeId: chosenMode?.id });
     setIsModeModalOpen(false);
 
     if (action === 'start') {
       onStartControlWithTask(newTask, chosenMode);
     }
-  }, [modalSelectedModeId, modes, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskTitle, pendingTaskWorkMinutes, selectedDestination, selectedMode]);
+  }, [googleDestination, modalSelectedModeId, modes, newTitle, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskWorkMinutes, selectedMode]);
 
   // Keyboard navigation inside the Mode Selection Modal
   useEffect(() => {
@@ -188,7 +198,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsModeModalOpen(false);
-      } else if (e.key === 'Enter') {
+        return;
+      }
+
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === 'Enter') {
+        if (!e.shiftKey && e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
         if (e.shiftKey) {
           handleConfirmAdd('queue');
@@ -204,12 +219,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
         e.preventDefault();
         const curIdx = modes.findIndex((m) => m.id === modalSelectedModeId);
         const nextIdx = (curIdx + 1) % modes.length;
-        setModalSelectedModeId(modes[nextIdx].id);
+        if (modes[nextIdx]) setModalSelectedModeId(modes[nextIdx].id);
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         e.preventDefault();
         const curIdx = modes.findIndex((m) => m.id === modalSelectedModeId);
         const prevIdx = (curIdx - 1 + modes.length) % modes.length;
-        setModalSelectedModeId(modes[prevIdx].id);
+        if (modes[prevIdx]) setModalSelectedModeId(modes[prevIdx].id);
       }
     };
 
@@ -394,18 +409,21 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 aria-label="New task"
                 className="task-composer-input"
               />
-              <button type="button" className="control-quiet-button" onClick={openTaskModes}
-                disabled={!newTitle.trim()}>
-                Modes
+              <button
+                type="button"
+                className="task-mode-picker"
+                style={{ '--task-mode-color': selectedMode?.color || currentTheme.accent } as React.CSSProperties}
+                onClick={openTaskModes}
+                disabled={!selectedMode}
+                aria-label={selectedMode ? `Choose task mode (current: ${selectedMode.name})` : 'No task modes available'}
+                aria-haspopup="dialog"
+                aria-expanded={isModeModalOpen}
+                title={selectedMode?.name}
+              >
+                <DynamicIcon name={selectedMode?.icon || 'Shield'} className="w-4 h-4 shrink-0" />
+                <span className="truncate">{selectedMode?.name || 'No mode'}</span>
+                <ChevronDown size={13} className="shrink-0" aria-hidden="true" />
               </button>
-              {availableLists.length > 0 && googleTasks && (
-                <select aria-label="New task destination" className="liquid-glass-input ui-radius-control max-w-40 border px-2 py-1.5 text-xs"
-                  value={selectedDestination?.listId ?? ''}
-                  onChange={event => setDestination({ accountId: googleTasks.accountId, listId: event.target.value })}>
-                  <option value="">Control only</option>
-                  {availableLists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
-                </select>
-              )}
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
                 <Plus size={15} aria-hidden="true" />
                 Add Task
@@ -683,6 +701,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
           {/* Modal Container */}
           <div
+            ref={taskSettingsRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Task settings"
             className="relative w-full max-w-xl p-6 sm:p-7 ui-radius-panel border shadow-2xl z-10 space-y-5 animate-modal-in"
             style={{
               backgroundColor: isDark ? '#0f111c' : '#ffffff',
@@ -717,19 +740,17 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </button>
             </div>
 
-            {/* Task Title Pill */}
-            <div 
-              className="px-4 py-3 ui-radius-control liquid-glass border flex items-center space-x-2.5"
-              style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-            >
-              <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
-              <span 
-                className="text-sm font-semibold truncate flex-1"
-                style={{ color: currentTheme.textPrimary }}
+            {newTitle.trim() && (
+              <div
+                className="px-4 py-3 ui-radius-control liquid-glass border flex items-center space-x-2.5"
+                style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
               >
-                {pendingTaskTitle}
-              </span>
-            </div>
+                <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
+                <span className="text-sm font-semibold truncate flex-1" style={{ color: currentTheme.textPrimary }}>
+                  {newTitle.trim()}
+                </span>
+              </div>
+            )}
 
             {/* Modes Cards Grid */}
             <div className="space-y-2">
@@ -757,6 +778,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       {modePickerView === 'grid' ? (                    <button
                       key={m.id}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setModalSelectedModeId(m.id)}
                       className={`p-3.5 ui-radius-control text-left transition-all cursor-pointer border relative group ${
                         isSelected
@@ -822,6 +844,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       ) : (
                       <button
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => setModalSelectedModeId(m.id)}
                         className={`w-full p-2.5 ui-radius-control flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
                           isSelected
@@ -941,17 +964,17 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t"
               style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
             >
-              <div className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
-                <span>Press </span>
-                <kbd className="px-1.5 py-0.5 liquid-glass ui-radius-control font-bold">Enter</kbd>
-                <span> to start immediately</span>
-              </div>
+              <button type="button" className="control-quiet-button" onClick={applyTaskMode}>
+                <Check size={15} aria-hidden="true" />
+                Use mode
+              </button>
 
               <div className="flex items-center space-x-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => handleConfirmAdd('queue')}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold hover:opacity-85 transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+                  disabled={!newTitle.trim()}
+                  className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold hover:opacity-85 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
                   style={{ color: currentTheme.textPrimary }}
                   title="Add to queue with this mode (Shift+Enter)"
                 >
@@ -962,7 +985,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConfirmAdd('start')}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 ui-radius-control text-xs font-bold transition-all active:scale-95 shadow-lg cursor-pointer flex items-center justify-center space-x-1.5"
+                  disabled={!newTitle.trim()}
+                  className="flex-1 sm:flex-initial px-5 py-2.5 ui-radius-control text-xs font-bold transition-all active:scale-95 shadow-lg cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
                   style={{
                     backgroundColor: currentTheme.accent,
                     color: currentTheme.accentText,

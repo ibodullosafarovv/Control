@@ -10,6 +10,11 @@ export function selectedGoogleTaskLists(status?: GoogleTaskSyncStatus) {
     : [];
 }
 
+export function defaultGoogleTaskDestination(status?: GoogleTaskSyncStatus): TaskDestination | undefined {
+  const [list] = selectedGoogleTaskLists(status);
+  return status && list ? { accountId: status.accountId, listId: list.id } : undefined;
+}
+
 export function taskDestinationForList(status: GoogleTaskSyncStatus | undefined, destination?: TaskDestination): TaskDestination | undefined {
   if (!status || !destination || destination.accountId !== status.accountId) return undefined;
   return selectedGoogleTaskLists(status).some(list => list.id === destination.listId) ? destination : undefined;

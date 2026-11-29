@@ -5,7 +5,7 @@ import { TaskSyncEngine } from '../electron/google/taskSync';
 import { GoogleTasksApi, type GoogleTaskResource } from '../electron/google/tasksApi';
 import { controlAppData, googleApplyMutations } from '../electron/ipcModels';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { applyGoogleTaskChanges, deleteTasksFromData, saveTaskWithPlannerLink, taskCreationDestination } from '../src/services/googleTaskData';
+import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskCreationDestination } from '../src/services/googleTaskData';
 import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../src/types';
 
 const account = '1234';
@@ -87,6 +87,15 @@ function harness(initial: TaskItem[] = []) {
 }
 
 describe('native Google Tasks reconciliation', () => {
+  it('uses the first eligible Google list when the task composer has no destination picker', () => {
+    const lists = [{ id: 'unselected', title: 'Unselected' }, { id: listId, title: 'List A' }, { id: 'list-b', title: 'List B' }];
+    const status = { accountId: account, enabled: true, authorized: true, lists, selectedListIds: [listId, 'list-b'] };
+    expect(defaultGoogleTaskDestination(status)).toEqual(profile);
+    expect(defaultGoogleTaskDestination({ ...status, selectedListIds: ['missing'] })).toBeUndefined();
+    expect(defaultGoogleTaskDestination({ ...status, enabled: false })).toBeUndefined();
+    expect(defaultGoogleTaskDestination({ ...status, authorized: false })).toBeUndefined();
+  });
+
   it('defaults a new task only when there is a single selected destination and honors Control only', () => {
     const lists = [{ id: listId, title: 'List A' }, { id: 'list-b', title: 'List B' }];
     const status = { accountId: account, enabled: true, authorized: true, lists, selectedListIds: [listId] };

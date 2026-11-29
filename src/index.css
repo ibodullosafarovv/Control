@@ -351,11 +351,21 @@
 }
 
 .task-mode-picker {
-  max-width: min(32%, 152px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(38%, 172px);
   padding-inline: var(--control-space-2);
-  border: 1px solid var(--control-border);
-  color: var(--control-secondary);
+  border: 1px solid color-mix(in srgb, var(--task-mode-color) 45%, var(--control-border));
+  background: color-mix(in srgb, var(--task-mode-color) 14%, var(--control-surface));
+  color: color-mix(in srgb, var(--task-mode-color) 36%, currentColor);
 }
+
+.task-mode-picker svg:first-child { color: var(--task-mode-color); }
+.task-mode-picker:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--task-mode-color) 23%, var(--control-surface));
+}
+.task-mode-picker:disabled { opacity: .5; cursor: default; }
 
 .task-primary-button,
 .task-start-button {
