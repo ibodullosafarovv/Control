@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, Flame, ArrowLeft, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ArrowLeft, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
 import { FocusHeatmap } from './FocusHeatmap';
-import { computeStreak, computeWeeklyDigest, localDayKey } from '../services/progress';
+import { computeWeeklyDigest, localDayKey } from '../services/progress';
 import { attributeApp, timelineByDay, usageByApp } from '../services/activity';
 
 interface HistoryViewProps {
@@ -48,9 +48,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const todayMinutes = validSessions
     .filter((s) => localDayKey(new Date(s.startTime)) === todayDateStr)
     .reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
-
-  // Goal-based streak: consecutive days meeting the daily control goal.
-  const streak = computeStreak(validSessions, goalMinutes);
 
   // Monday-to-Sunday review of the current week.
   const digest = computeWeeklyDigest(validSessions);
@@ -168,6 +165,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
           >
+            Overall Hours Focused
+          </span>
+          <div className="control-metric-value text-[var(--section-accent)]">
+            {formatHoursMins(totalMinutesAllTime)}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <span
+            className="text-xs uppercase tracking-wider font-semibold block"
+            style={{ color: currentTheme.textSecondary }}
+          >
             Today's Control
           </span>
           <div className="control-metric-value text-[var(--section-accent)]">
@@ -189,19 +198,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
             {todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes}m to daily goal`}
           </span>
-        </div>
-
-        <div className="space-y-1">
-          <span
-            className="text-xs uppercase tracking-wider font-semibold block"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            Day Streak
-          </span>
-          <div className="control-metric-value text-amber-500 flex items-center gap-1.5">
-            <Flame aria-hidden="true" className="w-6 h-6 shrink-0 fill-current" />
-            <span>{streak} {streak === 1 ? 'Day' : 'Days'}</span>
-          </div>
         </div>
       </div>
 
