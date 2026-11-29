@@ -13,6 +13,7 @@ import {
   rangesOverlap,
   resizeRange,
   resizeStartRange,
+  snapDropMinutes,
   snapMinutes,
   toLocalDateStr,
   yToMinutes,
@@ -73,6 +74,12 @@ describe('time math', () => {
     expect(snapMinutes(532)).toBe(525);
     expect(snapMinutes(538)).toBe(540);
     expect(snapMinutes(548)).toBe(555);
+  });
+
+  it('snaps and clamps a dropped task time inside the day', () => {
+    expect(snapDropMinutes(548)).toBe(555);
+    expect(snapDropMinutes(-30)).toBe(0);
+    expect(snapDropMinutes(24 * 60 + 20)).toBe(23 * 60 + 45);
   });
 
   it('converts HH:mm both ways', () => {

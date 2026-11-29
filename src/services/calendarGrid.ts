@@ -19,6 +19,11 @@ export function snapMinutes(minutes: number, snap: number = DRAG_SNAP_MINUTES): 
   return Math.round(minutes / snap) * snap;
 }
 
+/** Snap a drop position to the grid while keeping it inside a schedulable day. */
+export function snapDropMinutes(minutes: number, snap: number = DRAG_SNAP_MINUTES): number {
+  return Math.max(0, Math.min(24 * 60 - snap, snapMinutes(minutes, snap)));
+}
+
 export function hhmmToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return (h || 0) * 60 + (m || 0);
