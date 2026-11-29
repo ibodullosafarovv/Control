@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Flame, ArrowLeft, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Flame, ArrowLeft, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
@@ -113,7 +113,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <div className="control-scroll-under-toolbar control-scroll-inset control-page-flow control-metrics flex-1 flex flex-col max-w-5xl mx-auto w-full select-none overflow-y-auto">
+    <div className="control-page-flow control-metrics flex-1 flex flex-col min-h-0 max-w-5xl mx-auto w-full mt-[var(--control-page-inset)] scroll-pt-4 select-none overflow-y-auto">
       {/* Header */}
       <div 
         className="window-drag-region flex items-center justify-between pb-6 border-b"
@@ -405,20 +405,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       )}
 
-      {/* Session History Log List */}
-      <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-            Session Archive ({sessions.length})
-          </span>
-          {validSessions.length > 0 && (
-            <span className="text-xs" style={{ color: currentTheme.textSecondary }}>
-              {formatHoursMins(totalMinutesAllTime)} focused all time
+      <details className="group ui-radius-panel liquid-glass border">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-5">
+          <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
+              Session Archive ({sessions.length})
             </span>
-          )}
-        </div>
+            {validSessions.length > 0 && (
+              <span className="text-xs" style={{ color: currentTheme.textSecondary }}>
+                {formatHoursMins(totalMinutesAllTime)} focused all time
+              </span>
+            )}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" style={{ color: currentTheme.textSecondary }} />
+        </summary>
 
-        <div className="space-y-2">
+        <div className="space-y-2 px-6 pb-6">
           {sessions.map((s) => {
             const dateStr = new Date(s.startTime).toLocaleDateString(undefined, {
               month: 'short',
@@ -500,7 +502,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </div>
           )}
         </div>
-      </div>
+      </details>
     </div>
   );
 };
