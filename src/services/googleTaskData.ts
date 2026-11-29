@@ -25,11 +25,22 @@ export function taskCreationDestination(
 }
 
 export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): ControlAppData {
-  const blockId = task.source === 'calendar' && task.googleTask ? task.sourceId : undefined;
-  if (!blockId) return { ...data, tasks: data.tasks.map(item => item.id === task.id ? task : item) };
+  const previous = data.tasks.find(item => item.id === task.id);
+  if (!previous) return data;
+  const tasks = data.tasks.map(item => item.id === task.id ? task : item);
+  const blockId = task.source === 'calendar' ? task.sourceId : undefined;
+  if (!blockId) return { ...data, tasks };
   for (const [date, plan] of Object.entries(data.plans)) {
     const block = plan.blocks.find(item => item.id === blockId && blockMirrorsTask(item));
     if (!block) continue;
+    if (!task.googleTask) {
+      if (previous.completed === task.completed) break;
+      const status = task.completed ? 'completed' : block.status === 'completed' ? 'approved' : block.status;
+      if (status === block.status) break;
+      return { ...data, tasks, plans: { ...data.plans, [date]: {
+        ...plan, blocks: plan.blocks.map(item => item.id === blockId ? { ...item, status } : item),
+      } } };
+    }
     const native: TaskItem = {
       ...task, source: 'manual', sourceId: undefined,
       scheduledDate: task.scheduledDate ?? block.date,
@@ -43,7 +54,7 @@ export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): C
       } },
     };
   }
-  return { ...data, tasks: data.tasks.map(item => item.id === task.id ? task : item) };
+  return { ...data, tasks };
 }
 
 export function queueTaskCalendarDeletions(data: ControlAppData, blocks: ScheduleBlock[], accountId?: string): ControlAppData {
@@ -69,13 +80,23 @@ export function deleteTasksFromData(data: ControlAppData, remove: (task: TaskIte
   const sourceIds = new Set(removed.flatMap(task => task.source === 'calendar' && task.sourceId ? [task.sourceId] : []));
   const removedBlocks: ScheduleBlock[] = [];
   let plans = data.plans;
-  for (const [day, plan] of Object.entries(options.keepPlannerBlocks ? {} : data.plans)) {
-    const blocks = plan.blocks.filter(block => {
-      if (!blockMirrorsTask(block) || (!sourceIds.has(block.id) && !removedIds.has(block.taskId ?? ''))) return true;
+  const completedSourceIds = new Set(removed.flatMap(task =>
+    task.completed && task.source === 'calendar' && task.sourceId ? [task.sourceId] : []));
+  for (const [day, plan] of Object.entries(data.plans)) {
+    let changed = false;
+    const blocks = plan.blocks.flatMap(block => {
+      if (!blockMirrorsTask(block)) return [block];
+      if (options.keepPlannerBlocks) {
+        if (!completedSourceIds.has(block.id) || block.status === 'completed') return [block];
+        changed = true;
+        return [{ ...block, status: 'completed' as const }];
+      }
+      if (!sourceIds.has(block.id) && !removedIds.has(block.taskId ?? '')) return [block];
+      changed = true;
       removedBlocks.push(block);
-      return false;
+      return [];
     });
-    if (blocks.length === plan.blocks.length) continue;
+    if (!changed) continue;
     if (plans === data.plans) plans = { ...plans };
     plans[day] = { ...plan, blocks, updatedAt: new Date().toISOString() };
   }
@@ -95,6 +116,10 @@ export function applyGoogleTaskChanges(data: ControlAppData, mutations: GoogleAp
   const tasks = new Map(data.tasks.map(task => [task.id, task]));
   for (const { localId, expected, task, mergeEdits } of changes) {
     const current = tasks.get(localId) ?? null;
+    const link = task?.googleTask;
+    if (!expected && link && data.googleTaskDeletions?.some(deletion =>
+      deletion.localId === localId || (link.remoteId && deletion.link.remoteId === link.remoteId &&
+        deletion.link.accountId === link.accountId && deletion.link.listId === link.listId))) return null;
     if (JSON.stringify(current) === JSON.stringify(expected)) {
       if (task) tasks.set(localId, task);
       else tasks.delete(localId);

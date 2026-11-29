@@ -73,7 +73,9 @@ export function mergeImportedTasks(
     const modeId = file.modeName ? modeByName.get(file.modeName)?.id : undefined;
     const existing = byId.get(id);
 
-    if (existing?.googleTask || (!existing && id.startsWith('gtask-'))) continue;
+    // A known exported note may still be on disk between a local deletion and
+    // the next export. Importing that same ID would undo the deletion.
+    if (existing?.googleTask || (!existing && (expected.has(id) || id.startsWith('gtask-')))) continue;
     if (existing) {
       const completedAt = file.completed
         ? file.completedAt || existing.completedAt || new Date().toISOString()

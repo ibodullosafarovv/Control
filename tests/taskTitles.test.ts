@@ -98,6 +98,11 @@ describe('two dated notes, one clean title (regression)', () => {
     expect(new Set(tasks.map((t) => t.id)).size).toBe(2);
   });
 
+  it('ignores a stale exported note after its task was removed, while importing a new same-title task', () => {
+    const imported = [note('Read.md', 'removed', 'Read'), note('Read 2.md', 'new', 'Read')];
+    expect(mergeImportedTasks([], imported, ['removed'], []).tasks.map(task => task.id)).toEqual(['new']);
+  });
+
   it('keeps each note linked across re-imports and edits', () => {
     const first = mergeImportedTasks(
       [],

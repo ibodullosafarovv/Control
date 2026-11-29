@@ -139,6 +139,32 @@ describe('native Google Tasks reconciliation', () => {
     expect(h.api.insertTask).toHaveBeenCalledTimes(1);
   });
 
+  it('does not upload a task removed after claiming its create but before sending the request', async () => {
+    const h = harness([localTask()]);
+    const apply = h.apply.getMockImplementation()!;
+    h.apply.mockImplementationOnce(async mutations => {
+      const response = await apply(mutations);
+      h.remove();
+      return response;
+    });
+    await h.sync();
+    expect(h.api.insertTask).not.toHaveBeenCalled();
+    expect(h.data.tasks).toEqual([]);
+    expect(h.data.googleTaskDeletions).toEqual([]);
+  });
+
+  it('deletes a task moved to another selected list without reimporting it', async () => {
+    const h = harness([localTask({ googleTask: { ...profile, remoteId: 'moving' } })]);
+    h.remove();
+    h.remote.set('moving', { id: 'moving', title: 'Moved then deleted', etag: 'v1' });
+    h.api.listTasks.mockImplementation(async list => list === listId
+      ? [{ id: 'moving', deleted: true }] : [...h.remote.values()]);
+    await h.syncLists([listId, 'list-b']);
+    expect(h.api.deleteTask).toHaveBeenCalledWith('list-b', 'moving', 'v1');
+    expect(h.data.tasks).toEqual([]);
+    expect(h.data.googleTaskDeletions).toEqual([]);
+  });
+
   it('confirms a queued deletion directly when Google omits its tombstone from the list', async () => {
     const h = harness();
     h.remote.set('vanished', { id: 'vanished', title: 'Before deletion' });

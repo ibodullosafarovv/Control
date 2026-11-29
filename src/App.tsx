@@ -34,12 +34,12 @@ import { blockerClient } from './services/blockerClient';
 import { obsidianService, mergeImportedTasks } from './services/obsidian';
 import { plannerMd } from './services/plannerMarkdown';
 import { allocateSessionMinutes } from './services/progress';
-import { stripDateSuffix } from './services/taskTitles';
+import { completePlannerBlock, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
-import { blockKindOf, blockMirrorsTask } from './services/scheduleBlockKind';
+import { blockKindOf } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
-import { applyGoogleTaskChanges, deleteTasksFromData, queueTaskCalendarDeletions, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
+import { applyGoogleTaskChanges, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
 import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
@@ -633,7 +633,7 @@ export const App: React.FC = () => {
   const handleAddExistingTaskToQueue = useCallback((taskId: string) => {
     updateAndPersistData((prev) => {
       const active = prev.activeSession || activeSessionRef.current;
-      if (!active || active.taskIds.includes(taskId)) return prev;
+      if (!active || active.taskIds.includes(taskId) || !prev.tasks.some(task => task.id === taskId)) return prev;
 
       const nextTaskIds = [...active.taskIds, taskId];
       const nextActiveId = active.activeTaskId || taskId;
@@ -1055,7 +1055,9 @@ export const App: React.FC = () => {
         // Pre-approved by the schedule → silent start (no long-session prompt),
         // linked to the block's task so cycles credit it and "cycle x of z"
         // keeps counting across sittings. Blocking arms via the normal path.
-        const started = await startSessionRef.current(mode, block.taskId ? [block.taskId] : [], {
+        const task = taskForPlannerBlock(data.tasks, block);
+        if (task?.completed || (block.taskId && !task)) return { success: true, started: false, reason: 'task-unavailable' };
+        const started = await startSessionRef.current(mode, task ? [task.id] : [], {
           ...scheduleOverrides(block), silent: true,
         });
         if (!started) return { success: true, started: false, reason: 'session-active' };
@@ -1081,24 +1083,7 @@ export const App: React.FC = () => {
           // never touch another session's blockers.
           return { success: true, ended: false, reason: 'session-differs' };
         }
-        // Mark the planner block completed through the normal save pipeline
-        // (`status` is not a mirrored sync field — no spurious Google push).
-        updateAndPersistData((prev) => {
-          const plan = prev.plans[req.date];
-          if (!plan) return prev;
-          return {
-            ...prev,
-            plans: {
-              ...prev.plans,
-              [req.date]: {
-                ...plan,
-                blocks: plan.blocks.map((b) =>
-                  b.id === req.blockId ? { ...b, status: 'completed' as const } : b
-                ),
-              },
-            },
-          };
-        });
+        updateAndPersistData(prev => completePlannerBlock(prev, req.blockId, req.date));
         autoExecRef.current = null;
         const finished = new Promise<void>((resolve) => { autoExecEndWaiterRef.current = resolve; });
         setAutoExecFinishSessionId(active.id);
@@ -1144,22 +1129,7 @@ export const App: React.FC = () => {
       if (auto) {
         const occ = occs.find((o) => o.blockId === auto.blockId && o.date === auto.date);
         if (occ && now >= occ.endAtMs) {
-          updateAndPersistData((prev) => {
-            const plan = prev.plans[auto.date];
-            if (!plan) return prev;
-            return {
-              ...prev,
-              plans: {
-                ...prev.plans,
-                [auto.date]: {
-                  ...plan,
-                  blocks: plan.blocks.map((b) =>
-                    b.id === auto.blockId ? { ...b, status: 'completed' as const } : b
-                  ),
-                },
-              },
-            };
-          });
+          updateAndPersistData(prev => completePlannerBlock(prev, auto.blockId, auto.date));
           autoExecRef.current = null;
           if (active) setAutoExecFinishSessionId(active.id);
           setAutoExecFinishSignal((n) => n + 1);
@@ -1175,7 +1145,9 @@ export const App: React.FC = () => {
         if (!block || block.status === 'completed' || blockKindOf(block) !== 'task') continue;
         const mode = data.modes.find((m) => m.id === block.modeId);
         if (!mode) continue;
-        const started = await startSessionRef.current(mode, block.taskId ? [block.taskId] : [], {
+        const task = taskForPlannerBlock(data.tasks, block);
+        if (task?.completed || (block.taskId && !task)) continue;
+        const started = await startSessionRef.current(mode, task ? [task.id] : [], {
           ...scheduleOverrides(block), silent: true,
         });
         if (started) autoExecRef.current = { blockId: block.id, date: block.date };
@@ -1216,25 +1188,10 @@ export const App: React.FC = () => {
           return { ...t, cyclesCompleted: total > 0 ? Math.min(total, done) : done };
         });
       }
-      if (coversWholeBlock && active?.sourceBlockId && active.sourceBlockDate) {
-        const plan = prev.plans[active.sourceBlockDate];
-        if (plan) {
-          return {
-            ...prev,
-            tasks,
-            plans: {
-              ...prev.plans,
-              [active.sourceBlockDate]: {
-                ...plan,
-                blocks: plan.blocks.map((b) =>
-                  b.id === active.sourceBlockId ? { ...b, status: 'completed' as const } : b
-                ),
-              },
-            },
-          };
-        }
-      }
-      return { ...prev, tasks };
+      const next = tasks === prev.tasks ? prev : { ...prev, tasks };
+      return coversWholeBlock && active?.sourceBlockId && active.sourceBlockDate
+        ? completePlannerBlock(next, active.sourceBlockId, active.sourceBlockDate)
+        : next;
     });
   }, [updateAndPersistData]);
 
@@ -1387,196 +1344,8 @@ export const App: React.FC = () => {
   };
 
   const handleSavePlan = (date: string, plan: DayPlan, options?: PlannerSaveOptions) => {
-    // Mirror planner blocks to tasks so events appear in the Tasks view.
-    // Functional update: rapid successive saves (drag + modal + template)
-    // must never operate on a stale task list and duplicate mirrors.
-    updateAndPersistData((prev) => {
-      const nextBlocks = plan.blocks || [];
-      const nextById = new Map(nextBlocks.map((b) => [b.id, b]));
-      const cleanOf = (s: string) => stripDateSuffix(s || '').trim().toLowerCase();
-
-      // The first placed block supplies a native task's scheduled date and
-      // local time. Moving that same block updates the schedule; other cycles
-      // can be planned independently.
-      const previousBlocks = new Map((prev.plans[date]?.blocks ?? []).map(block => [block.id, block]));
-      const movedFrom = options?.movedFrom;
-      const sourcePlan = movedFrom && prev.plans[movedFrom.date];
-      const sourceBlock = sourcePlan && sourcePlan.blocks.find(block => block.id === movedFrom.blockId);
-      if (sourceBlock) previousBlocks.set(sourceBlock.id, sourceBlock);
-      const firstLinkedBlocks = new Map<string, ScheduleBlock>();
-      for (const block of nextBlocks) {
-        if (!block.taskId || !blockMirrorsTask(block) || previousBlocks.has(block.id)) continue;
-        const first = firstLinkedBlocks.get(block.taskId);
-        if (!first || block.startTime < first.startTime) firstLinkedBlocks.set(block.taskId, block);
-      }
-      let tasks = prev.tasks.map(task => {
-        const moved = task.scheduledDate ? nextBlocks.find(block => {
-          if (block.taskId !== task.id || !blockMirrorsTask(block)) return false;
-          const previousBlock = previousBlocks.get(block.id);
-          return previousBlock != null && previousBlock.date === task.scheduledDate &&
-            (previousBlock.allDay ? undefined : previousBlock.startTime) === task.scheduledTime &&
-            (previousBlock.date !== block.date ||
-              (block.allDay ? undefined : block.startTime) !== task.scheduledTime);
-        }) : undefined;
-        const first = !task.scheduledTime ? firstLinkedBlocks.get(task.id) : undefined;
-        const scheduled = moved || first;
-        const linkedEdit = task.googleTask ? nextBlocks.find(block => {
-          const previous = previousBlocks.get(block.id);
-          return block.taskId === task.id && block.cycleIndex == null && blockMirrorsTask(block) && previous &&
-            (previous.modeName !== block.modeName || previous.description !== block.description);
-        }) : undefined;
-        if (!scheduled && !linkedEdit) return task;
-        const previous = linkedEdit ? previousBlocks.get(linkedEdit.id) : undefined;
-        return {
-          ...task,
-          ...(scheduled ? { scheduledDate: date, scheduledTime: scheduled.allDay ? undefined : scheduled.startTime } : {}),
-          ...(linkedEdit && previous?.modeName !== linkedEdit.modeName ? { title: linkedEdit.modeName } : {}),
-          ...(linkedEdit && previous?.description !== linkedEdit.description ? { description: linkedEdit.description } : {}),
-        };
-      });
-
-      // Remove mirrored tasks for blocks that no longer exist on THIS date,
-      // or that were changed into a calendar-only kind (event/reminder).
-      // A calendar task is only considered removed from the calendar if it belonged
-      // to this date originally and is not in nextById.
-      // S-13: completed mirrors and adopted manual tasks (!t.id.startsWith('task-cal-'))
-      // are kept as manual tasks (user tasks and completion must not vanish).
-      const prevDateBlockIds = new Set(previousBlocks.keys());
-      tasks = tasks.flatMap((t) => {
-        if (t.source === 'calendar' && t.sourceId && prevDateBlockIds.has(t.sourceId)) {
-          const nextBlock = nextById.get(t.sourceId);
-          if (nextBlock && blockMirrorsTask(nextBlock)) return [t];
-          if (t.completed || !t.id.startsWith('task-cal-')) {
-            return [{ ...t, source: 'manual' as const, sourceId: undefined }];
-          }
-          return [];
-        }
-        return [t];
-      });
-
-      // Upsert mirrored tasks for blocks that exist.
-      // Cycle blocks (`b.taskId` set) are already one cycle of an EXISTING
-      // task — mirroring them would spawn one dummy task per cycle. Events and
-      // reminders are calendar-only and never enter the task queue.
-      for (const b of nextBlocks) {
-        if (b.taskId || !blockMirrorsTask(b)) continue;
-        const existingTask = tasks.find((t) => t.source === 'calendar' && t.sourceId === b.id);
-        const wasAllDay = previousBlocks.get(b.id)?.allDay;
-        const schedule = b.allDay || wasAllDay
-          ? { scheduledDate: date, scheduledTime: b.allDay ? undefined : b.startTime }
-          : {};
-        if (existingTask) {
-          const mode = prev.modes.find((m) => m.id === b.modeId);
-          const display = (b.modeName || mode?.name || 'Planned block').trim();
-          if (
-            existingTask.title !== display ||
-            (existingTask.modeId || undefined) !== (b.modeId || undefined) ||
-            ((b.allDay || wasAllDay) &&
-              (existingTask.scheduledDate !== date || existingTask.scheduledTime !== schedule.scheduledTime))
-          ) {
-            tasks = tasks.map((t) =>
-              t.id === existingTask.id
-                ? { ...t, ...schedule, title: display, modeId: b.modeId || undefined }
-                : t
-            );
-          }
-        } else {
-          const mode = prev.modes.find((m) => m.id === b.modeId);
-          const display = (b.modeName || mode?.name || 'Planned block').trim();
-          // Adopt: the block was scheduled from an existing manual task with
-          // the same (display) title — link that task instead of adding a
-          // second task-cal-* copy that looks like a duplicate.
-          const manualMatch = tasks.find(
-            (t) =>
-              t.source !== 'calendar' &&
-              !t.googleTask &&
-              !t.completed &&
-              cleanOf(t.title) === cleanOf(display) &&
-              cleanOf(display).length > 0
-          );
-          if (manualMatch) {
-            tasks = tasks.map((t) =>
-              t.id === manualMatch.id
-                ? { ...t, ...schedule, source: 'calendar' as const, sourceId: b.id, modeId: t.modeId || b.modeId || undefined }
-                : t
-            );
-          } else {
-            const newTask: TaskItem = {
-              ...schedule,
-              id: `task-cal-${b.id}`,
-              title: display,
-              completed: b.status === 'completed',
-              description: b.description,
-              order: tasks.length,
-              // A block planned without a mode becomes a task with no mode.
-              modeId: b.modeId || undefined,
-              createdAt: b.createdAt || new Date().toISOString(),
-              source: 'calendar',
-              sourceId: b.id,
-            };
-            // Guard against a stale double-save inserting the same id twice.
-            if (!tasks.some((t) => t.id === newTask.id)) {
-              tasks = [...tasks, newTask];
-            }
-          }
-        }
-      }
-
-      // Heal leftovers from the old double-create bug: an uncompleted manual
-      // task with the same display title as a calendar mirror, holding no
-      // recorded progress, is the orphaned extra copy — drop it.
-      const mirrorTitles = new Set(
-        tasks
-          .filter((t) => t.source === 'calendar' && t.sourceId)
-          .map((t) => cleanOf(t.title))
-      );
-      tasks = tasks.filter((t) => {
-        if (t.source === 'calendar' || t.googleTask || t.completed || !mirrorTitles.has(cleanOf(t.title))) return true;
-        const hasProgress =
-          (t.controlMinutes || 0) > 0 || t.review != null || t.targetCount != null || t.estimateMinutes != null;
-        return hasProgress;
-      });
-
-      // Preserve completed state for existing mirrored tasks based on block status
-      tasks = tasks.map((t) => {
-        if (t.source === 'calendar' && t.sourceId && nextById.has(t.sourceId)) {
-          const b = nextById.get(t.sourceId)!;
-          if (t.completed !== (b.status === 'completed')) {
-            return {
-              ...t,
-              completed: b.status === 'completed',
-              completedAt: b.status === 'completed' ? t.completedAt || new Date().toISOString() : undefined,
-            };
-          }
-        }
-        return t;
-      });
-
-      const updated = {
-        ...prev,
-        plans: {
-          ...prev.plans,
-          ...(sourcePlan && sourceBlock ? {
-            [sourcePlan.date]: {
-              ...sourcePlan,
-              blocks: sourcePlan.blocks.filter(block => block.id !== sourceBlock.id),
-              updatedAt: plan.updatedAt,
-            },
-          } : {}),
-          [date]: plan,
-        },
-        tasks,
-      };
-      const destination = taskDestinationForList(googleStatus.tasks, options?.googleTask?.destination);
-      const plannerTask = destination && tasks.find(task => task.source === 'calendar' && task.sourceId === options?.googleTask?.blockId);
-      const linked = destination && plannerTask && !plannerTask.spazioProjectId
-        ? saveTaskWithPlannerLink(updated, { ...plannerTask, googleTask: destination })
-        : updated;
-      syncToObsidianIfEnabled(linked.tasks);
-      return options?.deletedTaskBlock
-        ? queueTaskCalendarDeletions(linked, [options.deletedTaskBlock], googleStatus.calendarAccountId)
-        : linked;
-    });
+    updateAndPersistData((prev) => savePlan(prev, date, plan, options, googleStatus));
+    syncToObsidianIfEnabled();
   };
 
   const handleSaveSettings = (settings: UserSettings) => {
@@ -1869,12 +1638,16 @@ export const App: React.FC = () => {
             onSavePlan={handleSavePlan}
             onOpenCalendarSettings={() => setPreferencesSection('calendar')}
             onStartBlockInTimer={(block) => {
-              const task = data.tasks.find((item) => item.id === block.taskId);
-              const preset = data.modes.find((mode) => mode.id === block.modeId) ??
-                data.modes.find((mode) => mode.id === task?.modeId);
+              const current = dataRef.current;
+              const latestBlock = current.plans[block.date]?.blocks.find(item => item.id === block.id);
+              if (!latestBlock || latestBlock.status === 'completed' || blockKindOf(latestBlock) !== 'task') return;
+              const task = taskForPlannerBlock(current.tasks, latestBlock);
+              if (task?.completed || (latestBlock.taskId && !task)) return;
+              const preset = current.modes.find((mode) => mode.id === latestBlock.modeId) ??
+                current.modes.find((mode) => mode.id === task?.modeId);
               void handleStartSession(preset ?? focusMode, task ? [task.id] : [], {
-                ...scheduleOverrides(block),
-                blockingOverride: block.controlMode ?? (preset ? undefined : focusBlocking),
+                ...scheduleOverrides(latestBlock),
+                blockingOverride: latestBlock.controlMode ?? (preset ? undefined : focusBlocking),
               });
             }}
             theme={theme}

@@ -1,0 +1,212 @@
+import type { ControlAppData, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
+import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, taskDestinationForList } from '../../services/googleTaskData';
+import { blockMirrorsTask } from '../../services/scheduleBlockKind';
+import { buildPlanWithBlocks } from './planBlocks';
+import type { PlannerSaveOptions } from './usePlannerBlocks';
+
+export function taskForPlannerBlock(tasks: TaskItem[], block: ScheduleBlock): TaskItem | undefined {
+  if (!blockMirrorsTask(block)) return undefined;
+  return block.taskId ? tasks.find(task => task.id === block.taskId)
+    : tasks.find(task => task.source === 'calendar' && task.sourceId === block.id);
+}
+
+function blockTime(block: ScheduleBlock): string | undefined {
+  return block.allDay ? undefined : block.startTime;
+}
+
+function blockTitle(block: ScheduleBlock, modes: ControlAppData['modes']): string {
+  return (block.modeName || modes.find(mode => mode.id === block.modeId)?.name || 'Planned block').trim();
+}
+
+/** Apply the editor's field changes over the current block, keeping concurrent edits. */
+function mergeBlock(current: ScheduleBlock, base: ScheduleBlock, proposed: ScheduleBlock): ScheduleBlock {
+  function applyField<K extends keyof ScheduleBlock>(key: K, merged: ScheduleBlock) {
+    if (key === 'updatedAt' || key === 'createdAt') return;
+    if (Object.is(base[key], current[key]) && !Object.is(base[key], proposed[key])) {
+      merged[key] = proposed[key];
+    }
+  }
+  const merged = { ...current };
+  for (const key of new Set([...Object.keys(base), ...Object.keys(proposed)]) as Set<keyof ScheduleBlock>) {
+    applyField(key, merged);
+  }
+  return merged;
+}
+
+export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, options: PlannerSaveOptions | undefined,
+  googleStatus: Pick<GoogleSyncStatus, 'tasks' | 'calendarAccountId'>): ControlAppData {
+  const currentPlan = prev.plans[date];
+  const previous = new Map(currentPlan?.blocks.map(block => [block.id, block]));
+  const base = new Map((options?.baseBlocks ?? currentPlan?.blocks ?? []).map(block => [block.id, block]));
+  const proposed = new Map(draft.blocks.map(block => [block.id, block]));
+  const moved = options?.movedFrom;
+  const sourcePlan = moved && prev.plans[moved.date];
+  const source = sourcePlan && sourcePlan.blocks.find(block => block.id === moved.blockId);
+  const editorBlock = options?.editedBlock;
+  const tasks = new Map(prev.tasks.map(task => [task.id, task]));
+  const mirrors = new Map(prev.tasks.flatMap(task => task.source === 'calendar' && task.sourceId
+    ? [[task.sourceId, task] as const] : []));
+  const blocks: ScheduleBlock[] = [];
+  const occupiedCycles = new Map<string, Set<number>>();
+  for (const plan of options?.placingCycles ? Object.values(prev.plans) : []) {
+    for (const block of plan.blocks) {
+      if (!block.taskId || block.cycleIndex == null || !blockMirrorsTask(block)) continue;
+      const indices = occupiedCycles.get(block.taskId) ?? new Set<number>();
+      indices.add(block.cycleIndex);
+      occupiedCycles.set(block.taskId, indices);
+    }
+  }
+
+  for (const [id, current] of previous) {
+    const original = base.get(id);
+    const update = proposed.get(id);
+    if (original && !update) continue;
+    blocks.push(update && original ? mergeBlock(current, editorBlock?.id === id ? editorBlock : original, update) : current);
+  }
+
+  let movedBlock: ScheduleBlock | undefined;
+  for (const [id, update] of proposed) {
+    // A block present in the editor's base and missing from storage was deleted.
+    if (previous.has(id) || base.has(id)) continue;
+    if (id === moved?.blockId) {
+      if (!source) continue;
+      movedBlock = mergeBlock(source, editorBlock ?? source, update);
+      blocks.push(movedBlock);
+    } else {
+      const task = update.taskId && tasks.get(update.taskId);
+      if (update.taskId && !task) continue;
+      if (task && options?.placingCycles) {
+        if (task.completed) continue;
+        if (update.cycleIndex != null) {
+          const indices = occupiedCycles.get(task.id) ?? new Set<number>();
+          if (update.cycleIndex <= (task.cyclesCompleted ?? 0) ||
+              update.cycleIndex > (task.cycles ?? 1) || indices.has(update.cycleIndex)) continue;
+          indices.add(update.cycleIndex);
+          occupiedCycles.set(task.id, indices);
+        } else if (Object.values(prev.plans).some(plan => plan.blocks.some(block =>
+          block.taskId === task.id && block.cycleIndex == null && blockMirrorsTask(block)))) {
+          continue;
+        }
+      }
+      blocks.push(update);
+    }
+  }
+
+  const nextById = new Map(blocks.map(block => [block.id, block]));
+  const beforeById = new Map(previous);
+  if (source && movedBlock) beforeById.set(source.id, source);
+
+  for (const id of beforeById.keys()) {
+    const mirror = mirrors.get(id);
+    const after = nextById.get(id);
+    if (!mirror || (after && blockMirrorsTask(after))) continue;
+    // Keep completed mirrors and tasks that older versions adopted into a plan.
+    if (mirror.completed || !mirror.id.startsWith('task-cal-')) {
+      tasks.set(mirror.id, { ...mirror, source: 'manual', sourceId: undefined });
+    } else {
+      tasks.delete(mirror.id);
+    }
+  }
+
+  // The first placed block provides a native task's schedule. Additional
+  // placements are independent, and moving one updates the task only when it
+  // corresponds to the task's current schedule.
+  const addedByTask = new Map<string, ScheduleBlock>();
+  for (const block of blocks) {
+    if (!block.taskId || !blockMirrorsTask(block)) continue;
+    const current = addedByTask.get(block.taskId);
+    if (!beforeById.has(block.id) && (!current || block.startTime < current.startTime)) addedByTask.set(block.taskId, block);
+  }
+
+  for (const after of blocks) {
+    if (!blockMirrorsTask(after)) continue;
+    const before = beforeById.get(after.id);
+    const mirror = mirrors.get(after.id);
+    const task = after.taskId ? tasks.get(after.taskId) : mirror && tasks.get(mirror.id);
+    if (task) {
+      const expected = options?.expectedTask;
+      const allow = (field: keyof TaskItem) => !expected || expected.id !== task.id || Object.is(task[field], expected[field]);
+      const patch: Partial<TaskItem> = {};
+      const standalone = !!mirror || (!!task.googleTask && after.cycleIndex == null);
+      if (before && standalone) {
+        if (before.modeName !== after.modeName && allow('title')) patch.title = blockTitle(after, prev.modes);
+        if (before.description !== after.description && allow('description')) patch.description = after.description;
+        if (mirror && before.modeId !== after.modeId && allow('modeId')) patch.modeId = after.modeId || undefined;
+      }
+      if (mirror && before && (before.status === 'completed') !== (after.status === 'completed') && allow('completed') && allow('completedAt')) {
+        patch.completed = after.status === 'completed';
+        patch.completedAt = patch.completed ? task.completedAt ?? draft.updatedAt : undefined;
+      }
+      const movedSchedule = before && (before.date !== after.date || blockTime(before) !== blockTime(after));
+      const followsBlock = mirror
+        ? !task.scheduledDate || (task.scheduledDate === before?.date && task.scheduledTime === (before && blockTime(before)))
+        : before && task.scheduledDate === before.date && task.scheduledTime === blockTime(before);
+      const firstPlacement = !mirror && addedByTask.get(task.id) === after && !task.scheduledTime &&
+        (!task.scheduledDate || task.scheduledDate === date);
+      if (((movedSchedule && followsBlock) || firstPlacement) && allow('scheduledDate') && allow('scheduledTime')) {
+        patch.scheduledDate = after.date;
+        patch.scheduledTime = blockTime(after);
+      }
+      if (Object.keys(patch).length) tasks.set(task.id, { ...task, ...patch });
+      continue;
+    }
+    // An existing task block without a mirror may have been deliberately
+    // cleared. Only a new standalone task block can create a task.
+    const id = `task-cal-${after.id}`;
+    if (after.taskId || (before && blockMirrorsTask(before)) || tasks.has(id)) continue;
+    tasks.set(id, {
+      id, title: blockTitle(after, prev.modes), description: after.description,
+      completed: after.status === 'completed', order: tasks.size,
+      modeId: after.modeId || undefined, createdAt: after.createdAt ?? draft.updatedAt,
+      source: 'calendar', sourceId: after.id,
+      ...(after.allDay ? { scheduledDate: date } : {}),
+    });
+  }
+
+  const plan = buildPlanWithBlocks(date, blocks, currentPlan, [], draft.updatedAt, [...beforeById.values()]);
+  const updated: ControlAppData = {
+    ...prev,
+    plans: {
+      ...prev.plans,
+      ...(sourcePlan && movedBlock ? { [sourcePlan.date]: {
+        ...sourcePlan, blocks: sourcePlan.blocks.filter(block => block.id !== movedBlock.id), updatedAt: draft.updatedAt,
+      } } : {}),
+      [date]: plan,
+    },
+    tasks: tasks.size === prev.tasks.length && prev.tasks.every(task => tasks.get(task.id) === task)
+      ? prev.tasks : [...tasks.values()],
+  };
+  const googleBlock = options?.googleTask && nextById.get(options.googleTask.blockId);
+  const destination = taskDestinationForList(googleStatus.tasks, options?.googleTask?.destination);
+  const plannerTask = googleBlock && !googleBlock.taskId && taskForPlannerBlock(updated.tasks, googleBlock);
+  const linked = destination && plannerTask && !plannerTask.spazioProjectId && !plannerTask.googleTask &&
+    (!options?.expectedTask || prev.tasks.find(task => task.id === plannerTask.id) === options.expectedTask)
+    ? saveTaskWithPlannerLink(updated, { ...plannerTask, googleTask: destination })
+    : updated;
+  const deleted = options?.deletedTaskBlock && previous.get(options.deletedTaskBlock.id);
+  return deleted && !nextById.has(deleted.id)
+    ? queueTaskCalendarDeletions(linked, [deleted], googleStatus.calendarAccountId)
+    : linked;
+}
+
+/** Completing a session can update its mirror even when the block moved days. */
+export function completePlannerBlock(data: ControlAppData, blockId: string, preferredDate: string): ControlAppData {
+  const date = data.plans[preferredDate]?.blocks.some(block => block.id === blockId)
+    ? preferredDate : Object.keys(data.plans).find(day => data.plans[day].blocks.some(block => block.id === blockId));
+  if (!date) return data;
+  const plan = data.plans[date];
+  const block = plan.blocks.find(item => item.id === blockId);
+  if (!block || block.status === 'completed' || !blockMirrorsTask(block)) return data;
+
+  const mirror = !block.taskId ? taskForPlannerBlock(data.tasks, block) : undefined;
+  return {
+    ...data,
+    tasks: mirror && !mirror.completed
+      ? data.tasks.map(task => task.id === mirror.id
+        ? { ...task, completed: true, completedAt: new Date().toISOString() } : task)
+      : data.tasks,
+    plans: { ...data.plans, [date]: {
+      ...plan, blocks: plan.blocks.map(item => item.id === blockId ? { ...item, status: 'completed' } : item),
+    } },
+  };
+}

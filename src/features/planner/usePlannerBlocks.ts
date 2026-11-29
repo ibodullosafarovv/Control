@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
-import type { DayPlan, ScheduleBlock } from '../../types';
+import type { DayPlan, ScheduleBlock, TaskItem } from '../../types';
 import type { TaskDestination } from '../../services/googleTaskData';
-import { buildPlanWithBlocks } from './planBlocks';
 
 export interface PlannerSaveOptions {
+  baseBlocks?: ScheduleBlock[];
+  placingCycles?: boolean;
+  editedBlock?: ScheduleBlock;
+  expectedTask?: TaskItem;
   deletedTaskBlock?: ScheduleBlock;
   movedFrom?: { date: string; blockId: string };
   googleTask?: { blockId: string; destination: TaskDestination };
@@ -15,24 +17,15 @@ interface PlannerBlocksOptions {
   onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
 }
 
-/** Owns the visible day's draft blocks and the plan save boundary. */
+/** Send the draft with the exact block list used to build it. */
 export function usePlannerBlocks({ plans, selectedDate, onSavePlan }: PlannerBlocksOptions) {
-  const [blocks, setBlocks] = useState<ScheduleBlock[]>(plans[selectedDate]?.blocks || []);
-
-  useEffect(() => {
-    setBlocks(plans[selectedDate]?.blocks || []);
-  }, [selectedDate, plans]);
-
+  const blocks = plans[selectedDate]?.blocks ?? [];
   const persistBlocksForDate = (date: string, updatedBlocks: ScheduleBlock[], options?: PlannerSaveOptions) => {
-    const plan = buildPlanWithBlocks(
-      date,
-      updatedBlocks,
-      plans[date],
-      date === selectedDate ? blocks : [],
-      new Date().toISOString(),
-    );
-    if (date === selectedDate) setBlocks(plan.blocks);
-    onSavePlan(date, plan, options);
+    const current = plans[date];
+    onSavePlan(date, {
+      date, goals: current?.goals ?? [], timeWindows: current?.timeWindows ?? [],
+      blocks: updatedBlocks, isApproved: true, updatedAt: new Date().toISOString(),
+    }, { ...options, baseBlocks: current?.blocks ?? [] });
   };
 
   return { blocks, persistBlocksForDate };

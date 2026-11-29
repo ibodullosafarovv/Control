@@ -153,19 +153,30 @@ export class TaskSyncEngine {
     }
     await this.apply(changes);
 
+    const deletionList = (link: GoogleTaskLink) => {
+      if (!link.remoteId) return link.listId;
+      const original = published.get(link.listId);
+      const destinations = locations.get(link.remoteId);
+      // Reconcile a queued delete at the same unambiguous destination that
+      // would have been used to rebind a live local task after a Google move.
+      return original && !original.has(link.remoteId) && destinations?.length === 1
+        ? destinations[0] : link.listId;
+    };
     let warning: string | undefined;
     for (const [listId, tasks] of listings) {
-      const current = await this.reconcileList(accountId, listId, tasks);
+      const current = await this.reconcileList(accountId, listId, tasks, deletionList);
       warning ??= current;
     }
     return warning;
   }
 
-  private async reconcileList(accountId: string, listId: string, resources: GoogleTaskResource[]): Promise<string | undefined> {
+  private async reconcileList(accountId: string, listId: string, resources: GoogleTaskResource[],
+    deletionList: (link: GoogleTaskLink) => string): Promise<string | undefined> {
     const snapshot = this.ports.getData();
     const belongs = (link?: GoogleTaskLink) => link?.accountId === accountId && link.listId === listId;
     const linked = snapshot.tasks.filter(task => belongs(task.googleTask));
-    const deletions = (snapshot.googleTaskDeletions ?? []).filter(entry => belongs(entry.link));
+    const deletions = (snapshot.googleTaskDeletions ?? []).filter(entry =>
+      entry.link.accountId === accountId && deletionList(entry.link) === listId);
     const byLocal = new Map(snapshot.tasks.map(task => [task.id, task]));
     // A listing can include a duplicate row when pages straddle an update.
     // Prefer a live row over an older tombstone within the same list.
@@ -359,6 +370,15 @@ export class TaskSyncEngine {
       const marker = createMarker(accountId, listId, local.id);
       const claimed = { ...local, googleTask: { ...link, createAttempted: true } };
       await this.apply([{ localId: local.id, expected: local, task: claimed }]);
+      const claimedLink = JSON.stringify(claimed.googleTask);
+      const current = this.ports.getData();
+      if (!current.tasks.some(task => task.id === local.id && JSON.stringify(task.googleTask) === claimedLink)) {
+        const removed = current.googleTaskDeletions?.find(entry =>
+          entry.localId === local.id && JSON.stringify(entry.link) === claimedLink);
+        // The create was claimed locally but no request was sent.
+        if (removed) await this.apply([], [removed]);
+        continue;
+      }
       let inserted: GoogleTaskResource;
       try {
         inserted = await this.ports.api.insertTask(listId, { ...fields, description: marker });

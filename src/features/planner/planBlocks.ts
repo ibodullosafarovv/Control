@@ -17,9 +17,9 @@ export function buildPlanWithBlocks(
   existingPlan: DayPlan | undefined,
   fallbackBlocks: ScheduleBlock[],
   nowIso: string,
+  previousBlocks = existingPlan?.blocks || fallbackBlocks,
 ): DayPlan {
-  const prevBlocks = existingPlan?.blocks || fallbackBlocks;
-  const prevById = new Map(prevBlocks.map((block) => [block.id, block]));
+  const prevById = new Map(previousBlocks.map((block) => [block.id, block]));
   const blocks = updatedBlocks.map((block) => {
     const prev = prevById.get(block.id);
     if (prev && calendarFieldsUnchanged(prev, block)) return block;
