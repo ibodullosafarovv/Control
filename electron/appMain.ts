@@ -4,7 +4,7 @@ import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
 import { SpazioBridge } from './spazioBridge';
 import { validatedHandle, validatedSyncHandle, bindRenderer } from './validatedIpc';
-import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, screen } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -32,12 +32,14 @@ import { COMPANION_REQUEST_FILE, isValidCompanionCommand, parseCompanionUrl } fr
 import type { CompanionCommand } from './companion';
 import { IS_MAC, IS_WINDOWS, dataPath } from './platform';
 import { onOpenUrl, onSecondInstance } from './appLifecycle';
+import { MAIN_WINDOW_MIN_SIZE, manageWindowState, readWindowState } from './windowState';
 import { ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, PurposeSessionRequest, TaskItem, StudyMode, ObsidianConfig, Note, NoteFolder, SessionBlockingRequest } from '../src/types';
 
 let mainWindow: BrowserWindow | null = null;
+let mainWindowState: ReturnType<typeof manageWindowState> | null = null;
 // An isolated UI test must never alter the user's system integrations.
 const isolatedUiTest = process.env.CONTROL_UI_TEST_MODE === '1' && !!process.env.CONTROL_DATA_DIR;
-const spazioBridge = new SpazioBridge(() => mainWindow);
+const spazioBridge = new SpazioBridge(() => mainWindow, () => mainWindowState?.show(true));
 let tray: Tray | null = null;
 let isQuitting = false;
 let stopPurposeRequestWatcher: (() => void) | null = null;
@@ -57,13 +59,13 @@ let googleSync: GoogleSyncService;
 const autoExec = new AutoExecService({
   getWindow: () => mainWindow,
   getData: () => localStore.get(),
-  showWindow: () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (!mainWindow.isVisible()) mainWindow.show();
-      mainWindow.focus();
-    }
-  },
+  showWindow: () => mainWindowState?.show(),
 });
+
+function exitControl(): void {
+  mainWindowState?.save();
+  app.exit(0);
+}
 
 const devUrl = (() => {
   if (app.isPackaged || !process.env.VITE_DEV_SERVER_URL) return undefined;
@@ -145,10 +147,7 @@ function acknowledgePurposeSessionRequest(id: string): boolean {
 
 function notifyPurposeSessionIfPresent() {
   if (getPurposeSessionRequest() && mainWindow && !mainWindow.isDestroyed()) {
-    if (!mainWindow.isVisible()) {
-      mainWindow.show();
-    }
-    mainWindow.focus();
+    mainWindowState?.show();
     mainWindow.webContents.send('control:purposeSessionRequested');
   }
 }
@@ -311,11 +310,11 @@ function createMainWindow() {
   ];
   const preloadPath = preloadCandidates.find((p) => fs.existsSync(p)) || preloadCandidates[0];
 
+  const stateFile = dataPath('window-state.json');
+  const { bounds, maximized } = readWindowState(stateFile, screen);
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 820,
-    minHeight: 620,
+    ...bounds,
+    ...MAIN_WINDOW_MIN_SIZE,
     title: 'Control',
     icon: appIcon,
     ...(IS_MAC
@@ -336,6 +335,7 @@ function createMainWindow() {
       sandbox: true,
     },
   });
+  mainWindowState = manageWindowState(mainWindow, stateFile, maximized, screen);
 
   if (IS_WINDOWS) {
     mainWindow.setMenuBarVisibility(false);
@@ -364,10 +364,6 @@ function createMainWindow() {
     mainWindow.loadFile(indexPath);
   }
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
-  });
-
   mainWindow.on('close', (e) => {
     if (isQuitting) {
       return;
@@ -378,8 +374,7 @@ function createMainWindow() {
       // If a control session is actively running, show the confirmation modal without time restriction
       e.preventDefault();
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.show();
-        mainWindow.focus();
+          mainWindowState?.show();
         mainWindow.webContents.send('control:triggerLeaveModal');
       }
     } else {
@@ -393,6 +388,7 @@ function createMainWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    mainWindowState = null;
   });
 
   mainWindow.on('focus', () => {
@@ -405,8 +401,7 @@ function showIntroduction(): void {
     createMainWindow();
   }
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (!mainWindow.isVisible()) mainWindow.show();
-  mainWindow.focus();
+  mainWindowState?.show();
   const contents = mainWindow.webContents;
   const show = () => contents.send('control:viewIntroduction');
   if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
@@ -418,8 +413,7 @@ function showFeedback(): void {
     createMainWindow();
   }
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (!mainWindow.isVisible()) mainWindow.show();
-  mainWindow.focus();
+  mainWindowState?.show();
   const contents = mainWindow.webContents;
   const show = () => contents.send('control:openFeedback');
   if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
@@ -592,8 +586,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
           label: 'Open Control',
           click: () => {
             if (mainWindow) {
-              mainWindow.show();
-              mainWindow.focus();
+              mainWindowState?.show();
             } else {
               createMainWindow();
             }
@@ -611,7 +604,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
           label: 'Quit Control',
           click: async () => {
             await sessionBlocking.stopAll();
-            app.exit(0);
+            exitControl();
           },
         }
       );
@@ -653,8 +646,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
           label: 'Open Control',
           click: () => {
             if (mainWindow) {
-              mainWindow.show();
-              mainWindow.focus();
+              mainWindowState?.show();
             } else {
               createMainWindow();
             }
@@ -672,7 +664,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
           label: 'Quit Control',
           click: async () => {
             await sessionBlocking.stopAll();
-            app.exit(0);
+            exitControl();
           },
         },
       ]);
@@ -730,11 +722,7 @@ function createTray() {
 
     tray.on('click', () => {
       if (mainWindow) {
-        if (mainWindow.isVisible()) {
-          mainWindow.focus();
-        } else {
-          mainWindow.show();
-        }
+        mainWindowState?.show();
       } else {
         createMainWindow();
       }
@@ -1180,13 +1168,12 @@ function setupIpc() {
   validatedHandle('control:requestQuit', async () => {
     const isActive = currentTrayInfo && currentTrayInfo.isActive;
     if (isActive && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.show();
-      mainWindow.focus();
+      mainWindowState?.show();
       mainWindow.webContents.send('control:triggerLeaveModal');
     } else {
       isQuitting = true;
       await sessionBlocking.stopAll();
-      app.exit(0);
+      exitControl();
     }
     return { success: true } as const;
   });
@@ -1194,7 +1181,7 @@ function setupIpc() {
   validatedHandle('control:confirmQuit', async () => {
     isQuitting = true;
     await sessionBlocking.stopAll();
-    app.exit(0);
+    exitControl();
     return { success: true } as const;
   });
 }
@@ -1239,10 +1226,7 @@ function setupAutoUpdater() {
 // The single-instance lock lives in the fast bootstrap (`main.ts`), before this
 // heavy module is imported. Register for events it queued for us.
 onSecondInstance((argv) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (!mainWindow.isVisible()) mainWindow.show();
-    mainWindow.focus();
-  }
+  mainWindowState?.show();
   // Windows/Linux deliver control:// links as command-line arguments.
   const url = argv.find((arg) => /^control:\/\//i.test(arg));
   if (url) handleControlUrl(url);
@@ -1286,10 +1270,7 @@ function handleControlUrl(url: string): void {
     console.warn('Unable to write URL session request:', err);
     return;
   }
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (!mainWindow.isVisible()) mainWindow.show();
-    mainWindow.focus();
-  }
+  mainWindowState?.show();
   notifyPurposeSessionIfPresent();
 }
 
@@ -1399,7 +1380,7 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
     } else {
-      mainWindow?.show();
+      mainWindowState?.show();
     }
   });
 });
@@ -1428,8 +1409,7 @@ app.on('before-quit', (e) => {
   const isActive = currentTrayInfo && currentTrayInfo.isActive;
   if (isActive && mainWindow && !mainWindow.isDestroyed()) {
     e.preventDefault();
-    mainWindow.show();
-    mainWindow.focus();
+    mainWindowState?.show();
     mainWindow.webContents.send('control:triggerLeaveModal');
     return;
   }

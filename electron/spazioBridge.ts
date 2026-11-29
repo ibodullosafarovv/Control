@@ -61,7 +61,10 @@ export class SpazioBridge {
   private readonly clients = new Set<net.Socket>();
   private readonly pending = new Map<string, Pending>();
 
-  constructor(private readonly getWindow: () => BrowserWindow | null) {}
+  constructor(
+    private readonly getWindow: () => BrowserWindow | null,
+    private readonly showWindow: () => void,
+  ) {}
 
   ready(): boolean {
     const window = this.getWindow();
@@ -171,9 +174,7 @@ export class SpazioBridge {
       return;
     }
     if (request.action === 'open' || request.action === 'focus') {
-      if (window.isMinimized()) window.restore();
-      if (!window.isVisible()) window.show();
-      window.focus();
+      this.showWindow();
     }
     socket.setTimeout(0);
     const id = randomUUID();
