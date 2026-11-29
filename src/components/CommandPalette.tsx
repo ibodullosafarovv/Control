@@ -60,21 +60,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   // Build all searchable commands
   const allItems: PaletteItem[] = [
-    // 1. Navigation
-    {
-      id: 'nav-tasks',
-      category: 'Navigation',
-      title: 'Tasks',
-      icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
-      action: () => { onSelectTab('tasks'); onClose(); },
-      badge: shortcutLabel('1'),
-    },
+    // 1. Navigation (badges follow the header section order)
     {
       id: 'nav-timer',
       category: 'Navigation',
       title: 'Focus',
       icon: <Timer className="w-4 h-4 text-emerald-500" />,
       action: () => { onSelectTab('timer'); onClose(); },
+      badge: shortcutLabel('1'),
+    },
+    {
+      id: 'nav-tasks',
+      category: 'Navigation',
+      title: 'Tasks',
+      icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
+      action: () => { onSelectTab('tasks'); onClose(); },
       badge: shortcutLabel('2'),
     },
     {
@@ -86,11 +86,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       badge: shortcutLabel('3'),
     },
     {
-      id: 'nav-modes',
+      id: 'nav-notes',
       category: 'Navigation',
-      title: 'Modes',
-      icon: <Sliders className="w-4 h-4 text-pink-500" />,
-      action: () => { onSelectTab('modes'); onClose(); },
+      title: 'Notes',
+      icon: <StickyNote className="w-4 h-4 text-amber-500" />,
+      action: () => { onSelectTab('notes'); onClose(); },
       badge: shortcutLabel('4'),
     },
     {
@@ -107,15 +107,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Settings',
       icon: <Settings className="w-4 h-4 text-zinc-400" />,
       action: () => { onSelectTab('settings'); onClose(); },
-      badge: shortcutLabel('7'),
+      badge: shortcutLabel('6'),
     },
     {
-      id: 'nav-notes',
+      id: 'nav-modes',
       category: 'Navigation',
-      title: 'Notes',
-      icon: <StickyNote className="w-4 h-4 text-amber-500" />,
-      action: () => { onSelectTab('notes'); onClose(); },
-      badge: shortcutLabel('6'),
+      title: 'Modes',
+      icon: <Sliders className="w-4 h-4 text-pink-500" />,
+      action: () => { onSelectTab('modes'); onClose(); },
+      badge: 'Modes',
     },
 
     // 2. Study Modes Quick Launch

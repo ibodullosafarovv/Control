@@ -1401,7 +1401,7 @@ export const App: React.FC = () => {
     persistData({ ...imported, settings: { ...imported.settings, theme } });
   };
 
-  // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-7 for Tabs)
+  // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)
   useEffect(() => {
     if (showOnboarding) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1416,14 +1416,14 @@ export const App: React.FC = () => {
 
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
         const num = parseInt(e.key, 10);
+        // Keep the numbers in the same order as the header navigation.
         const tabMap: Record<number, NavTab> = {
-          1: 'tasks',
-          2: 'timer',
+          1: 'timer',
+          2: 'tasks',
           3: 'planner',
-          4: 'modes',
+          4: 'notes',
           5: 'history',
-          6: 'notes',
-          7: 'settings',
+          6: 'settings',
         };
         if (tabMap[num]) {
           e.preventDefault();
