@@ -1,0 +1,58 @@
+{
+  "modes": [
+    {
+      "id": "mode-default",
+      "name": "Deep Work",
+      "icon": "Shield",
+      "color": "#38bdf8",
+      "blocklist": [],
+      "blockedApps": [],
+      "allowlist": [],
+      "blockingStrategy": "none",
+      "isDefault": true,
+      "order": 0,
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "modeFolders": [],
+  "notes": [],
+  "noteFolders": [],
+  "sessions": [],
+  "tasks": [],
+  "activeSession": null,
+  "settings": {
+    "userName": "Alex",
+    "setupCompleted": true,
+    "theme": "dark",
+    "soundEnabled": false,
+    "soundVolume": 0.7,
+    "launchAtLogin": false,
+    "autoStartBreaks": true,
+    "autoStartWork": false,
+    "defaultModeId": "mode-default",
+    "blockingEnabled": false,
+    "blockingStrategy": "dynamic_hosts",
+    "dailyGoalMinutes": 120,
+    "googleCalendar": {
+      "connected": false,
+      "calendarId": "primary",
+      "autoColorEvents": true,
+      "defaultReminderMinutes": 10
+    },
+    "obsidian": {
+      "enabled": false,
+      "vaultPath": "",
+      "folderName": "Tasks",
+      "syncFormat": "both",
+      "autoSync": true,
+      "includeCompleted": true
+    },
+    "minimalModeOnControl": false,
+    "reducedMotion": false,
+    "dyslexicFont": false,
+    "feedbackTelemetryConsent": false,
+    "installationId": "",
+    "lastTelemetryDate": ""
+  },
+  "plans": {}
+}
