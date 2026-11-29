@@ -175,14 +175,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     insights.push({
       title: `Peak Control Hour — ${formatHour(bestHour)}`,
       body: `${formatHoursMins(bestHourMinutes)} of deep work accumulated in this hour across your history.`,
-      accent: 'text-sky-500',
+      accent: 'text-[var(--section-accent)]',
     });
   }
   if (bestWeekday !== null) {
     insights.push({
       title: `Strongest Day — ${WEEKDAYS[bestWeekday]}`,
       body: `${formatHoursMins(bestWeekdayMinutes)} of control logged on this weekday. Plan high-stakes work then.`,
-      accent: 'text-violet-500',
+      accent: 'text-[var(--section-accent)]',
     });
   }
   if (marathonSessions) {
@@ -218,8 +218,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </button>
           <div>
             <h1 
-              className="control-page-title"
-              style={{ color: currentTheme.textPrimary }}
+              className="control-page-title text-[var(--section-accent)]"
             >
               History & Stats
             </h1>
@@ -251,7 +250,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           if (next !== goalMinutes) onChangeDailyGoal(next);
         }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-20 px-2 py-1 ui-radius-control liquid-glass-input" style={{ color: currentTheme.textPrimary }} /> minutes
       </label>
-      <FocusHeatmap sessions={sessions} theme={theme} goalMinutes={goalMinutes} />
+      <FocusHeatmap sessions={sessions} goalMinutes={goalMinutes} />
       {/* 4 Top Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Today */}
@@ -262,7 +261,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           >
             Today's Control
           </span>
-          <div className="control-metric-value text-sky-500">
+          <div className="control-metric-value text-[var(--section-accent)]">
             {formatHoursMins(todayMinutes)}
           </div>
           <div
@@ -274,7 +273,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               className="h-full rounded-full"
               style={{
                 width: `${Math.min(100, Math.round((todayMinutes / goalMinutes) * 100))}%`,
-                backgroundColor: '#38bdf8',
+                backgroundColor: 'var(--section-accent)',
               }}
             />
           </div>
@@ -307,7 +306,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           >
             Total Deep Work
           </span>
-          <div className="control-metric-value text-violet-500">
+          <div className="control-metric-value text-[var(--section-accent)]">
             {formatHoursMins(totalMinutesAllTime)}
           </div>
           <span 
@@ -344,7 +343,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
-              <Calendar className="w-4 h-4 text-violet-500" />
+              <Calendar className="w-4 h-4 text-[var(--section-accent)]" />
               <span
                 className="font-bold text-sm"
                 style={{ color: currentTheme.textPrimary }}
@@ -366,7 +365,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
 
           <div className="flex items-end space-x-2">
-            <span className="control-metric-value text-violet-500">
+            <span className="control-metric-value text-[var(--section-accent)]">
               {formatHoursMins(digest.weekMinutes)}
             </span>
             <span
@@ -408,7 +407,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {insights.length > 0 && (
         <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="flex items-center space-x-2">
-            <Sparkles className="w-4 h-4 text-sky-500" />
+            <Sparkles className="w-4 h-4 text-[var(--section-accent)]" />
             <span 
               className="font-bold text-sm"
               style={{ color: currentTheme.textPrimary }}
@@ -438,7 +437,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {/* App Activity (automatic time tracking) */}
       <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
         <div className="flex items-center space-x-2">
-          <MonitorSmartphone className="w-4 h-4 text-sky-500" />
+          <MonitorSmartphone className="w-4 h-4 text-[var(--section-accent)]" />
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
             App Activity
           </span>
@@ -604,7 +603,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between transition-all"
               >
                 <div className="flex items-center space-x-3.5">
-                  <div className="p-2 ui-radius-control liquid-glass text-sky-500">
+                  <div className="p-2 ui-radius-control liquid-glass text-[var(--section-accent)]">
                     <DynamicIcon name={s.modeIcon || 'Target'} className="w-4 h-4" />
                   </div>
                   <div>

@@ -20,14 +20,11 @@
 .settings-switch:checked { background: var(--control-accent); }
 .settings-switch:checked::after { transform: translateX(17px); }
 .settings-switch:focus-visible { filter: brightness(.75); }
-.settings-theme-card { transition: border-color 150ms ease, box-shadow 150ms ease; }
-.settings-theme-card:hover { box-shadow: 0 3px 12px #0002; }
-.settings-theme-preview { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 8px; border: 1px solid; border-color: inherit; border-radius: 6px; background: #8882; }
 .settings-backup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .settings-backup-actions label { cursor: pointer; }
 .settings-backup-actions label:focus-within { text-decoration: underline; text-underline-offset: 3px; }
 .settings-panel .settings-backup-note { margin-top: 12px; font-size: 12px; }
 .settings-status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: currentColor; opacity: .4; }
 .settings-status-dot.is-connected { background: #22c55e; opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .settings-switch, .settings-switch::after, .settings-theme-card { transition: none; } }
-[data-reduced-motion="true"] .settings-switch, [data-reduced-motion="true"] .settings-switch::after, [data-reduced-motion="true"] .settings-theme-card { transition: none; }
+@media (prefers-reduced-motion: reduce) { .settings-switch, .settings-switch::after { transition: none; } }
+[data-reduced-motion="true"] .settings-switch, [data-reduced-motion="true"] .settings-switch::after { transition: none; }

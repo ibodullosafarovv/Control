@@ -1,6 +1,6 @@
 export type IpcActionResult = { success: true } | { success: false; error: string };
 
-export type ThemeId = 'light' | 'dark' | 'moder' | 'soft_paper' | 'lavender' | 'matcha' | 'sunset' | 'abyss' | 'paper' | 'serika' | 'carbon' | 'nord' | 'emerald' | 'dracula' | 'mocha';
+export type ThemeId = 'light' | 'dark';
 
 export type BlockingStrategy = 'dynamic_hosts' | 'selfcontrol' | 'none';
 /** Whether a mode denies selected items or permits only selected items. */

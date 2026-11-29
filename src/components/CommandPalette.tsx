@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Search, CheckSquare, Timer, Calendar, Sliders, BarChart3, Settings,
-  Moon, Sun, Play, Plus, Volume2, Sparkles, X, ArrowRight, StickyNote
+  Play, Plus, Volume2, Sparkles, X, ArrowRight, StickyNote
 } from 'lucide-react';
 import { StudyMode, TaskItem, ThemeId } from '../types';
-import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
+import { THEMES } from '../styles/themes';
 import { shortcutLabel } from '../services/platform';
 import { NavTab } from './Header';
 
@@ -15,7 +15,6 @@ interface CommandPaletteProps {
   modes: StudyMode[];
   tasks: TaskItem[];
   theme: ThemeId;
-  onChangeTheme: (themeId: ThemeId) => void;
   onStartSession: (mode: StudyMode, taskIds: string[]) => void;
   onAddTask: (title: string) => TaskItem;
   onStartTask: (task: TaskItem) => void;
@@ -23,7 +22,7 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  category: 'Modes' | 'Navigation' | 'Appearance' | 'Tasks' | 'Actions';
+  category: 'Modes' | 'Navigation' | 'Tasks' | 'Actions';
   title: string;
   subtitle?: string;
   icon: React.ReactNode;
@@ -38,7 +37,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   modes,
   tasks,
   theme,
-  onChangeTheme,
   onStartSession,
   onStartTask,
   onAddTask,
@@ -130,19 +128,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         onClose();
       },
       badge: 'Launch',
-    })),
-
-    // 3. Appearance
-    ...SELECTABLE_THEMES.map((t) => ({
-      id: `theme-${t.id}`,
-      category: 'Appearance' as const,
-      title: `Use ${t.name} Appearance`,
-      icon: t.isDark ? <Moon className="w-4 h-4 text-sky-400" /> : <Sun className="w-4 h-4 text-amber-500" />,
-      action: () => {
-        onChangeTheme(t.id);
-        onClose();
-      },
-      badge: theme === t.id ? 'Active' : 'Appearance',
     })),
 
     // 5. Existing Active Tasks

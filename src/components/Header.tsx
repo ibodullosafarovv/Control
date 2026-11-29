@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Settings, Search } from 'lucide-react';
+import { Settings, Search, Moon, Sun, MessageSquare } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
@@ -13,13 +13,18 @@ interface HeaderProps {
   onSelectTab: (tab: NavTab) => void;
   activeSession: ActiveSessionState | null;
   reducedMotion?: boolean;
-  onOpenPreferences: (section: 'settings' | 'appearance' | 'obsidian') => void;
+  onOpenPreferences: (section: 'settings') => void;
   onOpenCommandPalette: () => void;
+  isDark: boolean;
+  onToggleColorMode: () => void;
+  onOpenReport: () => void;
 }
 
 export function Header({
   activeTab, onSelectTab, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,
+  isDark, onToggleColorMode, onOpenReport,
 }: HeaderProps) {
+  const colorModeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
   const activePage = activeTab === 'launcher' ? 'tasks' : activeTab;
   const selectedPage = navigation.find(({ id }) => id === activePage)?.id ?? null;
   const sessionPaused = activeSession?.isPaused ?? null;
@@ -52,11 +57,19 @@ export function Header({
       />
 
       <div className="control-header-actions">
-        <button type="button" onClick={onOpenCommandPalette} aria-label="Search" title={`Search (${shortcutLabel('K')})`}>
-          <Search size={16} aria-hidden="true" />
+        <div className="control-header-action-group">
+          <button type="button" onClick={onOpenCommandPalette} aria-label="Search" title={`Search (${shortcutLabel('K')})`}>
+            <Search size={16} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => onOpenPreferences('settings')} aria-label="Open settings" title={`Settings (${shortcutLabel(',')})`}>
+            <Settings size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <button type="button" className="control-header-action-circle" onClick={onToggleColorMode} aria-label={colorModeLabel} title={colorModeLabel}>
+          {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
         </button>
-        <button type="button" onClick={() => onOpenPreferences('settings')} aria-label="Open settings" title={`Settings (${shortcutLabel(',')})`}>
-          <Settings size={16} aria-hidden="true" />
+        <button type="button" className="control-header-action-circle" onClick={onOpenReport} aria-label="Open report form" title="Report">
+          <MessageSquare size={16} aria-hidden="true" />
         </button>
       </div>
     </header>

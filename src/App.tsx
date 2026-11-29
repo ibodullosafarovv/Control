@@ -90,7 +90,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('timer');
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
-  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'appearance' | 'obsidian' | 'calendar' | null>(null);
+  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
     if (!preferencesSection) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreferencesSection(null); };
@@ -248,8 +248,9 @@ export const App: React.FC = () => {
     if (import.meta.env.MODE !== 'website-demo' || !isLoaded) return;
 
     const applyDemoTheme = () => {
-      const theme = document.documentElement.dataset.controlDemoTheme;
-      if (theme !== 'soft_paper' && theme !== 'mocha') return;
+      const demoTheme = document.documentElement.dataset.controlDemoTheme;
+      if (!demoTheme) return;
+      const theme = normalizeThemeId(demoTheme);
       updateAndPersistData((prev) => prev.settings.theme === theme
         ? prev
         : { ...prev, settings: { ...prev.settings, theme } });
@@ -1492,6 +1493,12 @@ export const App: React.FC = () => {
         reducedMotion={data.settings.reducedMotion}
         onOpenPreferences={setPreferencesSection}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        isDark={currentTheme.isDark}
+        onToggleColorMode={() => updateAndPersistData((current) => ({
+          ...current,
+          settings: { ...current.settings, theme: current.settings.theme === 'dark' ? 'light' : 'dark' },
+        }))}
+        onOpenReport={() => setFeedbackOpen(true)}
       />
 
       {/* Main Content Workspace */}
@@ -1688,7 +1695,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Tab 7: Settings & Appearance */}
+        {/* Settings */}
         {activeTab === 'settings' && (
           <SettingsView
             settings={data.settings}
@@ -1698,7 +1705,6 @@ export const App: React.FC = () => {
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onBackToTasks={() => setActiveTab('tasks')}
-            onOpenFeedback={() => setFeedbackOpen(true)}
             onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
           />
@@ -1716,7 +1722,7 @@ export const App: React.FC = () => {
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
                 onBackToTasks={() => setPreferencesSection(null)}
-                onOpenFeedback={() => setFeedbackOpen(true)} onEnableTelemetry={handleEnableTelemetry}
+                onEnableTelemetry={handleEnableTelemetry}
                 theme={theme} section={preferencesSection} />
             </Suspense>
           </div>
@@ -1750,7 +1756,6 @@ export const App: React.FC = () => {
         modes={data.modes}
         tasks={data.tasks}
         theme={theme}
-        onChangeTheme={(theme) => handleSaveSettings({ ...data.settings, theme })}
         onStartSession={handleStartSession}
         onStartTask={startTask}
         onAddTask={handleAddTask}
@@ -1766,7 +1771,7 @@ export const App: React.FC = () => {
         activeSessionName={activeSession?.modeName}
       />
 
-      {/* Feedback composer (menu bar Help → Send Feedback, or Settings) */}
+      {/* Feedback composer (toolbar or Help menu) */}
       <FeedbackComposer
         isOpen={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}

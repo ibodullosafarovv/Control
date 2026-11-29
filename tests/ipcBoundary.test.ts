@@ -123,18 +123,17 @@ describe('privileged payloads', () => {
   });
 
   it.each([
-    'light', 'dark', 'soft_paper', 'lavender', 'matcha', 'sunset', 'abyss', 'paper', 'carbon', 'nord', 'emerald', 'dracula', 'mocha',
-  ])('preserves the %s palette when decoding and saving a snapshot', (theme) => {
-    const saved = { ...INITIAL_APP_DATA, settings: { ...INITIAL_APP_DATA.settings, theme } };
+    ['light', 'light'], ['dark', 'dark'],
+    ['moder', 'light'], ['soft_paper', 'light'], ['lavender', 'light'], ['matcha', 'light'], ['paper', 'light'],
+    ['serika', 'dark'], ['sunset', 'dark'], ['abyss', 'dark'], ['carbon', 'dark'], ['nord', 'dark'],
+    ['emerald', 'dark'], ['dracula', 'dark'], ['mocha', 'dark'],
+  ])('loads the %s palette as %s and accepts the migrated snapshot', (legacyTheme, theme) => {
+    const saved = { ...INITIAL_APP_DATA, settings: { ...INITIAL_APP_DATA.settings, theme: legacyTheme } };
     const data = decodeStore(saved);
     expect(data?.settings.theme).toBe(theme);
     expect(data?.tasks).toEqual(saved.tasks);
     expect(contracts['control:saveData'].accepts([data])).toBe(true);
-  });
-
-  it.each([['moder', 'light'], ['serika', 'dark']])('loads the %s alias as %s', (alias, theme) => {
-    const saved = { ...INITIAL_APP_DATA, settings: { ...INITIAL_APP_DATA.settings, theme: alias } };
-    expect(decodeStore(saved)?.settings.theme).toBe(theme);
+    expect(contracts['control:saveData'].accepts([saved])).toBe(legacyTheme === theme);
   });
 
   it('validates a snapshot after legacy migrations and before accepting a save', () => {

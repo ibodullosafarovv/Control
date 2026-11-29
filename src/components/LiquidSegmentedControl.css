@@ -211,7 +211,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .control-header, .liquid-segmented { --liquid-toolbar-surface: var(--control-surface); }
-  .liquid-segmented__surface, .control-header-actions { backdrop-filter: none; }
+  .liquid-segmented__surface, .control-header-action-group, .control-header-actions .control-header-action-circle { backdrop-filter: none; }
 }
 
 @media (forced-colors: active) {

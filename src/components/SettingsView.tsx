@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
 import { 
-  Check, Moon, Sparkles, ArrowLeft, Download, Upload, Sun,
+  ArrowLeft, Download, Upload,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
-  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Palette, Plug, MessageSquare
+  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Plug, Accessibility
 } from 'lucide-react';
 import {
   UserSettings, ThemeId, StudyMode, ControlAppData, TaskItem, ObsidianConfig,
   GoogleCalendarConfig, GoogleCalendarOption, AutoExecuteConfig,
 } from '../types';
-import { SELECTABLE_THEMES, THEMES } from '../styles/themes';
+import { THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
@@ -23,10 +23,9 @@ interface SettingsViewProps {
   onExportBackup: () => void;
   onImportBackup: (data: ControlAppData) => void;
   onBackToTasks: () => void;
-  onOpenFeedback: () => void;
   onEnableTelemetry: (enabled: boolean) => void;
   theme: ThemeId;
-  section?: 'settings' | 'appearance' | 'obsidian' | 'calendar';
+  section?: 'settings' | 'obsidian' | 'calendar';
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -37,12 +36,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportBackup,
   onImportBackup,
   onBackToTasks,
-  onOpenFeedback,
   onEnableTelemetry,
   theme,
   section = 'settings',
 }) => {
-  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation'>(section === 'appearance' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'accessibility' | 'integrations' | 'automation'>(section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
@@ -360,76 +358,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="control-preferences-layout">
       {(
         <nav className="control-preferences-tabs" aria-label="Settings sections">
-          {([['general', 'General', SlidersHorizontal], ['appearance', 'Appearance', Palette], ['integrations', 'Integrations', Plug], ['automation', 'Automation', Zap]] as const).map(([id, label, Icon]) => (
+          {([['general', 'General', SlidersHorizontal], ['accessibility', 'Accessibility', Accessibility], ['integrations', 'Integrations', Plug], ['automation', 'Automation', Zap]] as const).map(([id, label, Icon]) => (
             <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{label}</button>
           ))}
         </nav>
       )}
       <div key={settingsTab} className="space-y-6 control-preferences-content settings-content">
         <header className="settings-section-heading">
-          <h2>{({ general: 'General', appearance: 'Appearance', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
-          <p>{({ general: 'Manage startup and keep your data safe.', appearance: 'Make Control feel comfortable and personal.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
+          <h2>{({ general: 'General', accessibility: 'Accessibility', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
+          <p>{({ general: 'Manage startup and keep your data safe.', accessibility: 'Adjust motion and typography.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
         </header>
         {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
           <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className={`settings-status-dot ${googleStatus.connected ? 'is-connected' : ''}`} />Google</button>
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><span className={`settings-status-dot ${obsidianConfig.enabled && obsidianConfig.vaultPath ? 'is-connected' : ''}`} />Obsidian</button>
         </nav>}
-        {settingsTab === 'appearance' && (
-          <section aria-labelledby="theme-picker-heading" className="@container p-6 ui-radius-panel liquid-glass border space-y-6">
-            <h2 id="theme-picker-heading" className="flex items-center gap-2 font-bold text-sm">
-              <Sparkles className="w-4 h-4 text-sky-500" aria-hidden="true" />
-              Themes
-            </h2>
-            {([false, true] as const).map((dark) => {
-              const label = dark ? 'Dark' : 'Light';
-              const Icon = dark ? Moon : Sun;
-              return (
-                <div key={label} className="space-y-2.5">
-                  <h3 className={`flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider ${dark ? 'text-sky-400' : 'text-amber-500'}`}>
-                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                    {label}
-                  </h3>
-                  <div className={`grid grid-cols-2 gap-3 @sm:grid-cols-3 ${dark ? '@lg:grid-cols-4' : '@2xl:grid-cols-5'}`}>
-                    {SELECTABLE_THEMES.filter((palette) => palette.isDark === dark).map((palette) => {
-                      const selected = theme === palette.id;
-                      const previewBorder = dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-                      return (
-                        <button
-                          key={palette.id}
-                          type="button"
-                          aria-pressed={selected}
-                          className="relative flex min-w-0 flex-col justify-between ui-radius-control border p-3.5 text-left cursor-pointer motion-safe:transition-transform settings-theme-card"
-                          style={{
-                            backgroundColor: dark ? palette.bgSecondary : palette.bgPrimary,
-                            borderColor: selected ? palette.accent : previewBorder,
-                          }}
-                          onClick={() => handleUpdate({ theme: palette.id })}
-                        >
-                          {selected && (
-                            <span aria-hidden="true" className={`absolute top-2 right-2 flex size-4 items-center justify-center rounded-full ${dark ? 'bg-sky-400 text-black' : 'bg-sky-500 text-white'}`}>
-                              <Check className="size-2.5" />
-                            </span>
-                          )}
-                          <div className={selected ? 'pr-3' : undefined}>
-                            <span className="block text-xs font-bold" style={{ color: palette.textPrimary }}>{palette.name}</span>
-                            <span aria-hidden="true" className="mt-0.5 block font-mono text-[10px] opacity-70" style={{ color: palette.textSecondary }}>{label}</span>
-                          </div>
-                          <div aria-hidden="true" className="settings-theme-preview" style={{ borderColor: previewBorder }}>
-                            <span className="h-2 w-3.5 rounded-full border" style={{ backgroundColor: palette.bgCard, borderColor: previewBorder }} />
-                            <span className="h-2 w-3.5 rounded-full" style={{ backgroundColor: palette.accent }} />
-                            <span className="h-2 w-3.5 rounded-full" style={{ backgroundColor: palette.success }} />
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        )}
-        {settingsTab === 'appearance' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
-          <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>Accessibility</span>
+        {settingsTab === 'accessibility' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="settings-rows">
             <div
               className="settings-row"
@@ -1216,13 +1159,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Feedback & privacy</h3>
-          <p>Send a report, or choose whether to share anonymous usage signals.</p>
-          <div className="settings-backup-actions">
-            <button type="button" className="task-primary-button" onClick={onOpenFeedback}>
-              <MessageSquare size={15} /> Send Feedback…
-            </button>
-          </div>
+          <h3>Privacy</h3>
           <label className="settings-row">
             <span>
               <strong>Anonymous usage telemetry</strong>
