@@ -218,7 +218,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </button>
           <div>
             <h1 
-              className="control-page-title text-[var(--section-accent)]"
+              className="control-page-title"
             >
               History & Stats
             </h1>
