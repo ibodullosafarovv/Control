@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { 
-  Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2, 
+  Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, Plus, Play, Trash2,
   CheckCircle2, Sparkles, X, Edit3,
   CalendarCheck, ListPlus, MoveRight,
   Layers, Target, FileText, Bell, RefreshCw
@@ -266,7 +266,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Free duration used when the task is scheduled with no mode.
   const [cycleModalDuration, setCycleModalDuration] = useState<number>(60);
 
-  const allDayRowRef = useRef<HTMLDivElement>(null);
   // Open near the current hour while keeping the full day scrollable.
   const gridScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -289,9 +288,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       e.preventDefault();
 
       const oldHeight = hourHeightRef.current;
-      const rowHeight = allDayRowRef.current?.offsetHeight ?? 0;
       const pointerY = e.clientY - el.getBoundingClientRect().top;
-      if (pointerY < rowHeight) return;
       const factor = Math.exp(-e.deltaY * 0.0015);
       const nextHeight = Math.max(
         HOUR_HEIGHT_MIN,
@@ -311,10 +308,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         setIsZooming(false);
       }, 200);
       // Absolute minute value currently sitting under the pointer.
-      const minutes = START_HOUR * 60 + ((el.scrollTop + pointerY - rowHeight) / oldHeight) * 60;
+      const minutes = START_HOUR * 60 + ((el.scrollTop + pointerY) / oldHeight) * 60;
       // Where that same minute lands after the resize — scroll so it stays put.
       const nextContentY = ((minutes - START_HOUR * 60) / 60) * nextHeight;
-      pendingScrollTopRef.current = nextContentY - pointerY + rowHeight;
+      pendingScrollTopRef.current = nextContentY - pointerY;
 
       hourHeightRef.current = nextHeight;
       setHourHeight(nextHeight);
@@ -1212,7 +1209,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // 23:59 block would otherwise cover the whole day and force everything
   // into one cascade cluster.
   const gridBlocks = useMemo(() => blocks.filter((b) => !b.allDay), [blocks]);
-  const allDayBlocks = useMemo(() => blocks.filter((b) => b.allDay), [blocks]);
+  const allDayGroups = calendarView === 'week'
+    ? weekDaysInfo.map(({ dateStr, dayName, dayNum }) => ({
+      date: dateStr,
+      label: `${dayName} ${dayNum}`,
+      items: (plans[dateStr]?.blocks ?? []).filter(block => block.allDay),
+    }))
+    : [{ date: selectedDate, label: null, items: blocks.filter(block => block.allDay) }];
+  const allDayCount = allDayGroups.reduce((count, { items }) => count + items.length, 0);
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   const visibleDates = new Set(calendarView === 'week' ? weekDaysInfo.map(day => day.dateStr) : [selectedDate]);
   const scheduledTasks = tasks.filter(task => task.scheduledDate && visibleDates.has(task.scheduledDate) &&
@@ -1554,66 +1558,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             backgroundColor: isDark ? 'rgba(6, 8, 14, 0.65)' : 'rgba(248, 250, 252, 0.65)',
           }}
         >
-          <div
-            ref={allDayRowRef}
-            className={`sticky top-0 z-40 flex shrink-0 border-b ${calendarView === 'week' ? 'min-w-[700px]' : ''}`}
-            style={{ backgroundColor: currentTheme.bgSecondary, borderColor: currentTheme.border }}
-          >
-            <span
-              className={`w-16 ${calendarView === 'day' ? 'sm:w-20' : ''} shrink-0 self-center pr-2 text-right text-[11px] font-semibold`}
-              style={{ color: currentTheme.textSecondary }}
-            >
-              All day
-            </span>
-            <div className={`grid min-w-0 flex-1 max-h-32 overflow-y-auto ${calendarView === 'week' ? 'grid-cols-7' : 'grid-cols-1'}`}>
-              {(calendarView === 'week'
-                ? weekDaysInfo.map(({ dateStr }) => ({ date: dateStr, items: (plans[dateStr]?.blocks || []).filter(block => block.allDay) }))
-                : [{ date: selectedDate, items: allDayBlocks }]
-              ).map(({ date, items }) => (
-                <div
-                  key={date}
-                  className="flex min-w-0 flex-wrap content-start items-start gap-1 border-l px-1.5 py-1"
-                  style={{
-                    borderColor: currentTheme.border,
-                    backgroundColor: items.length ? `color-mix(in srgb, ${currentTheme.accent} 8%, transparent)` : undefined,
-                  }}
-                >
-                  {items.map(block => {
-                    const blockColor = block.modeColor || modes.find(mode => mode.id === block.modeId)?.color || currentTheme.accent;
-                    const Icon = blockMirrorsTask(block) ? CheckCircle2 : CalendarIcon;
-                    return (
-                      <button
-                        key={block.id}
-                        type="button"
-                        title={stripDateSuffix(block.modeName)}
-                        onClick={event => handleEditBlock(block, event)}
-                        className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md border-l-2 px-2 py-1 text-left text-[11px] font-semibold hover:brightness-125 cursor-pointer"
-                        style={{
-                          borderColor: blockColor,
-                          backgroundColor: `color-mix(in srgb, ${blockColor} 15%, transparent)`,
-                          color: currentTheme.textPrimary,
-                        }}
-                      >
-                        <Icon aria-hidden="true" className="h-3 w-3 shrink-0" style={{ color: blockColor }} />
-                        <span className="truncate">{stripDateSuffix(block.modeName)}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    aria-label={calendarView === 'week' ? `Add all-day item for ${date}` : 'Add all-day item'}
-                    onClick={() => openRangeModal(date, 9 * 60, 10 * 60, true)}
-                    className="flex h-6 min-w-6 flex-1 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                    style={{ color: currentTheme.textSecondary }}
-                  >
-                    <Plus aria-hidden="true" className="h-3 w-3" />
-                    {calendarView === 'day' && 'Add all-day item'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
           {/* =========================================================================
               VIEW 1: DAY VIEW (Apple Calendar Hourly Timeline)
               ========================================================================= */}
@@ -2174,6 +2118,71 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
         </div>
       </div>
+
+      <details
+        key={`${calendarView}-${selectedDate}`}
+        className="group shrink-0 border-t"
+        style={{ borderColor: currentTheme.border, backgroundColor: currentTheme.bgSecondary }}
+      >
+        <summary
+          className="flex min-h-8 cursor-pointer list-none items-center justify-end gap-2 px-4 text-xs hover:bg-white/5 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden"
+          style={{ color: currentTheme.textSecondary }}
+        >
+          All day
+          {allDayCount > 0 && (
+            <span
+              className="rounded-full px-1.5 text-[11px] font-medium tabular-nums"
+              style={{ backgroundColor: `color-mix(in srgb, ${currentTheme.accent} 15%, transparent)`, color: currentTheme.textPrimary }}
+            >
+              {allDayCount}<span className="sr-only"> {allDayCount === 1 ? 'item' : 'items'}</span>
+            </span>
+          )}
+          <ChevronDown aria-hidden="true" className="h-3 w-3 group-open:rotate-180" />
+        </summary>
+        <div className={`grid max-h-32 gap-2 overflow-y-auto px-4 pb-2 ${calendarView === 'week' ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7' : 'grid-cols-1'}`}>
+          {allDayGroups.map(({ date, label, items }) => (
+            <div
+              key={date}
+              className="flex min-w-0 flex-wrap content-start items-center gap-1 rounded-md p-1"
+              style={{ backgroundColor: items.length ? `color-mix(in srgb, ${currentTheme.accent} 8%, transparent)` : undefined }}
+            >
+              {label && <span className="w-full px-1 text-[10px] font-medium" style={{ color: currentTheme.textSecondary }}>{label}</span>}
+              {items.map(block => {
+                const blockColor = block.modeColor || modes.find(mode => mode.id === block.modeId)?.color || currentTheme.accent;
+                const Icon = blockMirrorsTask(block) ? CheckCircle2 : CalendarIcon;
+                const title = stripDateSuffix(block.modeName);
+                return (
+                  <button
+                    key={block.id}
+                    type="button"
+                    title={title}
+                    onClick={event => handleEditBlock(block, event)}
+                    className="flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border-l-2 px-2 py-1 text-left text-[11px] font-semibold hover:brightness-125"
+                    style={{
+                      borderColor: blockColor,
+                      backgroundColor: `color-mix(in srgb, ${blockColor} 15%, transparent)`,
+                      color: currentTheme.textPrimary,
+                    }}
+                  >
+                    <Icon aria-hidden="true" className="h-3 w-3 shrink-0" style={{ color: blockColor }} />
+                    <span className="truncate">{title}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-label={label ? `Add all-day item for ${date}` : 'Add all-day item'}
+                onClick={() => openRangeModal(date, 9 * 60, 10 * 60, true)}
+                className="flex h-6 min-w-6 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10"
+                style={{ color: currentTheme.textSecondary }}
+              >
+                <Plus aria-hidden="true" className="h-3 w-3" />
+                {!label && 'Add all-day item'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </details>
 
       {/* =========================================================================
           APPLE EVENT INSPECTOR SHEET (ADD / EDIT CONTROL BLOCK MODAL)
