@@ -1,32 +1,10 @@
 @font-face {
-  font-family: "YS Text Web";
-  src: local("YSTextWeb-Regular");
-  font-weight: 100 900;
-}
-
-@font-face {
-  font-family: "YS Text Web";
-  src: local("YSTextWeb-RegularItalic");
-  font-style: italic;
-  font-weight: 100 900;
-}
-
-@font-face {
   font-family: "Clash Display";
   src: local("ClashDisplayVariable-Bold");
   font-weight: 200 700;
 }
 
-:root {
-  --font-sans: "YS Text Web", -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-:root:not([data-typography="dyslexic"]) :where(
-  h1,
-  .control-page-title,
-  .control-section-title,
-  .control-wordmark,
-  [data-section="planner"] aside h2
-) {
-  font-family: "Clash Display", var(--font-sans);
+:root:not([data-typography="dyslexic"]) {
+  --font-sans: "Clash Display", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-sans);
 }
