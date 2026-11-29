@@ -1866,8 +1866,6 @@ export const App: React.FC = () => {
             sessions={data.sessions}
             plans={data.plans}
             tasks={data.tasks}
-            onOpenTask={(task) => { setTaskNavigation({ taskId: task.id }); setActiveTab('tasks'); }}
-            onStartTask={startTask}
             onSavePlan={handleSavePlan}
             onOpenCalendarSettings={() => setPreferencesSection('calendar')}
             onStartBlockInTimer={(block) => {

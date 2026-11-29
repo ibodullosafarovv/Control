@@ -56,8 +56,6 @@ interface PlannerViewProps {
   sessions?: ControlSession[];
   plans: Record<string, DayPlan>;
   tasks?: TaskItem[];
-  onOpenTask?: (task: TaskItem) => void;
-  onStartTask?: (task: TaskItem) => void;
   onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
   onOpenCalendarSettings: () => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
@@ -89,8 +87,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   sessions,
   plans,
   tasks = [],
-  onOpenTask,
-  onStartTask,
   onSavePlan,
   onOpenCalendarSettings,
   onStartBlockInTimer,
@@ -1216,15 +1212,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       .map(block => ({ block, dayLabel: `${dayName} ${dayNum}` })))
     : blocks.filter(block => block.allDay).map(block => ({ block }));
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
-  const visibleDates = new Set(calendarView === 'week' ? weekDaysInfo.map(day => day.dateStr) : [selectedDate]);
-  const scheduledTasks = tasks.filter(task => task.scheduledDate && visibleDates.has(task.scheduledDate) &&
-    !plans[task.scheduledDate]?.blocks.some(block => {
-      const linked = block.taskId === task.id || (task.source === 'calendar' && block.id === task.sourceId);
-      const time = block.allDay ? undefined : block.startTime;
-      return linked && time === task.scheduledTime;
-    }))
-    .sort((a, b) => (a.scheduledDate ?? '').localeCompare(b.scheduledDate ?? '') ||
-      (a.scheduledTime ?? '').localeCompare(b.scheduledTime ?? ''));
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
       {/* Sync Feedback Toast */}
@@ -1246,23 +1233,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {scheduledTasks.length > 0 && (
-        <section aria-label="Scheduled tasks" className="max-h-36 overflow-y-auto border-b px-4 py-2" style={{ borderColor: currentTheme.border }}>
-          <h2 className="text-xs font-semibold">Scheduled tasks</h2>
-          {scheduledTasks.map(task => (
-            <div key={task.id} className="flex items-center gap-2 py-0.5 text-xs">
-              <button type="button" className={`control-quiet-button ${task.completed ? 'line-through' : ''}`}
-                onClick={() => onOpenTask?.(task)}>{task.title || 'Untitled task'}</button>
-              <span style={{ color: currentTheme.textSecondary }}>
-                {calendarView === 'week' && `${task.scheduledDate} · `}
-                {task.scheduledTime ? formatTime12h(task.scheduledTime) : 'Date only'}
-              </span>
-              {!task.completed && onStartTask && <button type="button" className="control-quiet-button"
-                onClick={() => onStartTask(task)} aria-label={`Start focus for ${task.title}`}><Play size={12} /></button>}
-            </div>
-          ))}
-        </section>
-      )}
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
           className="absolute left-0 top-0 bottom-0 w-3 z-30"
