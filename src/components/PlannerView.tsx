@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { 
-  Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, Plus, Play, Trash2,
+  Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2,
   CheckCircle2, Sparkles, X, Edit3,
   CalendarCheck, ListPlus, MoveRight,
   Layers, Target, FileText, Bell, RefreshCw
@@ -9,6 +9,7 @@ import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, Schedule
 import { THEMES } from '../styles/themes';
 import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { PlannerExecutionStatus } from './PlannerExecutionStatus';
+import { PlannerAllDay } from './PlannerAllDay';
 import { DynamicIcon } from './DynamicIcon';
 import { stripDateSuffix } from '../services/taskTitles';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
@@ -1205,18 +1206,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   }, [sessions, hourHeight, modes, currentTheme.accent]);
 
   // Side-by-side cascade lanes for overlapping grid events (day view).
-  // All-day events render in their own strip (never in the grid): a 00:00–
+  // All-day events stay outside the timed grid: a 00:00–
   // 23:59 block would otherwise cover the whole day and force everything
   // into one cascade cluster.
   const gridBlocks = useMemo(() => blocks.filter((b) => !b.allDay), [blocks]);
-  const allDayGroups = calendarView === 'week'
-    ? weekDaysInfo.map(({ dateStr, dayName, dayNum }) => ({
-      date: dateStr,
-      label: `${dayName} ${dayNum}`,
-      items: (plans[dateStr]?.blocks ?? []).filter(block => block.allDay),
-    }))
-    : [{ date: selectedDate, label: null, items: blocks.filter(block => block.allDay) }];
-  const allDayCount = allDayGroups.reduce((count, { items }) => count + items.length, 0);
+  const allDayItems = calendarView === 'week'
+    ? weekDaysInfo.flatMap(({ dateStr, dayName, dayNum }) => (plans[dateStr]?.blocks ?? [])
+      .filter(block => block.allDay)
+      .map(block => ({ block, dayLabel: `${dayName} ${dayNum}` })))
+    : blocks.filter(block => block.allDay).map(block => ({ block }));
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   const visibleDates = new Set(calendarView === 'week' ? weekDaysInfo.map(day => day.dateStr) : [selectedDate]);
   const scheduledTasks = tasks.filter(task => task.scheduledDate && visibleDates.has(task.scheduledDate) &&
@@ -1326,7 +1324,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
         {calendarView === 'week' && (
               <div
-                className="absolute bottom-3 left-0 right-0 z-30 flex pointer-events-none"
+                className="absolute bottom-9 left-0 right-0 z-30 flex pointer-events-none"
               >
                 {/* Gutter spacer */}
                 <div className="w-16 shrink-0" />
@@ -2117,72 +2115,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           )}
 
         </div>
+        <PlannerAllDay
+          key={`${calendarView}-${selectedDate}`}
+          items={allDayItems}
+          modes={modes}
+          theme={currentTheme}
+          onAdd={() => openRangeModal(selectedDate, 9 * 60, 10 * 60, true)}
+          onEdit={handleEditBlock}
+        />
       </div>
-
-      <details
-        key={`${calendarView}-${selectedDate}`}
-        className="group shrink-0 border-t"
-        style={{ borderColor: currentTheme.border, backgroundColor: currentTheme.bgSecondary }}
-      >
-        <summary
-          className="flex min-h-8 cursor-pointer list-none items-center justify-end gap-2 px-4 text-xs hover:bg-white/5 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden"
-          style={{ color: currentTheme.textSecondary }}
-        >
-          All day
-          {allDayCount > 0 && (
-            <span
-              className="rounded-full px-1.5 text-[11px] font-medium tabular-nums"
-              style={{ backgroundColor: `color-mix(in srgb, ${currentTheme.accent} 15%, transparent)`, color: currentTheme.textPrimary }}
-            >
-              {allDayCount}<span className="sr-only"> {allDayCount === 1 ? 'item' : 'items'}</span>
-            </span>
-          )}
-          <ChevronDown aria-hidden="true" className="h-3 w-3 group-open:rotate-180" />
-        </summary>
-        <div className={`grid max-h-32 gap-2 overflow-y-auto px-4 pb-2 ${calendarView === 'week' ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7' : 'grid-cols-1'}`}>
-          {allDayGroups.map(({ date, label, items }) => (
-            <div
-              key={date}
-              className="flex min-w-0 flex-wrap content-start items-center gap-1 rounded-md p-1"
-              style={{ backgroundColor: items.length ? `color-mix(in srgb, ${currentTheme.accent} 8%, transparent)` : undefined }}
-            >
-              {label && <span className="w-full px-1 text-[10px] font-medium" style={{ color: currentTheme.textSecondary }}>{label}</span>}
-              {items.map(block => {
-                const blockColor = block.modeColor || modes.find(mode => mode.id === block.modeId)?.color || currentTheme.accent;
-                const Icon = blockMirrorsTask(block) ? CheckCircle2 : CalendarIcon;
-                const title = stripDateSuffix(block.modeName);
-                return (
-                  <button
-                    key={block.id}
-                    type="button"
-                    title={title}
-                    onClick={event => handleEditBlock(block, event)}
-                    className="flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border-l-2 px-2 py-1 text-left text-[11px] font-semibold hover:brightness-125"
-                    style={{
-                      borderColor: blockColor,
-                      backgroundColor: `color-mix(in srgb, ${blockColor} 15%, transparent)`,
-                      color: currentTheme.textPrimary,
-                    }}
-                  >
-                    <Icon aria-hidden="true" className="h-3 w-3 shrink-0" style={{ color: blockColor }} />
-                    <span className="truncate">{title}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                aria-label={label ? `Add all-day item for ${date}` : 'Add all-day item'}
-                onClick={() => openRangeModal(date, 9 * 60, 10 * 60, true)}
-                className="flex h-6 min-w-6 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                <Plus aria-hidden="true" className="h-3 w-3" />
-                {!label && 'Add all-day item'}
-              </button>
-            </div>
-          ))}
-        </div>
-      </details>
 
       {/* =========================================================================
           APPLE EVENT INSPECTOR SHEET (ADD / EDIT CONTROL BLOCK MODAL)
