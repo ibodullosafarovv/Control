@@ -1834,12 +1834,13 @@ export const App: React.FC = () => {
               blocking={focusBlocking}
               blockingAvailable={data.settings.blockingEnabled && focusMode.blockingStrategy !== 'none'}
               mode={focusMode}
+              tasks={data.tasks}
               theme={theme}
               onSaveMode={handleSaveDefaultMode}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
-              onStart={(minutes) => void handleStartSession(focusMode, [], {
+              onStart={(minutes, taskId) => void handleStartSession(focusMode, taskId ? [taskId] : [], {
                 workMins: minutes, cycles: 1, blockingOverride: focusBlocking, silent: true,
               })}
               onOpenModes={() => setActiveTab('modes')}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Play, Shield, ShieldOff, Sliders } from 'lucide-react';
-import type { StudyMode, ThemeId } from '../types';
+import { ChevronDown, Play, Shield, ShieldOff, Sliders } from 'lucide-react';
+import type { StudyMode, TaskItem, ThemeId } from '../types';
+import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { ModeEditor } from './ModeEditor';
 
@@ -9,21 +10,25 @@ interface FocusLauncherProps {
   blocking: boolean;
   blockingAvailable: boolean;
   mode: StudyMode;
+  tasks: TaskItem[];
   theme: ThemeId;
   onSaveMode: (mode: StudyMode) => void;
   starting: boolean;
   onMinutes: (minutes: number) => void;
   onBlocking: (blocking: boolean) => void;
-  onStart: (minutes: number) => void;
+  onStart: (minutes: number, taskId: string | null) => void;
   onOpenModes: () => void;
 }
 
 export function FocusLauncher({
-  minutes, blocking, blockingAvailable, mode, theme, onSaveMode, starting,
+  minutes, blocking, blockingAvailable, mode, tasks, theme, onSaveMode, starting,
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
+  const [taskId, setTaskId] = useState('');
+  const openTasks = tasks.filter((task) => !task.completed);
+  const selectedTaskId = openTasks.find((task) => task.id === taskId)?.id ?? '';
   const durationText = durationDraft ?? String(minutes).padStart(2, '0');
   const enteredMinutes = Number(durationText);
   const validDuration = enteredMinutes >= 1 && enteredMinutes <= 1440;
@@ -78,7 +83,19 @@ export function FocusLauncher({
               <span aria-hidden="true">:00</span>
             </div>
             <div className="focus-launcher-actions">
-              <button type="button" className="task-primary-button" onClick={() => onStart(commitDuration())} disabled={starting}>
+              {openTasks.length > 0 && (
+                <div className="focus-task-picker">
+                  <select aria-label="Focus task" value={selectedTaskId} disabled={starting}
+                    onChange={(event) => setTaskId(event.target.value)}>
+                    <option value="">{selectedTaskId ? 'No task' : 'Choose a task'}</option>
+                    {openTasks.map((task) => (
+                      <option key={task.id} value={task.id}>{stripDateSuffix(task.title) || 'Untitled task'}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </div>
+              )}
+              <button type="button" className="task-primary-button" onClick={() => onStart(commitDuration(), selectedTaskId || null)} disabled={starting}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? 'Starting…' : 'Start Focus'}
               </button>

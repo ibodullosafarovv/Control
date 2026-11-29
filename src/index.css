@@ -1099,11 +1099,47 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   column-gap: var(--control-space-3);
+  row-gap: var(--control-space-2);
 }
 
 .focus-launcher-actions > .task-primary-button { grid-column: 2; }
 .focus-shield-toggle { grid-column: 3; justify-self: start; width: 40px; padding: 0; }
 .focus-shield-toggle[aria-pressed="true"] { color: var(--control-accent); }
+
+.focus-task-picker {
+  position: relative;
+  grid-column: 1 / -1;
+  justify-self: center;
+  max-width: min(100%, 20rem);
+  color: var(--control-secondary);
+}
+
+.focus-task-picker select {
+  appearance: none;
+  display: block;
+  field-sizing: content;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 26px 4px 10px;
+  border-radius: var(--control-radius-control);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.focus-task-picker select:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--control-secondary) 10%, transparent);
+}
+
+.focus-task-picker svg {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 
 .focus-options {
   display: flex;
