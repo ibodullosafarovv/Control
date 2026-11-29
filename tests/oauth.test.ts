@@ -55,6 +55,40 @@ describe('OAuthFlow', () => {
     expect(await result).toMatchObject({ tokens: { accountId: '1234567', scope: GOOGLE_SCOPES } });
   });
 
+  it.each([true, false])('only signs in to Control with verified Google UserInfo (verified=%s)', async (verified) => {
+    const callback = inMemoryCallback();
+    const openUrl = vi.fn<(url: string) => void>();
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        access_token: 'access',
+        id_token: `header.${b64url({ sub: 'other', email: 'other@example.com' })}.sig`,
+      }))
+      .mockResolvedValueOnce(Response.json({
+        sub: '1234567', email: 'tester@example.com', email_verified: verified, picture: 'unused',
+      }));
+    const flow = new OAuthFlow({
+      getClientConfig: () => ({ clientId: 'x.apps.googleusercontent.com' }),
+      identityOnly: true,
+      openUrl,
+      fetchFn,
+      ...callback.options,
+    });
+
+    const result = flow.authorize();
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledOnce());
+    const url = new URL(openUrl.mock.calls[0][0]);
+    expect(url.searchParams.get('scope')).toBe('openid email');
+    expect(url.searchParams.get('access_type')).toBe('online');
+    callback.respond({ state: url.searchParams.get('state')!, code: 'test' });
+    if (verified) {
+      await expect(result).resolves.toMatchObject({ tokens: { accountId: '1234567' }, email: 'tester@example.com' });
+    } else {
+      await expect(result).rejects.toMatchObject({ code: 'auth_failed' });
+    }
+    expect(fetchFn).toHaveBeenLastCalledWith('https://openidconnect.googleapis.com/v1/userinfo',
+      expect.objectContaining({ headers: { Authorization: 'Bearer access' } }));
+  });
+
   it('rejects a second authorize while one is in progress', async () => {
     const callback = inMemoryCallback();
     const flow = new OAuthFlow({

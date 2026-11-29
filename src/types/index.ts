@@ -437,6 +437,19 @@ export interface DayPlan {
   updatedAt: string;
 }
 
+export interface ControlAccount {
+  provider: 'google';
+  subject: string;
+  email: string;
+}
+
+export interface ControlAccountStatus {
+  configured: boolean;
+  signingIn: boolean;
+  account: ControlAccount | null;
+  error?: string;
+}
+
 export interface GoogleCalendarConfig {
   connected: boolean;
   calendarId: string;
@@ -1086,6 +1099,12 @@ declare global {
       onAutoExecEnd: (
         callback: (req: AutoExecEndRequest) => Promise<AutoExecEndResult>
       ) => () => void;
+      account?: {
+        getStatus: () => Promise<ControlAccountStatus>;
+        signIn: () => Promise<ControlAccountStatus>;
+        cancelSignIn: () => Promise<boolean>;
+        signOut: () => Promise<ControlAccountStatus>;
+      };
       googleCalendar?: {
         getStatus: () => Promise<GoogleSyncStatus>;
         getClientState: () => Promise<{ configured: boolean; source?: string; hasSecret?: boolean }>;

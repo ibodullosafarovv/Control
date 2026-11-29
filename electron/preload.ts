@@ -290,6 +290,12 @@ contextBridge.exposeInMainWorld('controlAPI', {
       ipcRenderer.removeListener('control:autoExec:end', handler);
     };
   },
+  account: {
+    getStatus: () => invoke('control:account:getStatus'),
+    signIn: () => invoke('control:account:signIn'),
+    cancelSignIn: () => invoke('control:account:cancelSignIn'),
+    signOut: () => invoke('control:account:signOut'),
+  },
   // ── Google Calendar two-way sync (tokens never reach the renderer) ───────
   googleCalendar: {
     getStatus: (): Promise<GoogleSyncStatus> => invoke('control:google:getStatus'),

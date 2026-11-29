@@ -10,7 +10,7 @@
 
 A personal study and deep-work app for macOS and Windows. Tasks, timed sessions, website and app blocking, day planning, and progress live in one local workspace.
 
-No account, no AI features, no cloud dependency.
+Sign-in is optional. Control's core tools work offline.
 
 ## Features
 
@@ -67,6 +67,7 @@ The first-run introduction previews blocking and the focus timer. Choose **Later
 - macOS: app data is stored at `~/.control-app/data.json`.
 - Windows: app data is stored at `%APPDATA%\Control\data.json`.
 - Set `CONTROL_DATA_DIR` to use a different directory.
+- **Settings → Account** offers Google sign-in using the same [desktop OAuth client configuration](docs/google-calendar-setup.md#google-cloud-console-setup) as the Google integration. Sign-in requests only your Google identity and verified email. Control remembers the account on this device and clears it when you sign out. Signing in does not sync your Control workspace.
 - Google Calendar and Google Tasks sync are optional. OAuth credentials and tokens stay on this device.
 - Website and app blocking changes system-level configuration while active.
 - Back up the `data.json` file before reinstalling or troubleshooting. External files such as your Obsidian vault are not included in that backup.

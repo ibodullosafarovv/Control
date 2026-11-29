@@ -16,6 +16,7 @@ import { calendarManager } from './calendar';
 import { obsidianManager } from './obsidian';
 import { plannerMarkdown } from './plannerMarkdown';
 import { GoogleSyncService } from './google/service';
+import { cancelAccountSignIn, registerAccountIpc } from './account';
 import { AutoExecService } from './autoexec';
 import { activityTracker } from './activity';
 import { feedbackService } from './feedback';
@@ -791,6 +792,7 @@ function setupLaunchAtLogin(enabled: boolean) {
 
 // Register IPC Handlers
 function setupIpc() {
+  registerAccountIpc();
   // Google Calendar sync (status, OAuth, sync-now, renderer apply round-trip)
   googleSync.registerIpc();
   // Feedback and opt-in telemetry (no credentials are exposed to the renderer)
@@ -1405,6 +1407,7 @@ app.whenReady().then(() => {
 app.on('before-quit', (e) => {
   if (isQuitting) {
     spazioBridge.stop();
+    cancelAccountSignIn();
     try { googleSync?.stop(); } catch { /* ignore */ }
     try { autoExec.stop(); } catch { /* ignore */ }
     try { activityTracker.stop(); } catch { /* ignore */ }

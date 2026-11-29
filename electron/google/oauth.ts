@@ -1,7 +1,7 @@
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import * as crypto from 'crypto';
-import { id } from '../validation';
+import { bool, id, shape, stringOf } from '../validation';
 import { AuthTokens, GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, GOOGLE_SIGN_IN_UNAVAILABLE, OAuthClientConfig } from './credentials';
 
 /**
@@ -18,6 +18,8 @@ import { AuthTokens, GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, GOOGLE_SIGN_IN_UNAVAILAB
 
 export interface OAuthFlowOptions {
   getClientConfig(): OAuthClientConfig | null;
+  /** Control account sign-in requests identity without access to Google services. */
+  identityOnly?: boolean;
   /** Opens the authorization URL in the system browser. */
   openUrl(url: string): Promise<void> | void;
   fetchFn?: typeof fetch;
@@ -61,6 +63,12 @@ export interface OAuthFlowResult {
   /** Email claim from the id_token/userinfo, when available. */
   email?: string;
 }
+
+const verifiedUserInfo = shape({
+  sub: stringOf(255, /^[!-~]+$/),
+  email: stringOf(320, /^[^\s\x00-\x1f\x7f@]+@[^\s\x00-\x1f\x7f@]+$/),
+  email_verified: bool,
+}, true);
 
 function base64Url(buf: Buffer | string): string {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -214,11 +222,12 @@ export class OAuthFlow {
       authUrl.searchParams.set('client_id', client.clientId);
       authUrl.searchParams.set('redirect_uri', redirectUri);
       authUrl.searchParams.set('response_type', 'code');
-      const requestedScopes = includeTasks ? `${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}` : GOOGLE_SCOPES;
+      const identityOnly = this.opts.identityOnly === true;
+      const requestedScopes = identityOnly ? 'openid email' :
+        includeTasks ? `${GOOGLE_SCOPES} ${GOOGLE_TASKS_SCOPE}` : GOOGLE_SCOPES;
       authUrl.searchParams.set('scope', requestedScopes);
-      authUrl.searchParams.set('access_type', 'offline');
-      // Guarantees a refresh_token on first authorization.
-      authUrl.searchParams.set('prompt', 'select_account consent');
+      authUrl.searchParams.set('access_type', identityOnly ? 'online' : 'offline');
+      authUrl.searchParams.set('prompt', identityOnly ? 'select_account' : 'select_account consent');
       authUrl.searchParams.set('state', state);
       authUrl.searchParams.set('code_challenge', codeChallenge);
       authUrl.searchParams.set('code_challenge_method', 'S256');
@@ -281,6 +290,15 @@ export class OAuthFlow {
         obtainedAt: new Date(nowMs).toISOString(),
       };
 
+      if (identityOnly) {
+        const info = await this.fetchUserInfo(tokens.accessToken, fetchFn, signal);
+        if (!verifiedUserInfo(info) || !info.email_verified) {
+          throw new OAuthError('auth_failed', 'Google did not return a verified email. Choose another account and try again.');
+        }
+        tokens.accountId = info.sub;
+        return { tokens, email: info.email };
+      }
+
       // Claims arrive directly from Google's token/UserInfo endpoints over TLS.
       const claims = typeof json.id_token === 'string' ? accountFromIdToken(json.id_token) : {};
       const info = claims.sub && claims.email ? claims :
@@ -297,6 +315,7 @@ export class OAuthFlow {
   private async fetchUserInfo(accessToken: string, fetchFn: typeof fetch, signal: AbortSignal): Promise<{ sub?: string; email?: string }> {
     const res = await fetchFn('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
     });
     return res.ok ? await res.json() : {};

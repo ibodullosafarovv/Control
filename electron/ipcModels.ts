@@ -4,6 +4,19 @@ import { apps, bool, calendarId, date, dictionary, domains, endTime, id, integer
 
 export const restrictionMode = literal('blocklist', 'allowlist');
 
+export const controlAccount = shape<T.ControlAccount>({
+  provider: literal('google'),
+  subject: stringOf(255, /^[!-~]+$/),
+  email: line,
+});
+
+export const controlAccountStatus = shape<T.ControlAccountStatus>({
+  configured: bool,
+  signingIn: bool,
+  account: nullable(controlAccount),
+  error: optional(line),
+});
+
 export const blockingStrategy = literal('dynamic_hosts', 'selfcontrol', 'none');
 const installationIdValue = stringOf(36, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 /** Settings store the empty string until a random ID is generated. */

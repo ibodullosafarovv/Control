@@ -3,7 +3,7 @@ import './SettingsView.css';
 import { 
   Check, Moon, Sparkles, ArrowLeft, Download, Upload, Sun,
   FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
-  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Palette, Plug, MessageSquare
+  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Palette, Plug, MessageSquare, UserRound
 } from 'lucide-react';
 import {
   UserSettings, ThemeId, StudyMode, ControlAppData, TaskItem, ObsidianConfig,
@@ -14,6 +14,7 @@ import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
+import { AccountSettings } from './AccountSettings';
 
 interface SettingsViewProps {
   settings: UserSettings;
@@ -42,7 +43,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   section = 'settings',
 }) => {
-  const [settingsTab, setSettingsTab] = useState<'general' | 'appearance' | 'integrations' | 'automation'>(section === 'appearance' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'account' | 'appearance' | 'integrations' | 'automation'>(section === 'appearance' ? 'appearance' : section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
@@ -360,16 +361,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="control-preferences-layout">
       {(
         <nav className="control-preferences-tabs" aria-label="Settings sections">
-          {([['general', 'General', SlidersHorizontal], ['appearance', 'Appearance', Palette], ['integrations', 'Integrations', Plug], ['automation', 'Automation', Zap]] as const).map(([id, label, Icon]) => (
+          {([['general', 'General', SlidersHorizontal], ['account', 'Account', UserRound], ['appearance', 'Appearance', Palette], ['integrations', 'Integrations', Plug], ['automation', 'Automation', Zap]] as const).map(([id, label, Icon]) => (
             <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{label}</button>
           ))}
         </nav>
       )}
       <div key={settingsTab} className="space-y-6 control-preferences-content settings-content">
         <header className="settings-section-heading">
-          <h2>{({ general: 'General', appearance: 'Appearance', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
-          <p>{({ general: 'Manage startup and keep your data safe.', appearance: 'Make Control feel comfortable and personal.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
+          <h2>{({ general: 'General', account: 'Account', appearance: 'Appearance', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
+          {settingsTab !== 'account' && <p>{({ general: 'Manage startup and keep your data safe.', appearance: 'Make Control feel comfortable and personal.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>}
         </header>
+        {settingsTab === 'account' && (
+          <AccountSettings onOpenGoogleSettings={() => {
+            setIntegrationTab('calendar');
+            setSettingsTab('integrations');
+          }} />
+        )}
         {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
           <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className={`settings-status-dot ${googleStatus.connected ? 'is-connected' : ''}`} />Google</button>
           <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><span className={`settings-status-dot ${obsidianConfig.enabled && obsidianConfig.vaultPath ? 'is-connected' : ''}`} />Obsidian</button>

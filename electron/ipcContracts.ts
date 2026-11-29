@@ -42,6 +42,7 @@ const googleFailure = (lastError: string): GoogleSyncStatus => ({
   available: false, configured: false, connected: false, needsReauth: false, phase: 'error', syncing: false,
   pendingOps: 0, conflictCount: 0, importedCount: 0, pushedCount: 0, insecureStorage: false, lastError,
 });
+const accountFailure = (error: string) => ({ configured: false, signingIn: false, account: null, error });
 const spazioTasksChange = shape({ tasks: list(m.taskItem) });
 const spazioSessionChange = shape({ activeSession: m.activeSessionState });
 const spazioDataChange = (value: unknown): value is SpazioDataChange =>
@@ -121,6 +122,10 @@ export const contracts = {
   'control:autoExec:notifyStatus': endpoint([], shape({ supported: bool }), () => ({ supported: false })),
   'control:autoExec:startResult': flag(m.autoExecStartResult, id),
   'control:autoExec:endResult': flag(m.autoExecEndResult, id),
+  'control:account:getStatus': endpoint([], m.controlAccountStatus, accountFailure),
+  'control:account:signIn': endpoint([], m.controlAccountStatus, accountFailure),
+  'control:account:cancelSignIn': flag(),
+  'control:account:signOut': endpoint([], m.controlAccountStatus, accountFailure),
   'control:google:getStatus': endpoint([], m.googleSyncStatus, googleFailure),
   'control:google:getClientState': endpoint([], clientState, () => ({ configured: false })),
   'control:google:setClientId': op(stringOf(256, /^[\w.-]+\.apps\.googleusercontent\.com$/), optional(line)),
