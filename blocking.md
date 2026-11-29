@@ -175,18 +175,15 @@ described as a complete internet firewall.
 
 ### macOS privilege paths
 
-The macOS hosts file is `/etc/hosts`. Control chooses one of three write paths:
+The macOS hosts file is `/etc/hosts`. Control chooses one of two write paths:
 
 1. If the current process already has write access, it writes directly and
    flushes `dscacheutil`/`mDNSResponder` caches.
 2. If the optional helper is installed and usable, it streams the complete
    proposed file to `sudo -n /usr/local/libexec/control-hosts-helper apply`
    (or `clear`) without prompting.
-3. Otherwise it creates a mode-`0600`, exclusive temporary file and runs one
-   AppleScript `do shell script … with administrator privileges` operation.
-   That one operation copies to `/etc/hosts.control.tmp`, applies root:wheel
-   ownership and mode `0644`, atomically renames it to `/etc/hosts`, and flushes
-   the caches.
+
+If neither path is available, Control reports that website blocking needs setup.
 
 The one-time helper is a root-owned script at
 `/usr/local/libexec/control-hosts-helper` plus a narrowly scoped sudoers file
@@ -199,11 +196,9 @@ It also flushes caches. Installation validates its sudoers temp file with
 `visudo -cf`; removal deletes both helper and sudoers files through a separate
 privileged prompt.
 
-The setup offer is automatic at most once per installation, only for packaged
-macOS runs with completed setup, global blocking enabled, and at least one
-configured rule. Its answer is stored separately from user data in
-`blocking-helper-prompt.json`, so a renderer data save cannot accidentally
-re-offer it. Manual Shield controls can install/remove it later.
+The first macOS welcome screen offers helper setup with one administrator
+prompt. An existing authorized helper is reused. Users who skip or cancel can
+return through **Help → View Introduction** or use the Shield controls later.
 
 ### Windows privilege path
 
@@ -376,9 +371,8 @@ exception: its block cannot be removed early.
 
 1. Inspect Shield status. A hosts rule can be active but `verified: false`
    while DNS/browser caching catches up.
-2. On macOS, install/check the one-time helper or approve the single password
-   prompt when a real hosts change is needed. On Windows, approve UAC for each
-   changed hosts state.
+2. On macOS, check that the one-time helper is installed and authorized. On
+   Windows, approve UAC for each changed hosts state.
 3. Check that the desired domain is the actual hostname used by the service;
    add alternate domains not covered by `www`/`m`/`mobile` expansion.
 4. Restart the browser when it has cached DNS or an existing connection.

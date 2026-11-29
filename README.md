@@ -16,7 +16,7 @@ Control's core tools work offline.
 
 - **Tasks** — a reorderable queue, optionally tied to a study mode and a review schedule.
 - **Timer** — configurable work, break, and cycle counts with audio cues and a menu-bar / system-tray countdown.
-- **Shield** — blocks websites and selected apps during sessions. Uses the system hosts file (macOS can install an optional passwordless helper; Windows asks for administrator approval once per change).
+- **Shield** — blocks websites and selected apps during sessions. On macOS, approve website blocking once on first launch. Windows asks for administrator approval once per hosts change.
 - **Planner** — a day/week calendar for tasks, events, and reminders, with Google Calendar sync and `.ics` export.
 - **Modes** — reusable presets for durations, cycles, colors, and blocklists.
 - **Obsidian** — templates, generated day notes, and synced Markdown tasks. See [docs/creating-templates.md](docs/creating-templates.md).
@@ -29,7 +29,7 @@ Control's core tools work offline.
 
 - Apple Silicon Mac
 - macOS 13 or later
-- Administrator approval for website blocking (onboarding offers an optional passwordless helper)
+- One-time macOS administrator approval for website blocking during first-launch setup
 
 ### Windows
 
@@ -54,7 +54,7 @@ For release preparation, signing, notarization, and update verification, see [ma
 
 ## Getting started
 
-The first-run introduction previews blocking and the focus timer. Choose **Later** to skip blocking setup, then **Open Control** to go straight to Focus. You can replay it from **Help → View Introduction**.
+On macOS, choose **Set up website blocking** on the first screen and approve the macOS prompt once. You can also choose **Continue without website blocking**. Choose **Open Control** to go to Focus. Replay the introduction from **Help → View Introduction**.
 
 1. Add a few concrete tasks in **Tasks**.
 2. Create or adjust a preset in **Modes**.

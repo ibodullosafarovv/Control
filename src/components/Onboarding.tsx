@@ -52,11 +52,12 @@ function TimerPreview({ accent, reducedMotion }: { accent: string; reducedMotion
 interface OnboardingProps {
   theme: ThemeId;
   reducedMotion: boolean;
+  firstLaunch: boolean;
   onComplete: (blockingSelected: boolean) => void;
   onDismiss?: () => void;
 }
 
-export function Onboarding({ theme, reducedMotion, onComplete, onDismiss }: OnboardingProps) {
+export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDismiss }: OnboardingProps) {
   const colors = THEMES[theme];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -65,6 +66,7 @@ export function Onboarding({ theme, reducedMotion, onComplete, onDismiss }: Onbo
   const [settingUp, setSettingUp] = useState(false);
   const [setupError, setSetupError] = useState('');
   const { id, title } = STEPS[step];
+  const setupFromWelcome = IS_MAC && firstLaunch;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -90,18 +92,16 @@ export function Onboarding({ theme, reducedMotion, onComplete, onDismiss }: Onbo
 
     setSettingUp(true);
     setSetupError('');
+    setStep(1);
     try {
-      const status = await blockerClient.getHelperStatus();
-      if (!status.ready) {
-        const result = await blockerClient.installHelper();
-        if (!result.success) {
-          setSetupError('Setup wasn’t completed. Try again or choose Later.');
-          return;
-        }
+      const result = await blockerClient.installHelper();
+      if (!result.success) {
+        setSetupError('Website blocking setup wasn’t completed. You can try again or continue without it.');
+        return;
       }
       goToReady(true);
     } catch {
-      setSetupError('Setup wasn’t completed. Try again or choose Later.');
+      setSetupError('Website blocking setup wasn’t completed. You can try again or continue without it.');
     } finally {
       setSettingUp(false);
     }
@@ -163,17 +163,27 @@ export function Onboarding({ theme, reducedMotion, onComplete, onDismiss }: Onbo
 
         <div className="onboarding-copy" key={`copy-${id}`}>
           <h1 id="onboarding-title" ref={titleRef} tabIndex={-1}>{title}</h1>
-          {id === 'welcome' && <p>Less distraction. More intention.</p>}
-          {id === 'blocking' && <p className="sr-only">Preview of website and app blocking during a focus session.</p>}
+          {id === 'welcome' && <p>{setupFromWelcome
+            ? 'Website blocking needs one-time administrator approval from macOS.'
+            : 'Less distraction. More intention.'}</p>}
+          {id === 'blocking' && IS_MAC && !setupError && <p>Approve the macOS prompt once to enable website blocking.</p>}
           {id === 'ready' && <p className="sr-only">Preview of the focus timer counting down from 25 minutes.</p>}
           {id === 'blocking' && setupError && <p role="status">{setupError}</p>}
         </div>
 
         <div className="onboarding-actions" aria-busy={settingUp}>
           {id === 'welcome' && (
-            <button type="button" className="onboarding-primary" onClick={() => setStep(1)}>
-              Get started <ArrowRight size={16} aria-hidden="true" />
-            </button>
+            <>
+              <button type="button" className="onboarding-primary"
+                onClick={() => setupFromWelcome ? void setUpBlocking() : setStep(1)}>
+                {setupFromWelcome ? 'Set up website blocking' : 'Get started'} <ArrowRight size={16} aria-hidden="true" />
+              </button>
+              {setupFromWelcome && (
+                <button type="button" className="onboarding-later" onClick={() => goToReady(false)}>
+                  Continue without website blocking
+                </button>
+              )}
+            </>
           )}
           {id === 'blocking' && (
             <>
@@ -181,7 +191,7 @@ export function Onboarding({ theme, reducedMotion, onComplete, onDismiss }: Onbo
                 {settingUp ? 'Setting up…' : 'Set up blocking'} <ArrowRight size={16} aria-hidden="true" />
               </button>
               <button type="button" className="onboarding-later" disabled={settingUp} onClick={() => goToReady(false)}>
-                Later
+                {IS_MAC ? 'Continue without website blocking' : 'Later'}
               </button>
             </>
           )}

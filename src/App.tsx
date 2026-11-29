@@ -1727,6 +1727,7 @@ export const App: React.FC = () => {
         <Onboarding
           theme={theme}
           reducedMotion={!!data.settings.reducedMotion}
+          firstLaunch={needsOnboarding}
           onDismiss={needsOnboarding ? undefined : () => setIsIntroductionOpen(false)}
           onComplete={(blockingSelected) => {
             updateAndPersistData((current) => {

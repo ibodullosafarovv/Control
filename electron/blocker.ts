@@ -161,21 +161,8 @@ const GENERIC_EXECUTABLES = new Set([
 ]);
 
 // ── Pure, unit-tested helpers ──────────────────────────────────────────────
-// Privilege policy (verified against Apple behavior on macOS Sonoma+):
-// - Every privileged hosts change goes through ONE privileged invocation,
-//   i.e. at most one system password dialog per start/stop.
-// - Re-applying identical content is a no-op (no dialog at all). This is what
-//   stops the double prompt when the app and the timer view both request
-//   blocking at session start, and it self-heals (adopts state, no prompt)
-//   when a managed section survived a crash/restart.
-// - Once the optional one-time helper is installed, no password dialog is ever
-//   shown for hosts changes. The helper is a root-owned script with a narrow
-//   sudoers rule; it is installed with a single explicit admin prompt.
-// - Touch ID is NOT available in this dialog class: Apple removed Touch ID
-//   from AppleScript `with administrator privileges` prompts starting with
-//   macOS Sonoma. Only Terminal `sudo` (via /etc/pam.d/sudo_local) still
-//   offers Touch ID, and a GUI app has no TTY to use it — so there is no
-//   app-side switch that could enable it here. Single password prompt max.
+// macOS hosts changes use the one-time helper in non-interactive mode.
+// Administrator prompts are reserved for explicit helper setup or removal.
 
 export const HOSTS_HELPER_PATH = '/usr/local/libexec/control-hosts-helper';
 export const HOSTS_SUDOERS_PATH = '/etc/sudoers.d/control-hosts';
@@ -222,18 +209,6 @@ trap - EXIT
 /** Shell-escape one argument for /bin/sh double-quote context. */
 export function shellQuote(s: string): string {
   return `"${s.replace(/(["$`\\])/g, '\\$1')}"`;
-}
-
-/** One AppleScript dialog that atomically replaces the hosts file. */
-export function privilegedCopyCommand(tempPath: string, destPath: string): string {
-  if (!/^\/[a-zA-Z0-9_./-]+$/.test(tempPath) || destPath !== '/etc/hosts') throw new Error('Invalid hosts staging path.');
-  const staged = `${destPath}.control.tmp`;
-  return (
-    `osascript -e 'do shell script "cp ${tempPath} ${staged} ` +
-    `&& chown root:wheel ${staged} && chmod 644 ${staged} ` +
-    `&& mv -f ${staged} ${destPath} ` +
-    `&& dscacheutil -flushcache && killall -HUP mDNSResponder" with administrator privileges'`
-  );
 }
 
 /** One AppleScript dialog that installs the helper + narrow sudoers rule. */
@@ -576,7 +551,12 @@ export class DistractionBlocker {
       return false;
     }
     try {
-      await execFileAsync('/usr/bin/sudo', ['-n', '-l', HOSTS_HELPER_PATH], { timeout: 5000 });
+      // The sudoers rule matches the helper together with its mode argument.
+      const listArgs = ['-k', '-n', '-l', HOSTS_HELPER_PATH];
+      await Promise.all([
+        execFileAsync('/usr/bin/sudo', [...listArgs, 'apply'], { timeout: 5000 }),
+        execFileAsync('/usr/bin/sudo', [...listArgs, 'clear'], { timeout: 5000 }),
+      ]);
       this.helperReady = true;
     } catch {
       this.helperReady = false;
@@ -599,6 +579,7 @@ export class DistractionBlocker {
       return { success: false, error: 'The privilege helper is only used on macOS.' };
     }
     try {
+      if (await this.refreshHelperStatus(true)) return { success: true };
       const username = os.userInfo().username;
       await runPrivilegedShell(helperInstallCommand(username));
       const ready = await this.refreshHelperStatus(true);
@@ -619,6 +600,9 @@ export class DistractionBlocker {
       return { success: false, error: 'The privilege helper is only used on macOS.' };
     }
     try {
+      if (hasManagedSection(readHostsFile())) {
+        return { success: false, error: 'Stop website blocking before removing its helper.' };
+      }
       await runPrivilegedShell(helperRemoveCommand());
       await this.refreshHelperStatus(true);
       return { success: true };
@@ -833,20 +817,9 @@ export class DistractionBlocker {
       return;
     }
 
-    const tempPath = path.join(
-      os.tmpdir(),
-      `control-hosts-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    );
-    try {
-      fs.writeFileSync(tempPath, content, { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
-      await runPrivilegedShell(privilegedCopyCommand(tempPath, HOSTS_FILE));
-    } finally {
-      try {
-        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-      } catch {
-        /* temp cleanup is best-effort */
-      }
-    }
+    throw new Error(IS_MAC
+      ? 'Website blocking needs one-time setup. Open Help → View Introduction → Set up blocking.'
+      : 'Control does not have permission to update the hosts file.');
   }
 
   async startSelfControl(domains: string[], minutes: number): Promise<ApplyResult> {

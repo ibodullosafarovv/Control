@@ -167,7 +167,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
       const res = await blockerClient.removeHelper();
       setTestResult(
         res.success
-          ? 'Privilege helper removed. Control will ask for admin approval on the next hosts change.'
+          ? 'Privilege helper removed. Set it up again to use website blocking.'
           : `Helper removal failed: ${res.error || 'Unknown error'}`
       );
       setHelperStatus(await blockerClient.getHelperStatus());
@@ -349,7 +349,7 @@ export const BlockerControl: React.FC<BlockerControlProps> = ({
               </span>
             </div>
             <p className="text-xs mt-0.5 max-w-xl" style={{ color: currentTheme.textSecondary }}>
-              Approve once to stop repeated macOS password prompts during sessions.
+              Approve once to enable website blocking during sessions.
             </p>
           </div>
         </div>

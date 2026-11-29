@@ -14,7 +14,6 @@ import {
   normalizeBlockDomain,
   normalizeDomainList,
   parseManagedDomains,
-  privilegedCopyCommand,
   runPrivilegedShell,
   stripManagedSection,
 } from '../electron/blocker';
@@ -112,19 +111,6 @@ describe('hasManagedSection (stop is a no-op when clean)', () => {
   it('detects presence and absence', () => {
     expect(hasManagedSection(BASE_HOSTS)).toBe(false);
     expect(hasManagedSection(buildHostsContent(BASE_HOSTS, ['a.com']))).toBe(true);
-  });
-});
-
-describe('privilegedCopyCommand (one dialog by construction)', () => {
-  it('is a single osascript invocation covering atomic replace, flush and reload', () => {
-    const cmd = privilegedCopyCommand('/tmp/hosts_control_1', '/etc/hosts');
-    expect(cmd.match(/osascript/g)?.length).toBe(1);
-    expect(cmd.match(/with administrator privileges/g)?.length).toBe(1);
-    expect(cmd).toContain('cp /tmp/hosts_control_1 /etc/hosts.control.tmp');
-    expect(cmd).toContain('chown root:wheel /etc/hosts.control.tmp');
-    expect(cmd).toContain('mv -f /etc/hosts.control.tmp /etc/hosts');
-    expect(cmd).toContain('dscacheutil -flushcache');
-    expect(cmd).toContain('killall -HUP mDNSResponder');
   });
 });
 
