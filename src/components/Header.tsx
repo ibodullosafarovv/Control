@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
-import { CheckSquare, Timer, Calendar, Settings, Search, StickyNote, BarChart3 } from 'lucide-react';
+import { Settings, Search } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
-export type NavTab = 'tasks' | 'launcher' | 'timer' | 'modes' | 'planner' | 'blocker' | 'history' | 'settings' | 'notes';
+import { navigation, type NavTab } from './navigation';
+
+export type { NavTab } from './navigation';
 
 interface HeaderProps {
   activeTab: NavTab;
@@ -14,14 +16,6 @@ interface HeaderProps {
   onOpenPreferences: (section: 'settings' | 'appearance' | 'obsidian') => void;
   onOpenCommandPalette: () => void;
 }
-
-const navigation = [
-  { id: 'timer', label: 'Focus', icon: Timer },
-  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-  { id: 'planner', label: 'Planner', icon: Calendar },
-  { id: 'notes', label: 'Notes', icon: StickyNote },
-  { id: 'history', label: 'Stats', icon: BarChart3 },
-] as const;
 
 export function Header({
   activeTab, onSelectTab, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,

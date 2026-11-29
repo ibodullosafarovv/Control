@@ -45,6 +45,7 @@ import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { INSTALLATION_ID_PATTERN } from './services/feedbackComposer';
 import { useModalFocus } from './hooks/useModalFocus';
+import { useSectionSwipe } from './hooks/useSectionSwipe';
 
 // Secondary workspaces are intentionally loaded on demand. The timer and task
 // launcher remain immediately available, while planner/analytics integrations
@@ -1666,6 +1667,9 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showOnboarding]);
 
+  const handleSectionSwipe = useSectionSwipe(activeTab, setActiveTab,
+    !showOnboarding && !preferencesSection && !isCommandPaletteOpen && !feedbackOpen && !isLeaveModalOpen);
+
   if (!isLoaded) return <WorkspaceLoading />;
 
   const focusMode = resolveMode(data);
@@ -1719,7 +1723,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
+      <main onWheel={handleSectionSwipe} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
