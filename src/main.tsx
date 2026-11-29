@@ -4,6 +4,7 @@ import App from './App';
 import { QuickCapture } from './components/QuickCapture';
 import './index.css';
 import './styles/atmosphere.css';
+import './styles/typography.css';
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 

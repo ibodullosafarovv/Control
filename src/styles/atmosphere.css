@@ -40,7 +40,6 @@
 }
 
 .control-page-title, .control-section-title {
-  font-family: ui-serif, Georgia, serif;
   letter-spacing: -.035em;
 }
 .control-page-title { font-size: clamp(2rem, 3.4vw, 2.65rem); }
@@ -106,7 +105,6 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 18px 40px rgb(0 0 0 / 18%);
 }
 [data-section="planner"] aside h2 {
-  font-family: ui-serif, Georgia, serif;
   font-size: 1rem;
   letter-spacing: -.02em;
 }
