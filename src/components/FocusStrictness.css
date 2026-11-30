@@ -20,6 +20,17 @@
 .focus-strictness-segmented .liquid-segmented__option {
   border-radius: calc(var(--control-radius-control) - 3px);
 }
+.focus-strictness-segmented .liquid-segmented__blob {
+  scale: 1;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: scale 160ms ease, outline-color 160ms ease;
+}
+.focus-strictness-segmented[data-dragging] .liquid-segmented__blob {
+  scale: 1.06 1.12;
+  outline-color: color-mix(in srgb, var(--liquid-accent) 75%, transparent);
+}
+.focus-strictness-segmented[data-motion-reduced] .liquid-segmented__blob { transition: none; }
 .focus-strictness-segmented .liquid-segmented__option {
   min-height: 36px;
   padding-inline: 4px;
