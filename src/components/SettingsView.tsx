@@ -1,6 +1,7 @@
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
+import './SettingsPalette.css';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 import googleCalendarLogo from '../assets/integrations/googlecalendar.svg';
 import googleTasksLogo from '../assets/integrations/googletasks.svg';
@@ -336,10 +337,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onChange={setSettingsTab}
         reducedMotion={settings.reducedMotion}
         segments={([
-          ['general', 'General', SlidersHorizontal, 'var(--control-tasks-accent)'],
-          ['accessibility', 'Accessibility', Accessibility, 'var(--control-history-accent)'],
-          ['integrations', 'Integrations', Plug, 'var(--control-planner-accent)'],
-          ['automation', 'Automation', Zap, 'var(--control-notes-accent)'],
+          ['general', 'General', SlidersHorizontal, 'var(--settings-blue)'],
+          ['accessibility', 'Accessibility', Accessibility, 'var(--settings-violet)'],
+          ['integrations', 'Integrations', Plug, 'var(--settings-green)'],
+          ['automation', 'Automation', Zap, 'var(--settings-amber)'],
         ] as const).map(([value, label, Icon, color]) => ({ value, label, color, icon: <Icon size={16} /> }))}
       />
       <div key={settingsTab} data-settings-section={settingsTab} className="space-y-6 control-preferences-content settings-content">

@@ -7,10 +7,12 @@ import { THEMES } from '../styles/themes';
 import { useModalFocus } from '../hooks/useModalFocus';
 import {
   encodeFileAsBase64, FEEDBACK_TYPES, formatBytes, INSTALLATION_ID_PATTERN,
-  isFeedbackType, MAX_DESCRIPTION_LENGTH, MAX_SUBJECT_LENGTH, validateComposer,
+  MAX_DESCRIPTION_LENGTH, MAX_SUBJECT_LENGTH, validateComposer,
 } from '../services/feedbackComposer';
 import type { ComposerErrors, ComposerScreenshot } from '../services/feedbackComposer';
 import './FeedbackComposer.css';
+import './SettingsPalette.css';
+import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
 interface SelectedScreenshot extends ComposerScreenshot {
   base64: string;
@@ -160,8 +162,6 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
 
   if (!isOpen) return null;
 
-  const typeIndex = Math.max(0, FEEDBACK_TYPES.indexOf(isFeedbackType(type) ? type : 'bug'));
-
   return (
     <div
       className="feedback-backdrop"
@@ -205,23 +205,22 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
           <div className="feedback-body">
             <fieldset className="feedback-fieldset">
               <legend>What is this?</legend>
-              <div className="feedback-segmented" role="group" aria-label="Feedback type">
-                <span className="feedback-segmented-indicator" style={{ transform: `translateX(${typeIndex * 100}%)` }} />
-                {FEEDBACK_TYPES.map((item) => {
+              <LiquidSegmentedControl
+                className="feedback-segmented"
+                aria-label="Feedback type"
+                value={type}
+                onChange={setType}
+                reducedMotion={document.documentElement.dataset.reducedMotion === 'true'}
+                segments={FEEDBACK_TYPES.map(item => {
                   const Icon = TYPE_ICONS[item];
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-pressed={type === item}
-                      onClick={() => setType(item)}
-                    >
-                      <Icon size={14} />
-                      {item === 'bug' ? 'Bug' : item === 'feature' ? 'Feature' : 'General'}
-                    </button>
-                  );
+                  return {
+                    value: item,
+                    label: item === 'bug' ? 'Bug' : item === 'feature' ? 'Feature' : 'General',
+                    color: item === 'bug' ? 'var(--settings-coral)' : item === 'feature' ? 'var(--settings-amber)' : 'var(--settings-blue)',
+                    icon: <Icon size={14} />,
+                  };
                 })}
-              </div>
+              />
               {errors.type && <p className="feedback-error" role="alert">{errors.type}</p>}
             </fieldset>
 

@@ -58,9 +58,9 @@
 }
 
 /* Each settings section has an accent that follows the current theme. */
-.settings-content[data-settings-section="general"] { --settings-accent: var(--control-tasks-accent); }
-.settings-content[data-settings-section="accessibility"] { --settings-accent: var(--control-history-accent); }
-.settings-content[data-settings-section="integrations"] { --settings-accent: var(--control-planner-accent); }
-.settings-content[data-settings-section="automation"] { --settings-accent: var(--control-notes-accent); }
+.settings-content[data-settings-section="general"] { --settings-accent: var(--settings-blue); }
+.settings-content[data-settings-section="accessibility"] { --settings-accent: var(--settings-violet); }
+.settings-content[data-settings-section="integrations"] { --settings-accent: var(--settings-green); }
+.settings-content[data-settings-section="automation"] { --settings-accent: var(--settings-amber); }
 .settings-content .settings-switch:checked { background: var(--settings-accent); border-color: var(--settings-accent); }
 .settings-content .settings-switch:focus-visible { outline-color: var(--settings-accent); }
