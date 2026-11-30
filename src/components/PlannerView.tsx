@@ -2496,7 +2496,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </label>
                   <ModeViewToggle view={blockModeView} onChange={setBlockModeView} theme={theme} />
                 </div>
-                <div className={blockModeView === 'grid' ? 'grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1' : 'space-y-1.5 max-h-36 overflow-y-auto pr-1'}>
+                <div className={blockModeView === 'grid' ? 'grid grid-cols-2 gap-2 max-h-[clamp(9rem,30vh,18rem)] overflow-y-auto pr-1' : 'space-y-1.5 max-h-[clamp(9rem,30vh,18rem)] overflow-y-auto pr-1'}>
                   <button
                     type="button"
                     onClick={() => setBlockModeId('')}
