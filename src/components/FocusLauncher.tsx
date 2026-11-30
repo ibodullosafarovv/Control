@@ -1,10 +1,18 @@
 import { useState } from 'react';
-import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole } from 'lucide-react';
+import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck, ShieldAlert } from 'lucide-react';
 import './FocusStrictness.css';
 import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { ModeEditor } from './ModeEditor';
+import { LiquidSegmentedControl } from './LiquidSegmentedControl';
+
+const strictnessLevels = [
+  { value: 'open', label: 'Open', color: '#3a9d80', icon: <LockOpen size={15} /> },
+  { value: 'guarded', label: 'Guarded', color: '#4a92de', icon: <ShieldCheck size={15} /> },
+  { value: 'strict', label: 'Strict', color: '#d99238', icon: <ShieldAlert size={15} /> },
+  { value: 'locked', label: 'Locked', color: '#d56573', icon: <LockKeyhole size={15} /> },
+] as const;
 
 interface FocusLauncherProps {
   minutes: number;
@@ -26,7 +34,7 @@ export function FocusLauncher({
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
-  const [strictness, setStrictness] = useState<FocusStrictness>('open');
+  const [strictness, setStrictness] = useState<FocusStrictness>('guarded');
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [taskId, setTaskId] = useState('');
   const openTasks = tasks.filter((task) => !task.completed);
@@ -118,16 +126,10 @@ export function FocusLauncher({
               <div className="focus-blocking-mode">Choose how much flexibility you want</div>
             </div>
           </header>
-          <fieldset className="focus-strictness-choices" disabled={starting} aria-describedby="focus-strictness-description">
-            <legend className="focus-strictness-legend">Session strictness</legend>
-            {(['open', 'guarded', 'strict', 'locked'] as const).map((level) => (
-              <label key={level} className="focus-strictness-choice">
-                <input type="radio" name="focus-strictness" value={level} checked={strictness === level}
-                  onChange={() => setStrictness(level)} />
-                <span>{level[0].toUpperCase() + level.slice(1)}</span>
-              </label>
-            ))}
-          </fieldset>
+          <div className="focus-strictness-control" inert={starting} aria-disabled={starting || undefined}>
+            <LiquidSegmentedControl segments={strictnessLevels} value={strictness} onChange={setStrictness}
+              aria-label="Session strictness" className="focus-strictness-segmented" />
+          </div>
           <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
             {strictness === 'locked' ? 'Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.' :
               strictness === 'strict' ? 'Blocking is required; skipping and ending early are disabled.' :

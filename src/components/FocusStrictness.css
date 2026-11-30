@@ -10,45 +10,29 @@
   line-height: var(--control-leading-label);
 }
 
-.focus-strictness-choices {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--control-border);
+.focus-strictness-control[aria-disabled="true"] { opacity: .6; }
+.focus-strictness-segmented { display: grid; width: 100%; }
+.focus-strictness-segmented .liquid-segmented__surface {
   border-radius: var(--control-radius-control);
   background: color-mix(in srgb, var(--control-secondary) 5%, var(--control-surface));
 }
-
-.focus-strictness-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.focus-strictness-choice { position: relative; min-width: 0; cursor: pointer; }
-.focus-strictness-choice input { position: absolute; opacity: 0; }
-.focus-strictness-choice span {
-  display: block;
-  padding: 8px 3px;
+.focus-strictness-segmented .liquid-segmented__blob,
+.focus-strictness-segmented .liquid-segmented__option {
   border-radius: calc(var(--control-radius-control) - 3px);
-  color: var(--control-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
-.focus-strictness-choice:hover span { color: inherit; }
-.focus-strictness-choice input:checked + span {
-  background: var(--control-surface);
-  color: var(--control-accent);
-  box-shadow: 0 1px 5px color-mix(in srgb, #000 14%, transparent);
+.focus-strictness-segmented .liquid-segmented__option {
+  min-height: 36px;
+  padding-inline: 4px;
+  gap: 6px;
 }
-.focus-strictness-choice input:focus-visible + span { outline: 2px solid var(--control-accent); outline-offset: 2px; }
-.focus-strictness-choices:disabled { opacity: .6; }
-.focus-strictness-choices:disabled .focus-strictness-choice { cursor: default; }
+.focus-strictness-segmented .liquid-segmented__icon { color: var(--liquid-tint); }
+@media (max-width: 480px) {
+  .focus-strictness-segmented .liquid-segmented__option { gap: 3px; font-size: 11px; }
+  .focus-strictness-segmented .liquid-segmented__icon svg { width: 13px; height: 13px; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .focus-strictness { transition: translate 200ms ease-in-out; }
+  html:not([data-reduced-motion="true"]) .focus-strictness:hover { translate: 0 -3px; }
+}
 .focus-strictness-description { color: var(--control-secondary); }
 .focus-strictness-warning { color: var(--control-danger); }
