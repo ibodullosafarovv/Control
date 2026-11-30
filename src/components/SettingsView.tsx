@@ -368,7 +368,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 checked={!!settings.reducedMotion}
                 onChange={(e) => handleUpdate({ reducedMotion: e.target.checked })}
                 aria-label="Reduce animations and motion"
-                className="settings-switch"
+                role="switch" className="settings-switch"
               />
             </div>
 
@@ -395,7 +395,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 checked={!!settings.dyslexicFont}
                 onChange={(e) => handleUpdate({ dyslexicFont: e.target.checked })}
                 aria-label="Dyslexia-friendly typography"
-                className="settings-switch"
+                role="switch" className="settings-switch"
               />
             </div>
           </div>
@@ -430,15 +430,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* Main Enable Switch */}
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={obsidianConfig.enabled}
-                aria-label="Enable Obsidian sync"
-                onChange={(e) => handleUpdateObsidian({ enabled: e.target.checked })}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+            <label className="settings-primary-toggle">
+              <span>{obsidianConfig.enabled ? 'On' : 'Off'}</span>
+              <input type="checkbox" role="switch" className="settings-switch"
+                checked={obsidianConfig.enabled} aria-label="Enable Obsidian sync"
+                onChange={(e) => handleUpdateObsidian({ enabled: e.target.checked })} />
             </label>
           </div>
 
@@ -528,6 +524,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     type="button"
+                    aria-pressed={obsidianConfig.syncFormat === 'both'}
                     onClick={() => handleUpdateObsidian({ syncFormat: 'both' })}
                     className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
                       obsidianConfig.syncFormat === 'both'
@@ -546,6 +543,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <button
                     type="button"
+                    aria-pressed={obsidianConfig.syncFormat === 'individual'}
                     onClick={() => handleUpdateObsidian({ syncFormat: 'individual' })}
                     className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
                       obsidianConfig.syncFormat === 'individual'
@@ -564,6 +562,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <button
                     type="button"
+                    aria-pressed={obsidianConfig.syncFormat === 'consolidated'}
                     onClick={() => handleUpdateObsidian({ syncFormat: 'consolidated' })}
                     className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
                       obsidianConfig.syncFormat === 'consolidated'
@@ -582,53 +581,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Automation & Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div
-                  className="p-3.5 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
-                  onClick={() => handleUpdateObsidian({ autoSync: !obsidianConfig.autoSync })}
-                >
-                  <div>
-                    <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-                      Automatic sync
-                    </span>
-                    <span className="text-[10px]" style={{ color: currentTheme.textSecondary }}>
-                      Sync automatically on task add, edit, or complete
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={obsidianConfig.autoSync}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      handleUpdateObsidian({ autoSync: e.target.checked });
-                    }}
-                    className="accent-purple-500 w-4 h-4 cursor-pointer"
-                  />
-                </div>
-
-                <div
-                  className="p-3.5 ui-radius-panel liquid-glass-card border flex items-center justify-between cursor-pointer"
-                  onClick={() => handleUpdateObsidian({ includeCompleted: !obsidianConfig.includeCompleted })}
-                >
-                  <div>
-                    <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-                      Include completed tasks
-                    </span>
-                    <span className="text-[10px]" style={{ color: currentTheme.textSecondary }}>
-                      Keep completed tasks updated with <code>- [x]</code> in Obsidian
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={obsidianConfig.includeCompleted}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      handleUpdateObsidian({ includeCompleted: e.target.checked });
-                    }}
-                    className="accent-purple-500 w-4 h-4 cursor-pointer"
-                  />
-                </div>
+              <div className="settings-options">
+                <label className="settings-row">
+                  <span><strong>Automatic sync</strong><small>Sync when tasks are added, edited, or completed.</small></span>
+                  <input type="checkbox" role="switch" className="settings-switch" checked={obsidianConfig.autoSync}
+                    onChange={(e) => handleUpdateObsidian({ autoSync: e.target.checked })} />
+                </label>
+                <label className="settings-row">
+                  <span><strong>Include completed tasks</strong><small>Keep completed tasks in Obsidian.</small></span>
+                  <input type="checkbox" role="switch" className="settings-switch" checked={obsidianConfig.includeCompleted}
+                    onChange={(e) => handleUpdateObsidian({ includeCompleted: e.target.checked })} />
+                </label>
               </div>
 
               {/* Sync Actions & Status */}
@@ -811,15 +774,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {taskSync && (
                 <fieldset disabled={googleStatus.syncing || gcalBusy !== null || googleStatus.phase === 'connecting'} className="space-y-2 text-xs">
                   <legend className="sr-only">Google sync options</legend>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={googleStatus.calendarEnabled !== false}
+                  <label className="settings-row settings-sync-row">
+                    <span>Sync calendar events</span><input type="checkbox" role="switch" className="settings-switch" checked={googleStatus.calendarEnabled !== false}
                       onChange={event => void configureGoogle({ calendarEnabled: event.target.checked })} />
-                    Sync calendar events
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={taskSync.enabled} disabled={!taskSync.authorized}
+                  <label className="settings-row settings-sync-row">
+                    <span>Sync tasks</span><input type="checkbox" role="switch" className="settings-switch" checked={taskSync.enabled} disabled={!taskSync.authorized}
                       onChange={event => void configureGoogle({ tasksEnabled: event.target.checked })} />
-                    Sync tasks
                   </label>
                   {(!taskSync.authorized || taskSync.error?.includes('access was denied')) && (
                     <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>Authorize Google Tasks</button>
@@ -883,7 +844,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="checkbox"
                       checked={googleCalendarConfig.autoSync !== false}
                       onChange={(e) => handleToggleAutoSync(e.target.checked)}
-                      className="rounded"
+                      role="switch" className="settings-switch"
                     />
                   </label>
                 </div>
@@ -959,15 +920,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </p>
               </div>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoExecute.enabled}
+            <label className="settings-primary-toggle">
+              <span>{autoExecute.enabled ? 'On' : 'Off'}</span>
+              <input type="checkbox" role="switch" className="settings-switch" checked={autoExecute.enabled}
                 aria-label="Start planned sessions automatically"
-                onChange={(e) => handleUpdateAutoExecute({ enabled: e.target.checked })}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                onChange={(e) => handleUpdateAutoExecute({ enabled: e.target.checked })} />
             </label>
           </div>
 
@@ -1023,7 +980,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <label className="settings-row">
             <span><strong>Enable blocking</strong><small>{blockingLocked ? 'Blocking stays enabled during this protected session.' : 'Allow focus sessions to block the websites and apps in their mode.'}</small></span>
             <input type="checkbox" checked={settings.blockingEnabled !== false} disabled={blockingLocked}
-              onChange={(event) => handleUpdate({ blockingEnabled: event.target.checked })} className="settings-switch" />
+              onChange={(event) => handleUpdate({ blockingEnabled: event.target.checked })} role="switch" className="settings-switch" />
           </label>
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
@@ -1034,7 +991,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               const enabled = e.target.checked;
               handleUpdate({ launchAtLogin: enabled });
               window.controlAPI?.setLaunchAtLogin(enabled);
-            }} className="settings-switch" />
+            }} role="switch" className="settings-switch" />
           </label>
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
@@ -1051,7 +1008,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="checkbox"
               checked={settings.feedbackTelemetryConsent === true}
               onChange={(event) => onEnableTelemetry(event.target.checked)}
-              className="settings-switch"
+              role="switch" className="settings-switch"
             />
           </label>
           <p className="settings-backup-note">
