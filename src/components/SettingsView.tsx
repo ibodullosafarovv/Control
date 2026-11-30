@@ -1,6 +1,7 @@
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
+import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 import googleCalendarLogo from '../assets/integrations/googlecalendar.svg';
 import googleTasksLogo from '../assets/integrations/googletasks.svg';
 import obsidianLogo from '../assets/integrations/obsidian.svg';
@@ -327,22 +328,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       <div className="control-preferences-layout">
-      {(
-        <nav className="control-preferences-tabs" aria-label="Settings sections">
-          {([['general', 'General', SlidersHorizontal], ['accessibility', 'Accessibility', Accessibility], ['integrations', 'Integrations', Plug], ['automation', 'Automation', Zap]] as const).map(([id, label, Icon]) => (
-            <button key={id} onClick={() => setSettingsTab(id)} aria-current={settingsTab === id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{label}</button>
-          ))}
-        </nav>
-      )}
+      <LiquidSegmentedControl
+        navigation
+        className="settings-navigation"
+        aria-label="Settings sections"
+        value={settingsTab}
+        onChange={setSettingsTab}
+        reducedMotion={settings.reducedMotion}
+        segments={([
+          ['general', 'General', SlidersHorizontal],
+          ['accessibility', 'Accessibility', Accessibility],
+          ['integrations', 'Integrations', Plug],
+          ['automation', 'Automation', Zap],
+        ] as const).map(([value, label, Icon]) => ({ value, label, color: 'var(--control-accent)', icon: <Icon size={16} /> }))}
+      />
       <div key={settingsTab} className="space-y-6 control-preferences-content settings-content">
         <header className="settings-section-heading">
           <h2>{({ general: 'General', accessibility: 'Accessibility', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
           <p>{({ general: 'Manage startup and keep your data safe.', accessibility: 'Adjust motion and typography.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
         </header>
-        {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
-          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className="integration-tab-logos"><img src={googleCalendarLogo} alt="" /><img src={googleTasksLogo} alt="" /></span><span>Google Calendar & Tasks</span></button>
-          <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><img className="integration-tab-logo" src={obsidianLogo} alt="" /><span>Obsidian</span></button>
-        </nav>}
+        {settingsTab === 'integrations' && <LiquidSegmentedControl
+          navigation
+          className="settings-integration-navigation"
+          aria-label="Integrations"
+          value={integrationTab}
+          onChange={setIntegrationTab}
+          reducedMotion={settings.reducedMotion}
+          segments={[
+            { value: 'calendar', label: 'Google Calendar & Tasks', color: '#4285f4', icon: <span className="integration-tab-logos"><img src={googleCalendarLogo} alt="" /><img src={googleTasksLogo} alt="" /></span> },
+            { value: 'obsidian', label: 'Obsidian', color: '#7c3aed', icon: <img className="integration-tab-logo" src={obsidianLogo} alt="" /> },
+          ]}
+        />}
         {settingsTab === 'accessibility' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="settings-rows">
             <div
