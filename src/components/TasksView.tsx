@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
   Shield, X, Sparkles, Layers, Calendar,
-  ChevronDown, FolderSync, Flame, Target, RotateCcw
+  ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil
 } from 'lucide-react';
 import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
@@ -560,19 +560,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             {task.spazioProjectId && (
                               <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
                             )}
-                            <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>Edit task</button>
-                            <label className="task-preset-field">
-                              Preset
-                              <select value={modes.some((mode) => mode.id === task.modeId) ? task.modeId : ''}
-                                onChange={(event) => onUpdateTask({ ...task, modeId: event.target.value || undefined }, task)}>
-                                <option value="">Focus default</option>
-                                {presetGroups.filter((group) => group.modes.length > 0).map((group) => (
-                                  <optgroup key={group.folder?.id ?? ''} label={group.folder?.name ?? 'Ungrouped'}>
-                                    {group.modes.map((mode) => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
-                                  </optgroup>
-                                ))}
-                              </select>
-                            </label>
+                            <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>
+                              <Pencil size={14} aria-hidden="true" /><span>Edit task</span>
+                            </button>
+                            {!task.review && (
+                              <button type="button" className="control-quiet-button" onClick={() => onUpdateTask(startReviewing(task, todayKey), task)} title="Repeat as a review task (spaced repetition)">
+                                <RotateCcw size={14} aria-hidden="true" /><span>Review</span>
+                              </button>
+                            )}
                             {typeof task.cycles === 'number' && task.cycles > 1 && (
                               <span
                                 className="inline-flex items-center px-2 py-0.5 ui-radius-control text-[10px] font-mono shrink-0 text-sky-400"
@@ -598,27 +593,19 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               >
                                 ↻
                               </span>
-                            )}                    {!task.review && (
-                          <button
-                            onClick={() => onUpdateTask(startReviewing(task, todayKey), task)}
-                            className="p-1.5 ui-radius-control transition-colors cursor-pointer"
-                            style={{ color: currentTheme.textMuted }}
-                            title="Repeat as a review task (spaced repetition)"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => onDeleteTask(task.id)}
-                          className="p-1.5 ui-radius-control hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                          style={{ color: currentTheme.textMuted }}
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                            )}
                           </div>
                         </details>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteTask(task.id)}
+                          className="control-icon-button hover:text-rose-500 hover:bg-rose-500/10"
+                          style={{ color: currentTheme.textMuted }}
+                          aria-label={`Delete ${stripDateSuffix(task.title)}`}
+                          title="Delete"
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
                   ))}
