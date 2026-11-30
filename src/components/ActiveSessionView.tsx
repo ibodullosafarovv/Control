@@ -248,6 +248,29 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   // and Exit unlock the moment the current cycle ends (break phase or end
   // of session). Skipping the phase [N] ends the cycle early, so it also
   // unlocks leaving. Scheduled auto-run ends bypass this on purpose.
+  const strictness = sessionState.strictness;
+  const noEarlyEnd = strictness === 'locked' || strictness === 'strict';
+  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
+  const [cooldownRemaining, setCooldownRemaining] = useState(0);
+  useEffect(() => {
+    if (!cooldownUntil) return;
+    const update = () => setCooldownRemaining(Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000)));
+    update();
+    const timer = window.setInterval(update, 250);
+    return () => window.clearInterval(timer);
+  }, [cooldownUntil]);
+  const allowEarlyAction = useCallback(() => {
+    if (noEarlyEnd) return false;
+    if (strictness !== 'guarded') return true;
+    if (!cooldownUntil) {
+      setCooldownUntil(Date.now() + 15000);
+      setCooldownRemaining(15);
+      return false;
+    }
+    if (Date.now() < cooldownUntil) return false;
+    setCooldownUntil(null);
+    return true;
+  }, [noEarlyEnd, strictness, cooldownUntil]);
   const cycleInFlight = !sessionState.isChillMode && sessionState.phase === 'work';
   const cycleLockReason = cycleInFlight
     ? `Finish the current cycle first — Cycle ${overallCurrent} of ${overallTotal} is still running`
@@ -263,20 +286,24 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     leaveFlashTimerRef.current = window.setTimeout(() => setLeaveBlockedFlash(false), 3200);
   }, []);
   const attemptLeave = useCallback(() => {
-    if (!cycleInFlight) {
+    if (strictness && allowEarlyAction()) {
+      onRequestLeave();
+      return;
+    }
+    if (!strictness && !cycleInFlight) {
       onRequestLeave();
       return;
     }
     showLeaveBlocked();
-  }, [cycleInFlight, onRequestLeave, showLeaveBlocked]);
+  }, [strictness, allowEarlyAction, cycleInFlight, onRequestLeave, showLeaveBlocked]);
   // Finish-early guard shared by the button, the [F] key and the tray.
   const attemptFinish = useCallback(() => {
-    if (cycleInFlight) {
+    if (strictness ? !allowEarlyAction() : cycleInFlight) {
       showLeaveBlocked();
       return;
     }
     completeSession('completed');
-  }, [cycleInFlight, completeSession, showLeaveBlocked]);
+  }, [strictness, allowEarlyAction, cycleInFlight, completeSession, showLeaveBlocked]);
 
   // External completion (auto-execution scheduler reached the block's end).
   // Guarded by a monotonic counter so StrictMode double-effects and unrelated
@@ -338,6 +365,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
   }, []);
   const handleSkipPhase = useCallback(() => {
+    if (strictness && !allowEarlyAction()) return;
     if (transitioningRef.current) return;
     pendingSkipsRef.current += 1;
     // Apply optimistically so UI reflects it even if transition is delayed.
@@ -345,7 +373,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     onUpdateSessionState({ ...sessionStateRef.current, ...( { skippedPhases: prev + 1 } as object), accumulatedWorkSeconds: accumulatedWorkSecondsRef.current });
     if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
       skipTimerRef.current = window.setTimeout(() => handlePhaseCompleteRef.current(), 0);
-  }, [onUpdateSessionState]);
+  }, [onUpdateSessionState, strictness, allowEarlyAction]);
   const handlePhaseCompleteRef = React.useRef(() => {});
   const handlePhaseComplete = useCallback(() => {
     if (transitioningRef.current) return;
@@ -671,9 +699,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     !sessionState.isChillMode && sessionState.blockingStrategy !== 'none';
   const selfControl = sessionState.blockingStrategy === 'selfcontrol';
   const canAdjustBlocking = settings.blockingEnabled && !sessionState.isChillMode &&
-    sessionState.blockingStrategy !== 'none' && !selfControl;
+    sessionState.blockingStrategy !== 'none' && !selfControl && !(strictness && blockingRequested);
 
-  const canAdjustDuration = !scheduledEndAt && !(selfControl && (blockingRequested || blockingActive));
+  const canAdjustDuration = !strictness && !scheduledEndAt && !(selfControl && (blockingRequested || blockingActive));
   const adjustPhase = (seconds: number) => {
     const duration = sessionState.phaseDurationSeconds + seconds;
     if (!canAdjustDuration || calculateSecondsLeft() + seconds <= 0 || duration > 1440 * 60) return;
@@ -980,6 +1008,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
+        {strictness && <p role="status">{strictness[0].toUpperCase() + strictness.slice(1)} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
 
       </div>
@@ -1011,6 +1040,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           {!sessionState.isChillMode && (
             <button
               onClick={handleSkipPhase}
+              disabled={noEarlyEnd}
               className="p-3 ui-radius-control liquid-glass transition-colors cursor-pointer"
               style={{ color: currentTheme.textSecondary }}
               title="Next Phase [N]"
@@ -1021,6 +1051,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
           <button
             onClick={attemptFinish}
+            disabled={noEarlyEnd}
             className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${cycleInFlight ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             title={cycleLockReason || 'Finish Session Early [F]'}
           >

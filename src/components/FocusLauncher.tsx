@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Play, Shield, ShieldOff, Sliders } from 'lucide-react';
-import type { StudyMode, TaskItem, ThemeId } from '../types';
+import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { ModeEditor } from './ModeEditor';
@@ -16,7 +16,7 @@ interface FocusLauncherProps {
   starting: boolean;
   onMinutes: (minutes: number) => void;
   onBlocking: (blocking: boolean) => void;
-  onStart: (minutes: number, taskId: string | null) => void;
+  onStart: (minutes: number, taskId: string | null, strictness: FocusStrictness) => void;
   onOpenModes: () => void;
 }
 
@@ -25,6 +25,7 @@ export function FocusLauncher({
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
+  const [strictness, setStrictness] = useState<FocusStrictness>('open');
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [taskId, setTaskId] = useState('');
   const openTasks = tasks.filter((task) => !task.completed);
@@ -39,7 +40,7 @@ export function FocusLauncher({
     if (enteredMinutes !== minutes) onMinutes(enteredMinutes);
     return enteredMinutes;
   };
-  const protectedSession = blocking && blockingAvailable;
+  const protectedSession = (strictness !== 'open' || blocking) && blockingAvailable;
   const ShieldIcon = protectedSession ? Shield : ShieldOff;
 
   return (
@@ -95,18 +96,35 @@ export function FocusLauncher({
                   <ChevronDown size={13} aria-hidden="true" />
                 </div>
               )}
-              <button type="button" className="task-primary-button" onClick={() => onStart(commitDuration(), selectedTaskId || null)} disabled={starting}>
+              <button type="button" className="task-primary-button" onClick={() => onStart(commitDuration(), selectedTaskId || null, strictness)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? 'Starting…' : 'Start Focus'}
               </button>
               <button type="button" className="control-quiet-button focus-shield-toggle" aria-label="Blocking for quick focus"
                 aria-pressed={protectedSession}
                 title={blockingAvailable ? (protectedSession ? 'Blocking on' : 'Blocking off') : 'Blocking is disabled in Settings or in this mode'}
-                disabled={starting || !blockingAvailable} onClick={() => onBlocking(!blocking)}>
+                disabled={starting || !blockingAvailable || strictness !== 'open'} onClick={() => onBlocking(!blocking)}>
                 <ShieldIcon size={17} aria-hidden="true" />
               </button>
             </div>
           </div>
+        </div>
+        <div className="focus-launcher-card" style={{ padding: '16px' }}>
+          <label htmlFor="focus-strictness">Session strictness</label>
+          <select id="focus-strictness" value={strictness} disabled={starting}
+            onChange={(event) => setStrictness(event.target.value as FocusStrictness)} style={{ display: 'block', marginTop: 8 }}>
+            <option value="locked">Locked</option>
+            <option value="strict">Strict</option>
+            <option value="guarded">Guarded</option>
+            <option value="open">Open</option>
+          </select>
+          <p style={{ marginTop: 8 }}>
+            {strictness === 'locked' ? 'Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.' :
+              strictness === 'strict' ? 'Blocking is required; skipping and ending early are disabled.' :
+              strictness === 'guarded' ? 'Blocking is required. Skip or finish after a 15-second cooldown.' :
+              'Blocking is optional. You can skip a phase or finish early.'}
+          </p>
+          {strictness !== 'open' && !blockingAvailable && <p role="status">Enable blocking in Settings and choose a mode with blocking to start.</p>}
         </div>
         <div className="focus-launcher-card">
           <FocusBlockingRules mode={mode.name} rules={mode} onEdit={() => setEditing(true)}

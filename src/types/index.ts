@@ -215,7 +215,10 @@ export interface DistractionEvent {
   modeName?: string;
 }
 
+export type FocusStrictness = 'locked' | 'strict' | 'guarded' | 'open';
+
 export interface ActiveSessionState {
+  strictness?: FocusStrictness;
   id: string;
   modeId: string;
   modeName: string;

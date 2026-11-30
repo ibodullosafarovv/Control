@@ -176,6 +176,7 @@ export const taskItem = shape<T.TaskItem>({
 export const sessionPhase = literal('work', 'short_break', 'long_break', 'chill', 'idle', 'completed');
 
 export const activeSessionState = shape<T.ActiveSessionState>({
+  strictness: optional(literal('locked', 'strict', 'guarded', 'open')),
   id,
   modeId: str,
   modeName: str,

@@ -709,6 +709,7 @@ export const App: React.FC = () => {
       cycles?: number;
       taskTitle?: string;
       blockingOverride?: boolean;
+      strictness?: import('./types').FocusStrictness;
       spazio?: { validate: () => string | undefined; report: (error: string) => void };
       /** Auto-run/plan starts are pre-approved — skip the long-session confirm. */
       silent?: boolean;
@@ -822,8 +823,9 @@ export const App: React.FC = () => {
       appRestrictionMode: mode.appRestrictionMode || 'blocklist',
       blockingStrategy: mode.blockingStrategy,
       blockingOverride: overrides?.blockingOverride,
+      strictness: overrides?.strictness,
       countTowardStats: mode.countTowardStats ?? true,
-      allowBreakWebsites: mode.allowBreakWebsites !== false,
+      allowBreakWebsites: overrides?.strictness && overrides.strictness !== 'open' ? false : mode.allowBreakWebsites !== false,
       startedAt: new Date().toISOString(),
       longBreakDurationMins: mode.longBreakDuration || 0,
       longBreakInterval: mode.longBreakInterval || 0,
@@ -859,6 +861,13 @@ export const App: React.FC = () => {
     };
     if (spazio && (!blockingResult.success || !blocking.enforced || blocking.error)) {
       return await rollbackSpazioStart(blocking.error || 'This mode did not activate blocking. Check its Shield settings in Control.');
+    }
+    if (overrides?.strictness && overrides.strictness !== 'open' && (!blockingResult.success || !blocking.enforced || blocking.error)) {
+      await blockerClient.stopSessionBlocking();
+      setSessionBlockingActive(false);
+      setSessionBlockingError(null);
+      alert(blocking.error || 'Blocking could not be started. Check your Shield settings.');
+      return false;
     }
     if (blocking.error) {
       const coverage = blocking.enforced
@@ -1162,6 +1171,14 @@ export const App: React.FC = () => {
 
   // Update live active session state
   const handleUpdateSessionState = useCallback((updated: ActiveSessionState) => {
+    const current = activeSessionRef.current;
+    if (current?.strictness && current.blockingOverride !== false) {
+      updated = { ...updated, strictness: current.strictness, blockingOverride: true,
+        blockingStrategy: current.blockingStrategy, blocklist: current.blocklist, blockedApps: current.blockedApps,
+        allowlist: current.allowlist, allowedApps: current.allowedApps,
+        websiteRestrictionMode: current.websiteRestrictionMode, appRestrictionMode: current.appRestrictionMode,
+        allowBreakWebsites: current.allowBreakWebsites };
+    }
     setActiveSession(updated);
     activeSessionRef.current = updated;
     updateAndPersistData((prev) => ({
@@ -1350,6 +1367,9 @@ export const App: React.FC = () => {
   };
 
   const handleSaveSettings = (settings: UserSettings) => {
+    if (activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false && settings.blockingEnabled === false) {
+      settings = { ...settings, blockingEnabled: true };
+    }
     updateAndPersistData((prev) => ({ ...prev, settings }));
     plannerMd.setVaultPath(settings.obsidian?.vaultPath || '');
   };
@@ -1623,8 +1643,8 @@ export const App: React.FC = () => {
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
-              onStart={(minutes, taskId) => void handleStartSession(focusMode, taskId ? [taskId] : [], {
-                workMins: minutes, cycles: 1, blockingOverride: focusBlocking, silent: true,
+              onStart={(minutes, taskId, strictness) => void handleStartSession(focusMode, taskId ? [taskId] : [], {
+                workMins: minutes, cycles: 1, blockingOverride: strictness === 'open' ? focusBlocking : true, strictness, silent: true,
               })}
               onOpenModes={() => setActiveTab('modes')}
             />
