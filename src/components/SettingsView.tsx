@@ -448,7 +448,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* Main Enable Switch */}
             <label className="settings-primary-toggle">
-              <span>{obsidianConfig.enabled ? 'On' : 'Off'}</span>
               <input type="checkbox" role="switch" className="settings-switch"
                 checked={obsidianConfig.enabled} aria-label="Enable Obsidian sync"
                 onChange={(e) => handleUpdateObsidian({ enabled: e.target.checked })} />
