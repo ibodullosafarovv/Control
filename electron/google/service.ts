@@ -26,8 +26,6 @@ import {
   TokenStore,
   plainCipher,
   resolveClientConfig,
-  saveClientConfig,
-  clearClientConfig,
 } from './credentials';
 import { GoogleApiError, isTransientError } from './api';
 import { GoogleTasksApi } from './tasksApi';
@@ -52,8 +50,6 @@ import { DATA_DIR } from '../platform';
 export const GOOGLE_CHANNELS = {
   getStatus: 'control:google:getStatus',
   getClientState: 'control:google:getClientState',
-  setClientId: 'control:google:setClientId',
-  clearClientId: 'control:google:clearClientId',
   connect: 'control:google:connect',
   configure: 'control:google:configure',
   disconnect: 'control:google:disconnect',
@@ -235,6 +231,9 @@ export class GoogleSyncService {
    */
   authBroken(): boolean {
     if (this.needsReauth) return true;
+    const tokens = this.tokenStore.load();
+    const clientId = this.clientConfig().config?.clientId;
+    if (tokens?.clientId && clientId && tokens.clientId !== clientId) return true;
     try {
       return this.stateStore.load().lastErrorCode === 'auth_required';
     } catch {
@@ -253,7 +252,7 @@ export class GoogleSyncService {
     else if (this.running) phase = 'syncing';
     else if (!cfg.config) phase = 'unconfigured';
     else if (!connected) phase = 'disconnected';
-    else if (this.needsReauth || state.lastErrorCode === 'auth_required') phase = 'auth_required';
+    else if (this.authBroken()) phase = 'auth_required';
     else if (this.offline) phase = 'offline';
     else if (state.lastError) phase = 'error';
     else phase = 'idle';
@@ -263,7 +262,7 @@ export class GoogleSyncService {
       available: true,
       configured: !!cfg.config,
       connected,
-      needsReauth: this.needsReauth,
+      needsReauth: this.authBroken(),
       phase,
       syncing: this.running,
       pendingOps: state.ops.filter((op) => window.includes(op.date)).length +
@@ -297,15 +296,6 @@ export class GoogleSyncService {
     return status;
   }
 
-  private checkOAuthClientChange(previousId: string | undefined): void {
-    if (previousId === this.clientConfig().config?.clientId || !this.isConnected()) return;
-    this.needsReauth = true;
-    const state = this.stateStore.load();
-    state.lastErrorCode = 'auth_required';
-    this.stateStore.save(state);
-    appendDiagLine(this.dataDir, 'client id changed (re-auth required)');
-  }
-
   pushStatus(): void {
     const status = this.getStatus();
     const win = this.opts.getWindow();
@@ -328,39 +318,6 @@ export class GoogleSyncService {
       if (cfg.source) out.source = cfg.source;
       if (cfg.config?.clientSecret) out.hasSecret = true;
       return out;
-    });
-
-    validatedHandle(GOOGLE_CHANNELS.setClientId, (clientId: string, clientSecret?: string) => {
-      if (this.running || (this.connecting && !this.oauth.inProgress)) {
-        return { success: false, error: 'Google Calendar is finishing a connection or sync. Try saving again in a moment.' };
-      }
-      const previousId = this.clientConfig().config?.clientId;
-      const res = saveClientConfig(
-        String(clientId || ''),
-        this.dataDir,
-        typeof clientSecret === 'string' ? clientSecret : undefined
-      );
-      if (res.success) {
-        this.oauth.cancel();
-        this.checkOAuthClientChange(previousId);
-      }
-      this.pushStatus();
-      return res;
-    });
-
-    validatedHandle(GOOGLE_CHANNELS.clearClientId, () => {
-      if (this.running || (this.connecting && !this.oauth.inProgress)) {
-        return { success: false, error: 'Google Calendar is finishing a connection or sync. Try again in a moment.' };
-      }
-      const previousId = this.clientConfig().config?.clientId;
-      const res = clearClientConfig(this.dataDir);
-      if (res.removed) {
-        this.oauth.cancel();
-        this.checkOAuthClientChange(previousId);
-      }
-      appendDiagLine(this.dataDir, 'client cleared', `removed=${!!res.removed}`);
-      this.pushStatus();
-      return res;
     });
 
     validatedHandle(GOOGLE_CHANNELS.connect, includeTasks => this.connect(includeTasks));

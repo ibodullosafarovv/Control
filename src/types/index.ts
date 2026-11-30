@@ -1115,8 +1115,6 @@ declare global {
       googleCalendar?: {
         getStatus: () => Promise<GoogleSyncStatus>;
         getClientState: () => Promise<{ configured: boolean; source?: string; hasSecret?: boolean }>;
-        setClientId: (clientId: string, clientSecret?: string) => Promise<{ success: boolean; error?: string }>;
-        clearClientId: () => Promise<{ success: boolean; error?: string; removed?: boolean }>;
         getDiagnostics: () => Promise<{
           generatedAt: string;
           client: { configured: boolean; source?: string; hasSecret?: boolean };

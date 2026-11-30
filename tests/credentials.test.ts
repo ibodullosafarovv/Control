@@ -209,7 +209,7 @@ describe('resolveClientConfig', () => {
     expect(res.config?.clientSecret).toBe('file-secret');
   });
 
-  it('uses the packaged credentials for a fresh install and preserves a local override', () => {
+  it('prefers packaged credentials over legacy local and environment overrides', () => {
     const dir = tmpDir();
     const bundledDir = tmpDir();
     saveClientConfig('bundled-id.apps.googleusercontent.com', bundledDir, 'bundled-secret');
@@ -219,13 +219,10 @@ describe('resolveClientConfig', () => {
       config: { clientId: 'bundled-id.apps.googleusercontent.com', clientSecret: 'bundled-secret' },
     });
 
-    saveClientConfig('bundled-id.apps.googleusercontent.com', dir);
-    expect(resolveClientConfig({}, dir, bundledDir).config?.clientSecret).toBe('bundled-secret');
-
-    saveClientConfig('previous-id.apps.googleusercontent.com', dir);
-    expect(resolveClientConfig({}, dir, bundledDir)).toEqual({
-      source: 'config-file',
-      config: { clientId: 'previous-id.apps.googleusercontent.com', clientSecret: undefined },
+    saveClientConfig('previous-id.apps.googleusercontent.com', dir, 'old-secret');
+    expect(resolveClientConfig({ GOOGLE_OAUTH_CLIENT_ID: 'env.apps.googleusercontent.com' }, dir, bundledDir)).toEqual({
+      source: 'bundled',
+      config: { clientId: 'bundled-id.apps.googleusercontent.com', clientSecret: 'bundled-secret' },
     });
   });
 

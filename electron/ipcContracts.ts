@@ -128,8 +128,6 @@ export const contracts = {
   'control:account:signOut': endpoint([], m.controlAccountStatus, accountFailure),
   'control:google:getStatus': endpoint([], m.googleSyncStatus, googleFailure),
   'control:google:getClientState': endpoint([], clientState, () => ({ configured: false })),
-  'control:google:setClientId': op(stringOf(256, /^[\w.-]+\.apps\.googleusercontent\.com$/), optional(line)),
-  'control:google:clearClientId': endpoint([], shape({ success: bool, removed: optional(bool), error: optional(str) }), fail),
   'control:google:configure': op(id, shape({ calendarEnabled: optional(bool), tasksEnabled: optional(bool), selectedListIds: optional(list(calendarId)) })),
   'control:google:connect': endpoint([optional(bool)], m.googleConnectResult, fail),
   'control:google:disconnect': endpoint([], m.googleDisconnectResult, fail),

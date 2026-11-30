@@ -301,10 +301,6 @@ contextBridge.exposeInMainWorld('controlAPI', {
     getStatus: (): Promise<GoogleSyncStatus> => invoke('control:google:getStatus'),
     getClientState: (): Promise<{ configured: boolean; source?: string; hasSecret?: boolean }> =>
       invoke('control:google:getClientState'),
-    setClientId: (clientId: string, clientSecret?: string): Promise<{ success: boolean; error?: string }> =>
-      invoke('control:google:setClientId', clientId, clientSecret),
-    clearClientId: (): Promise<{ success: boolean; error?: string; removed?: boolean }> =>
-      invoke('control:google:clearClientId'),
     connect: (includeTasks?: boolean): Promise<GoogleConnectResult> => invoke('control:google:connect', includeTasks),
     configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) =>
       invoke('control:google:configure', accountId, config),

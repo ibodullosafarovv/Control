@@ -46,7 +46,7 @@ export interface ClientConfigResult {
   source?: 'environment' | 'config-file' | 'bundled';
 }
 
-export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Enter your Google OAuth Client ID in Settings → Integrations → Google to connect.';
+export const GOOGLE_SIGN_IN_UNAVAILABLE = 'Google sign-in is unavailable in this build.';
 
 export const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
 
@@ -176,17 +176,19 @@ export class TokenStore {
 
 /**
  * Resolve developer-supplied OAuth client credentials.
- * Order: environment variables → local google-oauth.json → bundled configuration.
+ * Bundled configuration takes precedence over development and legacy settings.
  *
- * The secret may live in either place independently: when the ID comes from
- * the environment but the secret was entered in Settings (or vice versa),
- * the two are merged instead of the file being silently ignored.
+ * Environment and legacy local settings remain a fallback for development builds.
  */
 export function resolveClientConfig(
   env: NodeJS.ProcessEnv = process.env,
   configDir: string = DATA_DIR,
   bundledDir: string = path.join(__dirname, 'bundled')
 ): ClientConfigResult {
+  const bundled = readConfigFile(bundledDir);
+  if (bundled?.clientId) {
+    return { config: { clientId: bundled.clientId, clientSecret: bundled.clientSecret }, source: 'bundled' };
+  }
   const fileCfg = readConfigFile(configDir);
   const envId = (env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
   if (isValidClientId(envId)) {
@@ -199,18 +201,10 @@ export function resolveClientConfig(
       source: 'environment',
     };
   }
-  const bundled = readConfigFile(bundledDir);
   if (fileCfg?.clientId) {
-    const bundledSecret = bundled?.clientId === fileCfg.clientId ? bundled.clientSecret : undefined;
     return {
-      config: { clientId: fileCfg.clientId, clientSecret: fileCfg.clientSecret ?? bundledSecret },
+      config: { clientId: fileCfg.clientId, clientSecret: fileCfg.clientSecret },
       source: 'config-file',
-    };
-  }
-  if (bundled?.clientId) {
-    return {
-      config: { clientId: bundled.clientId, clientSecret: bundled.clientSecret },
-      source: 'bundled',
     };
   }
   return { config: null };
