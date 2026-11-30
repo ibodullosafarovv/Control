@@ -112,6 +112,20 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
             />
           </div>
 
+          <div>
+            <label htmlFor="mode-color" className="block text-xs font-mono mb-1.5" style={{ color: currentTheme.textSecondary }}>
+              Mode Color
+            </label>
+            <input
+              id="mode-color"
+              type="color"
+              value={/^#[0-9a-f]{6}$/i.test(editingMode.color || '') ? editingMode.color : '#38bdf8'}
+              onChange={(e) => setEditingMode({ ...editingMode, color: e.target.value })}
+              className="h-10 w-16 cursor-pointer rounded border"
+              style={{ borderColor: currentTheme.border, backgroundColor: currentTheme.bgCard }}
+            />
+          </div>
+
           {folders && <div>
             <label
               className="block text-xs font-mono mb-1.5"
