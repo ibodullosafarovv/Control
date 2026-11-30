@@ -44,6 +44,14 @@ import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 
 type CalendarView = 'day' | 'week';
 
+const eventColors = [
+  { name: 'Blue', value: '#38bdf8' }, { name: 'Green', value: '#10b981' },
+  { name: 'Amber', value: '#f59e0b' }, { name: 'Purple', value: '#8b5cf6' },
+  { name: 'Rose', value: '#f43f5e' }, { name: 'Pink', value: '#ec4899' },
+  { name: 'Cyan', value: '#06b6d4' }, { name: 'Lime', value: '#84cc16' },
+  { name: 'Slate', value: '#64748b' },
+];
+
 const calendarViews: readonly LiquidSegment<CalendarView>[] = [
   { value: 'day', label: 'Day', color: '#488ff5' },
   { value: 'week', label: 'Week', color: '#9a6df0' },
@@ -250,6 +258,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [blockStartTime, setBlockStartTime] = useState('09:00');
   const [blockEndTime, setBlockEndTime] = useState('10:00');
   const [blockModeId, setBlockModeId] = useState<string>('');
+  const [eventColor, setEventColor] = useState('');
   const [blockKind, setBlockKind] = useState<ScheduleBlockKind>('task');
   const chosenTaskDestination = defaultGoogleTaskDestination(googleStatus.tasks);
   const [blockCycles, setBlockCycles] = useState<number>(1);
@@ -517,6 +526,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     // user deliberately picks a mode tile below. An event can be chosen
     // in the modal when the entry should not enter the task queue.
     setBlockModeId('');
+    setEventColor('');
     setBlockKind('task');
     setBlockCycles(1);
     setIsEditModalOpen(true);
@@ -736,6 +746,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setBlockStartTime(block.allDay ? '09:00' : block.startTime);
     setBlockEndTime(block.allDay ? '10:00' : block.endTime);
     setBlockModeId(block.modeId);
+    setEventColor(block.modeColor || modes.find(mode => mode.id === block.modeId)?.color || '');
     setBlockKind(blockKindOf(block));
     setBlockCycles(block.cycles || 1);
     setIsEditModalOpen(true);
@@ -754,7 +765,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       setIsEditModalOpen(false);
       return;
     }
-    const chosenMode = modes.find((m) => m.id === blockModeId);
+    const chosenMode = blockKind === 'event' ? undefined : modes.find((m) => m.id === blockModeId);
     const noMode = !chosenMode;
     const isTaskEntry = blockKind === 'task';
     const finalTitle =
@@ -814,7 +825,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       modeId: chosenMode?.id || '',
       modeName: finalTitle,
       modeIcon: chosenMode?.icon || '',
-      modeColor: chosenMode?.color || '',
+      modeColor: blockKind === 'event' ? eventColor : chosenMode?.color || '',
       workDuration,
       breakDuration,
       cycles: blockAllDay ? 1 : cycles,
@@ -2460,11 +2471,28 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 />
               </div>
 
-              {/* Study Mode Selector (Apple colored dots) */}
+              {blockKind === 'event' ? (
+                <fieldset>
+                  <legend className="text-[11px] font-mono uppercase font-semibold mb-2" style={{ color: currentTheme.textSecondary }}>Color</legend>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" aria-label="Default color" aria-pressed={!eventColor} title="Default color"
+                      onClick={() => setEventColor('')}
+                      className={`w-8 h-8 rounded-full border-2 ${!eventColor ? 'border-sky-400' : 'border-transparent'}`}
+                      style={{ backgroundColor: currentTheme.accent }} />
+                    {eventColors.map(color => (
+                      <button key={color.value} type="button" aria-label={color.name} aria-pressed={eventColor === color.value} title={color.name}
+                        onClick={() => setEventColor(color.value)}
+                        className={`w-8 h-8 rounded-full border-2 ${eventColor === color.value ? 'border-white' : 'border-transparent'}`}
+                        style={{ backgroundColor: color.value }} />
+                    ))}
+                  </div>
+                </fieldset>
+              ) : (
+              /* Study Mode Selector (Apple colored dots) */
               <div>
                 <div className="flex items-center justify-between mb-1 gap-2">
                   <label className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    {blockKind === 'task' && !blockAllDay ? 'Control Mode (optional)' : 'Color / Mode (optional)'}
+                    Control Mode (optional)
                   </label>
                   <ModeViewToggle view={blockModeView} onChange={setBlockModeView} theme={theme} />
                 </div>
@@ -2534,6 +2562,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   })}
                 </div>
               </div>
+              )}
 
               {/* Date & Time Range */}
               {blockKind !== 'reminder' && editingBlock?.cycleIndex == null && (
@@ -2602,7 +2631,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </span>{' '}
                   {blockKind === 'reminder'
                     ? 'A native notification is sent before it starts. No task is created and no timer or blocking runs.'
-                    : 'No task is created and no timer or blocking runs. A mode only tints the calendar entry.'}
+                    : 'No task is created and no timer or blocking runs.'}
                 </div>
               )}
               {blockKind === 'task' && !blockAllDay && editorMode && !editorIsChill && (() => {
