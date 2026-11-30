@@ -28,3 +28,14 @@
 .settings-status-dot.is-connected { background: #22c55e; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .settings-switch, .settings-switch::after { transition: none; } }
 [data-reduced-motion="true"] .settings-switch, [data-reduced-motion="true"] .settings-switch::after { transition: none; }
+
+/* Integration identities and a quieter hierarchy for connection settings. */
+.control-integration-tabs button { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
+.control-integration-tabs button[aria-current] { color: inherit; background: var(--control-surface); border-color: var(--control-accent); }
+.integration-tab-logo, .integration-tab-logos img { width: 18px; height: 18px; flex: none; }
+.integration-tab-logos, .integration-logos { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.integration-logo { width: 30px; height: 30px; flex: none; }
+.integration-header { gap: 20px; flex-wrap: wrap; }
+.integration-panel > .integration-header > div:first-child { gap: 12px; }
+.integration-panel .liquid-glass-card { box-shadow: none; }
+@media (max-width: 600px) { .integration-header { align-items: flex-start; } }

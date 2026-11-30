@@ -1,10 +1,13 @@
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
+import googleCalendarLogo from '../assets/integrations/googlecalendar.svg';
+import googleTasksLogo from '../assets/integrations/googletasks.svg';
+import obsidianLogo from '../assets/integrations/obsidian.svg';
 import { 
   ArrowLeft, Download, Upload,
   FolderOpen, RefreshCw, FileText, AlertCircle, ExternalLink,
-  Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Plug, Accessibility
+  Layers, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Plug, Accessibility
 } from 'lucide-react';
 import {
   UserSettings, ThemeId, StudyMode, ControlAppData, TaskItem, ObsidianConfig,
@@ -372,8 +375,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p>{({ general: 'Manage startup and keep your data safe.', accessibility: 'Adjust motion and typography.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
         </header>
         {settingsTab === 'integrations' && <nav className="control-integration-tabs" aria-label="Integrations">
-          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className={`settings-status-dot ${googleStatus.connected ? 'is-connected' : ''}`} />Google</button>
-          <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><span className={`settings-status-dot ${obsidianConfig.enabled && obsidianConfig.vaultPath ? 'is-connected' : ''}`} />Obsidian</button>
+          <button type="button" aria-current={integrationTab === 'calendar' ? 'page' : undefined} onClick={() => setIntegrationTab('calendar')}><span className="integration-tab-logos"><img src={googleCalendarLogo} alt="" /><img src={googleTasksLogo} alt="" /></span><span>Google Calendar & Tasks</span></button>
+          <button type="button" aria-current={integrationTab === 'obsidian' ? 'page' : undefined} onClick={() => setIntegrationTab('obsidian')}><img className="integration-tab-logo" src={obsidianLogo} alt="" /><span>Obsidian</span></button>
         </nav>}
         {settingsTab === 'accessibility' && <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="settings-rows">
@@ -435,20 +438,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         }
         {settingsTab === 'integrations' && integrationTab === 'obsidian' && <>
-        {/* Section 4: Obsidian Markdown Tasks Sync */}
-        <div className="p-6 ui-radius-panel liquid-glass border space-y-5">
-          <div className="flex items-center justify-between">
+        {/* Section 4: Obsidian */}
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-5 integration-panel">
+          <div className="flex items-center justify-between integration-header">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 ui-radius-control bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                <FolderSync className="w-4 h-4" />
-              </div>
+              <img className="integration-logo" src={obsidianLogo} alt="" />
               <div>
                 <div className="flex items-center space-x-2">
                   <span 
                     className="font-bold text-sm"
                     style={{ color: currentTheme.textPrimary }}
                   >
-                    Obsidian Markdown Tasks Sync
+                    Obsidian
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold border border-purple-500/30">
                     {obsidianConfig.enabled && obsidianConfig.vaultPath ? 'Enabled' : 'Not connected'}
@@ -458,7 +459,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Create and sync Markdown notes in your Obsidian vault
+                  Sync tasks as Markdown in your vault.
                 </p>
               </div>
             </div>
@@ -486,7 +487,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     style={{ color: currentTheme.textPrimary }}
                   >
                     <FolderOpen className="w-3.5 h-3.5 text-purple-400" />
-                    <span>Obsidian Vault / Destination Folder</span>
+                    <span>Vault</span>
                   </label>
                   <div className="flex items-center space-x-2">
                     {obsidianConfig.vaultPath && (
@@ -518,7 +519,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     color: obsidianConfig.vaultPath ? currentTheme.textPrimary : currentTheme.textMuted,
                   }}
                 >
-                  {obsidianConfig.vaultPath || 'No folder selected. Click "Choose Folder..." to select your Obsidian vault directory.'}
+                  {obsidianConfig.vaultPath || 'No vault selected.'}
                 </div>
 
                 {/* Subfolder Name Option */}
@@ -545,7 +546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="text-[11px] opacity-70 leading-relaxed"
                       style={{ color: currentTheme.textSecondary }}
                     >
-                      Notes will be created with Obsidian-compatible YAML frontmatter, tags, and interactive checkboxes (<code>- [ ] #task</code>).
+                      Task notes include properties, tags, and checkboxes.
                     </span>
                   </div>
                 </div>
@@ -557,7 +558,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-bold block"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  Markdown File Structure
+                  Task files
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
@@ -571,10 +572,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div className="flex items-center space-x-1.5">
                       <Layers className="w-3.5 h-3.5 text-purple-400" />
-                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Both (Recommended)</span>
+                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Both</span>
                     </div>
                     <p className="text-[10px] mt-1 opacity-70 leading-normal" style={{ color: currentTheme.textSecondary }}>
-                      Individual <code>.md</code> note per task + consolidated <code>Control Tasks.md</code> index.
+                      One note per task and a shared task list.
                     </p>
                   </button>
 
@@ -592,7 +593,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Individual Notes</span>
                     </div>
                     <p className="text-[10px] mt-1 opacity-70 leading-normal" style={{ color: currentTheme.textSecondary }}>
-                      One dedicated markdown file for every task with full details & personal notes section.
+                      One note for each task.
                     </p>
                   </button>
 
@@ -610,7 +611,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Single Backlog</span>
                     </div>
                     <p className="text-[10px] mt-1 opacity-70 leading-normal" style={{ color: currentTheme.textSecondary }}>
-                      All tasks organized in a single <code>Control Tasks.md</code> note with pending & completed lists.
+                      All tasks in one note.
                     </p>
                   </button>
                 </div>
@@ -624,7 +625,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   <div>
                     <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-                      Live Auto-Sync
+                      Automatic sync
                     </span>
                     <span className="text-[10px]" style={{ color: currentTheme.textSecondary }}>
                       Sync automatically on task add, edit, or complete
@@ -647,7 +648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   <div>
                     <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-                      Include Completed Tasks
+                      Include completed tasks
                     </span>
                     <span className="text-[10px]" style={{ color: currentTheme.textSecondary }}>
                       Keep completed tasks updated with <code>- [x]</code> in Obsidian
@@ -678,7 +679,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }`}
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingObsidian ? 'animate-spin' : ''}`} />
-                    <span>{isSyncingObsidian ? 'Syncing to Obsidian...' : 'Sync Tasks Now'}</span>
+                    <span>{isSyncingObsidian ? 'Syncing to Obsidian...' : 'Sync now'}</span>
                   </button>
 
                   {obsidianConfig.lastSyncedAt && (
@@ -697,19 +698,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </>}
         {settingsTab === 'integrations' && integrationTab === 'calendar' && <>
         {/* Section 5: Google Calendar Two-Way Sync */}
-        <div className="p-6 ui-radius-panel liquid-glass border space-y-5">
-          <div className="flex items-center justify-between">
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-5 integration-panel">
+          <div className="flex items-center justify-between integration-header">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 ui-radius-control bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-                <CalendarCheck className="w-4 h-4" />
-              </div>
+              <div className="integration-logos"><img className="integration-logo" src={googleCalendarLogo} alt="" /><img className="integration-logo" src={googleTasksLogo} alt="" /></div>
               <div>
                 <div className="flex items-center space-x-2">
                   <span
                     className="font-bold text-sm"
                     style={{ color: currentTheme.textPrimary }}
                   >
-                    Google
+                    Google Calendar & Tasks
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 font-bold border border-sky-500/30">
                     {!gcalApi ? 'Unavailable' : googleStatus.connected ? 'Connected' : 'Not connected'}
@@ -719,7 +718,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Two-way sync for Calendar events and Google Tasks
+                  Sync calendar events and tasks with your Google account.
                 </p>
               </div>
             </div>
@@ -805,12 +804,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Calendar last synced {new Date(googleStatus.lastSyncedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 )}
-                <span style={{ color: currentTheme.textSecondary }}>
-                  {googleStatus.pendingOps} pending
-                </span>
-                <span style={{ color: currentTheme.textSecondary }}>
-                  {googleStatus.conflictCount || 0} conflicts
-                </span>
+                {googleStatus.pendingOps > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.pendingOps} pending</span>}
+                {(googleStatus.conflictCount || 0) > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.conflictCount} conflicts</span>}
               </div>
 
               {(googleStatus.needsReauth || googleStatus.phase === 'auth_required') && (
