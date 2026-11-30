@@ -2689,15 +2689,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 );
               })()}
 
-              {/* Time Calculation Badge */}
-              {!blockAllDay && (
-                <div className="p-2.5 ui-radius-control liquid-glass border flex items-center justify-between text-xs">
-                  <span className="opacity-70" style={{ color: currentTheme.textSecondary }}>Estimated Duration:</span>
-                  <span className="font-mono font-bold text-sky-400">
-                    {formatTimeRange12h(blockStartTime, blockEndTime)}
-                  </span>
-                </div>
-              )}
             </div>
 
             {/* Modal Actions */}
