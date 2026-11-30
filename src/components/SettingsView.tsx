@@ -336,13 +336,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onChange={setSettingsTab}
         reducedMotion={settings.reducedMotion}
         segments={([
-          ['general', 'General', SlidersHorizontal],
-          ['accessibility', 'Accessibility', Accessibility],
-          ['integrations', 'Integrations', Plug],
-          ['automation', 'Automation', Zap],
-        ] as const).map(([value, label, Icon]) => ({ value, label, color: 'var(--control-accent)', icon: <Icon size={16} /> }))}
+          ['general', 'General', SlidersHorizontal, 'var(--control-tasks-accent)'],
+          ['accessibility', 'Accessibility', Accessibility, 'var(--control-history-accent)'],
+          ['integrations', 'Integrations', Plug, 'var(--control-planner-accent)'],
+          ['automation', 'Automation', Zap, 'var(--control-notes-accent)'],
+        ] as const).map(([value, label, Icon, color]) => ({ value, label, color, icon: <Icon size={16} /> }))}
       />
-      <div key={settingsTab} className="space-y-6 control-preferences-content settings-content">
+      <div key={settingsTab} data-settings-section={settingsTab} className="space-y-6 control-preferences-content settings-content">
         <header className="settings-section-heading">
           <h2>{({ general: 'General', accessibility: 'Accessibility', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
           <p>{({ general: 'Manage startup and keep your data safe.', accessibility: 'Adjust motion and typography.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
