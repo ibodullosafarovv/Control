@@ -100,8 +100,9 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
     const mirror = mirrors.get(id);
     const after = nextById.get(id);
     if (!mirror || (after && blockMirrorsTask(after))) continue;
-    // Keep completed mirrors and tasks that older versions adopted into a plan.
-    if (mirror.completed || !mirror.id.startsWith('task-cal-')) {
+    // Preserve completed history and older adopted tasks when changing a block’s kind.
+    // Deleting the block removes any unfinished mirror, regardless of its ID.
+    if (mirror.completed || (after && !mirror.id.startsWith('task-cal-'))) {
       tasks.set(mirror.id, { ...mirror, source: 'manual', sourceId: undefined });
     } else {
       tasks.delete(mirror.id);

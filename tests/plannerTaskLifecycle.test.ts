@@ -60,6 +60,23 @@ describe('task and Planner lifecycle', () => {
     expect(result.tasks).toEqual([]);
   });
 
+  it('removes unfinished legacy mirrors when their Planner block is deleted', () => {
+    const original = block();
+    const legacy = task({ id: 'legacy-id', source: 'calendar', sourceId: original.id });
+    const independent = task({ id: 'independent', title: legacy.title });
+    const result = savePlan(data([legacy, independent], [original]), date, plan([]),
+      { baseBlocks: [original], deletedTaskBlock: original }, {});
+    expect(result.tasks).toEqual([independent]);
+  });
+
+  it('keeps completed legacy mirrors as independent task history on deletion', () => {
+    const original = block();
+    const legacy = task({ id: 'legacy-id', source: 'calendar', sourceId: original.id, completed: true });
+    const result = savePlan(data([legacy], [original]), date, plan([]),
+      { baseBlocks: [original], deletedTaskBlock: original }, {});
+    expect(result.tasks).toEqual([{ ...legacy, source: 'manual', sourceId: undefined }]);
+  });
+
   it('finds gaps before and between placed cycles even with duplicate placements and completed progress', () => {
     const result = getTaskCyclePlan(task({ cycles: 6, cyclesCompleted: 1 }), [1, 3, 3, 6, 9]);
     expect(result).toMatchObject({ total: 6, done: 1, remaining: 3, missingIndices: [2, 4, 5] });
