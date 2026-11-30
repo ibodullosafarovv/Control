@@ -42,6 +42,7 @@ const isolatedUiTest = process.env.CONTROL_UI_TEST_MODE === '1' && !!process.env
 const spazioBridge = new SpazioBridge(() => mainWindow, () => mainWindowState?.show(true));
 let tray: Tray | null = null;
 let isQuitting = false;
+let quitCleanupComplete = false;
 let stopPurposeRequestWatcher: (() => void) | null = null;
 let stopCompanionRequestWatcher: (() => void) | null = null;
 let widgetStatePoller: ReturnType<typeof setInterval> | null = null;
@@ -883,6 +884,7 @@ function setupIpc() {
 
   // Declarative session state: safe to re-send on every render/remount.
   validatedHandle('control:syncSessionBlocking', async (request: SessionBlockingRequest) => {
+    if (isQuitting) return sessionBlocking.getLastResult();
     return await sessionBlocking.sync(request);
   });
 
@@ -1386,7 +1388,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', (e) => {
-  if (isQuitting) {
+  if (quitCleanupComplete) {
     spazioBridge.stop();
     cancelAccountSignIn();
     try { googleSync?.stop(); } catch { /* ignore */ }
@@ -1406,19 +1408,15 @@ app.on('before-quit', (e) => {
     return;
   }
 
-  const isActive = currentTrayInfo && currentTrayInfo.isActive;
-  if (isActive && mainWindow && !mainWindow.isDestroyed()) {
-    e.preventDefault();
-    mainWindowState?.show();
-    mainWindow.webContents.send('control:triggerLeaveModal');
-    return;
-  }
-
+  // Electron fires before-quit again when we resume after asynchronous
+  // blocker teardown. Keep duplicate quit requests from bypassing it.
   e.preventDefault();
+  if (isQuitting) return;
   isQuitting = true;
   void (async () => {
     try { await sessionBlocking.stopAll(); } catch { /* ignore */ }
     try { localStore.flushSync(); } catch { /* ignore */ }
+    quitCleanupComplete = true;
     app.quit();
   })();
 });
