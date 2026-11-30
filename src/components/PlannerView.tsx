@@ -33,9 +33,7 @@ import {
 import { clampCycles, fitCyclesToDuration, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES } from '../services/sessionFlow';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
-import { ModeViewToggle } from './ModeViewToggle';
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
-import { useModeViewPref } from './useModeViewPref';
 import { getTaskCyclePlan } from '../features/planner/taskCyclePlan';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
@@ -125,7 +123,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
     return entries;
   })();
-  const [blockModeView, setBlockModeView] = useModeViewPref();
 
   const START_HOUR = 0;
   const END_HOUR = 24;
@@ -2494,9 +2491,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <label className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
                     Control Mode (optional)
                   </label>
-                  <ModeViewToggle view={blockModeView} onChange={setBlockModeView} theme={theme} />
                 </div>
-                <div className={blockModeView === 'grid' ? 'grid grid-cols-2 gap-2 max-h-[clamp(9rem,30vh,18rem)] overflow-y-auto pr-1' : 'space-y-1.5 max-h-[clamp(9rem,30vh,18rem)] overflow-y-auto pr-1'}>
+                <div className="grid grid-cols-2 gap-2 max-h-[clamp(9rem,30vh,18rem)] overflow-y-auto pr-1">
                   <button
                     type="button"
                     onClick={() => setBlockModeId('')}
