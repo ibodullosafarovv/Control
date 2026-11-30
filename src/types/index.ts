@@ -134,7 +134,11 @@ export interface GoogleTaskSyncStatus {
   lastSyncedAt?: string;
 }
 
+export type TaskPriority = 'high' | 'medium' | 'low' | 'none';
+
 export interface TaskItem {
+  /** Missing on older tasks means no priority. */
+  priority?: TaskPriority;
   description?: string;
   scheduledDate?: string;
   /** Local wall-clock time for scheduling in Control. */

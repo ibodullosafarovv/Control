@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
-import type { GoogleTaskSyncStatus, TaskItem, ThemeId } from '../types';
+import type { GoogleTaskSyncStatus, TaskItem, TaskPriority, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 
 interface TaskEditorProps {
@@ -16,6 +16,7 @@ interface TaskEditorProps {
 
 export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }: TaskEditorProps) {
   const [title, setTitle] = useState(stripDateSuffix(task.title));
+  const [priority, setPriority] = useState<TaskPriority>(task.priority ?? 'none');
   const [description, setDescription] = useState(task.description ?? '');
   const [scheduledDate, setScheduledDate] = useState(task.scheduledDate ?? '');
   const [scheduledTime, setScheduledTime] = useState(task.scheduledTime ?? '');
@@ -45,6 +46,7 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
       ...task,
       title: preserveDateSuffix(task.title, title.trim()),
       description: description || undefined,
+      priority,
       scheduledDate: scheduledDate || undefined,
       scheduledTime: scheduledTime || undefined,
       estimateMinutes: estimate ? Number(estimate) : undefined,
@@ -70,6 +72,15 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
           <label className="block">
             Title
             <input className={input} value={title} onChange={event => setTitle(event.target.value)} required data-dialog-initial-focus />
+          </label>
+          <label className="block">
+            Priority
+            <select className={input} value={priority} onChange={event => setPriority(event.target.value as TaskPriority)}>
+              <option value="none">None</option>
+              <option value="high">High — Important work that needs attention</option>
+              <option value="medium">Medium — Important, but not urgent</option>
+              <option value="low">Low — Work that can wait</option>
+            </select>
           </label>
           <label className="block">
             Description

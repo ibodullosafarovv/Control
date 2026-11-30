@@ -145,6 +145,7 @@ const googleTaskDeletion = shape<T.GoogleTaskDeletion>({ localId: id, link: goog
 export const googleTaskListOption = shape<T.GoogleTaskListOption>({ id: calendarId, title: str });
 
 export const taskItem = shape<T.TaskItem>({
+  priority: optional(literal('high', 'medium', 'low', 'none')),
   description: optional(str),
   scheduledDate: optional(date),
   scheduledTime: optional(time),

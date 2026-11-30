@@ -6,7 +6,7 @@ import {
   Shield, X, Sparkles, Layers, Calendar,
   ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil
 } from 'lucide-react';
-import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
+import { TaskItem, TaskPriority, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_BLOCKLIST } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
@@ -92,6 +92,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const [newTitle, setNewTitle] = useState('');
+  const [taskSort, setTaskSort] = useState<'manual' | 'priority'>('manual');
   const googleDestination = defaultGoogleTaskDestination(googleTasks);
   const [composerMode, setComposerMode] = useState<{
     modeId?: string;
@@ -308,7 +309,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const uncompleted = tasks.filter((t) => !t.completed);
   const completed = tasks.filter((t) => t.completed);
 
-  const upNextTasks = uncompleted;
+  const priorityOrder: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2, none: 3 };
+  const upNextTasks = taskSort === 'priority'
+    ? [...uncompleted].sort((a, b) => priorityOrder[a.priority ?? 'none'] - priorityOrder[b.priority ?? 'none'])
+    : uncompleted;
 
   // Spaced-repetition reviews due today or earlier.
   const dueForReview = dueReviews(tasks, todayKey);
@@ -323,7 +327,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const reorderTask = (sourceId: string, targetId: string, after: boolean) => {
-    if (sourceId === targetId) return;
+    if (taskSort !== 'manual' || sourceId === targetId) return;
     const list = [...uncompleted];
     const sourceIndex = list.findIndex((task) => task.id === sourceId);
     if (sourceIndex < 0 || !list.some((task) => task.id === targetId)) return;
@@ -334,7 +338,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const dragProps = (task: TaskItem) => ({
-    draggable: editingTaskId !== task.id,
+    draggable: taskSort === 'manual' && editingTaskId !== task.id,
     onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
       setDraggedTaskId(task.id);
       event.dataTransfer.effectAllowed = 'move';
@@ -363,7 +367,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       type="button"
       className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
       style={{ color: currentTheme.textMuted }}
-      title="Drag to reorder; use arrow keys to move"
+      disabled={taskSort !== 'manual'}
+      title={taskSort === 'manual' ? "Drag to reorder; use arrow keys to move" : "Select manual order to reorder"}
       aria-label={`Reorder ${stripDateSuffix(task.title)}`}
       onKeyDown={(event) => {
         const index = uncompleted.findIndex((item) => item.id === task.id);
@@ -495,6 +500,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
 
+                <label className="flex items-center gap-2 text-sm mb-3" style={{ color: currentTheme.textSecondary }}>
+                  Sort by
+                  <select aria-label="Sort tasks by" className="control-quiet-button" value={taskSort} onChange={event => setTaskSort(event.target.value as 'manual' | 'priority')}>
+                    <option value="manual">Manual order</option>
+                    <option value="priority">Priority</option>
+                  </select>
+                </label>
                 <div className="task-queue-list">
                   {upNextTasks.map((task) => (
                     <div
@@ -537,6 +549,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       {/* Task actions */}
                       <div className="task-row-actions">
 
+                        <select
+                          aria-label={`Priority for ${stripDateSuffix(task.title)}`}
+                          title="Set task priority"
+                          className="control-quiet-button"
+                          value={task.priority ?? 'none'}
+                          onChange={event => onUpdateTask({ ...task, priority: event.target.value as TaskPriority }, task)}
+                        >
+                          <option value="none">None</option>
+                          <option value="high">High</option>
+                          <option value="medium">Medium</option>
+                          <option value="low">Low</option>
+                        </select>
                         {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
 
                         <details className="task-row-options relative">
