@@ -545,14 +545,20 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             {task.spazioProjectId && (
                               <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
                             )}
-                            <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>
-                              <Pencil size={14} aria-hidden="true" /><span>Edit task</span>
-                            </button>
-                            {!task.review && (
-                              <button type="button" className="control-quiet-button" onClick={() => onUpdateTask(startReviewing(task, todayKey), task)} title="Repeat as a review task (spaced repetition)">
-                                <RotateCcw size={14} aria-hidden="true" /><span>Review</span>
+                            <div className="flex items-center gap-2">
+                              {task.review ? (
+                                <span className="control-quiet-button" title={`Repeats every ${task.review.intervalDays}d`}>
+                                  <RotateCcw size={14} aria-hidden="true" /><span>Review</span>
+                                </span>
+                              ) : (
+                                <button type="button" className="control-quiet-button" onClick={() => onUpdateTask(startReviewing(task, todayKey), task)} title="Repeat as a review task (spaced repetition)">
+                                  <RotateCcw size={14} aria-hidden="true" /><span>Review</span>
+                                </button>
+                              )}
+                              <button type="button" className="control-icon-button" onClick={() => setEditingTask(task)} aria-label="Edit task" title="Edit task">
+                                <Pencil size={14} aria-hidden="true" />
                               </button>
-                            )}
+                            </div>
                             {typeof task.cycles === 'number' && task.cycles > 1 && (
                               <span
                                 className="inline-flex items-center px-2 py-0.5 ui-radius-control text-[10px] font-mono shrink-0 text-sky-400"
@@ -571,14 +577,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               </span>
                             )}
                             {renderEstActual(task)}
-                            {task.review && (
-                              <span
-                                className="font-mono text-[10px] shrink-0 text-violet-500"
-                                title={`Repeats every ${task.review.intervalDays}d`}
-                              >
-                                ↻
-                              </span>
-                            )}
                           </div>
                         </details>
                         <button
