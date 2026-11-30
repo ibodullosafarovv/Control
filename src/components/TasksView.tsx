@@ -534,23 +534,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Actions: Reorder, Fast Control, Delete */}
+                      {/* Task actions */}
                       <div className="task-row-actions">
-
-                        <button
-                          onClick={() => onStartControlWithTask(task)}
-                          disabled={isStartingSession}
-                          className="task-start-button"
-                          aria-label={`Start focus on ${stripDateSuffix(task.title)}`}
-                          title={
-                            (task.cyclesCompleted || 0) > 0 && task.cycles
-                              ? `Resume — ${task.cyclesCompleted}/${task.cycles} cycles done, starting at cycle ${(task.cyclesCompleted || 0) + 1}`
-                              : 'Control on this task next'
-                          }
-                        >
-                          <Play className="w-2.5 h-2.5 fill-current" />
-                          <span>Start</span>
-                        </button>
 
                         {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
 
