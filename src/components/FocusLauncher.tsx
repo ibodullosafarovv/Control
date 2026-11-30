@@ -18,6 +18,7 @@ interface FocusLauncherProps {
   minutes: number;
   blocking: boolean;
   blockingAvailable: boolean;
+  blockingEnabled: boolean;
   mode: StudyMode;
   tasks: TaskItem[];
   theme: ThemeId;
@@ -30,7 +31,7 @@ interface FocusLauncherProps {
 }
 
 export function FocusLauncher({
-  minutes, blocking, blockingAvailable, mode, tasks, theme, onSaveMode, starting,
+  minutes, blocking, blockingAvailable, blockingEnabled, mode, tasks, theme, onSaveMode, starting,
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
@@ -136,7 +137,7 @@ export function FocusLauncher({
               strictness === 'guarded' ? 'Blocking is required. Skip or finish after a 15-second cooldown.' :
               'Blocking is optional. You can skip a phase or finish early.'}
           </p>
-          {strictness !== 'open' && !blockingAvailable && <p className="focus-strictness-warning" role="status">Enable blocking in Settings and choose a mode with blocking to start.</p>}
+          {strictness !== 'open' && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? 'Enable blocking in Settings → General to start.' : 'Choose a mode with blocking to start.'}</p>}
         </section>
         <div className="focus-launcher-card">
           <FocusBlockingRules mode={mode.name} rules={mode} onEdit={() => setEditing(true)}

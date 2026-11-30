@@ -27,6 +27,7 @@ interface SettingsViewProps {
   onEnableTelemetry: (enabled: boolean) => void;
   theme: ThemeId;
   section?: 'settings' | 'obsidian' | 'calendar';
+  blockingLocked?: boolean;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -40,6 +41,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onEnableTelemetry,
   theme,
   section = 'settings',
+  blockingLocked = false,
 }) => {
   const [settingsTab, setSettingsTab] = useState<'general' | 'accessibility' | 'integrations' | 'automation'>(section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
@@ -1115,6 +1117,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         </>}
         {settingsTab === 'general' && <>
+        <section className="settings-panel liquid-glass ui-radius-panel border">
+          <h3>Blocking</h3>
+          <label className="settings-row">
+            <span><strong>Enable blocking</strong><small>{blockingLocked ? 'Blocking stays enabled during this protected session.' : 'Allow focus sessions to block the websites and apps in their mode.'}</small></span>
+            <input type="checkbox" checked={settings.blockingEnabled !== false} disabled={blockingLocked}
+              onChange={(event) => handleUpdate({ blockingEnabled: event.target.checked })} className="settings-switch" />
+          </label>
+        </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Startup</h3>
           <label className="settings-row">

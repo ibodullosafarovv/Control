@@ -1637,6 +1637,7 @@ export const App: React.FC = () => {
               minutes={focusMinutes}
               blocking={focusBlocking}
               blockingAvailable={data.settings.blockingEnabled && focusMode.blockingStrategy !== 'none'}
+              blockingEnabled={data.settings.blockingEnabled !== false}
               mode={focusMode}
               tasks={data.tasks}
               theme={theme}
@@ -1728,6 +1729,7 @@ export const App: React.FC = () => {
             onBackToTasks={() => setActiveTab('tasks')}
             onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
+            blockingLocked={!!activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false}
           />
         )}
 
@@ -1744,7 +1746,8 @@ export const App: React.FC = () => {
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
                 onBackToTasks={() => setPreferencesSection(null)}
                 onEnableTelemetry={handleEnableTelemetry}
-                theme={theme} section={preferencesSection} />
+                theme={theme} section={preferencesSection}
+                blockingLocked={!!activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false} />
             </Suspense>
           </div>
         </div>
