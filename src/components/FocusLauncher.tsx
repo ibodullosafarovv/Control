@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown, Play, Shield, ShieldOff, Sliders } from 'lucide-react';
+import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole } from 'lucide-react';
+import './FocusStrictness.css';
 import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
@@ -109,23 +110,32 @@ export function FocusLauncher({
             </div>
           </div>
         </div>
-        <div className="focus-launcher-card" style={{ padding: '16px' }}>
-          <label htmlFor="focus-strictness">Session strictness</label>
-          <select id="focus-strictness" value={strictness} disabled={starting}
-            onChange={(event) => setStrictness(event.target.value as FocusStrictness)} style={{ display: 'block', marginTop: 8 }}>
-            <option value="locked">Locked</option>
-            <option value="strict">Strict</option>
-            <option value="guarded">Guarded</option>
-            <option value="open">Open</option>
-          </select>
-          <p style={{ marginTop: 8 }}>
+        <section className="focus-strictness task-session-panel" aria-labelledby="focus-strictness-title">
+          <header className="focus-blocking-heading">
+            <span className="focus-shield-icon"><LockKeyhole size={17} aria-hidden="true" /></span>
+            <div className="focus-blocking-title">
+              <h2 id="focus-strictness-title" className="control-section-title">Session strictness</h2>
+              <div className="focus-blocking-mode">Choose how much flexibility you want</div>
+            </div>
+          </header>
+          <fieldset className="focus-strictness-choices" disabled={starting} aria-describedby="focus-strictness-description">
+            <legend className="focus-strictness-legend">Session strictness</legend>
+            {(['open', 'guarded', 'strict', 'locked'] as const).map((level) => (
+              <label key={level} className="focus-strictness-choice">
+                <input type="radio" name="focus-strictness" value={level} checked={strictness === level}
+                  onChange={() => setStrictness(level)} />
+                <span>{level[0].toUpperCase() + level.slice(1)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
             {strictness === 'locked' ? 'Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.' :
               strictness === 'strict' ? 'Blocking is required; skipping and ending early are disabled.' :
               strictness === 'guarded' ? 'Blocking is required. Skip or finish after a 15-second cooldown.' :
               'Blocking is optional. You can skip a phase or finish early.'}
           </p>
-          {strictness !== 'open' && !blockingAvailable && <p role="status">Enable blocking in Settings and choose a mode with blocking to start.</p>}
-        </div>
+          {strictness !== 'open' && !blockingAvailable && <p className="focus-strictness-warning" role="status">Enable blocking in Settings and choose a mode with blocking to start.</p>}
+        </section>
         <div className="focus-launcher-card">
           <FocusBlockingRules mode={mode.name} rules={mode} onEdit={() => setEditing(true)}
             active={protectedSession} />

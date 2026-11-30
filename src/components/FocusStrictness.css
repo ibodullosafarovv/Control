@@ -1,0 +1,54 @@
+.focus-strictness {
+  display: grid;
+  gap: var(--control-space-3);
+  padding: var(--control-space-4) var(--control-space-5);
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius-panel);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--control-secondary) 4%, var(--control-surface)), var(--control-surface) 65%);
+  box-shadow: 0 4px 16px color-mix(in srgb, #000 8%, transparent);
+  font-size: var(--control-text-label);
+  line-height: var(--control-leading-label);
+}
+
+.focus-strictness-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius-control);
+  background: color-mix(in srgb, var(--control-secondary) 5%, var(--control-surface));
+}
+
+.focus-strictness-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.focus-strictness-choice { position: relative; min-width: 0; cursor: pointer; }
+.focus-strictness-choice input { position: absolute; opacity: 0; }
+.focus-strictness-choice span {
+  display: block;
+  padding: 8px 3px;
+  border-radius: calc(var(--control-radius-control) - 3px);
+  color: var(--control-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.focus-strictness-choice:hover span { color: inherit; }
+.focus-strictness-choice input:checked + span {
+  background: var(--control-surface);
+  color: var(--control-accent);
+  box-shadow: 0 1px 5px color-mix(in srgb, #000 14%, transparent);
+}
+.focus-strictness-choice input:focus-visible + span { outline: 2px solid var(--control-accent); outline-offset: 2px; }
+.focus-strictness-choices:disabled { opacity: .6; }
+.focus-strictness-choices:disabled .focus-strictness-choice { cursor: default; }
+.focus-strictness-description { color: var(--control-secondary); }
+.focus-strictness-warning { color: var(--control-danger); }
