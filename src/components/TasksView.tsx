@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
   Shield, X, Sparkles, Layers, Calendar,
-  ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil
+  ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil, Flag
 } from 'lucide-react';
 import { TaskItem, TaskPriority, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
@@ -538,6 +538,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             >
                               {stripDateSuffix(task.title) || 'Untitled task'}
                             </span>
+                            {task.priority && task.priority !== 'none' && (
+                              <span
+                                className="inline-flex items-center gap-1 ml-2 text-xs font-semibold"
+                                style={{ color: task.priority === 'high' ? '#ef4444' : task.priority === 'medium' ? '#d97706' : '#3b82f6' }}
+                                aria-label={`${task.priority} priority`}
+                              >
+                                <Flag size={13} fill="currentColor" aria-hidden="true" />
+                                {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
+                              </span>
+                            )}
                             {taskDetails(task)}
                           </div>
 
