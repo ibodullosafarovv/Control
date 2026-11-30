@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
+import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import type { GoogleTaskSyncStatus, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 
@@ -20,7 +21,6 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
   const [scheduledTime, setScheduledTime] = useState(task.scheduledTime ?? '');
   const [estimate, setEstimate] = useState(task.estimateMinutes?.toString() ?? '');
   const [target, setTarget] = useState(task.targetCount?.toString() ?? '');
-  const [listId, setListId] = useState(task.googleTask?.listId ?? '');
   const [parentId, setParentId] = useState(task.parentTaskId ?? '');
   const dialogRef = useModalFocus(true);
   const colors = THEMES[theme];
@@ -28,8 +28,8 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
   const googleAccount = googleTasks?.accountId === accountAtOpen ? accountAtOpen : undefined;
   const active = !!googleAccount && googleTasks?.enabled && googleTasks.authorized;
   const selectedLists = active ? googleTasks.lists.filter(list => googleTasks.selectedListIds.includes(list.id)) : [];
-  const link = task.googleTask;
-  const canChooseList = !link && !task.spazioProjectId && selectedLists.length > 0;
+  const link = task.googleTask ?? (!task.spazioProjectId && googleAccount ? defaultGoogleTaskDestination(googleTasks) : undefined);
+  const listId = link?.listId ?? '';
   const linkedAccount = link?.accountId ?? googleAccount;
   const canChooseParent = !!listId && !!linkedAccount && (
     !link || (link.accountId === googleAccount && active && selectedLists.some(list => list.id === listId))
@@ -41,8 +41,6 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
-    const newLink = link ?? (canChooseList && googleAccount && selectedLists.some(list => list.id === listId)
-      ? { accountId: googleAccount, listId } : undefined);
     const updated: TaskItem = {
       ...task,
       title: preserveDateSuffix(task.title, title.trim()),
@@ -52,7 +50,7 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
       estimateMinutes: estimate ? Number(estimate) : undefined,
       targetCount: target ? Number(target) : undefined,
       targetCountLabel: target ? task.targetCountLabel || 'questions' : task.targetCountLabel,
-      googleTask: newLink,
+      googleTask: link,
       parentTaskId: canChooseParent ? parentId || undefined : task.parentTaskId,
     };
     if (onSave(updated, task)) onClose();
@@ -95,15 +93,6 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
               <input className={input} type="number" min="1" max="10000" value={target} onChange={event => setTarget(event.target.value)} />
             </label>
           </div>
-          {canChooseList && (
-            <label className="block">
-              Google task list
-              <select className={input} value={listId} onChange={event => { setListId(event.target.value); setParentId(''); }}>
-                <option value="">Control only</option>
-                {selectedLists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
-              </select>
-            </label>
-          )}
           {link && (
             <p className="text-xs" style={{ color: colors.textSecondary }}>
               {googleTasks?.accountId === link.accountId

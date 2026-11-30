@@ -5,7 +5,7 @@ import { TaskSyncEngine } from '../electron/google/taskSync';
 import { GoogleTasksApi, type GoogleTaskResource } from '../electron/google/tasksApi';
 import { controlAppData, googleApplyMutations } from '../electron/ipcModels';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskCreationDestination } from '../src/services/googleTaskData';
+import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink } from '../src/services/googleTaskData';
 import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../src/types';
 
 const account = '1234';
@@ -94,16 +94,6 @@ describe('native Google Tasks reconciliation', () => {
     expect(defaultGoogleTaskDestination({ ...status, selectedListIds: ['missing'] })).toBeUndefined();
     expect(defaultGoogleTaskDestination({ ...status, enabled: false })).toBeUndefined();
     expect(defaultGoogleTaskDestination({ ...status, authorized: false })).toBeUndefined();
-  });
-
-  it('defaults a new task only when there is a single selected destination and honors Control only', () => {
-    const lists = [{ id: listId, title: 'List A' }, { id: 'list-b', title: 'List B' }];
-    const status = { accountId: account, enabled: true, authorized: true, lists, selectedListIds: [listId] };
-    expect(taskCreationDestination(status)).toEqual(profile);
-    expect(taskCreationDestination(status, { accountId: account, listId: '' })).toBeUndefined();
-    expect(taskCreationDestination(status, undefined, false)).toBeUndefined();
-    expect(taskCreationDestination({ ...status, selectedListIds: [listId, 'list-b'] })).toBeUndefined();
-    expect(taskCreationDestination(status, { accountId: 'different-account', listId })).toBeUndefined();
   });
 
   it.each([

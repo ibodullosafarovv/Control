@@ -39,7 +39,7 @@ import { useModeViewPref } from './useModeViewPref';
 import { getTaskCyclePlan } from '../features/planner/taskCyclePlan';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
-import { selectedGoogleTaskLists, taskCreationDestination, type TaskDestination } from '../services/googleTaskData';
+import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 
 type CalendarView = 'day' | 'week';
@@ -251,10 +251,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [blockEndTime, setBlockEndTime] = useState('10:00');
   const [blockModeId, setBlockModeId] = useState<string>('');
   const [blockKind, setBlockKind] = useState<ScheduleBlockKind>('task');
-  const [taskDestination, setTaskDestination] = useState<TaskDestination>();
-  const taskSync = googleStatus.tasks;
-  const availableTaskLists = selectedGoogleTaskLists(taskSync);
-  const chosenTaskDestination = taskCreationDestination(taskSync, taskDestination, !editingBlockId);
+  const chosenTaskDestination = defaultGoogleTaskDestination(googleStatus.tasks);
   const [blockCycles, setBlockCycles] = useState<number>(1);
 
   // Schedule-cycles modal: split one task into per-cycle planner blocks, each
@@ -511,7 +508,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const openRangeModal = (date: string, start: number, end: number, allDay = false) => {
     setBlockEdit(undefined);
-    setTaskDestination(undefined);
     setBlockTitle('');
     setBlockDate(date);
     setBlockAllDay(allDay);
@@ -733,7 +729,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     e.stopPropagation();
     if (e.detail && isClickSuppressed()) return; // a drag just ended here
     setBlockEdit({ block, task: taskForPlannerBlock(tasks, block) });
-    setTaskDestination(undefined);
     setBlockTitle(block.modeName || '');
     const date = block.date || selectedDate;
     setBlockDate(date);
@@ -2454,18 +2449,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       : 'Sends a notification; no task or timer.'}
                 </p>
               </div>
-
-              {blockKind === 'task' && availableTaskLists.length > 0 && taskSync && !editorTask && (
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>Task destination</span>
-                  <select className="liquid-glass-input ui-radius-control w-full border px-3 py-2 text-xs"
-                    value={chosenTaskDestination?.listId ?? ''}
-                    onChange={event => setTaskDestination({ accountId: taskSync.accountId, listId: event.target.value })}>
-                    <option value="">Control only</option>
-                    {availableTaskLists.map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
-                  </select>
-                </label>
-              )}
 
               {/* Event Title */}
               <div>

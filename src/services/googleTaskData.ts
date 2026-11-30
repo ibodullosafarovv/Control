@@ -20,15 +20,6 @@ export function taskDestinationForList(status: GoogleTaskSyncStatus | undefined,
   return selectedGoogleTaskLists(status).some(list => list.id === destination.listId) ? destination : undefined;
 }
 
-export function taskCreationDestination(
-  status: GoogleTaskSyncStatus | undefined, selection?: TaskDestination, defaultToSoleList = true,
-): TaskDestination | undefined {
-  if (!status) return undefined;
-  if (selection) return taskDestinationForList(status, selection);
-  const lists = selectedGoogleTaskLists(status);
-  return defaultToSoleList && lists.length === 1 ? { accountId: status.accountId, listId: lists[0].id } : undefined;
-}
-
 export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): ControlAppData {
   const previous = data.tasks.find(item => item.id === task.id);
   if (!previous) return data;

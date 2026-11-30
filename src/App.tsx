@@ -39,7 +39,7 @@ import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkM
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
-import { applyGoogleTaskChanges, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
+import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
 import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
@@ -601,6 +601,7 @@ export const App: React.FC = () => {
       completed: false,
       order: dataRef.current.tasks.length,
       modeId: activeSessionRef.current?.modeId,
+      googleTask: defaultGoogleTaskDestination(googleStatus.tasks),
       createdAt: new Date().toISOString(),
     };
 
@@ -629,7 +630,7 @@ export const App: React.FC = () => {
     });
 
     return newTask;
-  }, [syncToObsidianIfEnabled, updateAndPersistData]);
+  }, [googleStatus.tasks, syncToObsidianIfEnabled, updateAndPersistData]);
 
   const handleAddExistingTaskToQueue = useCallback((taskId: string) => {
     updateAndPersistData((prev) => {
