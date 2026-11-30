@@ -4,7 +4,7 @@ import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
 import { SpazioBridge } from './spazioBridge';
 import { validatedHandle, validatedSyncHandle, bindRenderer } from './validatedIpc';
-import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, screen } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, screen, systemPreferences } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -336,7 +336,7 @@ function createMainWindow() {
       sandbox: true,
     },
   });
-  mainWindowState = manageWindowState(mainWindow, stateFile, maximized, screen);
+  mainWindowState = manageWindowState(mainWindow, stateFile, maximized, screen, !systemPreferences.getAnimationSettings().prefersReducedMotion);
 
   if (IS_WINDOWS) {
     mainWindow.setMenuBarVisibility(false);

@@ -26,6 +26,7 @@ class TestWindow extends EventEmitter {
   constructor(private bounds: Rectangle) { super(); }
   show = vi.fn(() => { this.visible = true; });
   focus = vi.fn();
+  setOpacity = vi.fn();
   maximize = vi.fn(() => {
     this.maximized = true;
     this.visible = true;
@@ -88,6 +89,15 @@ describe('main window state', () => {
       bounds: { x: 120, y: 55, width: 1200, height: 800 },
       maximized: true,
     });
+  });
+
+  it('fades the ready window in and finishes fully opaque', () => {
+    const window = new TestWindow(normalBounds);
+    manageWindowState(window.asWindow(), file, false, screen.asScreen(), true);
+    window.emit('ready-to-show');
+    expect(window.setOpacity).toHaveBeenCalledWith(0);
+    vi.advanceTimersByTime(256);
+    expect(window.setOpacity).toHaveBeenLastCalledWith(1);
   });
 
   it('restores normal bounds and remembers the maximized state separately', () => {

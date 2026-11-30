@@ -66,10 +66,12 @@ export function manageWindowState(
   file: string,
   maximized: boolean,
   displays: Screen,
+  animateOpening = false,
 ) {
   let ready = false;
   let lastSaved: string | undefined;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let animationTimer: ReturnType<typeof setTimeout> | undefined;
 
   const show = (restore = false) => {
     if (!ready || window.isDestroyed()) return;
@@ -115,6 +117,7 @@ export function manageWindowState(
 
   window.once('ready-to-show', () => {
     recoverOffscreenWindow();
+    if (animateOpening) window.setOpacity(0);
     // maximize() zooms the hidden window before making it visible.
     if (maximized) {
       window.maximize();
@@ -123,6 +126,16 @@ export function manageWindowState(
       window.show();
     }
     ready = true;
+    if (animateOpening) {
+      const started = Date.now();
+      const fadeIn = () => {
+        if (window.isDestroyed()) return;
+        const progress = Math.min((Date.now() - started) / 240, 1);
+        window.setOpacity(1 - (1 - progress) ** 3);
+        if (progress < 1) animationTimer = setTimeout(fadeIn, 16);
+      };
+      fadeIn();
+    }
     save();
   });
 
@@ -137,6 +150,7 @@ export function manageWindowState(
   displays.on('display-metrics-changed', recoverOffscreenWindow);
   window.once('closed', () => {
     clearTimeout(saveTimer);
+    clearTimeout(animationTimer);
     displays.removeListener('display-removed', recoverOffscreenWindow);
     displays.removeListener('display-metrics-changed', recoverOffscreenWindow);
   });
