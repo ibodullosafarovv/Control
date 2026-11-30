@@ -1,3 +1,4 @@
+import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Check, ClipboardCopy, FileDown, FileText, FolderOpen,
@@ -438,24 +439,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
         </div>
       </div>
 
-      {/* Feedback toast */}
-      {feedback && (
-        <div
-          className={`px-6 py-2 border-b text-xs font-semibold flex items-center justify-between ${
-            feedback.type === 'success'
-              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-              : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-          }`}
-        >
-          <div className="flex items-center space-x-2">
-            {feedback.type === 'success' ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-            <span>{feedback.message}</span>
-          </div>
-          <button onClick={() => setFeedback(null)} className="hover:opacity-70 cursor-pointer">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+      <TemporaryNotification feedback={feedback} onDismiss={() => setFeedback(null)} isDark={isDark} />
 
       {/* Plan body */}
       <div className="flex-1 overflow-y-auto p-6">

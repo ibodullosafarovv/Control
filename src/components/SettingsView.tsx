@@ -1,8 +1,9 @@
+import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
 import { 
   ArrowLeft, Download, Upload,
-  FolderOpen, RefreshCw, FileText, CheckCircle2, AlertCircle, ExternalLink,
+  FolderOpen, RefreshCw, FileText, AlertCircle, ExternalLink,
   Layers, FolderSync, CalendarCheck, Trash2, Link2Off, Zap, Bell, SlidersHorizontal, Plug, Accessibility
 } from 'lucide-react';
 import {
@@ -685,20 +686,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </div>
 
-                {obsidianFeedback && (
-                  <div role="status" className={`px-3 py-1.5 ui-radius-control text-xs font-medium flex items-center space-x-1.5 ${
-                    obsidianFeedback.type === 'success'
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                  }`}>
-                    {obsidianFeedback.type === 'success' ? (
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    ) : (
-                      <AlertCircle className="w-3.5 h-3.5" />
-                    )}
-                    <span>{obsidianFeedback.message}</span>
-                  </div>
-                )}
+                <TemporaryNotification feedback={obsidianFeedback} onDismiss={() => setObsidianFeedback(null)} isDark={isDark} />
               </div>
             </div>
           )}
@@ -1041,28 +1029,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </details>
           )}
 
-          {/* Feedback */}
-          {gcalFeedback && (
-            <div
-              className={`px-3.5 py-2 ui-radius-control text-[11px] font-semibold flex items-center justify-between ${
-                gcalFeedback.type === 'success'
-                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                  : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-              }`}
-            >
-              <div className="flex items-center space-x-2" role="status">
-                {gcalFeedback.type === 'success' ? (
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                ) : (
-                  <AlertCircle className="w-3.5 h-3.5" />
-                )}
-                <span>{gcalFeedback.message}</span>
-              </div>
-              <button onClick={() => setGcalFeedback(null)} aria-label="Dismiss message" className="hover:opacity-70 cursor-pointer">
-                <span className="font-bold">×</span>
-              </button>
-            </div>
-          )}
+          <TemporaryNotification feedback={gcalFeedback} onDismiss={() => setGcalFeedback(null)} isDark={isDark} />
+
         </div>
 
         </>}

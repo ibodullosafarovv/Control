@@ -1,3 +1,4 @@
+import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2,
@@ -1250,24 +1251,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
-      {/* Sync Feedback Toast */}
-      {syncFeedback && (
-        <div className={`px-6 py-2 border-b text-xs font-semibold flex items-center justify-between transition-all ${
-          syncFeedback.type === 'success'
-            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-            : syncFeedback.type === 'error'
-            ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-            : 'bg-sky-500/15 border-sky-500/30 text-sky-400'
-        }`}>
-          <div className="flex items-center space-x-2" role="status">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{syncFeedback.message}</span>
-          </div>
-          <button onClick={() => setSyncFeedback(null)} aria-label="Dismiss message" className="hover:opacity-70 cursor-pointer">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+      <TemporaryNotification feedback={syncFeedback} onDismiss={() => setSyncFeedback(null)} isDark={isDark} />
 
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
