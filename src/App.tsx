@@ -21,7 +21,7 @@ import type { SpazioDataChange, SpazioDispatch, SpazioReply } from './types/spaz
 import { THEMES } from './styles/themes';
 import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
-import { navigation } from './components/navigation';
+import { tabForShortcut } from './components/navigation';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
@@ -1442,9 +1442,7 @@ export const App: React.FC = () => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
 
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
-        const tab = /^[1-5]$/.test(e.key)
-          ? navigation[Number(e.key) - 1]?.id
-          : e.key === '6' ? 'settings' : undefined;
+        const tab = tabForShortcut(e.key);
         if (tab) {
           e.preventDefault();
           setActiveTab(tab);

@@ -7,6 +7,7 @@ import { StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { shortcutLabel } from '../services/platform';
 import { NavTab } from './Header';
+import { shortcutForTab } from './navigation';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -65,7 +66,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Focus',
       icon: <Timer className="w-4 h-4 text-emerald-500" />,
       action: () => { onSelectTab('timer'); onClose(); },
-      badge: shortcutLabel('1'),
+      badge: shortcutLabel(shortcutForTab('timer') ?? ''),
     },
     {
       id: 'nav-tasks',
@@ -73,7 +74,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Tasks',
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
       action: () => { onSelectTab('tasks'); onClose(); },
-      badge: shortcutLabel('2'),
+      badge: shortcutLabel(shortcutForTab('tasks') ?? ''),
     },
     {
       id: 'nav-planner',
@@ -81,7 +82,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Planner',
       icon: <Calendar className="w-4 h-4 text-violet-500" />,
       action: () => { onSelectTab('planner'); onClose(); },
-      badge: shortcutLabel('3'),
+      badge: shortcutLabel(shortcutForTab('planner') ?? ''),
     },
     {
       id: 'nav-notes',
@@ -89,7 +90,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Notes',
       icon: <StickyNote className="w-4 h-4 text-amber-500" />,
       action: () => { onSelectTab('notes'); onClose(); },
-      badge: shortcutLabel('4'),
+      badge: shortcutLabel(shortcutForTab('notes') ?? ''),
     },
     {
       id: 'nav-history',
@@ -97,7 +98,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Stats',
       icon: <BarChart3 className="w-4 h-4 text-cyan-500" />,
       action: () => { onSelectTab('history'); onClose(); },
-      badge: shortcutLabel('5'),
+      badge: shortcutLabel(shortcutForTab('history') ?? ''),
     },
     {
       id: 'nav-settings',
@@ -105,7 +106,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: 'Settings',
       icon: <Settings className="w-4 h-4 text-zinc-400" />,
       action: () => { onSelectTab('settings'); onClose(); },
-      badge: shortcutLabel('6'),
+      badge: shortcutLabel(shortcutForTab('settings') ?? ''),
     },
     {
       id: 'nav-modes',

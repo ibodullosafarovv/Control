@@ -9,6 +9,9 @@ jobs:
   check:
     runs-on: macos-latest
     timeout-minutes: 15
+    env:
+      CONTROL_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.CONTROL_GOOGLE_DESKTOP_CLIENT_ID }}
+      CONTROL_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.CONTROL_GOOGLE_DESKTOP_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
 
