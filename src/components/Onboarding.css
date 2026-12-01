@@ -337,3 +337,39 @@
 .onboarding-blocking .focus-blocking-mode,
 .onboarding-blocking .focus-rule-items { justify-content: center; }
 .onboarding-blocking .focus-rule-group { text-align: center; }
+
+.onboarding-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.onboarding-practice {
+  width: min(410px, 95%); padding: 16px; border: 1px solid var(--onboarding-line);
+  border-radius: 18px; background: var(--control-surface); text-align: center;
+  box-shadow: 0 20px 50px color-mix(in srgb, #000 12%, transparent);
+}
+.onboarding-practice-heading { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; font-weight: 700; }
+.onboarding-practice-heading > span { color: var(--control-secondary); font-size: 10px; font-weight: 500; }
+.onboarding-task-row { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 10px; border: 1px solid var(--onboarding-line); border-radius: 10px; text-align: left; font-size: 12px; }
+.onboarding-task-row > span:last-child { margin-left: auto; color: var(--control-secondary); font-size: 10px; }
+.onboarding-check { width: 15px; height: 15px; border: 1px solid var(--control-secondary); border-radius: 50%; }
+.onboarding-task-hint, .onboarding-practice-footer { margin-top: 10px; color: var(--control-secondary); font-size: 11px; }
+.onboarding-practice-layout { display: flex; gap: 8px; margin-top: 10px; }
+.onboarding-practice-backlog { width: 40%; text-align: center; color: var(--control-secondary); font-size: 10px; }
+.onboarding-practice-task { position: relative; display: flex; align-items: center; gap: 3px; width: 100%; margin-top: 8px; padding: 8px 4px; color: inherit; border: 1px solid var(--onboarding-line); border-radius: 8px; background: var(--control-surface); cursor: grab; touch-action: none; font-size: 10px; }
+.onboarding-practice-grid { position: relative; display: grid; flex: 1; height: 128px; grid-template-rows: repeat(3, 1fr); padding-left: 30px; border: 1px solid var(--onboarding-line); border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 41px, var(--onboarding-line) 42px, transparent 43px); touch-action: none; cursor: crosshair; text-align: left; }
+.onboarding-practice-grid > span { position: relative; left: -25px; padding-top: 4px; color: var(--control-secondary); font-size: 9px; }
+.onboarding-practice-event, .onboarding-practice-placeholder { position: absolute; left: 36px; right: 8px; top: 20px; display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 55px; padding: 5px; border-radius: 7px; font-size: 11px; text-align: center; }
+.onboarding-practice-event { color: var(--control-accent); background: color-mix(in srgb, var(--control-accent) 15%, var(--control-surface)); }
+.onboarding-practice-event-preview { opacity: .6; }
+.onboarding-practice-placeholder { color: var(--control-secondary); border: 1px dashed var(--onboarding-line); }
+.onboarding-practice-alternative { margin-top: 7px; padding: 3px 8px; color: var(--control-accent); font-size: 11px; text-decoration: underline; text-underline-offset: 2px; }
+.onboarding-swipe-tabs { display: flex; justify-content: center; gap: 6px; margin: 20px 0; }
+.onboarding-swipe-tabs span { padding: 8px 12px; border: 1px solid var(--onboarding-line); border-radius: 10px; color: var(--control-secondary); font-size: 12px; }
+.onboarding-swipe-tabs .active { color: var(--control-on-accent); background: var(--control-accent); }
+.onboarding-swipe-example p { color: var(--control-secondary); font-size: 12px; }
+.onboarding-explore { display: grid; gap: 8px; }
+.onboarding-explore div { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--onboarding-line); border-radius: 10px; }
+.onboarding-explore strong { font-size: 13px; }
+.onboarding-explore span { color: var(--control-secondary); font-size: 11px; }
+.onboarding-stage[data-scene="tasks"], .onboarding-stage[data-scene="draw"],
+.onboarding-stage[data-scene="schedule"], .onboarding-stage[data-scene="swipe"],
+.onboarding-stage[data-scene="explore"] { height: clamp(240px, 42vh, 380px); }
+.onboarding-check { display: grid; flex: none; place-items: center; cursor: pointer; color: var(--control-on-accent); }
+.onboarding-check[aria-pressed="true"] { border-color: var(--control-accent); background: var(--control-accent); }

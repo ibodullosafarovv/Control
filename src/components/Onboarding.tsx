@@ -1,3 +1,4 @@
+import confetti from 'canvas-confetti';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Globe, Laptop, Pause, Shield, ShieldCheck, X, Zap } from 'lucide-react';
 import type { StudyMode, ThemeId } from '../types';
@@ -7,6 +8,7 @@ import { IS_MAC } from '../services/platform';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { FocusTimerDisplay } from './FocusTimerDisplay';
 import { BrandIcon } from './BrandIcon';
+import { OnboardingPractice } from './OnboardingPractice';
 import { INITIAL_MODES } from '../services/defaultData';
 import appIconLight from '../assets/icon-light.png';
 import appIconDark from '../assets/icon-dark.png';
@@ -14,7 +16,12 @@ import './Onboarding.css';
 
 const STEPS = [
   { id: 'welcome', title: 'Welcome to Control.' },
+  { id: 'tasks', title: 'Start with a task.' },
   { id: 'modes', title: 'Make space for what matters.' },
+  { id: 'draw', title: 'Make room in your day.' },
+  { id: 'schedule', title: 'Give a task a time.' },
+  { id: 'swipe', title: 'Find your way around.' },
+  { id: 'explore', title: 'Everything in its place.' },
   { id: 'blocking', title: 'Protect your attention.' },
   { id: 'ready', title: 'Your time is yours.' },
 ] as const;
@@ -105,6 +112,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
   const colors = THEMES[theme];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const confettiRef = useRef<HTMLCanvasElement>(null);
   const [step, setStep] = useState(0);
   const [blockingSelected, setBlockingSelected] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
@@ -125,7 +133,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
   const goToReady = (selected: boolean) => {
     setBlockingSelected(selected);
     setSetupError('');
-    setStep(3);
+    setStep(STEPS.findIndex(item => item.id === 'ready'));
   };
 
   const setUpBlocking = async () => {
@@ -136,7 +144,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
 
     setSettingUp(true);
     setSetupError('');
-    setStep(2);
+    setStep(STEPS.findIndex(item => item.id === 'blocking'));
     try {
       const result = await blockerClient.installHelper();
       if (!result.success) {
@@ -149,6 +157,11 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
     } finally {
       setSettingUp(false);
     }
+  };
+
+  const celebrate = () => {
+    if (reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !confettiRef.current) return;
+    confetti.create(confettiRef.current, { resize: true, useWorker: false })({ particleCount: 60, spread: 65, origin: { y: .5 }, disableForReducedMotion: true });
   };
 
   return (
@@ -174,6 +187,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
         colorScheme: colors.isDark ? 'dark' : 'light',
       } as CSSProperties}
     >
+      <canvas className="onboarding-confetti" ref={confettiRef} aria-hidden="true" />
       <div className="onboarding-chrome">
         {step > 0 && (
           <button type="button" className="onboarding-icon-button" aria-label="Back" disabled={settingUp}
@@ -190,17 +204,23 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
       </div>
 
       <div className="onboarding-content">
-        <div className="onboarding-stage" data-scene={id} key={`stage-${id}`} inert aria-hidden="true">
+        <div className="onboarding-stage" data-scene={id} key={`stage-${id}`}>
           {id === 'welcome' && (
             <div className="onboarding-mark">
               <img src={colors.isDark ? appIconDark : appIconLight} alt="" draggable={false} />
             </div>
           )}
+          {(id === 'tasks' || id === 'draw' || id === 'schedule' || id === 'swipe') && <OnboardingPractice kind={id} onSuccess={celebrate} />}
           {id === 'modes' && (
             <ModeExamples />
           )}
+          {id === 'explore' && <div className="onboarding-practice onboarding-explore">
+            <div><strong>Focus</strong><span>Start a timer and protect your attention</span></div>
+            <div><strong>Notes</strong><span>Keep thoughts close to your work</span></div>
+            <div><strong>Stats</strong><span>Look back at your focus over time</span></div>
+          </div>}
           {id === 'blocking' && (
-            <div className="onboarding-blocking">
+            <div className="onboarding-blocking" inert aria-hidden="true">
               <FocusBlockingRules mode="Focus session" rules={DEMO_RULES} active />
               <span className="onboarding-shield"><ShieldCheck size={20} /></span>
             </div>
@@ -211,15 +231,20 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
         <div className="onboarding-copy" key={`copy-${id}`}>
           <h1 id="onboarding-title" ref={titleRef} tabIndex={-1}>{title}</h1>
           {id === 'welcome' && <p>Plan your day, focus on a task, and make time for breaks.</p>}
-          {id === 'modes' && <p>Choose a mode for the moment. Each one has its own blocking rules, which you can edit or replace.</p>}
+          {id === 'tasks' && <p>Add what you want to do in Tasks. Set a duration and start focusing now, or schedule it for later. Try completing the example.</p>}
+          {id === 'modes' && <p>Modes group the sites and apps you want to block during focus. Default is your everyday starting point; Study allows more collaboration, while Deep Work blocks more. Edit the rules or create your own.</p>}
+          {id === 'draw' && <p>In Planner, drag down an empty part of the calendar to choose a time range, then fill in the event details.</p>}
+          {id === 'schedule' && <p>Drag a task from the Planner backlog onto the calendar to give it a time. You can also move or resize an existing block.</p>}
+          {id === 'swipe' && <p>Use a two-finger horizontal trackpad swipe to move between sections, or select a section directly. Try it in this example.</p>}
           {id === 'modes' && <p className="sr-only">Starter examples: {INITIAL_MODES.map(mode => `${mode.name}: ${mode.blockingStrategy === 'none' ? 'no blocking rules' : `blocked sites ${mode.blocklist.join(', ')}; blocked apps ${(mode.blockedApps ?? []).join(', ')}`}`).join('. ')}.</p>}
+          {id === 'explore' && <p>Focus, Notes, and Stats each have a place in the sidebar. Explore at your own pace and adjust Control in Settings.</p>}
           {id === 'blocking' && !setupError && <p>{IS_MAC ? 'Optional: website blocking requires one-time administrator approval from macOS. You can set it up later.' : 'Optional: set up blocking now, or choose later.'}</p>}
           {id === 'ready' && <p>Choose a mode, start a session, and adjust your settings as you go.</p>}
           {id === 'blocking' && setupError && <p role="status">{setupError}</p>}
         </div>
 
         <div className="onboarding-actions" aria-busy={settingUp}>
-          {(id === 'welcome' || id === 'modes') && (
+          {id !== 'blocking' && id !== 'ready' && (
             <button type="button" className="onboarding-primary" onClick={() => setStep(step + 1)}>
               {id === 'welcome' ? 'Get started' : 'Continue'} <ArrowRight size={16} aria-hidden="true" />
             </button>
