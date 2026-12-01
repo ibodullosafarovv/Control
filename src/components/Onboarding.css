@@ -267,24 +267,65 @@
 
 .onboarding-modes {
   display: grid;
-  width: min(390px, 92%);
+  width: min(470px, 96%);
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   text-align: left;
 }
-.onboarding-modes div {
-  display: grid;
-  gap: 7px;
-  min-height: 90px;
-  align-content: center;
-  padding: 16px;
+.onboarding-modes-caption {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--control-secondary); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+}
+.onboarding-mode-card {
+  min-width: 0;
+  padding: 12px 14px;
   border: 1px solid var(--onboarding-line);
   border-radius: 16px;
   background: var(--control-surface);
+  box-shadow: 0 12px 30px color-mix(in srgb, #000 8%, transparent);
+  animation: onboarding-mode-enter 600ms cubic-bezier(.2,.75,.2,1) both, onboarding-mode-focus 8s ease-in-out infinite;
+  animation-delay: calc(var(--mode-index) * 120ms), calc(var(--mode-index) * 2s);
 }
-.onboarding-modes strong { font-size: 15px; }
-.onboarding-modes span { color: var(--control-secondary); font-size: 13px; }
+.onboarding-mode-heading { display: flex; align-items: center; gap: 9px; }
+.onboarding-mode-heading strong, .onboarding-mode-heading small { display: block; }
+.onboarding-mode-heading strong { font-size: 14px; }
+.onboarding-mode-heading small { margin-top: 2px; color: var(--control-secondary); font-size: 11px; }
+.onboarding-mode-icon {
+  display: grid; flex: none; width: 33px; height: 33px; place-items: center;
+  color: var(--mode-color); border-radius: 10px;
+  background: color-mix(in srgb, var(--mode-color) 14%, var(--control-surface));
+}
+.onboarding-mode-rules {
+  display: grid; gap: 5px; min-height: 50px; margin-top: 9px; padding-top: 8px;
+  border-top: 1px solid var(--onboarding-line);
+}
+.onboarding-mode-rule { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.onboarding-rule-label { display: inline-flex; align-items: center; gap: 4px; color: var(--control-secondary); font-size: 10px; }
+.onboarding-rule-icons { display: flex; align-items: center; gap: 3px; }
+.onboarding-rule-icon {
+  display: grid; width: 20px; height: 20px; place-items: center; border-radius: 6px;
+  background: color-mix(in srgb, var(--control-secondary) 8%, var(--control-surface)); font-size: 8px; font-weight: 700;
+  animation: onboarding-rule-enter 500ms both;
+  animation-delay: calc(350ms + var(--mode-index) * 120ms);
+}
+.onboarding-rule-more, .onboarding-mode-empty { color: var(--control-secondary); font-size: 10px; }
+.onboarding-mode-empty { align-self: center; }
 .onboarding-copy p { max-width: 540px; }
+@keyframes onboarding-mode-enter {
+  from { opacity: 0; transform: translateY(20px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes onboarding-mode-focus {
+  0%, 23% { border-color: color-mix(in srgb, var(--mode-color) 55%, var(--onboarding-line)); }
+  28%, 100% { border-color: var(--onboarding-line); }
+}
+@keyframes onboarding-rule-enter {
+  from { opacity: 0; transform: translateX(-8px) scale(.75); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-mode-card, .onboarding-rule-icon { animation: none; }
+}
 @media (max-width: 560px) {
   .onboarding-actions { flex-wrap: wrap; }
 }

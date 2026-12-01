@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, Pause, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Coffee, Globe, Laptop, Pause, Shield, ShieldCheck, X, Zap } from 'lucide-react';
 import type { StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { blockerClient } from '../services/blockerClient';
 import { IS_MAC } from '../services/platform';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { FocusTimerDisplay } from './FocusTimerDisplay';
+import { BrandIcon } from './BrandIcon';
+import { INITIAL_MODES } from '../services/defaultData';
 import appIconLight from '../assets/icon-light.png';
 import appIconDark from '../assets/icon-dark.png';
 import './Onboarding.css';
@@ -22,6 +24,48 @@ const DEMO_RULES = {
   blocklist: ['youtube.com', 'reddit.com', 'x.com'],
   blockedApps: ['Discord', 'Slack', 'Steam'],
 } satisfies Pick<StudyMode, 'blockingStrategy' | 'blocklist' | 'blockedApps'>;
+
+
+const MODE_PRESENTATION = [
+  { Icon: Shield, description: 'Everyday focus' },
+  { Icon: BookOpen, description: 'Room for collaboration' },
+  { Icon: Zap, description: 'Fewer distractions' },
+  { Icon: Coffee, description: 'Time to recharge' },
+];
+
+function ModeExamples() {
+  return (
+    <div className="onboarding-modes">
+      <div className="onboarding-modes-caption">One mode <ArrowRight size={12} /> its own rules</div>
+      {INITIAL_MODES.map((mode, index) => {
+        const { Icon, description } = MODE_PRESENTATION[index];
+        const groups = [
+          { label: 'Sites', Icon: Globe, items: mode.blocklist },
+          { label: 'Apps', Icon: Laptop, items: mode.blockedApps ?? [] },
+        ];
+        return (
+          <div className="onboarding-mode-card" key={mode.id} style={{ '--mode-color': mode.color, '--mode-index': index } as CSSProperties}>
+            <div className="onboarding-mode-heading">
+              <span className="onboarding-mode-icon"><Icon size={17} /></span>
+              <span><strong>{mode.name}</strong><small>{description}</small></span>
+            </div>
+            <div className="onboarding-mode-rules">
+              {mode.blockingStrategy === 'none' ? <span className="onboarding-mode-empty">No blocking rules</span> : groups.map(group => (
+                <div className="onboarding-mode-rule" key={group.label} title={`${group.label}: ${group.items.join(', ')}`}>
+                  <span className="onboarding-rule-label"><group.Icon size={12} /> {group.label}</span>
+                  <span className="onboarding-rule-icons">
+                    {group.items.slice(0, 4).map(item => <span className="onboarding-rule-icon" key={item}><BrandIcon name={item} size={13} fallback="initials" /></span>)}
+                    {group.items.length > 4 && <span className="onboarding-rule-more">+{group.items.length - 4}</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const PREVIEW_SECONDS = 25 * 60;
 
@@ -154,12 +198,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
             </div>
           )}
           {id === 'modes' && (
-            <div className="onboarding-modes">
-              <div><strong>Default</strong><span>Everyday focus</span></div>
-              <div><strong>Study</strong><span>Room for collaboration</span></div>
-              <div><strong>Deep Work</strong><span>Fewer distractions</span></div>
-              <div><strong>Break</strong><span>Time to recharge</span></div>
-            </div>
+            <ModeExamples />
           )}
           {id === 'blocking' && (
             <div className="onboarding-blocking">
@@ -173,7 +212,8 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
         <div className="onboarding-copy" key={`copy-${id}`}>
           <h1 id="onboarding-title" ref={titleRef} tabIndex={-1}>{title}</h1>
           {id === 'welcome' && <p>Plan your day, focus on a task, and make time for breaks.</p>}
-          {id === 'modes' && <p>Modes bring your focus settings together. New installs include these examples; edit them or create your own.</p>}
+          {id === 'modes' && <p>Choose a mode for the moment. Each one has its own blocking rules, which you can edit or replace.</p>}
+          {id === 'modes' && <p className="sr-only">Starter examples: {INITIAL_MODES.map(mode => `${mode.name}: ${mode.blockingStrategy === 'none' ? 'no blocking rules' : `blocked sites ${mode.blocklist.join(', ')}; blocked apps ${(mode.blockedApps ?? []).join(', ')}`}`).join('. ')}.</p>}
           {id === 'blocking' && !setupError && <p>{IS_MAC ? 'Optional: website blocking requires one-time administrator approval from macOS. You can set it up later.' : 'Optional: set up blocking now, or choose later.'}</p>}
           {id === 'ready' && <p>Choose a mode, start a session, and adjust your settings as you go.</p>}
           {id === 'blocking' && setupError && <p role="status">{setupError}</p>}

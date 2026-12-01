@@ -325,7 +325,7 @@ function createMainWindow() {
         }
       : {}),
     ...(IS_WINDOWS ? { autoHideMenuBar: true } : {}),
-    backgroundColor: '#090a0f',
+    backgroundColor: localStore.get().settings.theme === 'light' ? '#f8fafc' : '#090a0f',
     show: false,
     fullscreen: false,
     fullscreenable: true,

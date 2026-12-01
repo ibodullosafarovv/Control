@@ -85,7 +85,7 @@ export const INITIAL_MODES: StudyMode[] = [
 export const INITIAL_SETTINGS: UserSettings = {
   userName: '',
   setupCompleted: false,
-  theme: 'dark',
+  theme: 'light',
   soundEnabled: true,
   soundVolume: 0.7,
   launchAtLogin: true,

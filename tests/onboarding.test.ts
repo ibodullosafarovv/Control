@@ -14,6 +14,12 @@ describe('Electron onboarding completion', () => {
     });
   });
 
+  it('starts fresh profiles in light mode while keeping a saved dark theme', () => {
+    expect(normalizeData(structuredClone(INITIAL_APP_DATA)).settings.theme).toBe('light');
+    const existing = { ...structuredClone(INITIAL_APP_DATA), settings: { ...INITIAL_SETTINGS, theme: 'dark' as const, setupCompleted: true } };
+    expect(normalizeData(existing).settings.theme).toBe('dark');
+  });
+
   it('enables quick-focus blocking only when selected and globally allowed', () => {
     expect(completeOnboardingSettings(INITIAL_SETTINGS, true).quickFocusBlocking).toBe(true);
     const disabled = { ...INITIAL_SETTINGS, blockingEnabled: false };
