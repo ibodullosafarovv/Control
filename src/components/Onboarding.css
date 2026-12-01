@@ -264,3 +264,27 @@
   animation: onboarding-enter 360ms 820ms both;
   content: '';
 }
+
+.onboarding-modes {
+  display: grid;
+  width: min(390px, 92%);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+.onboarding-modes div {
+  display: grid;
+  gap: 7px;
+  min-height: 90px;
+  align-content: center;
+  padding: 16px;
+  border: 1px solid var(--onboarding-line);
+  border-radius: 16px;
+  background: var(--control-surface);
+}
+.onboarding-modes strong { font-size: 15px; }
+.onboarding-modes span { color: var(--control-secondary); font-size: 13px; }
+.onboarding-copy p { max-width: 540px; }
+@media (max-width: 560px) {
+  .onboarding-actions { flex-wrap: wrap; }
+}

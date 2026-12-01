@@ -44,8 +44,8 @@ export const INITIAL_MODES: StudyMode[] = [
     name: 'Study',
     icon: 'BookOpen',
     color: '#10b981', // Emerald
-    blocklist: DEFAULT_BLOCKLIST,
-    blockedApps: DEFAULT_BLOCKED_APPS,
+    blocklist: DEFAULT_BLOCKLIST.filter(domain => domain !== 'discord.com'),
+    blockedApps: ['Steam'],
     allowlist: [],
     blockingStrategy: 'dynamic_hosts',
     isDefault: false,
@@ -53,9 +53,9 @@ export const INITIAL_MODES: StudyMode[] = [
     createdAt: new Date().toISOString(),
   },
   {
-    id: 'mode-chess',
-    name: 'Chess',
-    icon: 'Trophy',
+    id: 'mode-deep-work',
+    name: 'Deep Work',
+    icon: 'Zap',
     color: '#f59e0b', // Amber
     blocklist: DEFAULT_BLOCKLIST,
     blockedApps: DEFAULT_BLOCKED_APPS,
@@ -67,13 +67,15 @@ export const INITIAL_MODES: StudyMode[] = [
   },
   {
     id: 'mode-chill',
-    name: 'Chill / Free Time',
+    name: 'Break',
     icon: 'Coffee',
     color: '#f43f5e', // Rose
     blocklist: [],
     blockedApps: [],
     allowlist: [],
     blockingStrategy: 'none',
+    isChillMode: true,
+    countTowardStats: false,
     isDefault: false,
     order: 3,
     createdAt: new Date().toISOString(),

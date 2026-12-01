@@ -38,3 +38,19 @@ describe('Electron onboarding completion', () => {
     expect(completeOnboardingSettings(legacy, false)).toBe(legacy);
   });
 });
+
+describe('starter modes', () => {
+  it('provides editable focus examples and a non-blocking break', () => {
+    const modes = structuredClone(INITIAL_APP_DATA.modes);
+    expect(modes.map(mode => mode.name)).toEqual(['Default', 'Study', 'Deep Work', 'Break']);
+    expect(modes[0].id).toBe(INITIAL_SETTINGS.defaultModeId);
+    expect(modes[1].blocklist).not.toContain('discord.com');
+    expect(modes[2].blocklist).toContain('discord.com');
+    expect(modes[3]).toMatchObject({ isChillMode: true, countTowardStats: false, blockingStrategy: 'none', blocklist: [], blockedApps: [] });
+  });
+
+  it('preserves modes from an existing installation', () => {
+    const existing = { ...structuredClone(INITIAL_APP_DATA), modes: [{ ...INITIAL_APP_DATA.modes[0], name: 'My mode' }] };
+    expect(normalizeData(existing).modes.map(mode => mode.name)).toEqual(['My mode']);
+  });
+});

@@ -12,6 +12,7 @@ import './Onboarding.css';
 
 const STEPS = [
   { id: 'welcome', title: 'Welcome to Control.' },
+  { id: 'modes', title: 'Make space for what matters.' },
   { id: 'blocking', title: 'Protect your attention.' },
   { id: 'ready', title: 'Your time is yours.' },
 ] as const;
@@ -66,7 +67,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
   const [settingUp, setSettingUp] = useState(false);
   const [setupError, setSetupError] = useState('');
   const { id, title } = STEPS[step];
-  const setupFromWelcome = IS_MAC && firstLaunch;
+  void firstLaunch;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -81,7 +82,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
   const goToReady = (selected: boolean) => {
     setBlockingSelected(selected);
     setSetupError('');
-    setStep(2);
+    setStep(3);
   };
 
   const setUpBlocking = async () => {
@@ -92,7 +93,7 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
 
     setSettingUp(true);
     setSetupError('');
-    setStep(1);
+    setStep(2);
     try {
       const result = await blockerClient.installHelper();
       if (!result.success) {
@@ -152,6 +153,14 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
               <img src={colors.isDark ? appIconDark : appIconLight} alt="" draggable={false} />
             </div>
           )}
+          {id === 'modes' && (
+            <div className="onboarding-modes">
+              <div><strong>Default</strong><span>Everyday focus</span></div>
+              <div><strong>Study</strong><span>Room for collaboration</span></div>
+              <div><strong>Deep Work</strong><span>Fewer distractions</span></div>
+              <div><strong>Break</strong><span>Time to recharge</span></div>
+            </div>
+          )}
           {id === 'blocking' && (
             <div className="onboarding-blocking">
               <FocusBlockingRules mode="Focus session" rules={DEMO_RULES} active />
@@ -163,27 +172,18 @@ export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDi
 
         <div className="onboarding-copy" key={`copy-${id}`}>
           <h1 id="onboarding-title" ref={titleRef} tabIndex={-1}>{title}</h1>
-          {id === 'welcome' && <p>{setupFromWelcome
-            ? 'Website blocking needs one-time administrator approval from macOS.'
-            : 'Less distraction. More intention.'}</p>}
-          {id === 'blocking' && IS_MAC && !setupError && <p>Approve the macOS prompt once to enable website blocking.</p>}
-          {id === 'ready' && <p className="sr-only">Preview of the focus timer counting down from 25 minutes.</p>}
+          {id === 'welcome' && <p>Plan your day, focus on a task, and make time for breaks.</p>}
+          {id === 'modes' && <p>Modes bring your focus settings together. New installs include these examples; edit them or create your own.</p>}
+          {id === 'blocking' && !setupError && <p>{IS_MAC ? 'Optional: website blocking requires one-time administrator approval from macOS. You can set it up later.' : 'Optional: set up blocking now, or choose later.'}</p>}
+          {id === 'ready' && <p>Choose a mode, start a session, and adjust your settings as you go.</p>}
           {id === 'blocking' && setupError && <p role="status">{setupError}</p>}
         </div>
 
         <div className="onboarding-actions" aria-busy={settingUp}>
-          {id === 'welcome' && (
-            <>
-              <button type="button" className="onboarding-primary"
-                onClick={() => setupFromWelcome ? void setUpBlocking() : setStep(1)}>
-                {setupFromWelcome ? 'Set up website blocking' : 'Get started'} <ArrowRight size={16} aria-hidden="true" />
-              </button>
-              {setupFromWelcome && (
-                <button type="button" className="onboarding-later" onClick={() => goToReady(false)}>
-                  Continue without website blocking
-                </button>
-              )}
-            </>
+          {(id === 'welcome' || id === 'modes') && (
+            <button type="button" className="onboarding-primary" onClick={() => setStep(step + 1)}>
+              {id === 'welcome' ? 'Get started' : 'Continue'} <ArrowRight size={16} aria-hidden="true" />
+            </button>
           )}
           {id === 'blocking' && (
             <>
