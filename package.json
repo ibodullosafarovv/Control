@@ -117,6 +117,7 @@
       "icons/**/*",
       "icon.png",
       "logo.png",
+      "LICENSE",
       "package.json"
     ],
     "afterPack": "scripts/embed-widget.js",
@@ -143,7 +144,7 @@
     "productivity"
   ],
   "author": "ibodullo.dev",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@tailwindcss/vite": "^4.3.3",

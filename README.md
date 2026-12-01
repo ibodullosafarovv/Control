@@ -133,4 +133,4 @@ Stack: Electron 44, React 19, TypeScript, Vite 8, Tailwind CSS 4, electron-build
 
 ## License
 
-MIT
+Control is proprietary software provided free of charge. See [LICENSE](LICENSE) and the [Terms of Use](https://control.ibodullo.dev/terms). Third-party components remain subject to their respective licenses.
