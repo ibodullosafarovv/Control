@@ -65,21 +65,7 @@ export const INITIAL_MODES: StudyMode[] = [
     order: 2,
     createdAt: new Date().toISOString(),
   },
-  {
-    id: 'mode-chill',
-    name: 'Break',
-    icon: 'Coffee',
-    color: '#f43f5e', // Rose
-    blocklist: [],
-    blockedApps: [],
-    allowlist: [],
-    blockingStrategy: 'none',
-    isChillMode: true,
-    countTowardStats: false,
-    isDefault: false,
-    order: 3,
-    createdAt: new Date().toISOString(),
-  },
+
 ];
 
 export const INITIAL_SETTINGS: UserSettings = {

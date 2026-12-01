@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Coffee, Globe, Laptop, Pause, Shield, ShieldCheck, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Globe, Laptop, Pause, Shield, ShieldCheck, X, Zap } from 'lucide-react';
 import type { StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { blockerClient } from '../services/blockerClient';
@@ -30,7 +30,6 @@ const MODE_PRESENTATION = [
   { Icon: Shield, description: 'Everyday focus' },
   { Icon: BookOpen, description: 'Room for collaboration' },
   { Icon: Zap, description: 'Fewer distractions' },
-  { Icon: Coffee, description: 'Time to recharge' },
 ];
 
 function ModeExamples() {

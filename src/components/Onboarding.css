@@ -286,6 +286,7 @@
   animation: onboarding-mode-enter 600ms cubic-bezier(.2,.75,.2,1) both, onboarding-mode-focus 8s ease-in-out infinite;
   animation-delay: calc(var(--mode-index) * 120ms), calc(var(--mode-index) * 2s);
 }
+.onboarding-mode-card:last-child { grid-column: 1 / -1; width: calc(50% - 5px); justify-self: center; }
 .onboarding-mode-heading { display: flex; align-items: center; gap: 9px; }
 .onboarding-mode-heading strong, .onboarding-mode-heading small { display: block; }
 .onboarding-mode-heading strong { font-size: 14px; }
