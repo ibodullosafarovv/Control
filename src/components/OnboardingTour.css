@@ -1,0 +1,122 @@
+/* Guided first-run tour: a small anchored coachmark over the real app. */
+
+.onboarding-tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: color-mix(in srgb, #000 42%, transparent);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.onboarding-tour-backdrop[data-visible='true'] { opacity: 1; }
+
+.onboarding-tour-spotlight {
+  position: fixed;
+  z-index: 81;
+  border: 2px solid var(--tour-accent, var(--control-accent));
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tour-accent, var(--control-accent)) 24%, transparent),
+    0 18px 60px color-mix(in srgb, #000 30%, transparent);
+  pointer-events: none;
+  transition: top 280ms cubic-bezier(.2,.7,.2,1), left 280ms cubic-bezier(.2,.7,.2,1),
+    width 280ms cubic-bezier(.2,.7,.2,1), height 280ms cubic-bezier(.2,.7,.2,1);
+}
+
+.onboarding-tour-spotlight::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tour-accent, var(--control-accent)) 7%, transparent);
+  content: '';
+}
+
+.onboarding-tour-card {
+  position: fixed;
+  z-index: 82;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid var(--control-border);
+  border-radius: 18px;
+  background: var(--control-surface);
+  color: var(--control-text, currentColor);
+  box-shadow: 0 24px 70px color-mix(in srgb, #000 32%, transparent);
+  transition: top 280ms cubic-bezier(.2,.7,.2,1), left 280ms cubic-bezier(.2,.7,.2,1);
+}
+
+.onboarding-tour-card[data-side='above'] { transform: translateY(-100%); }
+.onboarding-tour-card[data-side='below'] { transform: translateY(0); }
+
+.onboarding-tour-step {
+  color: var(--control-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.onboarding-tour-card h2 {
+  margin: 7px 0 6px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -.03em;
+  line-height: 1.2;
+}
+
+.onboarding-tour-card p {
+  margin: 0;
+  color: var(--control-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.onboarding-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.onboarding-tour-skip,
+.onboarding-tour-back {
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: var(--control-secondary);
+  font-size: 12px;
+}
+
+.onboarding-tour-skip:hover,
+.onboarding-tour-back:hover { background: color-mix(in srgb, var(--control-secondary) 12%, transparent); }
+
+.onboarding-tour-back:disabled { opacity: .4; }
+
+.onboarding-tour-next {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--control-accent);
+  color: var(--control-on-accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.onboarding-tour-next:disabled { opacity: .6; }
+
+.onboarding-tour-dots { display: flex; gap: 5px; }
+.onboarding-tour-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--control-secondary) 35%, transparent);
+}
+.onboarding-tour-dots span[data-active='true'] { width: 18px; background: var(--control-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-tour-backdrop,
+  .onboarding-tour-spotlight,
+  .onboarding-tour-card { transition: none !important; }
+}

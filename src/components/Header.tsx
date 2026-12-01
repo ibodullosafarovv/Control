@@ -18,11 +18,12 @@ interface HeaderProps {
   isDark: boolean;
   onToggleColorMode: () => void;
   onOpenReport: () => void;
+  tourTarget?: NavTab | null;
 }
 
 export function Header({
   activeTab, onSelectTab, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,
-  isDark, onToggleColorMode, onOpenReport,
+  isDark, onToggleColorMode, onOpenReport, tourTarget,
 }: HeaderProps) {
   const colorModeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
   const activePage = activeTab === 'launcher' ? 'tasks' : activeTab;
@@ -46,15 +47,17 @@ export function Header({
 
   return (
     <header className="control-header window-drag-region z-40">
-      <LiquidSegmentedControl
-        navigation
-        className="control-nav"
-        aria-label="Control navigation"
-        segments={segments}
-        value={selectedPage}
-        onChange={onSelectTab}
-        reducedMotion={reducedMotion}
-      />
+      <div data-tour-target={tourTarget ? 'navigate' : undefined} className="flex min-w-0">
+        <LiquidSegmentedControl
+          navigation
+          className="control-nav"
+          aria-label="Control navigation"
+          segments={segments}
+          value={selectedPage}
+          onChange={onSelectTab}
+          reducedMotion={reducedMotion}
+        />
+      </div>
 
       <div className="control-header-actions">
         <div className="control-header-action-group">

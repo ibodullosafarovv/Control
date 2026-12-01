@@ -405,7 +405,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </header>
 
         <div className="task-queue">
-            <form onSubmit={handleCreate} className="task-composer">
+            <form onSubmit={handleCreate} className="task-composer" data-tour-target="task">
               <input
                 type="text"
                 value={newTitle}

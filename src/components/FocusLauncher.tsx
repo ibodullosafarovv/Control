@@ -62,7 +62,7 @@ export function FocusLauncher({
             <Sliders size={15} aria-hidden="true" /> Modes
           </button>
         </header>
-        <div className="focus-launcher-card">
+        <div className="focus-launcher-card" data-tour-target="focus">
           <div className="focus-timer-panel task-session-panel">
             <div className="focus-launcher-time control-display">
               <input type="text" inputMode="numeric" className="focus-duration-digits" aria-label="Focus duration in minutes"
@@ -119,7 +119,7 @@ export function FocusLauncher({
             </div>
           </div>
         </div>
-        <section className="focus-strictness task-session-panel" aria-labelledby="focus-strictness-title">
+        <section className="focus-strictness task-session-panel" data-tour-target="blocking" aria-labelledby="focus-strictness-title">
           <header className="focus-blocking-heading">
             <span className="focus-shield-icon"><LockKeyhole size={17} aria-hidden="true" /></span>
             <div className="focus-blocking-title">

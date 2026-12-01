@@ -1266,6 +1266,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         <button
           type="button"
           id="planner-tools-button"
+          data-tour-target="planner"
           aria-label="Planner tools"
           aria-controls="planner-sidebar"
           aria-expanded={isSidebarOpen}
