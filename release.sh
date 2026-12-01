@@ -108,17 +108,17 @@ case "$bundle_id" in
   com.control.studyapp)
     shopt -s nullglob
     for framework in "$app"/Contents/Frameworks/*.framework; do
-      for version in "$framework"/Versions/*; do
-        [[ -d $version && ! -L $version ]] || continue
+      for framework_version in "$framework"/Versions/*; do
+        [[ -d $framework_version && ! -L $framework_version ]] || continue
         # The framework's main library is signed with its version bundle.
-        find "$version" -mindepth 2 -type f -print0 >"$work/framework-files"
+        find "$framework_version" -mindepth 2 -type f -print0 >"$work/framework-files"
         while IFS= read -r -d '' file_path; do
           case $(file -b "$file_path") in
             *Mach-O*executable*) sign "$file_path" --options runtime ;;
             *Mach-O*) sign "$file_path" ;;
           esac
         done <"$work/framework-files"
-        sign "$version"
+        sign "$framework_version"
       done
     done
     for helper in "$app"/Contents/Frameworks/*.app; do
