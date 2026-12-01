@@ -21,6 +21,7 @@ import type { SpazioDataChange, SpazioDispatch, SpazioReply } from './types/spaz
 import { THEMES } from './styles/themes';
 import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
+import { navigation } from './components/navigation';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
@@ -1437,15 +1438,12 @@ export const App: React.FC = () => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
 
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
-        const num = parseInt(e.key, 10);
-        // Keep the numbers in the same order as the header navigation.
-        const tabMap: Record<number, NavTab> = {
-          1: 'timer',
-          2: 'tasks',
-          3: 'planner',
-          4: 'notes',
-          5: 'history',
-          6: 'settings',
+        const tab = /^[1-5]$/.test(e.key)
+          ? navigation[Number(e.key) - 1]?.id
+          : e.key === '6' ? 'settings' : undefined;
+        if (tab) {
+          e.preventDefault();
+          setActiveTab(tab);
         };
         if (tabMap[num]) {
           e.preventDefault();
