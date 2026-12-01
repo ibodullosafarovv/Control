@@ -81,6 +81,7 @@ export const App: React.FC = () => {
   const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
+  const [tourSwipeCount, setTourSwipeCount] = useState(0);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
   const telemetrySentRef = useRef(false);
@@ -1426,7 +1427,6 @@ export const App: React.FC = () => {
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)
   useEffect(() => {
-    if (showOnboarding) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       // Toggle Command Palette with Cmd+K / Ctrl+K
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -1444,23 +1444,20 @@ export const App: React.FC = () => {
         if (tab) {
           e.preventDefault();
           setActiveTab(tab);
-        };
-        if (tabMap[num]) {
-          e.preventDefault();
-          setActiveTab(tabMap[num]);
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showOnboarding]);
+  }, []);
 
   useSectionSwipe(activeTab, (tab) => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
     setActiveTab(tab);
-  }, isLoaded && !showOnboarding && !feedbackOpen && !isLeaveModalOpen);
+    if (showOnboarding) setTourSwipeCount(count => count + 1);
+  }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (!isLoaded) return <WorkspaceLoading />;
 
@@ -1755,17 +1752,15 @@ export const App: React.FC = () => {
         <Onboarding
           theme={theme}
           reducedMotion={!!data.settings.reducedMotion}
-          firstLaunch={needsOnboarding}
-          onDismiss={needsOnboarding ? undefined : () => setIsIntroductionOpen(false)}
-          onComplete={(blockingSelected) => {
+          data={data}
+          swipeCount={tourSwipeCount}
+          onSelectTab={(tab) => { setPreferencesSection(null); setIsCommandPaletteOpen(false); setActiveTab(tab); }}
+          onComplete={() => {
             updateAndPersistData((current) => {
-              const settings = completeOnboardingSettings(current.settings, blockingSelected);
+              const settings = completeOnboardingSettings(current.settings, false);
               return settings === current.settings ? current : { ...current, settings };
             });
             setIsIntroductionOpen(false);
-            setPreferencesSection(null);
-            setIsCommandPaletteOpen(false);
-            setActiveTab('timer');
           }}
         />
       )}
