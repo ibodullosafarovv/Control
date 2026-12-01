@@ -153,7 +153,8 @@
   background: color-mix(in srgb, var(--control-secondary) 7%, var(--control-surface));
 }
 
-.onboarding-copy { min-height: 88px; }
+.onboarding-copy { min-height: 88px; text-align: center; }
+.onboarding-copy h1:focus-visible { outline: none; background: transparent; }
 .onboarding-copy h1 {
   margin: 0;
   font-size: clamp(34px, 6.2vw, 68px);
@@ -163,7 +164,7 @@
   text-wrap: balance;
 }
 .onboarding-copy p {
-  margin-top: 12px;
+  margin: 12px auto 0;
   color: var(--control-secondary);
   font-size: clamp(14px, 2vw, 17px);
   letter-spacing: -.015em;
@@ -270,7 +271,7 @@
   width: min(470px, 96%);
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  text-align: left;
+  text-align: center;
 }
 .onboarding-modes-caption {
   grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -287,7 +288,7 @@
   animation-delay: calc(var(--mode-index) * 120ms), calc(var(--mode-index) * 2s);
 }
 .onboarding-mode-card:last-child { grid-column: 1 / -1; width: calc(50% - 5px); justify-self: center; }
-.onboarding-mode-heading { display: flex; align-items: center; gap: 9px; }
+.onboarding-mode-heading { display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .onboarding-mode-heading strong, .onboarding-mode-heading small { display: block; }
 .onboarding-mode-heading strong { font-size: 14px; }
 .onboarding-mode-heading small { margin-top: 2px; color: var(--control-secondary); font-size: 11px; }
@@ -300,7 +301,7 @@
   display: grid; gap: 5px; min-height: 50px; margin-top: 9px; padding-top: 8px;
   border-top: 1px solid var(--onboarding-line);
 }
-.onboarding-mode-rule { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.onboarding-mode-rule { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .onboarding-rule-label { display: inline-flex; align-items: center; gap: 4px; color: var(--control-secondary); font-size: 10px; }
 .onboarding-rule-icons { display: flex; align-items: center; gap: 3px; }
 .onboarding-rule-icon {
@@ -330,3 +331,9 @@
 @media (max-width: 560px) {
   .onboarding-actions { flex-wrap: wrap; }
 }
+
+.onboarding-blocking .focus-blocking-heading { justify-content: center; }
+.onboarding-blocking .focus-blocking-title { flex: 0 1 auto; text-align: center; }
+.onboarding-blocking .focus-blocking-mode,
+.onboarding-blocking .focus-rule-items { justify-content: center; }
+.onboarding-blocking .focus-rule-group { text-align: center; }
