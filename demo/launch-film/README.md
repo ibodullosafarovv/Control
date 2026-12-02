@@ -13,7 +13,7 @@ node demo/launch-film/render.mjs draft
 node demo/launch-film/render.mjs final
 ```
 
-Open `demo/launch-film/exports/Control-Launch-Preview.html` in a browser for playback, scrubbing, and scene selection. You can also link directly to a scene by appending its ID, for example `#planner`. The draft command exports the 720p60 cut and eight individual scene MP4s. The final command exports a native 3840 × 2160 H.264 master at 60 fps. After the master exists, `node demo/launch-film/previews.mjs` derives the draft and scene MP4s from it. Run `node demo/launch-film/verify.mjs` to verify all ten MP4s with ffprobe. All media is written to the ignored `exports/` directory. The preview and both exports use Clash Display when it is installed locally.
+Open `demo/launch-film/exports/Control-Launch-Preview.html` in a browser for playback, scrubbing, and scene selection. You can also link directly to a scene by appending its ID, for example `#planner`. The draft command exports the 720p60 cut and eight individual scene MP4s. The final command exports a native 3840 × 2160 H.264 master at 60 fps. After the master exists, `node demo/launch-film/previews.mjs` derives the draft and scene MP4s from it. Run `node demo/launch-film/verify.mjs` to verify all ten MP4s with ffprobe and scan the two full cuts for transient tile flashes. All media is written to the ignored `exports/` directory. The preview and both exports use Clash Display when it is installed locally.
 
 ## Edit the cut
 

@@ -348,8 +348,8 @@ move(44.93, 45.31, () => center(note, .12, .15), .12);
 typeText(45.00, 47.49, note, '# Research\n\nOutline complete.\n\nNext: find supporting sources.');
 on(beats.saveNote, () => pressReturn(note, true));
 pointAndClick(48.15, beats.stats, nav('Stats'), .11);
-move(51.50, 52.13, () => center(cell), .18);
-on(52.28, () => {
+move(51.74, 52.22, () => center(cell), .18);
+on(52.36, () => {
   const target = element(cell);
   const rect = localRect(target);
   tooltip = document.createElement('div');
@@ -404,7 +404,7 @@ export function drawFrame(index: number) {
 
   const metrics = root.querySelector<HTMLElement>('.control-metrics');
   if (metrics) {
-    metrics.scrollTop = 210 * ramp(seconds, 51.04, 51.43) * (1 - ramp(seconds, 53.16, 54.03));
+    metrics.scrollTop = 210 * ramp(seconds, 50.97, 51.69) * (1 - ramp(seconds, 53.16, 54.03));
     const today = metrics.querySelector<HTMLElement>(cell);
     if (today) {
       const credit = .74 + .26 * ramp(seconds, 51.43, 51.94);

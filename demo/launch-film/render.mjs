@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { duration, fps, scenes, focusClock, beats } from './timeline.mjs';
 import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
+import { checkFlicker } from './check-flicker.mjs';
 
 checkTimeline();
 
@@ -23,6 +24,10 @@ async function browser() {
   const profile = await mkdtemp(join(tmpdir(), 'control-film-chromium-'));
   const chrome = spawn(chromePath, [
     '--headless', '--remote-debugging-pipe', '--no-first-run', '--disable-extensions',
+    // Capture completed software-composited frames. GPU tile eviction could
+    // leave the app surface partially blank for one captured frame.
+    '--disable-gpu', '--disable-gpu-compositing', '--disable-threaded-scrolling',
+    '--run-all-compositor-stages-before-draw',
     '--disable-background-networking', '--disable-component-update', '--disable-sync',
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--force-color-profile=srgb',
     '--allow-file-access-from-files', '--host-resolver-rules=MAP * ~NOTFOUND',
@@ -290,12 +295,17 @@ async function exportFilm(temp) {
   }));
   const list = join(temp, 'concat.txt');
   await writeFile(list, paths.map(path => `file '${path}'\n`).join(''));
-  const output = join(exportsDir, isFinal ? 'Control-Launch-4K60.mp4' : 'Control-Launch-Draft-720p60.mp4');
+  const name = isFinal ? 'Control-Launch-4K60.mp4' : 'Control-Launch-Draft-720p60.mp4';
+  const staged = join(temp, name);
   await encoder([
     '-f', 'concat', '-safe', '0', '-i', list, '-i', audioPath,
     '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k',
-    '-movflags', '+faststart', '-video_track_timescale', '60000', output,
+    '-movflags', '+faststart', '-video_track_timescale', '60000', staged,
   ]).done;
+  checkVideo(staged, width, height, duration);
+  await checkFlicker(staged);
+  const output = join(exportsDir, name);
+  await copyFile(staged, output);
   if (mode === 'draft') {
     const previews = join(exportsDir, 'scenes');
     await mkdir(previews, { recursive: true });
@@ -308,7 +318,7 @@ async function exportFilm(temp) {
       ]).done;
     }
   }
-  checkVideo(output, width, height, duration);
+  console.log(output);
 }
 
 const temp = await mkdtemp(join(tmpdir(), 'control-film-frames-'));
