@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { duration, fps, scenes, focusClock, beats } from './timeline.mjs';
+import { duration, fps, scenes, focusClock, beats, drags } from './timeline.mjs';
 import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
 import { checkFlicker } from './check-flicker.mjs';
@@ -205,11 +205,31 @@ async function inspect(renderer) {
     await writeFile(join(stills, `${String(time.toFixed(2)).padStart(5, '0')}.png`), screenshot);
     console.log(`Inspected ${time.toFixed(2)}s`);
   }
-  for (const [time, expected] of [[15.18, false], [16.10, true], [17.52, false], [19.06, true], [23.38, false]]) {
+  for (const [time, expected] of [[15.18, false], [16.54, true], [18.18, false], [19.38, true], [23.38, false]]) {
     await view.seek(Math.round(time * fps));
     const open = await view.evaluate('Boolean(document.querySelector("#planner-sidebar"))');
     if (open !== expected) throw new Error(`Planner tools visibility at ${time}s: expected ${expected}, received ${open}`);
   }
+  const gestures = drags.flatMap(drag => [
+    [drag.approach, drag.hover], [drag.hover + .035, drag.grab - .05], [drag.grab + .035, drag.release - .035],
+  ]);
+  const plannerPeaks = await view.evaluate(`(() => {
+    const cursor = document.querySelector('#cursor');
+    const frame = time => Math.round(time * ${fps});
+    return ${JSON.stringify(gestures)}.map(([start, stop]) => {
+      let previous;
+      let peak = 0;
+      for (let index = frame(start); index <= frame(stop); index++) {
+        window.controlFilm.seek(index);
+        const point = new DOMMatrix(cursor.style.transform);
+        if (previous) peak = Math.max(peak, Math.hypot(point.m41 - previous.m41, point.m42 - previous.m42));
+        previous = point;
+      }
+      return Math.round(peak * ${fps});
+    });
+  })()`);
+  if (Math.max(...plannerPeaks) > 1000) throw new Error(`Planner cursor peak speeds: ${plannerPeaks.join(', ')} px/s.`);
+  console.log(`Planner pointer peaks (1600-pixel stage): ${plannerPeaks.join(', ')} pixels per second.`);
   await view.seek(Math.round(beats.strict * fps));
   const strictInFrame = await view.evaluate(`(() => {
     const frame = document.querySelector('#stage').getBoundingClientRect();
@@ -253,15 +273,15 @@ async function inspect(renderer) {
     const plan = Object.values(state.plans)[0];
     if (state.frame !== 1410 || plan?.blocks.map(block => block.startTime).join(',') !== '09:00,10:00,11:00'
       || document.querySelector('#planner-sidebar')) return false;
-    track.value = '970';
+    track.value = '998';
     track.dispatchEvent(new Event('input'));
-    return window.controlFilm.inspect().frame === 970 && document.body.textContent.includes('Tasks Backlog');
+    return window.controlFilm.inspect().frame === 998 && document.body.textContent.includes('Tasks Backlog');
   })()`);
   if (!seeked) throw new Error('The standalone Planner scene failed its forward/backward scrub check.');
   await preview.click('#controls button');
   let played = false;
   for (let attempt = 0; attempt < 40; attempt++) {
-    if (await preview.evaluate('window.controlFilm.inspect().frame > 980')) {
+    if (await preview.evaluate('window.controlFilm.inspect().frame > 1008')) {
       played = true;
       break;
     }

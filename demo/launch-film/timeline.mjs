@@ -31,9 +31,9 @@ export const taskBeats = [
   { move: 9.53, click: 9.72, type: 9.85, submit: 11.23 },
 ];
 export const drags = [
-  { task: 0, hour: 9, approach: 14.98, hover: 15.88, grab: 16.43, release: 17.62, confirm: 17.98 },
-  { task: 1, hour: 10, approach: 18.02, hover: 18.60, grab: 19.13, release: 20.17, confirm: 20.48 },
-  { task: 2, hour: 11, approach: 20.52, hover: 21.08, grab: 21.57, release: 22.56, confirm: 22.86 },
+  { task: 0, hour: 9, approach: 14.98, hover: 16.40, grab: 17.00, release: 18.09, confirm: 18.30 },
+  { task: 1, hour: 10, approach: 18.33, hover: 18.91, grab: 19.66, release: 20.46, confirm: 20.67 },
+  { task: 2, hour: 11, approach: 20.70, hover: 21.24, grab: 22.02, release: 22.70, confirm: 22.91 },
 ];
 export const beats = {
   priorityOpen: 12.04, priorityPick: 13.14, planner: 14.93,

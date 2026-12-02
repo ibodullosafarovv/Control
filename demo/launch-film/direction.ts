@@ -7,11 +7,21 @@ import { openingTime, sessionTime, tickClock, setTime } from './clock';
 import { inspection } from './workspace';
 
 type Point = { x: number; y: number };
+type Ease = (phase: number) => number;
 type Target = string | (() => Element);
 const at = (seconds: number) => Math.round(seconds * fps);
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => t * t * (3 - 2 * t);
+// Ease velocity in and out, then cruise between targets. The longest Planner
+// moves get more travel time, so the cursor does not surge at mid-path.
+function plannerEase(phase: number): number {
+  const shoulder = .23;
+  if (phase > 1 - shoulder) return 1 - plannerEase(1 - phase);
+  if (phase >= shoulder) return (phase - shoulder / 2) / (1 - shoulder);
+  const acceleration = phase - shoulder * Math.sin(Math.PI * phase / shoulder) / Math.PI;
+  return acceleration / (2 * (1 - shoulder));
+}
 const ramp = (t: number, a: number, b: number) => smooth(clamp((t - a) / (b - a)));
 const geometry = document.querySelector<HTMLDivElement>('#camera')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;
@@ -49,7 +59,7 @@ const center = (target: Target, x = .5, y = .5) => {
 
 const initial: Point = { x: -250, y: 450 };
 let pointer = initial;
-let path: { from: Point; to: Point; start: number; end: number; bend: number } | null = null;
+let path: { from: Point; to: Point; start: number; end: number; bend: number; ease: Ease } | null = null;
 let angle = 0;
 let lastClick = -100;
 let frame = -1;
@@ -68,14 +78,14 @@ function on(time: number, action: () => void) {
   events.set(index, [...(events.get(index) ?? []), action]);
 }
 
-function move(start: number, end: number, to: () => Point, bend = -.12) {
-  on(start, () => { path = { from: pointer, to: to(), start: at(start), end: at(end), bend }; });
+function move(start: number, end: number, to: () => Point, bend = -.12, ease: Ease = smooth) {
+  on(start, () => { path = { from: pointer, to: to(), start: at(start), end: at(end), bend, ease }; });
 }
 
 function pointerAt(index: number) {
   if (!path) return;
   const phase = clamp((index - path.start) / (path.end - path.start));
-  const t = smooth(phase);
+  const t = path.ease(phase);
   const { from, to, bend } = path;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -293,8 +303,8 @@ pointAndClick(13.54, beats.planner, () => textMatch('Plan my day'), -.15);
 
 for (const beat of drags) {
   const card = () => backlogCard(beat.task);
-  move(beat.approach, beat.hover, () => center('#planner-tools-button'), .06);
-  move(beat.hover + .08, beat.grab - .07, () => center(card, .34, .49), -.08);
+  move(beat.approach, beat.hover, () => center('#planner-tools-button'), .035, plannerEase);
+  move(beat.hover + .035, beat.grab - .05, () => center(card, .34, .49), -.035, plannerEase);
   on(beat.grab, () => {
     const actual = card();
     const rect = localRect(actual);
@@ -312,7 +322,7 @@ for (const beat of drags) {
     dragEvent(actual, 'dragstart', transfer);
     lastClick = frame;
   });
-  move(beat.grab + .05, beat.release, () => center(() => hourSlot(beat.hour), .31, .015), .12);
+  move(beat.grab + .035, beat.release - .035, () => center(() => hourSlot(beat.hour), .245, .015), .075, plannerEase);
   on(beat.release, () => {
     if (!drag) throw new Error('Planner dropped without an active drag');
     dragEvent(drag.grid, 'drop', drag.transfer);
@@ -331,7 +341,8 @@ for (const beat of drags) {
   });
 }
 
-pointAndClick(22.94, beats.focus, nav('Focus'), .09);
+move(22.95, beats.focus - .09, () => center(nav('Focus')), .06, plannerEase);
+on(beats.focus, () => click(nav('Focus')));
 pointAndClick(24.11, beats.durationClick, digits);
 typeText(24.95, 25.56, digits, '15');
 on(beats.durationCommit, () => pressReturn(digits));
