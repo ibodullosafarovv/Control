@@ -58,6 +58,8 @@ const calendarViews: readonly LiquidSegment<CalendarView>[] = [
 interface PlannerViewProps {
   reducedMotion?: boolean;
   autoStartEnabled?: boolean;
+  /** Controlled visibility for a host that drives its own pointer. */
+  toolsOpen?: boolean;
   initialTaskId?: string | null;
   onInitialTaskHandled?: () => void;
   modes: StudyMode[];
@@ -92,6 +94,7 @@ const TASK_DRAG_MIME = 'application/x-control-planner-task';
 export const PlannerView: React.FC<PlannerViewProps> = ({
   reducedMotion,
   autoStartEnabled = true,
+  toolsOpen,
   initialTaskId,
   onInitialTaskHandled,
   modes,
@@ -180,7 +183,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   // Sidebar visibility toggle
   const sidebarRef = useRef<HTMLElement>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+  const [sidebarOpen, setIsSidebarOpen] = useState(false);
+  const isSidebarOpen = toolsOpen ?? sidebarOpen;
   const sidebarCloseTimeout = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(sidebarCloseTimeout.current), []);

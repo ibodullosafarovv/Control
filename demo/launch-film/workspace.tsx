@@ -43,12 +43,14 @@ export interface FilmState {
   notes: Note[];
   active: ActiveSessionState | null;
 }
-export const inspection: { state: FilmState | null; credit: number; renderStats: () => void } = {
-  state: null, credit: 0, renderStats: ignore,
+export const inspection: { state: FilmState | null; credit: number; renderStats: () => void; showPlannerTools: (open: boolean) => void } = {
+  state: null, credit: 0, renderStats: ignore, showPlannerTools: ignore,
 };
 
 export function Workspace() {
   const [tab, setTab] = useState<NavTab>('tasks');
+  const [plannerTools, showPlannerTools] = useState(false);
+  inspection.showPlannerTools = showPlannerTools;
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [plans, setPlans] = useState<Record<string, DayPlan>>({});
   const [active, setActive] = useState<ActiveSessionState | null>(null);
@@ -116,7 +118,7 @@ export function Workspace() {
         {tab === 'tasks' && <TasksView tasks={tasks} modes={modes} sessions={sessions} dailyGoalMinutes={60}
           onAddTask={addTask} onUpdateTask={updateTask} onDeleteTask={ignore} onClearCompletedTasks={ignore} onReorderTasks={setTasks}
           onStartControlWithTask={ignore} onOpenPlanner={() => setTab('planner')} theme="light" />}
-        {tab === 'planner' && <PlannerView modes={modes} tasks={tasks} sessions={sessions} plans={plans}
+        {tab === 'planner' && <PlannerView toolsOpen={plannerTools} modes={modes} tasks={tasks} sessions={sessions} plans={plans}
           onSavePlan={(date, plan) => setPlans(previous => ({ ...previous, [date]: plan }))}
           onOpenCalendarSettings={ignore} onStartBlockInTimer={ignore} theme="light" />}
         {tab === 'timer' && (active ? (

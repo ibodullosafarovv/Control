@@ -7,7 +7,10 @@ import { drawFrame, resetDirection } from './direction';
 import { installClock, resetClock } from './clock';
 import { Workspace, inspection } from './workspace';
 import { duration, fps, width, height, scenes } from './timeline.mjs';
-import { score } from './score.mjs';
+import { decodeEffect, score, sampleRate } from './score.mjs';
+import clickAudio from './audio/click.wav?inline';
+import dropAudio from './audio/drop.wav?inline';
+import completionAudio from './audio/complete.wav?inline';
 
 const nativeRAF = window.requestAnimationFrame.bind(window);
 const realTime = performance.now.bind(performance);
@@ -117,10 +120,13 @@ if (!renderMode) {
     pendingStart = true;
     const request = ++generation;
     if (current >= outFrame - 1) seek(inFrame);
-    context ??= new PreviewAudio({ sampleRate: 48000 });
+    context ??= new PreviewAudio({ sampleRate });
     if (!soundtrack) {
-      const audioSamples = score();
-      soundtrack = context.createBuffer(2, audioSamples[0].length, 48000);
+      const [click, drop, complete] = [clickAudio, dropAudio, completionAudio].map(url =>
+        decodeEffect(Uint8Array.from(atob(url.substring(url.indexOf(',') + 1)), char => char.charCodeAt(0))),
+      );
+      const audioSamples = score({ click, drop, complete });
+      soundtrack = context.createBuffer(2, audioSamples[0].length, sampleRate);
       audioSamples.forEach((channel, index) => soundtrack!.copyToChannel(channel, index));
     }
     await context.resume();

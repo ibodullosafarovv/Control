@@ -4,8 +4,8 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { duration, fps, scenes, focusClock } from './timeline.mjs';
-import { score, sampleRate } from './score.mjs';
+import { duration, fps, scenes, focusClock, beats } from './timeline.mjs';
+import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
 
 checkTimeline();
@@ -185,27 +185,6 @@ async function rasterize(scene, temp, renderer) {
   return path;
 }
 
-function wave() {
-  const [left, right] = score();
-  const data = Buffer.alloc(44 + left.length * 4);
-  data.write('RIFF', 0);
-  data.writeUInt32LE(data.length - 8, 4);
-  data.write('WAVEfmt ', 8);
-  data.writeUInt32LE(16, 16);
-  data.writeUInt16LE(1, 20);
-  data.writeUInt16LE(2, 22);
-  data.writeUInt32LE(sampleRate, 24);
-  data.writeUInt32LE(sampleRate * 4, 28);
-  data.writeUInt16LE(4, 32);
-  data.writeUInt16LE(16, 34);
-  data.write('data', 36);
-  data.writeUInt32LE(left.length * 4, 40);
-  for (let i = 0; i < left.length; i++) {
-    data.writeInt16LE(Math.round(left[i] * 32767), 44 + i * 4);
-    data.writeInt16LE(Math.round(right[i] * 32767), 46 + i * 4);
-  }
-  return data;
-}
 
 async function inspect(renderer) {
   const stills = join(exportsDir, 'stills');
@@ -221,6 +200,24 @@ async function inspect(renderer) {
     await writeFile(join(stills, `${String(time.toFixed(2)).padStart(5, '0')}.png`), screenshot);
     console.log(`Inspected ${time.toFixed(2)}s`);
   }
+  for (const [time, expected] of [[15.18, false], [16.10, true], [17.52, false], [19.06, true], [23.38, false]]) {
+    await view.seek(Math.round(time * fps));
+    const open = await view.evaluate('Boolean(document.querySelector("#planner-sidebar"))');
+    if (open !== expected) throw new Error(`Planner tools visibility at ${time}s: expected ${expected}, received ${open}`);
+  }
+  await view.seek(Math.round(beats.strict * fps));
+  const strictInFrame = await view.evaluate(`(() => {
+    const frame = document.querySelector('#stage').getBoundingClientRect();
+    const row = document.querySelector('.focus-strictness').getBoundingClientRect();
+    const button = document.querySelector('[role="radio"][aria-label="Strict"]');
+    const target = button.getBoundingClientRect();
+    const cursor = document.querySelector('#cursor').getBoundingClientRect();
+    return row.top > frame.height * .24 && row.bottom < frame.bottom
+      && cursor.left >= target.left && cursor.left <= target.right
+      && cursor.top >= target.top && cursor.top <= target.bottom
+      && button.getAttribute('aria-checked') === 'true';
+  })()`);
+  if (!strictInFrame) throw new Error('Strict selection or pointer hotspot is outside its shot.');
   for (const [time, remaining] of focusClock) {
     await view.seek(Math.round(time * fps));
     const timer = await view.evaluate(`document.querySelector('${remaining ? '#app' : '#props'} .control-display')?.textContent`);
@@ -245,18 +242,21 @@ async function inspect(renderer) {
   const seeked = await preview.evaluate(`(() => {
     const track = document.querySelector('input[type="range"]');
     if (document.querySelector('#controls select').value !== 'planner' || Number(track.min) !== 900) return false;
-    track.value = '1320';
+    track.value = '1410';
     track.dispatchEvent(new Event('input'));
-    if (window.controlFilm.inspect().frame !== 1320 || !document.body.textContent.includes('Write research outline')) return false;
-    track.value = '910';
+    const state = window.controlFilm.inspect();
+    const plan = Object.values(state.plans)[0];
+    if (state.frame !== 1410 || plan?.blocks.map(block => block.startTime).join(',') !== '09:00,10:00,11:00'
+      || document.querySelector('#planner-sidebar')) return false;
+    track.value = '970';
     track.dispatchEvent(new Event('input'));
-    return window.controlFilm.inspect().frame === 910 && document.body.textContent.includes('Tasks Backlog');
+    return window.controlFilm.inspect().frame === 970 && document.body.textContent.includes('Tasks Backlog');
   })()`);
   if (!seeked) throw new Error('The standalone Planner scene failed its forward/backward scrub check.');
   await preview.click('#controls button');
   let played = false;
   for (let attempt = 0; attempt < 40; attempt++) {
-    if (await preview.evaluate('window.controlFilm.inspect().frame > 920')) {
+    if (await preview.evaluate('window.controlFilm.inspect().frame > 980')) {
       played = true;
       break;
     }
@@ -272,7 +272,7 @@ async function inspect(renderer) {
 
 async function exportFilm(temp) {
   const audioPath = join(temp, 'score.wav');
-  await writeFile(audioPath, wave());
+  await writeFile(audioPath, await soundtrack());
   let next = 0;
   const paths = [];
   const workerCount = Number(process.env.FILM_WORKERS ?? (isFinal ? 5 : 4));

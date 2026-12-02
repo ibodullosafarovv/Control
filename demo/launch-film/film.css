@@ -51,11 +51,13 @@ body { background: #1c1920; }
   left: 0;
   transform-origin: 0 0;
   will-change: transform, opacity;
+  isolation: isolate;
 }
 #app {
   height: 100%;
   border-radius: 23px;
   overflow: hidden;
+  background: #f8fafc;
   outline: 1px solid #fefbf6;
   box-shadow: 0 2px 6px #3323321c, 0 26px 80px #351c3539, 0 70px 140px #3b2f2922;
 }
@@ -93,6 +95,7 @@ body { background: #1c1920; }
   transform: translate(-70%, -100%);
 }
 .film-drag {
+  transition: none !important;
   position: absolute;
   left: 0;
   top: 0;

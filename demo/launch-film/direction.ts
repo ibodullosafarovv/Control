@@ -58,6 +58,8 @@ let drag: { card: HTMLElement; ghost: HTMLElement; offset: Point; transfer: Data
 let endingView: HTMLElement | null = null;
 let priorScene = '';
 let tooltip: HTMLElement | null = null;
+let plannerToolsOpen = false;
+let lastPlannerHover = -100;
 const events = new Map<number, Array<() => void>>();
 const typing: Array<{ start: number; finish: number; text: string; target: string; timings: number[] }> = [];
 
@@ -160,7 +162,7 @@ function backlogCard(task: number) {
 }
 
 function hourSlot(hour: number) {
-  const label = hour > 12 ? `${hour - 12} PM` : `${hour} AM`;
+  const label = `${hour % 12 || 12} ${hour >= 12 ? 'PM' : 'AM'}`;
   const rowLabel = [...root.querySelectorAll<HTMLElement>('div')].find(item => item.childElementCount === 0
     && item.textContent?.replace(':00', '').replace(/\s+/g, ' ').trim() === label
     && item.classList.contains('text-right'));
@@ -170,9 +172,43 @@ function hourSlot(hour: number) {
 
 function dragEvent(target: HTMLElement, name: string, transfer: DataTransfer) {
   const rect = geometry.getBoundingClientRect();
+  const scale = rect.width / appWidth;
+  const hourZero = hourSlot(0).getBoundingClientRect().top;
+  // Planner converts the pointer's vertical offset to minutes using layout
+  // pixels. Camera and preview zoom only affect the projected pointer.
   target.dispatchEvent(new DragEvent(name, {
-    bubbles: true, cancelable: true, dataTransfer: transfer, clientX: rect.x + pointer.x, clientY: rect.y + pointer.y,
+    bubbles: true, cancelable: true, dataTransfer: transfer,
+    clientX: rect.x + pointer.x * scale, clientY: hourZero + pointer.y - (hourZero - rect.y) / scale,
   }));
+}
+
+function updatePlannerHover() {
+  const button = root.querySelector<HTMLElement>('#planner-tools-button');
+  const sidebar = root.querySelector<HTMLElement>('#planner-sidebar');
+  const hovered = [button, sidebar].some(item => {
+    if (!item) return false;
+    const rect = localRect(item);
+    return pointer.x >= rect.x && pointer.x <= rect.x + rect.width
+      && pointer.y >= rect.y && pointer.y <= rect.y + rect.height;
+  });
+  if (hovered) lastPlannerHover = frame;
+  const open = frame - lastPlannerHover < at(.15);
+  if (open === plannerToolsOpen) return;
+  plannerToolsOpen = open;
+  flushSync(() => inspection.showPlannerTools(open));
+}
+
+function frameStrictness(seconds: number) {
+  const launcher = root.querySelector<HTMLElement>('.focus-launcher');
+  if (!launcher || seconds < 27.68) return;
+  const strictness = element('.focus-strictness', launcher);
+  const blocking = element('.focus-blocking-rules', launcher);
+  const strictScroll = Math.max(0, localRect(strictness).y + launcher.scrollTop - 208);
+  const blockingScroll = Math.max(0, localRect(blocking).y + launcher.scrollTop - 350);
+  const settle = ramp(seconds, 27.70, 28.52);
+  const reveal = ramp(seconds, 29.74, 30.66);
+  const returnToTimer = 1 - ramp(seconds, 31.34, 31.98);
+  launcher.scrollTop = mix(settle * strictScroll, blockingScroll, reveal) * returnToTimer;
 }
 
 function progress(now: number, keys: number[][], easing: (t: number) => number) {
@@ -206,7 +242,7 @@ function renderDirection(seconds: number) {
   const [x, y, zoom, destX, destY] = progress(seconds, camera, smooth);
   const tx = destX - x * zoom;
   const ty = seconds >= 5 && seconds < 55 ? Math.max(103, destY - y * zoom) : destY - y * zoom;
-  geometry.style.transform = `translate3d(${tx}px,${ty}px,0) scale(${zoom})`;
+  geometry.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
   geometry.style.opacity = String(ramp(seconds, 2.54, 3.32) * (1 - ramp(seconds, 56, 57)));
   light.style.transform = `translate3d(${mix(-120, 135, ramp(seconds, 33, 43))}px,${mix(0, -90, ramp(seconds, 33, 43))}px,0)`;
   light.style.opacity = String(.58 + .32 * ramp(seconds, 36, 42.8));
@@ -254,11 +290,11 @@ for (const [index, beat] of taskBeats.entries()) {
 
 chooseSelect(priority, () => 'high', beats.priorityOpen, beats.priorityPick, 11.48);
 pointAndClick(13.54, beats.planner, () => textMatch('Plan my day'), -.15);
-on(15, () => element<HTMLElement>('#planner-tools-button').click());
 
 for (const beat of drags) {
   const card = () => backlogCard(beat.task);
-  move(beat.move, beat.grab - .08, () => center(card, .34, .49), -.11);
+  move(beat.approach, beat.hover, () => center('#planner-tools-button'), .06);
+  move(beat.hover + .08, beat.grab - .07, () => center(card, .34, .49), -.08);
   on(beat.grab, () => {
     const actual = card();
     const rect = localRect(actual);
@@ -276,7 +312,7 @@ for (const beat of drags) {
     dragEvent(actual, 'dragstart', transfer);
     lastClick = frame;
   });
-  move(beat.grab + .05, beat.release, () => center(() => hourSlot(beat.hour), .29, .015), .17);
+  move(beat.grab + .05, beat.release, () => center(() => hourSlot(beat.hour), .31, .015), .12);
   on(beat.release, () => {
     if (!drag) throw new Error('Planner dropped without an active drag');
     dragEvent(drag.grid, 'drop', drag.transfer);
@@ -286,11 +322,16 @@ for (const beat of drags) {
     drag = null;
     lastClick = frame;
   });
-  pointAndClick(beat.release + .10, beat.confirm, () => textMatch('Add 1 Cycle'), -.15);
+  on(beat.confirm, () => {
+    const confirm = textMatch('Add 1 Cycle') as HTMLButtonElement;
+    confirm.focus({ preventScroll: true });
+    if (confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) {
+      confirm.click();
+    }
+  });
 }
 
-on(21.95, () => (document.activeElement as HTMLElement | null)?.blur());
-pointAndClick(22.77, beats.focus, nav('Focus'), .09);
+pointAndClick(22.94, beats.focus, nav('Focus'), .09);
 pointAndClick(24.11, beats.durationClick, digits);
 typeText(24.95, 25.56, digits, '15');
 on(beats.durationCommit, () => pressReturn(digits));
@@ -330,6 +371,8 @@ export function resetDirection() {
   drag = null;
   endingView = null;
   tooltip = null;
+  plannerToolsOpen = false;
+  lastPlannerHover = -100;
   priorScene = '';
   props.replaceChildren();
   inspection.credit = 0;
@@ -338,9 +381,6 @@ export function resetDirection() {
 export function drawFrame(index: number) {
   frame = index;
   const seconds = frame / fps;
-  // Measure and dispatch against the unscaled application surface. The same
-  // local hotspot is then projected by the lens for the composited cursor.
-  geometry.style.transform = 'translate3d(0,0,0)';
   setTime(frame * 1000 / fps, simulatedTime(seconds));
   if (frame === at(focusEnd)) {
     const timer = element('.control-workspace').cloneNode(true) as HTMLElement;
@@ -353,6 +393,8 @@ export function drawFrame(index: number) {
   }
   flushSync(tickClock);
   pointerAt(frame);
+  if (seconds >= 14.93 && seconds < 24) updatePlannerHover();
+  frameStrictness(seconds);
   for (const action of events.get(index) ?? []) flushSync(action);
   for (const line of typing) {
     if (index < line.start || index > line.finish || !line.timings.includes(index)) continue;
@@ -360,13 +402,6 @@ export function drawFrame(index: number) {
     flushSync(() => fieldValue(line.target, line.text.slice(0, chars)));
   }
 
-  const launcher = root.querySelector<HTMLElement>('.focus-launcher');
-  if (launcher && seconds >= 29.72) {
-    const scroll = ramp(seconds, 29.76, 30.65) * (1 - ramp(seconds, 31.34, 31.98));
-    const blocking = element('.focus-blocking-rules', launcher);
-    const aim = localRect(blocking).y + launcher.scrollTop - 350;
-    launcher.scrollTop = scroll * Math.max(0, aim);
-  }
   const metrics = root.querySelector<HTMLElement>('.control-metrics');
   if (metrics) {
     metrics.scrollTop = 210 * ramp(seconds, 51.04, 51.43) * (1 - ramp(seconds, 53.16, 54.03));
@@ -377,9 +412,13 @@ export function drawFrame(index: number) {
     }
   }
   if (drag) {
-    drag.ghost.style.transform = `translate3d(${pointer.x - drag.offset.x}px,${pointer.y - drag.offset.y}px,0)`;
+    drag.ghost.style.left = `${pointer.x - drag.offset.x}px`;
+    drag.ghost.style.top = `${pointer.y - drag.offset.y}px`;
     const grid = localRect(drag.grid);
-    if (pointer.x > grid.x && pointer.y > grid.y) {
+    const sidebar = root.querySelector('#planner-sidebar');
+    const sidebarRect = sidebar ? localRect(sidebar) : null;
+    const gridStart = sidebarRect ? Math.max(grid.x, sidebarRect.x + sidebarRect.width) : grid.x;
+    if (pointer.x > gridStart && pointer.y > grid.y) {
       const { grid: target, transfer } = drag;
       flushSync(() => dragEvent(target, 'dragover', transfer));
     }
