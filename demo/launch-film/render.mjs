@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { duration, fps, scenes, focusClock, beats, drags } from './timeline.mjs';
+import { duration, fps, scenes, focusClock, focusNote, beats, drags, note } from './timeline.mjs';
 import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
 import { checkFlicker } from './check-flicker.mjs';
@@ -210,6 +210,15 @@ async function inspect(renderer) {
     const open = await view.evaluate('Boolean(document.querySelector("#planner-sidebar"))');
     if (open !== expected) throw new Error(`Planner tools visibility at ${time}s: expected ${expected}, received ${open}`);
   }
+  const markerTops = [];
+  for (const time of [15.2, 19, 22.5, 23.9]) {
+    await view.seek(Math.round(time * fps));
+    markerTops.push(await view.evaluate(`document.querySelector('[data-section="planner"] .pointer-events-none.z-30 > [class*="bg-[#ff3b30]"]')
+      ?.parentElement.style.top`));
+  }
+  if (!markerTops[0] || new Set(markerTops).size !== 1) {
+    throw new Error(`Planner current-time marker moved: ${markerTops.join(', ')}`);
+  }
   const gestures = drags.flatMap(drag => [
     [drag.approach, drag.hover], [drag.hover + .035, drag.grab - .05], [drag.grab + .035, drag.release - .035],
   ]);
@@ -249,6 +258,29 @@ async function inspect(renderer) {
     const expected = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
     if (timer !== expected) throw new Error(`Countdown at ${time.toFixed(3)}s: expected ${expected}, received ${timer}`);
   }
+  const finalSeconds = await view.evaluate(`(() => {
+    const values = [];
+    for (let frame = Math.round(39.65 * ${fps}); frame <= Math.round(40.40 * ${fps}); frame++) {
+      window.controlFilm.seek(frame);
+      values.push(Number(document.querySelector('#app .control-display').textContent.slice(-2)));
+    }
+    return values;
+  })()`);
+  if (finalSeconds[0] !== 15 || finalSeconds.at(-1) !== 5 ||
+      finalSeconds.some((value, i) => i > 0 && value > finalSeconds[i - 1]) ||
+      finalSeconds.some((value, i) => i >= 6 && finalSeconds[i - 6] === value)) {
+    throw new Error('The timer stopped or reversed during the Mark Done move.');
+  }
+  await view.seek(Math.round((beats.saveNote + .1) * fps));
+  const saved = await view.evaluate(`(() => {
+    const { active, notes } = window.controlFilm.inspect();
+    return active && !active.isPaused && notes[0]?.content === ${JSON.stringify(focusNote)}
+      && !document.querySelector('.film-quick-note');
+  })()`);
+  if (!saved) throw new Error('Quick Note was not saved while Focus was active.');
+  await view.seek(Math.round((beats.reviewNote + .1) * fps));
+  const reviewed = await view.evaluate(`document.querySelector(${JSON.stringify(note)})?.value`);
+  if (reviewed !== focusNote) throw new Error('Saved note was not displayed after Focus.');
   await view.seek(fps * duration - 1);
   const state = await view.evaluate('window.controlFilm.inspect()');
   await writeFile(join(stills, 'state.json'), JSON.stringify(state, null, 2));

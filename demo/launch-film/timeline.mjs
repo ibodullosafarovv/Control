@@ -6,6 +6,8 @@ export const appWidth = 1120;
 export const appHeight = 710;
 export const focusStart = 33;
 export const focusEnd = 43;
+export const focusNote = 'Research outline\nNext: find supporting sources.';
+export const noteTyping = [35.53, 38.63];
 
 export const scenes = [
   { id: 'introduction', start: 0, end: 5, title: 'Make time for what matters.' },
@@ -21,6 +23,7 @@ export const scenes = [
 export const titles = ['Write research outline', 'Review lecture notes', 'Practice calculus'];
 export const composer = 'input[aria-label="New task"]';
 export const note = 'textarea[aria-label="Note content"]';
+export const quickNote = '.film-quick-note textarea';
 export const priority = 'select[aria-label="Priority for Write research outline"]';
 export const taskPicker = 'select[aria-label="Focus task"]';
 export const digits = '.focus-duration-digits';
@@ -39,19 +42,30 @@ export const beats = {
   priorityOpen: 12.04, priorityPick: 13.14, planner: 14.93,
   focus: 23.95, durationClick: 24.72, durationCommit: 25.73,
   taskOpen: 26.56, taskPick: 27.60, strict: 29.42,
-  done: 40.32, notes: 43.94, newNote: 44.79, saveNote: 47.64, stats: 48.98,
+  captureNote: 35.08, saveNote: 38.90, done: 40.28, notes: 43.94, reviewNote: 45.13, closeNote: 47.95, stats: 48.98,
 };
 export const clicks = [
   ...taskBeats.map(beat => beat.click),
   ...drags.flatMap(drag => [drag.grab, drag.release, drag.confirm]),
-  ...Object.values(beats).filter(time => time !== beats.durationCommit && time !== beats.saveNote),
+  ...Object.values(beats).filter(time => ![beats.durationCommit, beats.captureNote, beats.saveNote, beats.closeNote].includes(time)),
   focusStart,
 ].map(time => Math.round(time * fps) / fps);
 
 export const focusClock = [
-  [33, 900], [35, 898], [36, 895], [36.77, 720], [37.43, 540],
-  [38.09, 360], [38.75, 180], [39.5, 15], [40.5, 14], [41, 2], [43, 0],
+  [focusStart, 900], [35.5, 897], [36.4, 855], [37.4, 630],
+  [38.4, 330], [39.15, 100], [39.65, 15], [40.4, 5], [41, 2], [focusEnd, 0],
 ].map(([seconds, remaining]) => [Math.round(seconds * fps) / fps, remaining]);
+
+export function typingFrames(start, end, text) {
+  const weights = [...text].map((character, index) =>
+    character === '\n' ? 4.50 : character === ' ' ? 1.60 : [.77, 1.06, .94, 1.17, .81][index % 5]);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let position = 0;
+  return weights.map(weight => {
+    position += weight;
+    return Math.round((start + (end - start) * position / total) * fps);
+  });
+}
 
 // Keyframes use application-local coordinates for the lens target and canvas
 // coordinates for its destination. Scene boundaries share a continuous lens.
@@ -67,7 +81,7 @@ export const camera = [
   [29.68, 560, 370, 1.33, 800, 517],
   [30.75, 560, 432, 1.38, 800, 528], [31.3, 560, 432, 1.38, 800, 528],
   [32.58, 560, 263, 1.30, 800, 478], [33, 560, 267, 1.29, 800, 480],
-  [35.97, 560, 293, 1.43, 800, 464], [39.37, 560, 293, 1.43, 800, 464],
+  [35.02, 630, 286, 1.18, 800, 465], [38.98, 630, 286, 1.18, 800, 465],
   [40.15, 560, 357, 1.29, 800, 481], [41, 560, 311, 1.38, 800, 476],
   [42.78, 560, 311, 1.38, 800, 476], [43.73, 560, 321, 1.1, 800, 488],
   [44.88, 560, 323, 1.15, 800, 483], [45.32, 555, 312, 1.24, 800, 450],

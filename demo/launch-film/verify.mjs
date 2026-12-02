@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { duration, fps, scenes } from './timeline.mjs';
+import { duration, fps, scenes, focusNote } from './timeline.mjs';
 import { checkFlicker } from './check-flicker.mjs';
 
 export function checkTimeline() {
@@ -29,7 +29,11 @@ export function checkStory(state, checkpoints) {
   assert.equal(completion.skippedPhases, 0);
   assert.equal(completion.finishedEarly, false);
   assert.deepEqual(completion.taskIds, [tasks[0].id]);
-  assert.equal(notes[0].content, '# Research\n\nOutline complete.\n\nNext: find supporting sources.');
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].content, focusNote);
+  assert.equal(notes[0].taskId, tasks[0].id);
+  assert.ok(Date.parse(notes[0].createdAt) > Date.parse(completion.startTime));
+  assert.ok(Date.parse(notes[0].createdAt) < Date.parse(completion.endTime));
   assert.deepEqual(checkpoints.stats, ['12h 45m', '1h 0m']);
   assert.equal(checkpoints.goal, true);
   assert.match(checkpoints.today, /60 focus minutes$/);

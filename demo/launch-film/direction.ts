@@ -1,7 +1,8 @@
 import { flushSync } from 'react-dom';
 import {
   fps, appWidth, scenes, titles, taskBeats,
-  drags, beats, focusStart, focusEnd, focusClock, camera, composer, note, priority, digits, taskPicker, cell,
+  drags, beats, focusStart, focusEnd, focusClock, camera, composer, note, quickNote, focusNote, noteTyping,
+  typingFrames, priority, digits, taskPicker, cell,
 } from './timeline.mjs';
 import { openingTime, sessionTime, tickClock, setTime } from './clock';
 import { inspection } from './workspace';
@@ -121,14 +122,7 @@ function pressReturn(target: string, command = false) {
 }
 
 function typeText(start: number, end: number, target: string, text: string) {
-  const beats = [...text].map((character, index) => character === '\n' ? 4.50 : character === ' ' ? 1.60 : [.77, 1.06, .94, 1.17, .81][index % 5]);
-  let position = 0;
-  const total = beats.reduce((sum, beat) => sum + beat, 0);
-  const timings = beats.map(beat => {
-    position += beat;
-    return at(mix(start, end, position / total));
-  });
-  typing.push({ start: at(start), finish: at(end), text, target, timings });
+  typing.push({ start: at(start), finish: at(end), text, target, timings: typingFrames(start, end, text) });
 }
 
 function openSelect(target: string) {
@@ -236,8 +230,8 @@ function simulatedTime(seconds: number) {
     const [remaining] = progress(seconds, focusClock, value => value);
     return sessionTime + Math.floor(900 - remaining + 1e-8) * 1000;
   }
-  const minutes = Math.floor(15 * ramp(seconds, 22, 23.83));
-  return openingTime + minutes * 60000;
+  // The Planner depicts one planning moment. Advance to 9:00 after leaving it.
+  return mix(openingTime, sessionTime, ramp(seconds, at(beats.focus) / fps, focusStart));
 }
 
 function animatedStats(seconds: number) {
@@ -254,6 +248,9 @@ function renderDirection(seconds: number) {
   const ty = seconds >= 5 && seconds < 55 ? Math.max(103, destY - y * zoom) : destY - y * zoom;
   geometry.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
   geometry.style.opacity = String(ramp(seconds, 2.54, 3.32) * (1 - ramp(seconds, 56, 57)));
+  const captureRoom = ramp(seconds, 34.78, 35.20) * (1 - ramp(seconds, beats.saveNote, 39.22));
+  geometry.style.setProperty('--film-timer-offset', `${-90 * captureRoom}px`);
+  geometry.style.setProperty('--film-capture-enter', String(ramp(seconds, beats.captureNote, 35.29)));
   light.style.transform = `translate3d(${mix(-120, 135, ramp(seconds, 33, 43))}px,${mix(0, -90, ramp(seconds, 33, 43))}px,0)`;
   light.style.opacity = String(.58 + .32 * ramp(seconds, 36, 42.8));
 
@@ -349,15 +346,17 @@ on(beats.durationCommit, () => pressReturn(digits));
 chooseSelect(taskPicker, () => inspection.state!.tasks[0].id, beats.taskOpen, beats.taskPick, 26.03);
 pointAndClick(28.64, beats.strict, 'button[role="radio"][aria-label="Strict"]', .15);
 pointAndClick(32.02, focusStart, () => textMatch('Start Focus'), -.16);
-move(35.03, 35.99, () => ({ x: 1350, y: 530 }), .20);
-move(39.51, beats.done - .10, () => center(() => textMatch('Mark Done')), -.20);
+on(beats.captureNote, () => inspection.openQuickNote());
+move(35.21, 35.52, () => center(quickNote, .09, .15), .06);
+typeText(noteTyping[0], noteTyping[1], quickNote, focusNote);
+on(beats.saveNote, () => pressReturn(quickNote, true));
+move(39.25, beats.done - .10, () => center(() => textMatch('Mark Done')), -.13);
 on(beats.done, () => click(() => textMatch('Mark Done')));
 move(40.45, 41.22, () => ({ x: 1075, y: 542 }), .16);
 pointAndClick(43.16, beats.notes, nav('Notes'), .15);
-pointAndClick(44.06, beats.newNote, () => textMatch('New Note'), -.10);
-move(44.93, 45.31, () => center(note, .12, .15), .12);
-typeText(45.00, 47.49, note, '# Research\n\nOutline complete.\n\nNext: find supporting sources.');
-on(beats.saveNote, () => pressReturn(note, true));
+pointAndClick(44.24, beats.reviewNote, () => textMatch(focusNote, 'p'), -.10);
+move(45.36, 46.03, () => ({ x: 972, y: 481 }), .12);
+on(beats.closeNote, () => element(note).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 pointAndClick(48.15, beats.stats, nav('Stats'), .11);
 move(51.74, 52.22, () => center(cell), .18);
 on(52.36, () => {

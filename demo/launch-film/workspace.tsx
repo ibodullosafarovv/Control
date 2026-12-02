@@ -6,6 +6,7 @@ import { FocusLauncher } from '../../src/components/FocusLauncher';
 import { ActiveSessionView } from '../../src/components/ActiveSessionView';
 import { SessionCompletionView } from '../../src/components/SessionCompletionView';
 import { NotesView } from '../../src/components/NotesView';
+import { QuickCapture } from '../../src/components/QuickCapture';
 import { HistoryView } from '../../src/components/HistoryView';
 import { INITIAL_SETTINGS } from '../../src/services/defaultData';
 import { THEMES } from '../../src/styles/themes';
@@ -43,8 +44,11 @@ export interface FilmState {
   notes: Note[];
   active: ActiveSessionState | null;
 }
-export const inspection: { state: FilmState | null; credit: number; renderStats: () => void; showPlannerTools: (open: boolean) => void } = {
-  state: null, credit: 0, renderStats: ignore, showPlannerTools: ignore,
+export const inspection: {
+  state: FilmState | null; credit: number; renderStats: () => void;
+  showPlannerTools: (open: boolean) => void; openQuickNote: () => void;
+} = {
+  state: null, credit: 0, renderStats: ignore, showPlannerTools: ignore, openQuickNote: ignore,
 };
 
 export function Workspace() {
@@ -56,6 +60,8 @@ export function Workspace() {
   const [active, setActive] = useState<ActiveSessionState | null>(null);
   const [completion, setCompletion] = useState<ControlSession | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  inspection.openQuickNote = () => setCaptureOpen(true);
   const [minutes, setMinutes] = useState(25);
   const [, updateStats] = useState(0);
   inspection.renderStats = () => updateStats(value => value + 1);
@@ -97,6 +103,18 @@ export function Workspace() {
     }
     setCompletion(summary);
     setActive(null);
+  }
+
+  async function saveQuickNote(content: string) {
+    if (!active) return { success: false, error: 'No active Focus session.' };
+    const task = tasks.find(item => item.id === active.activeTaskId);
+    const timestamp = new Date().toISOString();
+    setNotes(previous => [...previous, {
+      id: 'film-focus-note', content, taskId: task?.id, taskTitle: task?.title,
+      modeId: active.modeId, modeName: active.modeName, createdAt: timestamp, updatedAt: timestamp,
+    }]);
+    setCaptureOpen(false);
+    return { success: true };
   }
 
   const sessions = completion ? [...history, completion] : history;
@@ -147,6 +165,11 @@ export function Workspace() {
         {tab === 'history' && <HistoryView sessions={statsSessions} modes={modes} tasks={tasks} dailyGoalMinutes={60}
           onChangeDailyGoal={ignore} onClearAllSessions={ignore} onDeleteSession={ignore} onBackToTasks={() => setTab('tasks')} theme="light" />}
       </main>
+      {active && captureOpen && (
+        <aside className="film-quick-note" aria-label="Quick Note">
+          <QuickCapture theme="light" onSave={saveQuickNote} onDismiss={() => setCaptureOpen(false)} />
+        </aside>
+      )}
     </div>
   );
 }

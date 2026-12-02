@@ -72,6 +72,24 @@ body { background: #1c1920; }
 #app .control-header { left: 0; right: 0; }
 #app [data-section="planner"] > * { min-height: 0; }
 #app .focus-launcher-content { padding-bottom: 340px; }
+#app .session-hero > :is(.control-eyebrow, .control-dial) { translate: var(--film-timer-offset, 0px) 0; }
+.film-quick-note {
+  position: absolute;
+  top: 130px;
+  right: 27px;
+  z-index: 50;
+  width: 405px;
+  height: 253px;
+  overflow: hidden;
+  border: 1px solid #34353c2e;
+  border-radius: 15px;
+  box-shadow: 0 12px 40px #26364c26, 0 2px 7px #26364c20;
+  opacity: var(--film-capture-enter, 1);
+  translate: calc((1 - var(--film-capture-enter, 1)) * 12px) 0;
+}
+.film-quick-note > div { height: 100%; }
+.film-quick-note textarea { padding: 15px; font-size: 19px; line-height: 1.5; }
+#app [data-section="notes"] textarea[aria-label="Note content"] { font-size: 20px; line-height: 1.6; }
 
 #app .film-drag-source { opacity: .34; }
 #props { position: absolute; inset: 0; pointer-events: none; z-index: 100; }
