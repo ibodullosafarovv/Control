@@ -111,6 +111,7 @@
       ]
     },
     "files": [
+      "!**/*.map",
       "dist/**/*",
       "dist-electron/**/*",
       "assets/**/*",

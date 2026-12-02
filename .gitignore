@@ -37,3 +37,9 @@ npm-debug.log*
 .env
 .env.*
 .aider*
+
+# Unsigned release artifacts and local build provenance
+/Control-*-unsigned.zip
+/SHA256SUMS
+/manifest.json
+*.app.unsigned-provenance.json
