@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { duration, fps, scenes, focusClock, focusNote, beats, drags, note } from './timeline.mjs';
+import { duration, fps, scenes, focusClock, focusNote, beats, drags, note, composer, digits, quickNote } from './timeline.mjs';
 import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
 import { checkFlicker } from './check-flicker.mjs';
@@ -219,6 +219,18 @@ async function inspect(renderer) {
   }
   if (!markerTops[0] || new Set(markerTops).size !== 1) {
     throw new Error(`Planner current-time marker moved: ${markerTops.join(', ')}`);
+  }
+  for (const [time, selector] of [[5.9, composer], [25.4, digits], [37.6, quickNote], [39.3, null]]) {
+    await view.seek(Math.round(time * fps));
+    const correct = await view.evaluate(`(() => {
+      const field = document.querySelector('[data-film-caret]');
+      const selector = ${JSON.stringify(selector)};
+      if (selector === null) return field === null;
+      return field?.matches(selector) && field === document.activeElement
+        && field.selectionStart === field.value.length && field.selectionEnd === field.value.length
+        && getComputedStyle(field).caretAnimation === 'manual';
+    })()`);
+    if (!correct) throw new Error(`Unexpected insertion caret at ${time}s.`);
   }
   const gestures = drags.flatMap(drag => [
     [drag.approach, drag.hover], [drag.hover + .035, drag.grab - .05], [drag.grab + .035, drag.release - .035],
