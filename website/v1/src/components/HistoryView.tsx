@@ -1,0 +1,501 @@
+import React, { useState } from 'react';
+import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
+import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
+import { THEMES } from '../styles/themes';
+import { DynamicIcon } from './DynamicIcon';
+import { FocusHeatmap } from './FocusHeatmap';
+import { computeWeeklyDigest, localDayKey } from '../services/progress';
+import { attributeApp, timelineByDay, usageByApp } from '../services/activity';
+
+interface HistoryViewProps {
+  sessions: ControlSession[];
+  storySecret?: boolean;
+  modes: StudyMode[];
+  tasks?: TaskItem[];
+  dailyGoalMinutes?: number;
+  activitySamples?: ActivitySample[];
+  onChangeDailyGoal: (minutes: number) => void;
+  distractions?: DistractionEvent[];
+  onSaveModes?: (modes: StudyMode[]) => void;
+  onDeleteSession: (sessionId: string) => void;
+  onClearAllSessions: () => void;
+  onBackToTasks: () => void;
+  theme: ThemeId;
+}
+
+export const HistoryView: React.FC<HistoryViewProps> = ({
+  sessions,
+  storySecret,
+  modes,
+  tasks = [],
+  dailyGoalMinutes,
+  activitySamples,
+  onChangeDailyGoal,
+  distractions,
+  onSaveModes,
+  onDeleteSession,
+  onClearAllSessions,
+  theme,
+}) => {
+  const currentTheme = THEMES[theme];
+  const isDark = currentTheme.isDark;
+  const goalMinutes = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
+
+  const validSessions = sessions.filter((s) => s.countTowardStats && (s.status === 'completed' || s.status === 'cancelled'));
+
+  const totalMinutesAllTime = validSessions.reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
+
+  const todayDateStr = localDayKey(new Date());
+  const todayMinutes = validSessions
+    .filter((s) => localDayKey(new Date(s.startTime)) === todayDateStr)
+    .reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
+
+  // Monday-to-Sunday review of the current week.
+  const digest = computeWeeklyDigest(validSessions);
+
+  // ── App activity (automatic frontmost-app tracker) ──────────────────────
+  const samples = activitySamples || [];
+  const todayKey = localDayKey(new Date());
+  const todayTimeline = timelineByDay(samples, todayKey);
+  const todayUsage = usageByApp(samples, todayKey);
+  const todayTrackedMins = todayUsage.reduce((acc, u) => acc + u.minutes, 0);
+  // Compress the per-minute timeline into same-app runs for one clean strip.
+  const todayRuns: { app: string; start: string; end: string; minutes: number }[] = [];
+  for (const b of todayTimeline) {
+    const last = todayRuns[todayRuns.length - 1];
+    if (last && last.app === b.app) {
+      last.end = b.start;
+      last.minutes += 1;
+    } else {
+      todayRuns.push({ app: b.app, start: b.start, end: b.start, minutes: 1 });
+    }
+  }
+  const appHue = (app: string) => {
+    let h = 0;
+    for (let i = 0; i < app.length; i++) h = (h * 31 + app.charCodeAt(i)) % 360;
+    return h;
+  };
+
+  // ── Distraction autopsy (past 7 days) ──────────────────────────────────
+  const weekAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recentDistractions = (distractions || []).filter((d) => d.t >= weekAgoMs);
+  const offenders = (() => {
+    const map = new Map<string, { name: string; count: number; lastT: number; modeId?: string; modeName?: string }>();
+    for (const d of recentDistractions) {
+      const entry = map.get(d.name) || { name: d.name, count: 0, lastT: 0 };
+      entry.count += 1;
+      if (d.t >= entry.lastT) {
+        entry.lastT = d.t;
+        entry.modeId = d.modeId;
+        entry.modeName = d.modeName;
+      }
+      map.set(d.name, entry);
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count).slice(0, 8);
+  })();
+  const [blockTargets, setBlockTargets] = useState<Record<string, string>>({});
+  const timeAgo = (t: number) => {
+    const mins = Math.max(1, Math.round((Date.now() - t) / 60000));
+    if (mins < 60) return `${mins}m ago`;
+    const h = Math.floor(mins / 60);
+    if (h < 24) return `${h}h ago`;
+    return `${Math.floor(h / 24)}d ago`;
+  };
+
+  // Format Hours & Minutes
+  const formatHoursMins = (mins: number) => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m}m`;
+    return `${h}h ${m}m`;
+  };
+
+  return (
+    <div className="control-page-flow control-metrics flex-1 flex flex-col min-h-0 max-w-5xl mx-auto w-full mt-[var(--control-page-inset)] scroll-pt-4 select-none overflow-y-auto">
+      {/* Header */}
+      <div 
+        className="window-drag-region flex items-center justify-between pb-6 border-b"
+        style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
+      >
+        <div className="flex items-center space-x-3">
+          <div>
+            <h1 
+              className="control-page-title"
+            >
+              History & Stats
+            </h1>
+          </div>
+        </div>
+
+        {sessions.length > 0 && (
+          <button
+            onClick={() => {
+              if (confirm('Clear all session history records?')) {
+                onClearAllSessions();
+              }
+            }}
+            className="text-xs font-semibold hover:text-rose-500 transition-colors flex items-center space-x-1.5 cursor-pointer"
+            style={{ color: currentTheme.textMuted }}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear History</span>
+          </button>
+        )}
+      </div>
+
+      <div className="p-5 ui-radius-panel liquid-glass-card border grid grid-cols-2 gap-5">
+        <div className="space-y-1">
+          <span
+            className="text-xs uppercase tracking-wider font-semibold block"
+            style={{ color: currentTheme.textSecondary }}
+          >
+            Overall Hours Focused
+          </span>
+          <div className="control-metric-value text-[var(--section-accent)]">
+            {formatHoursMins(totalMinutesAllTime)}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <span
+            className="text-xs uppercase tracking-wider font-semibold block"
+            style={{ color: currentTheme.textSecondary }}
+          >
+            Today's Control
+          </span>
+          <div className="control-metric-value text-[var(--section-accent)]">
+            {formatHoursMins(todayMinutes)}
+          </div>
+          <div
+            className="h-1.5 rounded-full overflow-hidden"
+            style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
+            title={`${todayMinutes} of ${goalMinutes}m daily goal`}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${Math.min(100, Math.round((todayMinutes / goalMinutes) * 100))}%`,
+                backgroundColor: 'var(--section-accent)',
+              }}
+            />
+          </div>
+          <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
+            {todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes}m to daily goal`}
+          </span>
+          <label className="flex flex-wrap items-center gap-1.5 pt-2 text-[11px]" style={{ color: currentTheme.textSecondary }}>
+            Daily goal
+            <input type="number" min="15" max="720" step="15" key={goalMinutes} defaultValue={goalMinutes} onBlur={(e) => {
+              const value = Number.parseInt(e.target.value, 10);
+              const next = Number.isFinite(value) ? Math.min(720, Math.max(15, value)) : goalMinutes;
+              e.target.value = String(next);
+              if (next !== goalMinutes) onChangeDailyGoal(next);
+            }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-16 px-2 py-1 ui-radius-control liquid-glass-input text-xs" style={{ color: currentTheme.textPrimary }} />
+            min
+          </label>
+        </div>
+      </div>
+
+      <FocusHeatmap storySecret={storySecret} sessions={sessions} goalMinutes={goalMinutes} />
+
+      <details className="demo-more-stats ui-radius-panel liquid-glass border"><summary className="demo-stats-summary"><span>More insights</span><ChevronDown className="w-4 h-4" aria-hidden="true" /></summary><div className="demo-more-stats-content">
+      {/* Weekly Review Digest */}
+      {(digest.sessionsCount > 0 || digest.deltaPct !== null) && (
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <Calendar className="w-4 h-4 text-[var(--section-accent)]" />
+              <span
+                className="font-bold text-sm"
+                style={{ color: currentTheme.textPrimary }}
+              >
+                This Week
+              </span>
+            </div>
+            {digest.deltaPct !== null && (
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  digest.deltaPct >= 0
+                    ? 'bg-emerald-500/15 text-emerald-500'
+                    : 'bg-amber-500/15 text-amber-500'
+                }`}
+              >
+                {digest.deltaPct >= 0 ? '+' : ''}{digest.deltaPct}% vs last week
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-end space-x-2">
+            <span className="control-metric-value text-[var(--section-accent)]">
+              {formatHoursMins(digest.weekMinutes)}
+            </span>
+            <span
+              className="text-[11px] pb-1.5"
+              style={{ color: currentTheme.textMuted }}
+            >
+              {digest.sessionsCount} {digest.sessionsCount === 1 ? 'session' : 'sessions'} · {digest.activeDays}/7 days
+            </span>
+          </div>
+
+          {digest.sessionsCount > 0 && (
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: 'Tasks done', value: String(digest.tasksCompleted) },
+                { label: 'Best day', value: digest.bestDay ? `${digest.bestDay.name.split(' ')[0]} · ${formatHoursMins(digest.bestDay.minutes)}` : '—' },
+                { label: 'Top mode', value: digest.topMode ? `${digest.topMode.name} · ${formatHoursMins(digest.topMode.minutes)}` : '—' },
+              ].map((stat) => (
+                <div key={stat.label} className="min-w-0 space-y-0.5">
+                  <dt
+                    className="text-[10px] uppercase tracking-wider font-semibold block"
+                    style={{ color: currentTheme.textSecondary }}
+                  >
+                    {stat.label}
+                  </dt>
+                  <dd
+                    className="text-sm font-bold block truncate"
+                    style={{ color: currentTheme.textPrimary }}
+                    title={stat.value}
+                  >
+                    {stat.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+
+      {/* App Activity (automatic time tracking) */}
+      {todayRuns.length > 0 && (
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
+          <div className="flex items-center space-x-2">
+            <MonitorSmartphone className="w-4 h-4 text-[var(--section-accent)]" />
+            <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
+              App Activity
+            </span>
+          </div>
+
+          <div
+            className="flex h-3 rounded-full overflow-hidden gap-px"
+            style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }}
+          >
+            {todayRuns.map((run, i) => (
+              <span
+                key={`${run.start}-${i}`}
+                className="h-full block"
+                style={{
+                  flexGrow: run.minutes,
+                  flexBasis: 0,
+                  backgroundColor: `hsl(${appHue(run.app)} 65% 55%)`,
+                }}
+                title={`${run.app} · ${run.start}–${run.end} (${run.minutes}m)`}
+              />
+            ))}
+          </div>
+          <div className="space-y-1.5">
+            {todayUsage.slice(0, 6).map((u) => {
+              const guess = attributeApp(u.app, tasks, modes);
+              const guessName =
+                (guess.taskId && tasks.find((t) => t.id === guess.taskId)?.title) ||
+                (guess.modeId && modes.find((m) => m.id === guess.modeId)?.name) ||
+                null;
+              return (
+                <div key={u.app} className="flex items-center gap-2.5">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: `hsl(${appHue(u.app)} 65% 55%)` }}
+                  />
+                  <span className="text-xs font-bold truncate w-32 shrink-0" style={{ color: currentTheme.textPrimary }}>
+                    {u.app}
+                  </span>
+                  <span
+                    className="text-[11px] shrink-0 w-12 text-right"
+                    style={{ color: currentTheme.textSecondary }}
+                  >
+                    {u.minutes}m
+                  </span>
+                  <span className="text-[11px] truncate" style={{ color: currentTheme.textMuted }}>
+                    {guessName ? `looks like: ${guessName}` : ''}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
+            {todayTrackedMins}m tracked today across {todayUsage.length} {todayUsage.length === 1 ? 'app' : 'apps'}
+          </span>
+        </div>
+      )}
+
+      {/* Distraction Autopsy */}
+      {offenders.length > 0 && (
+        <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
+          <div className="flex items-center space-x-2">
+            <ShieldAlert className="w-4 h-4 text-rose-500" />
+            <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
+              Distraction Autopsy
+            </span>
+            <span className="text-[11px]" style={{ color: currentTheme.textMuted }}>
+              past 7 days
+            </span>
+          </div>
+
+          <p className="text-xs" style={{ color: currentTheme.textSecondary }}>
+            Shield terminated <span className="font-bold" style={{ color: currentTheme.textPrimary }}>{recentDistractions.length}</span> app
+            {recentDistractions.length === 1 ? '' : 's'} mid-control this week:
+          </p>
+          <div className="space-y-2">
+            {offenders.map((o) => {
+              const defaultModeId =
+                (o.modeId && modes.some((m) => m.id === o.modeId) ? o.modeId : null) ||
+                modes[0]?.id ||
+                '';
+              const targetId = blockTargets[o.name] ?? defaultModeId;
+              return (
+                <div key={o.name} className="p-3 ui-radius-panel liquid-glass-card border flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <span className="text-xs font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
+                      {o.name} <span className="font-mono text-rose-500">×{o.count}</span>
+                    </span>
+                    <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
+                      last caught {timeAgo(o.lastT)}{o.modeName ? ` during ${o.modeName}` : ''}
+                    </span>
+                  </div>
+                  {onSaveModes && modes.length > 0 && (
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={targetId}
+                        onChange={(e) => setBlockTargets((prev) => ({ ...prev, [o.name]: e.target.value }))}
+                        className="px-2 py-1.5 ui-radius-control liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[110px]"
+                        style={{ color: currentTheme.textPrimary }}
+                        title="Mode to block this app in"
+                      >
+                        {modes.map((m) => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => {
+                          const mode = modes.find((m) => m.id === targetId);
+                          if (!mode || (mode.blockedApps || []).includes(o.name)) return;
+                          onSaveModes(modes.map((m) =>
+                            m.id === mode.id ? { ...m, blockedApps: [...(m.blockedApps || []), o.name] } : m
+                          ));
+                        }}
+                        className="px-2.5 py-1.5 ui-radius-control text-[11px] font-bold cursor-pointer"
+                        style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
+                        title={`Block ${o.name} in the selected mode`}
+                      >
+                        Block
+                      </button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      </div></details>
+      <details className="group ui-radius-panel liquid-glass border">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-5">
+          <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
+              Session Archive ({sessions.length})
+            </span>
+            {validSessions.length > 0 && (
+              <span className="text-xs" style={{ color: currentTheme.textSecondary }}>
+                {formatHoursMins(totalMinutesAllTime)} focused all time
+              </span>
+            )}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" style={{ color: currentTheme.textSecondary }} />
+        </summary>
+
+        <div className="space-y-2 px-6 pb-6">
+          {sessions.slice(0,12).map((s) => {
+            const dateStr = new Date(s.startTime).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+
+            return (
+              <div
+                key={s.id}
+                className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between transition-all"
+              >
+                <div className="flex items-center space-x-3.5">
+                  <div className="p-2 ui-radius-control liquid-glass text-[var(--section-accent)]">
+                    <DynamicIcon name={s.modeIcon || 'Target'} className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <span 
+                        className="font-bold text-sm"
+                        style={{ color: currentTheme.textPrimary }}
+                      >
+                        {s.modeName}
+                      </span>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                          s.status === 'completed'
+                            ? 'bg-emerald-500/20 text-emerald-600'
+                            : 'bg-rose-500/20 text-rose-600'
+                        }`}
+                      >
+                        {s.status.toUpperCase()}
+                      </span>
+                    </div>
+                    <span 
+                      className="text-xs"
+                      style={{ color: currentTheme.textSecondary }}
+                    >
+                      {dateStr} · {s.actualWorkMinutes}m controlled
+                      {s.taskTitles?.length ? ` · ${s.taskTitles.join(', ')}` : ''}
+                      {s.plannedWorkMinutes != null && s.actualWorkMinutes < s.plannedWorkMinutes ? ` / ${s.plannedWorkMinutes}m planned` : ''}
+                      {s.finishedEarly ? ' · finished early' : ''}
+                      {s.skippedPhases ? ` · ${s.skippedPhases} skipped` : ''}
+                      {s.wallMinutes != null ? ` · ${s.wallMinutes}m wall` : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-3">
+                  {s.tasksCompleted !== undefined && s.tasksCompleted > 0 && (
+                    <span 
+                      className="text-xs flex items-center space-x-1"
+                      style={{ color: currentTheme.textSecondary }}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>{s.tasksCompleted} tasks</span>
+                    </span>
+                  )}
+
+                  <button
+                    onClick={() => onDeleteSession(s.id)}
+                    className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
+                    style={{ color: currentTheme.textMuted }}
+                    title="Delete session"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          {sessions.length === 0 && (
+            <div 
+              className="py-12 text-center text-xs"
+              style={{ color: currentTheme.textMuted }}
+            >
+              No control sessions recorded yet. Start your first session to build your streak!
+            </div>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+};

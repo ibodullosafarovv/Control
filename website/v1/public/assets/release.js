@@ -1,0 +1,1 @@
+(()=>{const status=document.querySelector('#release-status'),text=document.querySelector('#release-description'),actions=document.querySelector('#release-actions');if(status)status.textContent='Coming soon';if(text)text.textContent='Control is not available for download yet.';if(actions)actions.replaceChildren();})();

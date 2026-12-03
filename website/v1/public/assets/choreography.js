@@ -1,0 +1,11 @@
+// The website choreography is deliberately separate from the original Control frontend.
+(() => {
+ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)'), keys=['tasks','planner','focus','stats'];
+ const colors=['#4b9fe8','#36b99c','#e77d83','#dba358','#9a82e6'];
+ const clamp=(x,min,max)=>Number.isFinite(x)?Math.min(max,Math.max(min,x)):min;
+ // Move the actual preview hosts, preserving their shadow roots, component state and React portals.
+ // Intro assembly and pill handoff. The normal tour click is replayed after the cards align.
+ let diveReplay=false;const dive=$('#dive');dive?.addEventListener('click',e=>{if(diveReplay||reduce.matches)return;e.preventDefault();e.stopImmediatePropagation();const visual=$('.hero-visual'),frameEl=$('.assembly-frame'),cards=$$('.float',visual).filter(n=>n.offsetWidth>0);if(visual.classList.contains('assembling'))return;visual.classList.add('assembling');const bounds=visual.getBoundingClientRect();const coords=[[.06,.14],[.45,.14],[.51,.67],[.06,.48],[.06,.69]];cards.forEach((n,i)=>{const a=n.getBoundingClientRect(),[x,y]=coords[i]||[.4,.4];n.animate([{transform:getComputedStyle(n).transform},{transform:`translate(${bounds.left+bounds.width*x-a.left}px,${bounds.top+bounds.height*y-a.top}px) scale(${i===1?.92:.78}) rotate(0deg)`}],{duration:710,easing:'cubic-bezier(.22,.78,.18,1)',fill:'forwards'});});const pill=$('.assembly-nav'),r=pill.getBoundingClientRect();const clone=document.createElement('div');clone.className='assembly-pill-flight';clone.textContent='Tasks   ·   Planner   ·   Focus   ·   Stats';clone.style.left=r.left+'px';clone.style.top=r.top+'px';document.body.append(clone);clone.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'},{opacity:1,transform:`translate(${innerWidth/2-r.left-r.width/2}px,${(innerWidth<=900?60:18)-r.top}px)`}],{duration:880,easing:'cubic-bezier(.25,.75,.25,1)',fill:'forwards'});setTimeout(()=>{diveReplay=true;dive.click();diveReplay=false;setTimeout(()=>{clone.remove();visual.classList.remove('assembling');cards.forEach(n=>n.getAnimations().forEach(a=>a.cancel()));},1250)},740);});
+
+})();

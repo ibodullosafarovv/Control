@@ -1,0 +1,15 @@
+# dependencies and build output
+node_modules/
+dist/
+# local backups and scratch
+.backup/
+.playwright-mcp/
+*.tgz
+# OS / editor
+.DS_Store
+# secrets and installers
+.env
+.env.*
+*.dmg
+# full downloaded font kit (only the 4 woff2 files + FFL.txt in v1/public/assets/fonts are shipped)
+v1/font/

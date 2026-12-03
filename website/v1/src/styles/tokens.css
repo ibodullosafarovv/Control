@@ -1,0 +1,51 @@
+/* Shared Electron design tokens. Theme colors are supplied by themes.ts. */
+:root {
+  --control-space-1: 4px;
+  --control-space-2: 8px;
+  --control-space-3: 12px;
+  --control-space-4: 16px;
+  --control-space-5: 20px;
+  --control-space-6: 24px;
+  --control-space-8: 32px;
+  --control-text-caption: 0.75rem;
+  --control-text-label: 0.8125rem;
+  --control-text-body: 0.9375rem;
+  --control-text-section: 1.0625rem;
+  --control-text-title: clamp(1.625rem, 3vw, 2rem);
+  --control-weight-regular: 400;
+  --control-weight-medium: 500;
+  --control-weight-semibold: 600;
+  --control-leading-body: 1.5;
+  --control-leading-label: 1.35;
+  --control-leading-heading: 1.2;
+  --control-tracking-heading: -0.025em;
+  --control-tracking-display: -0.035em;
+  --control-radius-control: 10px;
+  --control-radius-panel: 16px;
+  --control-radius-pill: 999px;
+  --control-border-width: 1px;
+  --control-icon-small: 14px;
+  --control-icon-default: 16px;
+  --control-icon-large: 20px;
+  --control-icon-stroke: 2;
+  --control-duration-fast: 120ms;
+  --control-duration-normal: 180ms;
+  --control-duration-slow: 220ms;
+  --control-ease-standard: cubic-bezier(.2, .8, .2, 1);
+  --control-focus-width: 2px;
+  --control-focus-offset: 2px;
+  --control-disabled-opacity: .55;
+  --control-shadow-card: 0 3px 12px rgb(15 23 42 / 5%);
+  --control-shadow-elevated: 0 12px 32px rgb(15 23 42 / 12%);
+  --control-shadow-dialog: 0 24px 64px rgb(15 23 42 / 22%);
+  --control-state-hover: color-mix(in srgb, var(--control-accent) 8%, transparent);
+  --control-state-pressed: color-mix(in srgb, var(--control-accent) 16%, transparent);
+  --control-state-selected: color-mix(in srgb, var(--control-accent) 14%, var(--control-surface));
+  --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
+  --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
+}
+[data-theme-mode="dark"] {
+  --control-shadow-card: 0 3px 12px rgb(0 0 0 / 18%);
+  --control-shadow-elevated: 0 12px 32px rgb(0 0 0 / 28%);
+  --control-shadow-dialog: 0 24px 64px rgb(0 0 0 / 48%);
+}

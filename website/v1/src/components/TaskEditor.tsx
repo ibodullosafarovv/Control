@@ -1,0 +1,134 @@
+import { DemoDialog } from './DemoDialog';
+import { useState, type FormEvent } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
+import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
+import { defaultGoogleTaskDestination } from '../services/googleTaskData';
+import type { GoogleTaskSyncStatus, TaskItem, TaskPriority, ThemeId } from '../types';
+import { THEMES } from '../styles/themes';
+
+interface TaskEditorProps {
+  task: TaskItem;
+  tasks: TaskItem[];
+  googleTasks?: GoogleTaskSyncStatus;
+  theme: ThemeId;
+  onSave(task: TaskItem, expected: TaskItem): boolean;
+  onClose(): void;
+}
+
+export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }: TaskEditorProps) {
+  const [title, setTitle] = useState(stripDateSuffix(task.title));
+  const [priority, setPriority] = useState<TaskPriority>(task.priority ?? 'none');
+  const [description, setDescription] = useState(task.description ?? '');
+  const [scheduledDate, setScheduledDate] = useState(task.scheduledDate ?? '');
+  const [scheduledTime, setScheduledTime] = useState(task.scheduledTime ?? '');
+  const [estimate, setEstimate] = useState(task.estimateMinutes?.toString() ?? '');
+  const [target, setTarget] = useState(task.targetCount?.toString() ?? '');
+  const [parentId, setParentId] = useState(task.parentTaskId ?? '');
+  const dialogRef = useModalFocus(true);
+  const colors = THEMES[theme];
+  const [accountAtOpen] = useState(googleTasks?.accountId);
+  const googleAccount = googleTasks?.accountId === accountAtOpen ? accountAtOpen : undefined;
+  const active = !!googleAccount && googleTasks?.enabled && googleTasks.authorized;
+  const selectedLists = active ? googleTasks.lists.filter(list => googleTasks.selectedListIds.includes(list.id)) : [];
+  const link = task.googleTask ?? (!task.spazioProjectId && googleAccount ? defaultGoogleTaskDestination(googleTasks) : undefined);
+  const listId = link?.listId ?? '';
+  const linkedAccount = link?.accountId ?? googleAccount;
+  const canChooseParent = !!listId && !!linkedAccount && (
+    !link || (link.accountId === googleAccount && active && selectedLists.some(list => list.id === listId))
+  );
+
+  const parents = canChooseParent ? tasks.filter(item => item.id !== task.id && !item.parentTaskId &&
+    item.googleTask?.accountId === linkedAccount && item.googleTask?.listId === listId) : [];
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    const updated: TaskItem = {
+      ...task,
+      title: preserveDateSuffix(task.title, title.trim()),
+      description: description || undefined,
+      priority,
+      scheduledDate: scheduledDate || undefined,
+      scheduledTime: scheduledTime || undefined,
+      estimateMinutes: estimate ? Number(estimate) : undefined,
+      targetCount: target ? Number(target) : undefined,
+      targetCountLabel: target ? task.targetCountLabel || 'questions' : task.targetCountLabel,
+      googleTask: link,
+      parentTaskId: canChooseParent ? parentId || undefined : task.parentTaskId,
+    };
+    if (onSave(updated, task)) onClose();
+  }
+
+  const input = 'liquid-glass-input ui-radius-control w-full border px-2.5 py-1.5';
+  return (
+    <DemoDialog aria-label="Edit task" onDismiss={() => onClose()} className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Edit task" tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
+        }}
+        className="ui-radius-panel w-full max-w-lg max-h-full overflow-y-auto border p-5 shadow-2xl"
+        style={{ backgroundColor: colors.isDark ? '#0f111c' : '#ffffff', borderColor: colors.border, color: colors.textPrimary }}>
+        <form onSubmit={submit} className="space-y-3 text-sm">
+          <h2 className="font-semibold">Edit task</h2>
+          <label className="block">
+            Title
+            <input className={input} value={title} onChange={event => setTitle(event.target.value)} required data-dialog-initial-focus />
+          </label>
+          <label className="block">
+            Priority
+            <select className={input} value={priority} onChange={event => setPriority(event.target.value as TaskPriority)}>
+              <option value="none">None</option>
+              <option value="high">High — Important work that needs attention</option>
+              <option value="medium">Medium — Important, but not urgent</option>
+              <option value="low">Low — Work that can wait</option>
+            </select>
+          </label>
+          <label className="block">
+            Description
+            <textarea className={input} value={description} onChange={event => setDescription(event.target.value)} rows={3} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label>
+              Scheduled date
+              <input className={input} type="date" value={scheduledDate} onChange={event => setScheduledDate(event.target.value)} />
+            </label>
+            <label>
+              Time in Control
+              <input className={input} type="time" value={scheduledTime} onChange={event => setScheduledTime(event.target.value)} />
+            </label>
+            <label>
+              Estimated minutes
+              <input className={input} type="number" min="1" max="1440" value={estimate} onChange={event => setEstimate(event.target.value)} />
+            </label>
+            <label>
+              Question target
+              <input className={input} type="number" min="1" max="10000" value={target} onChange={event => setTarget(event.target.value)} />
+            </label>
+          </div>
+          {link && (
+            <p className="text-xs" style={{ color: colors.textSecondary }}>
+              {googleTasks?.accountId === link.accountId
+                ? googleTasks.lists.find(list => list.id === link.listId)?.title || 'Google Tasks'
+                : 'Linked to another Google account'}
+            </p>
+          )}
+          {canChooseParent && (parents.length > 0 || parentId) && (
+            <label className="block">
+              Parent task
+              <select className={input} value={parentId} onChange={event => setParentId(event.target.value)}>
+                <option value="">Top-level task</option>
+                {parentId && !parents.some(parent => parent.id === parentId) && <option value={parentId}>Current parent</option>}
+                {parents.map(parent => <option key={parent.id} value={parent.id}>{parent.title || 'Untitled task'}</option>)}
+              </select>
+            </label>
+          )}
+          {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the scheduled date. The time stays in Control.</p>}
+          <div className="flex justify-end gap-2">
+            <button className="control-quiet-button" type="button" onClick={onClose}>Cancel</button>
+            <button className="control-quiet-button" type="submit">Save task</button>
+          </div>
+        </form>
+      </div>
+    </DemoDialog>
+  );
+}
