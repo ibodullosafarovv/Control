@@ -1,5 +1,6 @@
 import type { ControlAppData, TaskItem } from '../types';
 import type { SpazioReply, SpazioRequest, SpazioTask } from '../types/spazio';
+import { googleTaskFilter } from './googleDataScope';
 
 const revisions = new WeakMap<TaskItem, string>();
 export function spazioRevision(task: TaskItem): string {
@@ -23,10 +24,12 @@ function summary(task: TaskItem): SpazioTask {
 
 export function spazioTaskList(data: ControlAppData, request: SpazioRequest): SpazioReply {
   const query = (request.query || '').trim().toLowerCase();
+  // Google-derived tasks are never shared with Spazio, even if linked earlier.
+  const fromGoogle = googleTaskFilter(data);
   const tasks = request.action === 'candidates'
-    ? data.tasks.filter(task => !task.spazioProjectId && !task.googleTask && task.source !== 'calendar' &&
+    ? data.tasks.filter(task => !task.spazioProjectId && !fromGoogle(task) && task.source !== 'calendar' &&
         (task.title.toLowerCase().includes(query) || task.id.toLowerCase().includes(query))).slice(0, 75)
-    : data.tasks.filter(task => task.spazioProjectId === request.projectId);
+    : data.tasks.filter(task => task.spazioProjectId === request.projectId && !fromGoogle(task));
   return {
     ...spazioSuccess(),
     tasks: tasks.map(summary),
@@ -62,6 +65,9 @@ export function mutateSpazioTasks(data: ControlAppData, request: SpazioRequest):
   }
   if (!task || (request.action !== 'link' && task.spazioProjectId !== request.projectId)) {
     return reject('This task is no longer linked to this project. Refresh the task list.');
+  }
+  if (googleTaskFilter(data)(task) && request.action !== 'unlink') {
+    return reject('This task syncs with Google, so it is not available in Spazio.');
   }
   if (request.action === 'link' && (task.spazioProjectId || task.googleTask || task.source === 'calendar')) {
     return reject('This task cannot be linked. It may already belong to another project.');

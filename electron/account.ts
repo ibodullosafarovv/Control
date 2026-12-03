@@ -5,11 +5,15 @@ import { OAuthError, OAuthFlow } from './google/oauth';
 import { controlAccount } from './ipcModels';
 import { DATA_DIR, dataPath } from './platform';
 import { atomicText, readText } from './safeFiles';
+import { open, seal } from './secureJson';
+import { makeSafeStorageCipher } from './secureStorage';
 import { validatedHandle } from './validatedIpc';
 import type { ControlAccountStatus } from '../src/types';
 
 const accountFile = dataPath('control-account.json');
 const getClientConfig = () => resolveClientConfig().config;
+/** The saved Google identity is Google user data: stored encrypted, never in plaintext. */
+const cipher = makeSafeStorageCipher();
 const oauth = new OAuthFlow({
   getClientConfig,
   identityOnly: true,
@@ -23,8 +27,19 @@ function getStatus(): ControlAccountStatus {
     account: null,
   };
   try {
-    const saved: unknown = JSON.parse(readText(accountFile, 4096));
-    if (controlAccount(saved)) return { ...status, account: saved };
+    const opened = open(cipher, readText(accountFile, 8192));
+    if (opened.status === 'locked') {
+      return { ...status, error: 'Control cannot unlock your saved account because the operating system cannot decrypt it.' };
+    }
+    if ((opened.status === 'ok' || opened.status === 'plain') && controlAccount(opened.value)) {
+      if (opened.status === 'plain') {
+        // Legacy plaintext identity: encrypt it, or remove it if this device cannot.
+        const sealed = seal(cipher, opened.value);
+        if (sealed) atomicText(accountFile, sealed);
+        else { rmSync(accountFile, { force: true }); return status; }
+      }
+      return { ...status, account: opened.value };
+    }
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return status;
   }
@@ -50,8 +65,10 @@ async function signIn(): Promise<ControlAccountStatus> {
   }
   try {
     // The identity is local app state. Provider tokens are discarded after sign-in.
+    const sealed = seal(cipher, identity);
+    if (!sealed) return { ...getStatus(), error: 'Control only saves your sign-in when the operating system can encrypt it.' };
     mkdirSync(DATA_DIR, { recursive: true });
-    atomicText(accountFile, JSON.stringify(identity));
+    atomicText(accountFile, sealed);
   } catch {
     return { ...getStatus(), error: 'Control could not save the account on this device.' };
   }

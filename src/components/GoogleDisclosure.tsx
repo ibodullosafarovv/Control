@@ -38,7 +38,7 @@ export function GoogleSyncDisclosure() {
       </p>
       <p>
         Control uses this information only to show your events and tasks in Control and to keep changes in sync with Google. It is
-        stored on this device and sent only between this device and Google. It is not shared with anyone, used for advertising, or used
+        stored encrypted on this device and sent only between this device and Google. It is not shared with anyone, used for advertising, or used
         to train AI models.
       </p>
       <p>{LIMITED_USE_STATEMENT}</p>

@@ -18,6 +18,7 @@ import { plannerMarkdown } from './plannerMarkdown';
 import { GoogleSyncService } from './google/service';
 import { cancelAccountSignIn, registerAccountIpc } from './account';
 import { registerLegalIpc } from './legal';
+import { makeSafeStorageCipher } from './secureStorage';
 import { AutoExecService } from './autoexec';
 import { activityTracker } from './activity';
 import { feedbackService } from './feedback';
@@ -1281,9 +1282,13 @@ function handleControlUrl(url: string): void {
 // App lifecycle
 app.whenReady().then(() => {
   // Initialize after Electron is ready so OAuth storage can use the OS key store.
+  // Google-derived workspace data is encrypted with the OS key store, usable only after ready.
+  localStore.unlock(makeSafeStorageCipher());
   googleSync = new GoogleSyncService({
     getWindow: () => mainWindow,
     getData: () => localStore.get(),
+    localDataState: () => localStore.googleDataState,
+    discardLocalData: () => localStore.discardGoogleData(),
   });
   applyAppDockIcon();
   watchSystemAppearanceForDockIcon();

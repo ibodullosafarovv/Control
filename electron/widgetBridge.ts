@@ -3,6 +3,14 @@ import * as path from 'path';
 import * as os from 'os';
 import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock } from '../src/types';
 import { DATA_DIR, IS_MAC } from './platform';
+import { googleTaskFilter, isGoogleBlock } from '../src/services/googleDataScope';
+
+/**
+ * The widget snapshot is an unencrypted file read by another process, so it
+ * never carries Google-derived titles: they are replaced with neutral labels.
+ */
+const GOOGLE_EVENT_LABEL = 'Calendar event';
+const GOOGLE_TASK_LABEL = 'Google task';
 
 /**
  * Bridges the app's state to the native macOS WidgetKit widgets.
@@ -173,10 +181,10 @@ function buildTodayBlocks(data: ControlAppData, today: string): WidgetBlock[] {
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
     .map((b) => ({
       id: b.id,
-      title: blockTitle(b),
+      title: isGoogleBlock(b) ? GOOGLE_EVENT_LABEL : blockTitle(b),
       startTime: b.startTime,
       endTime: b.endTime,
-      modeName: b.modeName || '',
+      modeName: isGoogleBlock(b) ? '' : b.modeName || '',
       color: b.modeColor || '#8e8e93',
       status: b.status || 'proposed',
     }));
@@ -255,16 +263,18 @@ export function buildWidgetState(data: ControlAppData): WidgetState {
   const session = buildSession(data.activeSession);
   // Attach the active task title to the session snapshot (kept separate above
   // so buildSession stays free of task lookups).
+  const fromGoogle = googleTaskFilter(data);
+  const taskTitle = (task?: ControlAppData['tasks'][number]) => task ? (fromGoogle(task) ? GOOGLE_TASK_LABEL : task.title || null) : null;
   if (session.active) {
     if (data.activeSession?.activeTaskId) {
       const task = (data.tasks || []).find((t) => t.id === data.activeSession?.activeTaskId);
-      session.currentTask = task?.title || null;
+      session.currentTask = taskTitle(task);
     } else if (data.activeSession?.taskIds?.length) {
       const remainingId = data.activeSession.taskIds.find(
         (id) => !(data.activeSession?.completedTaskIds || []).includes(id)
       ) || data.activeSession.taskIds[0];
       const task = (data.tasks || []).find((t) => t.id === remainingId);
-      session.currentTask = task?.title || null;
+      session.currentTask = taskTitle(task);
     }
   }
 

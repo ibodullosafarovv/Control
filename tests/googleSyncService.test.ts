@@ -32,13 +32,16 @@ function fakeConnection(scope = GOOGLE_SCOPES, accountId = '111') {
   };
 }
 
+// Same transform as the mocked safeStorage, so tests can read the encrypted state.
+const testCipher = { secure: true, encrypt: (b: Buffer) => Buffer.from(b).reverse(), decrypt: (b: Buffer) => Buffer.from(b).reverse() };
+
 function createService(fetchFn: typeof fetch, data: ControlAppData = INITIAL_APP_DATA) {
   const path = mkdtempSync(join(tmpdir(), 'control-google-sync-test-'));
   tempDirs.push(path);
   const settings = { getWindow: () => null, getData: () => structuredClone(data),
     dataDir: path, env: { GOOGLE_OAUTH_CLIENT_ID: 'test.apps.googleusercontent.com' }, fetchFn };
   const restart = () => new GoogleSyncService(settings);
-  return { service: restart(), restart, dataDir: path, state: new SyncStateStore(join(path, 'google-sync', 'state.json')) };
+  return { service: restart(), restart, dataDir: path, state: new SyncStateStore(join(path, 'google-sync', 'state.json'), { cipher: testCipher }) };
 }
 
 afterEach(() => {
@@ -71,7 +74,7 @@ describe('Google integration account and consent', () => {
     const { service, dataDir } = createService(async () => calendarReply());
     const result = await service.connect();
     expect(result).toMatchObject({ success: false });
-    expect(result.error).toContain('only stores Google credentials when your operating system can encrypt them');
+    expect(result.error).toContain('could not encrypt');
     expect(service.getStatus().connected).toBe(false);
     expect(existsSync(`${dataDir}/google-tokens.json`)).toBe(false);
   });

@@ -395,7 +395,7 @@ export interface ScheduleBlock {
   googleEnd?: string;
   /** Google event status ('confirmed' | 'tentative' | 'cancelled'). */
   googleStatus?: string;
-  /** Original Google resource JSON, preserved so unsupported fields survive sync. */
+  /** Minimal Google resource markers (kind, eventType, taskId) used to recognise Google task records. */
   googleRaw?: string;
   /** RRULE/EXDATE lines when a Google event carries recurrence (series master). */
   recurrence?: string[];
@@ -513,6 +513,8 @@ export interface GoogleSyncStatus {
   conflictCount: number;
   /** True when token encryption fell back to an unencrypted file. */
   insecureStorage: boolean;
+  /** Shown while disconnected: Google data synced earlier is still on this device. */
+  localData?: 'present' | 'locked' | 'unreadable';
   /** Events imported into Control since connect. */
   importedCount: number;
   /** Local events pushed to Google since connect. */
@@ -1127,6 +1129,7 @@ declare global {
         connect: (includeTasks?: boolean) => Promise<GoogleConnectResult>;
         configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) => Promise<IpcActionResult>;
         disconnect: () => Promise<GoogleDisconnectResult>;
+        removeLocalData: () => Promise<GoogleDisconnectResult>;
         listCalendars: () => Promise<GoogleListCalendarsResult>;
         selectCalendar: (calendarId: string) => Promise<{ success: boolean; error?: string }>;
         syncNow: (options?: { full?: boolean }) => Promise<GoogleSyncNowResult>;

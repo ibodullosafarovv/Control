@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { googleTaskListOption } from '../ipcModels';
 import { bounded, calendarId, date, id, list, num, safeKey } from '../validation';
 import { readText, atomicText } from '../safeFiles';
+import { open, seal } from '../secureJson';
+import type { Cipher } from './credentials';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -24,6 +26,19 @@ import {
 
 export interface StateStoreOptions {
   now?: () => number;
+  /**
+   * OS cipher. When set, state is stored encrypted and is never written in
+   * plaintext; legacy plaintext files are re-saved encrypted. Without a cipher
+   * (tests) state is plain JSON.
+   */
+  cipher?: Cipher;
+}
+
+export class StateStorageError extends Error {
+  constructor() {
+    super('Control could not save Google sync data because the operating system could not encrypt it.');
+    this.name = 'StateStorageError';
+  }
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -154,21 +169,45 @@ export function migrateState(raw: unknown): SyncState {
 export class SyncStateStore implements SyncStateStorePort {
   private cache: SyncState | null = null;
   private readonly now: () => number;
+  private readonly cipher?: Cipher;
+  /** The file exists but cannot be decrypted; never overwrite it. */
+  private locked = false;
 
   constructor(
     private readonly filePath: string,
-    opts: StateStoreOptions = {}
+    private readonly opts: StateStoreOptions = {}
   ) {
     this.now = opts.now ?? (() => Date.now());
+    this.cipher = opts.cipher;
+  }
+
+  /** True when an existing state file could not be decrypted. */
+  get unreadable(): boolean {
+    this.load();
+    return this.locked;
   }
 
   load(): SyncState {
     if (this.cache) return this.cache;
     try {
       if (fs.existsSync(this.filePath)) {
-        const raw = JSON.parse(readText(this.filePath, 32 * 1024 * 1024));
-        this.cache = migrateState(raw);
-        return this.cache;
+        const text = readText(this.filePath, 32 * 1024 * 1024);
+        if (!this.cipher) {
+          this.cache = migrateState(JSON.parse(text));
+          return this.cache;
+        }
+        const opened = open(this.cipher, text);
+        if (opened.status === 'ok' || opened.status === 'plain') {
+          this.cache = migrateState(opened.value);
+          if (opened.status === 'plain') {
+            // Legacy plaintext: encrypt it now, or leave it untouched if we cannot.
+            const sealed = seal(this.cipher, this.cache);
+            if (sealed) atomicText(this.filePath, sealed);
+          }
+          return this.cache;
+        }
+        this.locked = true;
+        console.warn(`[gcal] Sync state is ${opened.status}; it will not be changed.`);
       }
     } catch (err) {
       console.warn('[gcal] Failed to load sync state, starting fresh:', err instanceof Error ? err.message : err);
@@ -177,12 +216,20 @@ export class SyncStateStore implements SyncStateStorePort {
     return this.cache;
   }
 
+  private serialize(state: SyncState): string {
+    if (!this.cipher) return JSON.stringify(state);
+    if (this.locked) throw new StateStorageError();
+    const sealed = seal(this.cipher, state);
+    if (!sealed) throw new StateStorageError();
+    return sealed;
+  }
+
   save(state: SyncState): void {
     this.cache = state;
     try {
       const dir = path.dirname(this.filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      atomicText(this.filePath, JSON.stringify(state));
+      atomicText(this.filePath, this.serialize(state));
     } catch (err) {
       console.error('[gcal] Failed to persist sync state:', err instanceof Error ? err.message : err);
     }
@@ -191,13 +238,26 @@ export class SyncStateStore implements SyncStateStorePort {
   /** Account and consent state must reach disk before any request can use it. */
   commit(state: SyncState): void {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    atomicText(this.filePath, JSON.stringify(state));
+    atomicText(this.filePath, this.serialize(state));
     this.cache = state;
   }
 
   forAccount(accountId: string): SyncStateStore {
     const key = createHash('sha256').update(accountId).digest('hex');
-    return new SyncStateStore(path.join(path.dirname(this.filePath), `account-${key}.json`));
+    return new SyncStateStore(path.join(path.dirname(this.filePath), `account-${key}.json`), this.opts);
+  }
+
+  /** Delete this state file and every per-account archive beside it. */
+  removeAll(): void {
+    const dir = path.dirname(this.filePath);
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    for (const name of names) {
+      if (name === path.basename(this.filePath) || /^account-[0-9a-f]{64}\.json$/.test(name)) {
+        fs.rmSync(path.join(dir, name), { force: true });
+      }
+    }
+    this.cache = null;
+    this.locked = false;
   }
 
   /** In-memory only (tests / transient previews). */

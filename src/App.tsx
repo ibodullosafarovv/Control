@@ -40,6 +40,7 @@ import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkM
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
+import { googleTaskFilter } from './services/googleDataScope';
 import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
 import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
@@ -937,6 +938,7 @@ export const App: React.FC = () => {
         const task = request.taskId ? current.tasks.find(item =>
           item.id === request.taskId && item.spazioProjectId === request.projectId) : undefined;
         if (request.taskId && !task) return spazioFailure('This task is no longer linked to this project.');
+        if (task && googleTaskFilter(current)(task)) return spazioFailure('This task syncs with Google, so it is not available in Spazio.');
         if (request.action === 'open' && task) {
           setPreferencesSection(null);
           setIsCommandPaletteOpen(false);

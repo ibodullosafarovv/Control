@@ -1,7 +1,8 @@
 import { bounded } from '../validation';
 import { googleApplyMutations, googleSyncStatus } from '../ipcModels';
 import { validatedHandle } from '../validatedIpc';
-import { BrowserWindow, safeStorage, shell } from 'electron';
+import { BrowserWindow, shell } from 'electron';
+import { makeSafeStorageCipher } from '../secureStorage';
 import * as path from 'path';
 import {
   ControlAppData,
@@ -20,23 +21,25 @@ import {
   AuthTokens,
   GOOGLE_SCOPES,
   GOOGLE_TASKS_SCOPE,
-  Cipher,
   ClientConfigResult,
   GOOGLE_SIGN_IN_UNAVAILABLE,
   TokenStore,
-  unavailableCipher,
   resolveClientConfig,
 } from './credentials';
 import { GoogleApiError, isTransientError } from './api';
 import { GoogleTasksApi } from './tasksApi';
 import { TaskSyncEngine } from './taskSync';
 import { OAuthError, OAuthFlow, revokeToken } from './oauth';
-import { SyncStateStore } from './state';
+import { StateStorageError, SyncStateStore } from './state';
 import { appendDiagLine, readDiagTail } from './diagnostics';
 import { calendarSyncWindow } from './mapping';
 import { SyncEngine } from './syncEngine';
 import { EnginePorts, SyncLogger } from './types';
-import { DATA_DIR } from '../platform';
+import { DATA_DIR, legacyDataDir } from '../platform';
+import { randomUUID } from 'node:crypto';
+import * as fs from 'fs';
+import { hasSyncedGoogleData, localGoogleRemoval } from '../googleLocalData';
+import type { GoogleDataState } from '../store';
 
 /**
  * Electron-facing façade for Google Calendar sync.
@@ -53,6 +56,7 @@ export const GOOGLE_CHANNELS = {
   connect: 'control:google:connect',
   configure: 'control:google:configure',
   disconnect: 'control:google:disconnect',
+  removeLocalData: 'control:google:removeLocalData',
   listCalendars: 'control:google:listCalendars',
   selectCalendar: 'control:google:selectCalendar',
   getDiagnostics: 'control:google:getDiagnostics',
@@ -76,43 +80,16 @@ export interface GoogleSyncServiceOptions {
   getData(): ControlAppData;
   /** Directory for tokens/state/client config. Defaults to ~/.control-app. */
   dataDir?: string;
+  /** Protection state of Google-derived workspace data (see LocalStore). */
+  localDataState?: () => GoogleDataState;
+  /** Deletes the encrypted Google workspace file once its records are removed. */
+  discardLocalData?: () => boolean;
+  /** Pre-rename data folder whose leftover plaintext token copy is removed. */
+  legacyDataDir?: string;
   env?: NodeJS.ProcessEnv;
   fetchFn?: typeof fetch;
   /** Opens the OAuth authorization URL in the system browser. */
   openUrl?(url: string): Promise<void> | void;
-}
-
-function resolveSafeStorageCipher(): Cipher {
-  try {
-    if (safeStorage.isEncryptionAvailable()) {
-      return {
-        secure: true,
-        encrypt: (plain) => safeStorage.encryptString(plain.toString('utf-8')),
-        decrypt: (data) => {
-          try {
-            return Buffer.from(safeStorage.decryptString(data), 'utf-8');
-          } catch {
-            return null;
-          }
-        },
-      };
-    }
-  } catch {
-    /* fall through: credentials are not stored without OS encryption */
-  }
-  return unavailableCipher;
-}
-
-function makeSafeStorageCipher(): Cipher {
-  // macOS can prompt for Keychain access even during the availability check.
-  // Resolve the cipher only when the token store has credentials to process.
-  let cipher: Cipher | undefined;
-  const getCipher = () => (cipher ??= resolveSafeStorageCipher());
-  return {
-    get secure() { return getCipher().secure; },
-    encrypt: (plain) => getCipher().encrypt(plain),
-    decrypt: (data) => getCipher().decrypt(data),
-  };
 }
 
 const gcalLogger: SyncLogger = {
@@ -144,6 +121,7 @@ export class GoogleSyncService {
   private syncDueAt = 0;
   private forceScheduledSync = false;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly legacyDir?: string;
   private readonly applyWaiters = new Map<
     string,
     { resolve: (r: GoogleApplyResult) => void; timer: ReturnType<typeof setTimeout> }
@@ -154,8 +132,10 @@ export class GoogleSyncService {
     this.env = opts.env ?? process.env;
     const cipher = makeSafeStorageCipher();
 
-    this.tokenStore = new TokenStore(path.join(this.dataDir, 'google-tokens.json'), cipher);
-    this.stateStore = new SyncStateStore(path.join(this.dataDir, 'google-sync', 'state.json'));
+    this.tokenStore = new TokenStore(path.join(this.dataDir, 'google-tokens.json'), cipher, undefined,
+      (tokens) => void revokeToken(tokens.refreshToken ?? tokens.accessToken, this.opts.fetchFn ?? fetch));
+    this.stateStore = new SyncStateStore(path.join(this.dataDir, 'google-sync', 'state.json'), { cipher });
+    this.legacyDir = opts.legacyDataDir ?? (opts.dataDir ? undefined : legacyDataDir());
 
     this.api = new GoogleTasksApi({
       getToken: () => this.tokenStore.load(),
@@ -215,6 +195,28 @@ export class GoogleSyncService {
 
   private clientConfig(): ClientConfigResult {
     return resolveClientConfig(this.env, this.dataDir);
+  }
+
+  /** Why Google sync must not run with the data currently on this device, if it must not. */
+  private localDataBlocked(): string | undefined {
+    const state = this.opts.localDataState?.();
+    if (state === 'locked' || this.stateStore.unreadable) {
+      return 'Google data on this device cannot be unlocked because the operating system cannot decrypt it. Sync is paused.';
+    }
+    if (state === 'unreadable') {
+      return 'Google data on this device cannot be decrypted. Sync is paused. Remove Google data from this device to start again.';
+    }
+    return undefined;
+  }
+
+  /** Locally synced Google data remains on this device. */
+  private localDataPresent(): GoogleSyncStatus['localData'] {
+    const state = this.opts.localDataState?.();
+    if (state === 'locked' || state === 'unreadable') return state;
+    if (this.stateStore.unreadable) return 'locked';
+    const syncDir = path.join(this.dataDir, 'google-sync');
+    const stateFiles = fs.existsSync(syncDir) && fs.readdirSync(syncDir).some(name => /^(state|account-[0-9a-f]{64})\.json$/.test(name));
+    return stateFiles || hasSyncedGoogleData(this.opts.getData()) ? 'present' : undefined;
   }
 
   isConnected(): boolean {
@@ -293,6 +295,12 @@ export class GoogleSyncService {
     if (state.lastFullSyncAt) status.lastFullSyncAt = state.lastFullSyncAt;
     if (state.lastError) status.lastError = state.lastError;
     if (state.lastErrorCode) status.lastErrorCode = state.lastErrorCode;
+    const blocked = this.localDataBlocked();
+    if (blocked) status.lastError = blocked;
+    if (!connected && !this.connecting) {
+      const localData = this.localDataPresent();
+      if (localData) status.localData = localData;
+    }
     return status;
   }
 
@@ -324,6 +332,7 @@ export class GoogleSyncService {
     validatedHandle(GOOGLE_CHANNELS.configure, (accountId, config) => this.configure(accountId, config));
 
     validatedHandle(GOOGLE_CHANNELS.disconnect, () => this.disconnect());
+    validatedHandle(GOOGLE_CHANNELS.removeLocalData, () => this.disconnect({ removeLocalData: true }));
 
     validatedHandle(GOOGLE_CHANNELS.listCalendars, () => this.listCalendars());
 
@@ -342,6 +351,7 @@ export class GoogleSyncService {
       const status = this.getStatus();
       delete status.calendarAccountId;
       delete status.tasks; // Task list names and identifiers are unnecessary in copied diagnostics.
+      delete status.userEmail; // The Google address is not needed to diagnose sync.
       return {
         generatedAt: new Date().toISOString(),
         client: {
@@ -432,6 +442,8 @@ export class GoogleSyncService {
     if (!this.clientConfig().config) {
       return { success: false, code: 'not_configured', error: GOOGLE_SIGN_IN_UNAVAILABLE };
     }
+    const blocked = this.localDataBlocked();
+    if (blocked) return { success: false, code: 'auth_failed', error: blocked };
     if (this.isConnected() && !this.authBroken() && !includeTasks) return { success: false, code: 'already_connected' };
 
     const previous = this.stateStore.load();
@@ -479,26 +491,39 @@ export class GoogleSyncService {
     } catch (err) {
       const code = err instanceof OAuthError ? err.code : 'auth_failed';
       appendDiagLine(this.dataDir, 'connect fail', `code=${code}`);
-      return { success: false, code, error: err instanceof OAuthError ? err.message : 'Could not connect to Google.' };
+      return { success: false, code, error: err instanceof OAuthError || err instanceof StateStorageError ? err.message : 'Could not connect to Google.' };
     } finally {
       this.connecting = false;
       this.pushStatus();
     }
   }
 
-  async disconnect(): Promise<GoogleDisconnectResult> {
+  /**
+   * Disconnect: stop syncing, revoke at Google and delete local tokens.
+   * With `removeLocalData`, also remove events and tasks that came from Google,
+   * Google links on Control's own items, queued Google changes and sync state
+   * from this device. Neither option changes anything in the Google account:
+   * tokens are gone before local data is touched, and queued deletions are
+   * discarded rather than sent.
+   */
+  async disconnect(opts: { removeLocalData?: boolean } = {}): Promise<GoogleDisconnectResult> {
     if (this.running || this.connecting) {
       return { success: false, error: 'Google is busy. Try again in a moment.' };
     }
     this.connecting = true;
     this.pushStatus();
     try {
-      const state = { ...this.stateStore.load() };
       const tokens = this.tokenStore.load();
-      // Persist the account and its mappings while removing the connection.
-      // Keeping the owner prevents any old mapping from following new tokens.
-      delete state.connectedAt;
-      this.stateStore.commit(state);
+      try {
+        // Keep the account and its mappings (so no old mapping follows new tokens).
+        const state = { ...this.stateStore.load() };
+        if (state.connectedAt) {
+          delete state.connectedAt;
+          this.stateStore.commit(state);
+        }
+      } catch {
+        /* state that cannot be stored securely is removed with the tokens below */
+      }
       if (tokens?.refreshToken || tokens?.accessToken) {
         await revokeToken(tokens.refreshToken ?? tokens.accessToken, this.opts.fetchFn ?? fetch);
       }
@@ -507,6 +532,24 @@ export class GoogleSyncService {
       this.offline = false;
       this.taskLists = undefined;
       this.taskError = undefined;
+      appendDiagLine(this.dataDir, opts.removeLocalData ? 'disconnect remove-local' : 'disconnect');
+      if (!opts.removeLocalData) return { success: true };
+
+      for (let batch = 0; batch < 1000; batch++) {
+        const mutations = localGoogleRemoval(this.opts.getData(), `remove-${randomUUID()}`);
+        if (!mutations) break;
+        const result = await this.applyMutations(mutations);
+        if (!result.success) {
+          return { success: false, error: `Disconnected from Google, but Google data could not be removed from this device: ${result.error ?? 'unknown error'} Try again.` };
+        }
+      }
+      if (hasSyncedGoogleData(this.opts.getData())) {
+        return { success: false, error: 'Disconnected from Google, but some Google data is still on this device. Try again.' };
+      }
+      this.stateStore.removeAll();
+      if (this.opts.discardLocalData && !this.opts.discardLocalData()) {
+        return { success: false, error: 'Disconnected from Google, but the encrypted Google data file could not be deleted. Try again.' };
+      }
       return { success: true };
     } finally {
       this.connecting = false;
@@ -599,6 +642,10 @@ export class GoogleSyncService {
   }
 
   private async runSync(opts: { full?: boolean; calendar?: boolean } = {}) {
+    const blocked = this.localDataBlocked();
+    if (blocked) {
+      return { success: false, created: 0, updated: 0, deleted: 0, imported: 0, error: blocked, errorCode: undefined };
+    }
     this.running = true;
     this.pushStatus();
     try {
@@ -712,8 +759,20 @@ export class GoogleSyncService {
   start(): void {
     if (this.started) return;
     this.started = true;
+    this.removeLegacyTokenCopy();
     this.intervalTimer = setInterval(() => this.scheduleSync(0), SYNC_INTERVAL_MS);
     this.scheduleSync(STARTUP_SYNC_DELAY_MS);
+  }
+
+  /** The pre-rename data folder kept a copy of the token file; remove it if it is not encrypted. */
+  private removeLegacyTokenCopy(): void {
+    if (!this.legacyDir || path.resolve(this.legacyDir) === path.resolve(this.dataDir)) return;
+    const file = path.join(this.legacyDir, 'google-tokens.json');
+    try {
+      if (fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))?.secure !== true) fs.rmSync(file, { force: true });
+    } catch {
+      /* best effort */
+    }
   }
 
   stop(): void {

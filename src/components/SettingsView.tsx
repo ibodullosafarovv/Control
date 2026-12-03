@@ -162,7 +162,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [gcalCalendars, setGcalCalendars] = useState<GoogleCalendarOption[]>([]);
   const [gcalBusy, setGcalBusy] = useState<
-    'connect' | 'sync' | 'full' | 'disconnect' | 'list' | null
+    'connect' | 'sync' | 'full' | 'disconnect' | 'remove' | 'list' | null
   >(null);
   const [gcalFeedback, setGcalFeedback] = useTemporaryMessage();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -207,14 +207,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleGcalDisconnect = async () => {
+  const handleGcalDisconnect = async (removeLocalData = false) => {
     if (!gcalApi) return;
-    setGcalBusy('disconnect');
+    setGcalBusy(removeLocalData ? 'remove' : 'disconnect');
     setGcalFeedback(null);
     try {
-      const res = await gcalApi.disconnect();
+      const res = removeLocalData ? await gcalApi.removeLocalData() : await gcalApi.disconnect();
       if (res.success) {
-        handleGcalFeedback('success', 'Disconnected from Google Calendar.');
+        handleGcalFeedback('success', removeLocalData
+          ? 'Disconnected and removed Google data from this device. Nothing was deleted in your Google account.'
+          : 'Disconnected from Google. Synced events and tasks stay on this device.');
       } else {
         handleGcalFeedback('error', res.error || 'Could not disconnect.');
       }
@@ -685,12 +687,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : confirmDisconnect ? (
               <div className="flex items-center space-x-2">
                 <button
-                  onClick={handleGcalDisconnect}
-                  disabled={gcalBusy === 'disconnect'}
+                  onClick={() => void handleGcalDisconnect(false)}
+                  disabled={gcalBusy === 'disconnect' || gcalBusy === 'remove'}
+                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                >
+                  <Link2Off className="w-3.5 h-3.5" />
+                  <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}</span>
+                </button>
+                <button
+                  onClick={() => void handleGcalDisconnect(true)}
+                  disabled={gcalBusy === 'disconnect' || gcalBusy === 'remove'}
                   className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Confirm'}</span>
+                  <span>{gcalBusy === 'remove' ? 'Removing…' : 'Disconnect and remove local data'}</span>
                 </button>
                 <button
                   onClick={() => setConfirmDisconnect(false)}
@@ -721,6 +731,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="text-xs font-bold text-rose-400">
                 Disconnect Google?
               </span>
+              <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
+                Both options stop syncing and revoke Control’s access. <strong>Disconnect</strong> keeps synced events and tasks on this
+                device. <strong>Disconnect and remove local data</strong> also removes events and tasks that came from Google and the
+                Google links on your own items from this device. Nothing is deleted in your Google account.
+              </p>
+            </div>
+          )}
+
+          {/* Google data left on this device after an ordinary disconnect */}
+          {gcalApi && !googleStatus.connected && googleStatus.localData && (
+            <div className="p-4 ui-radius-control border space-y-2.5" data-google-local-data={googleStatus.localData}>
+              <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
+                {googleStatus.localData === 'present'
+                  ? 'Events and tasks synced from Google are still on this device.'
+                  : 'Google data on this device cannot be decrypted, so Google sync is paused.'}
+                {' '}Removing it does not delete anything in your Google account.
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleGcalDisconnect(true)}
+                disabled={gcalBusy === 'remove'}
+                className="control-quiet-button"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> {gcalBusy === 'remove' ? 'Removing…' : 'Remove Google data from this device'}
+              </button>
             </div>
           )}
 
@@ -1048,6 +1083,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <label className="control-quiet-button"><Upload size={15} /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
           </div>
           <p className="settings-backup-note">Restoring replaces your current data with the selected backup.</p>
+          <p className="settings-backup-note">
+            Backups are not encrypted and include events and tasks synced from Google. Store them somewhere you trust.
+          </p>
         </section>
         </>}
       </div>

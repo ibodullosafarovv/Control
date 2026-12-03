@@ -308,6 +308,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
     configure: (accountId: string, config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) =>
       invoke('control:google:configure', accountId, config),
     disconnect: (): Promise<GoogleDisconnectResult> => invoke('control:google:disconnect'),
+    removeLocalData: (): Promise<GoogleDisconnectResult> => invoke('control:google:removeLocalData'),
     listCalendars: (): Promise<GoogleListCalendarsResult> =>
       invoke('control:google:listCalendars'),
     selectCalendar: (calendarId: string): Promise<{ success: boolean; error?: string }> =>

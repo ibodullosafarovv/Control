@@ -1,4 +1,5 @@
 import { TaskItem, StudyMode, ObsidianConfig, ObsidianSyncResult, TasksMdReadResult, ObsidianTaskFile } from '../types';
+import { isGoogleTask } from './googleDataScope';
 
 // Ids whose individual notes the last successful export expects on disk.
 // Used to tell "file deleted in Obsidian" (propagate) apart from "file never
@@ -144,7 +145,7 @@ export class ObsidianService {
     if (window.controlAPI?.syncTasksToObsidian) {
       syncing = true;
       try {
-        const res = await window.controlAPI.syncTasksToObsidian(tasks.filter(task => !task.googleTask), modes, config);
+        const res = await window.controlAPI.syncTasksToObsidian(tasks.filter(task => !isGoogleTask(task)), modes, config);
         if (res.success && config.syncFormat !== 'consolidated') {
           lastExportedIds = res.fileIds || [];
         } else if (res.success) {

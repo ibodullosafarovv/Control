@@ -1,3 +1,4 @@
+import { minimizeGoogleRaw } from '../googleLocalData';
 import { id as validId } from '../validation';
 import {
   GoogleEventResource,
@@ -348,10 +349,13 @@ export function googleEventToBlock(event: GoogleEventResource, opts: GoogleToBlo
   if (existing?.createdAt) block.createdAt = existing.createdAt;
   block.googleCalendarSyncedAt = new Date().toISOString();
 
+  // Keep only what Control reads back (whether this is a Google task record),
+  // not the full event with attendees, organizer, links or attachments.
   try {
-    block.googleRaw = JSON.stringify(event);
+    const raw = minimizeGoogleRaw(JSON.stringify(event));
+    if (raw) block.googleRaw = raw;
   } catch {
-    /* raw preservation is best-effort */
+    /* best effort */
   }
 
   return block;
