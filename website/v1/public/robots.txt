@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://control.ibodullo.dev/sitemap.xml

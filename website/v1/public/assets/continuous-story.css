@@ -1,0 +1,41 @@
+/* V23: one cursor and persistent identity cards. The underlying product layout is unchanged. */
+.control-story-layer{position:fixed;inset:0;pointer-events:none;z-index:1001;overflow:hidden;font:500 12px/1.35 system-ui,sans-serif;color:var(--ink)}
+.control-story-layer [hidden]{display:none!important}
+.control-story-cursor,.control-story-card,.control-story-menu{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
+/* Rounded arrow, with a fixed tip at (0,0). Shape and tilt are separate from
+   the target coordinate, so the visual click remains accurate during rotation. */
+.control-story-cursor{width:0;height:0;z-index:10;overflow:visible;--story-tilt:0deg;}
+.story-pointer-turn{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--story-tilt));}
+.story-pointer-shape{position:absolute;left:-4px;top:-4px;overflow:visible;transform-origin:4px 4px;transform:scale(.85);filter:drop-shadow(0 2px 2px #0003);transition:transform 145ms cubic-bezier(.22,.65,.28,1);}
+.story-pointer-shape path{fill:#15171b;stroke:#15171b;stroke-width:2.2;}
+.story-pointer-shape .story-pointer-outline{stroke:#fff;stroke-width:4.4;}
+.control-story-cursor.pressing .story-pointer-shape{transform:scale(.73);}
+.control-story-cursor.carrying .story-pointer-shape{filter:drop-shadow(0 3px 3px #0004);}
+.control-story-ripple{position:absolute;left:0;top:0;width:0;height:0;z-index:11;pointer-events:none;}
+.control-story-ripple svg{position:absolute;left:-24px;top:-24px;width:48px;height:48px;overflow:visible;opacity:0;transform-origin:24px 24px;filter:drop-shadow(0 0 1px #fff);}
+.control-story-ripple svg path{stroke:#24272d;stroke-width:2.7;}
+.control-story-ripple.active svg{animation:story-click .48s cubic-bezier(.2,.65,.3,1) both;}
+@keyframes story-click{0%{opacity:0;transform:scale(.65)}18%{opacity:1;transform:scale(.93)}65%{opacity:.85;transform:scale(1.08)}100%{opacity:0;transform:scale(1.28)}}
+.control-story-menu [data-story-pressed]{background:color-mix(in srgb,#8294b5 28%,var(--surface));}
+.control-story-card{display:flex;align-items:center;gap:9px;max-width:calc(100vw - 30px);min-height:0;padding:7px 11px;border-radius:10px;border:1px solid color-mix(in srgb,var(--story-accent) 50%,var(--line));border-left:3px solid var(--story-accent);background:var(--surface);box-shadow:0 10px 30px #17263b35;white-space:nowrap;overflow:hidden;z-index:2;box-sizing:border-box}
+.control-story-card b{overflow:hidden;text-overflow:ellipsis;font-weight:650;flex:1;min-width:0}.control-story-card small{font-size:10px;color:var(--muted);flex:none}.control-story-card i{display:block;width:8px;height:8px;border-radius:50%;background:var(--story-accent);flex:none}
+.control-story-menu{z-index:8;min-width:112px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 12px 30px #0003}.control-story-menu div{padding:6px 12px;border-radius:5px}.control-story-menu .chosen{background:color-mix(in srgb,#4b9fe8 20%,var(--surface));color:var(--ink)}
+.control-secret{border:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:24px;background:var(--bg);color:var(--ink);overflow:auto;z-index:2000}
+.control-secret[open]{display:grid;place-items:center}.control-secret::backdrop{background:var(--bg)}.control-secret-content{width:min(650px,100%);text-align:center;animation:secret-enter .45s ease both}.control-secret-content h2{font:500 clamp(36px,6vw,76px)/1.05 var(--display);letter-spacing:-.045em;margin:0 0 20px}.control-secret-content p{color:var(--muted);font-size:18px;margin:0 0 34px}.control-secret-content button{font:inherit;cursor:pointer;margin:auto;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:12px 22px}.control-secret-content button:focus-visible{outline:2px solid #9a82e6;outline-offset:4px}@keyframes secret-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.control-story-layer{display:none!important}.control-secret-content{animation:none}}
+
+.control-story-card[data-compress]{padding:0;border-radius:3px;border-left-width:1px}.control-story-card[data-compress]>*{visibility:hidden}
+
+/* Optional autoplay stays visually secondary to the existing manual tour. */
+.walkthrough-launch{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 15px;border:1px solid var(--line);border-radius:999px;color:var(--ink);background:var(--surface);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .2s,transform .2s;}
+.walkthrough-launch:hover:not(:disabled){transform:translateY(-1px);background:var(--bg)}.walkthrough-launch:disabled{opacity:.5;cursor:default}.walkthrough-launch svg,.walkthrough-stop svg{width:15px;height:15px;fill:currentColor;flex:none}.walkthrough-launch:focus-visible,.walkthrough-stop:focus-visible{outline:2px solid #8294b5;outline-offset:3px}.walkthrough-replay{margin:0 10px 12px 0;}
+.walkthrough-hud{position:fixed;left:24px;bottom:24px;z-index:1010;display:flex;align-items:center;gap:22px;max-width:calc(100vw - 32px);padding:13px 14px 13px 17px;border-radius:17px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 12px 40px #121e3330;font:500 12px/1.3 system-ui,sans-serif;}
+.walkthrough-hud[hidden]{display:none!important}.walkthrough-status{display:grid;gap:4px;min-width:0}.walkthrough-kicker{font-size:10px;letter-spacing:.04em;color:var(--muted)}.walkthrough-status strong{font-size:13px;font-weight:600}.walkthrough-steps{display:flex;gap:4px;margin-top:3px}.walkthrough-steps i{height:3px;flex:1;min-width:16px;border-radius:5px;background:var(--line)}.walkthrough-steps .active,.walkthrough-steps .done{background:#8294b5}.walkthrough-steps .done{opacity:.55}.walkthrough-stop{display:flex;align-items:center;gap:6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px 12px;cursor:pointer;font:inherit;flex:none;}
+html[data-walkthrough]{scroll-behavior:auto!important}@media(max-width:600px){.walkthrough-hud{left:12px;bottom:max(12px,env(safe-area-inset-bottom));gap:12px;padding:10px 12px;}.walkthrough-replay{margin-right:0}}
+@media(prefers-reduced-motion:reduce){.walkthrough-launch{transition:none}}
+
+/* V28: compositor-friendly cursor rotation; no interpolated CSS transition on the turn. */
+.story-pointer-turn{will-change:transform;transition:none;}
+html[data-walkthrough]{overflow-anchor:none;}
+
+.hero-actions .watch-primary{background:var(--ink);color:var(--bg);font-size:16px;padding:16px 23px;border:0;gap:12px}.hero-actions .watch-primary:hover:not(:disabled){background:var(--ink);transform:translateY(-3px)}.skip-download{text-decoration:none}html[data-walkthrough]{overflow:hidden;touch-action:none}html[data-walkthrough] body{overscroll-behavior:none}

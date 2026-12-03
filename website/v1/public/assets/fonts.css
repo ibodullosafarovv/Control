@@ -1,0 +1,5 @@
+/* Clash Display, self-hosted. © Indian Type Foundry, licensed under the ITF Free Font License (see fonts/FFL.txt). */
+@font-face{font-family:"Clash Display";font-style:normal;font-weight:400;font-display:swap;src:url("./fonts/ClashDisplay-Regular.woff2") format("woff2")}
+@font-face{font-family:"Clash Display";font-style:normal;font-weight:500;font-display:swap;src:url("./fonts/ClashDisplay-Medium.woff2") format("woff2")}
+@font-face{font-family:"Clash Display";font-style:normal;font-weight:600;font-display:swap;src:url("./fonts/ClashDisplay-Semibold.woff2") format("woff2")}
+@font-face{font-family:"Clash Display";font-style:normal;font-weight:700;font-display:swap;src:url("./fonts/ClashDisplay-Bold.woff2") format("woff2")}

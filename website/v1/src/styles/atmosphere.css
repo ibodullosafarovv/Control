@@ -1,0 +1,119 @@
+/* A luminous, layered workspace inspired by the depth of native glass. */
+.control-shell {
+  --ambient-primary: #56bda2;
+  --ambient-secondary: #68d6a4;
+  --control-radius-panel: 22px;
+  --control-radius-control: 12px;
+  background-image:
+    radial-gradient(ellipse 70% 55% at 8% -8%, color-mix(in srgb, var(--ambient-primary) 16%, transparent), transparent 75%),
+    radial-gradient(ellipse 60% 55% at 94% 0%, color-mix(in srgb, var(--ambient-secondary) 13%, transparent), transparent 72%);
+}
+
+.control-shell[data-theme-mode="dark"] {
+  background-image:
+    radial-gradient(ellipse 75% 60% at 4% -12%, color-mix(in srgb, var(--ambient-primary) 26%, transparent), transparent 75%),
+    radial-gradient(ellipse 65% 60% at 94% -5%, color-mix(in srgb, var(--ambient-secondary) 21%, transparent), transparent 72%),
+    linear-gradient(160deg, transparent 35%, rgb(0 0 0 / 18%));
+}
+
+
+/* Each workspace gets its own pair of soft, diffuse color washes. */
+.control-shell:has([data-section="timer"]) { --ambient-primary: #e77d83; --ambient-secondary: #c67bd4; }
+.control-shell:has([data-section="tasks"]) { --ambient-primary: #4b9fe8; --ambient-secondary: #6d91e8; }
+.control-shell:has([data-section="planner"]) { --ambient-primary: #36b99c; --ambient-secondary: #8bcf77; }
+.control-shell:has([data-section="notes"]) { --ambient-primary: #dba358; --ambient-secondary: #d47f76; }
+.control-shell:has([data-section="history"]) { --ambient-primary: #9a82e6; --ambient-secondary: #5cb7d9; }
+.control-shell:has([data-section="modes"]) { --ambient-primary: #b77cdb; --ambient-secondary: #e07ba9; }
+.control-shell:has([data-section="settings"]) { --ambient-primary: #7796ba; --ambient-secondary: #7cb9a9; }
+
+/* Carry the color further into each workspace while keeping Stats unchanged. */
+.control-shell:not(:has([data-section="history"])) {
+  background-image:
+    radial-gradient(ellipse 90% 70% at 8% -4%, color-mix(in srgb, var(--ambient-primary) 25%, transparent), transparent 76%),
+    radial-gradient(ellipse 80% 65% at 94% 0%, color-mix(in srgb, var(--ambient-secondary) 21%, transparent), transparent 74%);
+}
+.control-shell[data-theme-mode="dark"]:not(:has([data-section="history"])) {
+  background-image:
+    radial-gradient(ellipse 90% 75% at 8% -4%, color-mix(in srgb, var(--ambient-primary) 43%, transparent), transparent 76%),
+    radial-gradient(ellipse 80% 70% at 94% 0%, color-mix(in srgb, var(--ambient-secondary) 34%, transparent), transparent 74%),
+    linear-gradient(160deg, transparent 35%, rgb(0 0 0 / 18%));
+}
+
+.control-page-title, .control-section-title {
+  letter-spacing: -.035em;
+}
+.control-page-title { font-size: clamp(2rem, 3.4vw, 2.65rem); }
+.control-section-title { font-size: 1.2rem; }
+.control-metric-value { font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -.045em; }
+
+.control-shell :is(.liquid-glass, .liquid-glass-card, .liquid-glass-elevated) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--control-surface) 88%, white 12%), color-mix(in srgb, var(--control-surface) 91%, transparent));
+  border-color: color-mix(in srgb, var(--control-border) 80%, white 20%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 12px 32px rgb(0 0 0 / 5%);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
+}
+.control-shell[data-theme-mode="dark"] :is(.liquid-glass, .liquid-glass-card, .liquid-glass-elevated) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--control-surface) 82%, white 6%), color-mix(in srgb, var(--control-surface) 88%, transparent));
+  border-color: rgb(255 255 255 / 12%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 14px 36px rgb(0 0 0 / 12%);
+}
+.control-shell .liquid-glass-card:hover {
+  border-color: color-mix(in srgb, var(--control-accent) 36%, var(--control-border));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 16px 38px rgb(0 0 0 / 12%);
+}
+.control-shell :is(.task-composer, .task-queue-row, .task-session-panel) {
+  background: color-mix(in srgb, var(--control-surface) 88%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
+}
+/* Keep the moving navigation tint in sync with each workspace wash. */
+.control-header {
+  --control-timer-accent: #e77d83;
+  --control-tasks-accent: #4b9fe8;
+  --control-planner-accent: #36b99c;
+  --control-notes-accent: #dba358;
+  --control-history-accent: #9a82e6;
+}
+.control-header .liquid-segmented__surface, .control-header-action-group, .control-header-action-circle {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-border) 80%, white 20%), inset 0 1px 0 rgb(255 255 255 / 14%), 0 8px 24px rgb(0 0 0 / 10%);
+}
+.control-header [data-navigation] .liquid-segmented__blob {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--liquid-accent) 45%, transparent), color-mix(in srgb, var(--liquid-accent) 20%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 4px 16px color-mix(in srgb, var(--liquid-accent) 20%, transparent);
+}
+.control-shell :is(.task-primary-button, .control-progress::-webkit-progress-value) {
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--control-accent) 25%, transparent);
+}
+
+/* Planner keeps the same atmospheric canvas as the rest of the workspace. */
+[data-section="planner"] > div > .relative > .overflow-y-auto.scroll-smooth {
+  background-color: transparent !important;
+  background-image: none;
+}
+[data-section="planner"] .planner-view-switcher .liquid-segmented__surface {
+  padding: 4px;
+  background: color-mix(in srgb, var(--control-surface) 46%, transparent);
+  box-shadow: inset 0 0 0 1px var(--control-border), inset 0 1px 0 rgb(255 255 255 / 8%), 0 4px 16px rgb(0 0 0 / 6%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+[data-section="planner"] .planner-view-switcher .liquid-segmented__blob {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--control-planner-accent) 42%, transparent), color-mix(in srgb, var(--control-planner-accent) 18%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 3px 12px color-mix(in srgb, var(--control-planner-accent) 15%, transparent);
+}
+[data-section="planner"] aside {
+  border-radius: var(--control-radius-panel);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 18px 40px rgb(0 0 0 / 18%);
+}
+[data-section="planner"] aside h2 {
+  font-size: 1rem;
+  letter-spacing: -.02em;
+}
+[data-section="planner"] .cursor-grab.ui-radius-control {
+  border-radius: 10px;
+  background-image: linear-gradient(145deg, rgb(255 255 255 / 9%), transparent 65%);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+}
+[data-section="planner"] .cursor-grab.ui-radius-control:hover {
+  filter: brightness(1.12);
+}

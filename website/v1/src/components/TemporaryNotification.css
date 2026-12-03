@@ -1,0 +1,30 @@
+.temporary-notification {
+  position: fixed;
+  z-index: 1000;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(480px, calc(100vw - 32px));
+  padding: 11px 12px 11px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 22px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.temporary-notification--dark { background: rgba(40, 42, 48, 0.76); color: #f6f7f9; border-color: rgba(255, 255, 255, 0.18); }
+.temporary-notification--light { background: rgba(255, 255, 255, 0.78); color: #24262b; }
+.temporary-notification__icon { width: 17px; height: 17px; flex: none; }
+.temporary-notification--success .temporary-notification__icon { color: #34c78a; }
+.temporary-notification--error .temporary-notification__icon { color: #ef7180; }
+.temporary-notification--info .temporary-notification__icon { color: #5aabef; }
+.temporary-notification button { display: flex; flex: none; padding: 4px; margin-left: 3px; border: 0; border-radius: 50%; background: transparent; color: inherit; opacity: 0.65; cursor: pointer; }
+.temporary-notification button:hover { background: rgba(128, 128, 128, 0.2); opacity: 1; }
