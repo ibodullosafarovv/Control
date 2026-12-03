@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { duration, fps, scenes, focusNote } from './timeline.mjs';
 import { checkFlicker } from './check-flicker.mjs';
+import { filmOutput } from './output.mjs';
 
 export function checkTimeline() {
   assert.equal(scenes[0].start, 0);
@@ -58,7 +59,7 @@ export function checkVideo(path, width, height, seconds) {
 
 if (process.argv[1] === resolve(import.meta.filename)) {
   checkTimeline();
-  const output = resolve(import.meta.dirname, 'exports');
+  const output = filmOutput;
   const master = resolve(output, 'Control-Launch-4K60.mp4');
   const draft = resolve(output, 'Control-Launch-Draft-720p60.mp4');
   checkVideo(master, 3840, 2160, duration);

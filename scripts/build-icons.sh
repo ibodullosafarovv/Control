@@ -24,6 +24,21 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# Routine packaging compiles the checked-in catalog without rewriting its
+# source PNGs or other tracked fallback files.
+if [[ ${1:-} == --compile-only ]]; then
+  stage=$(mktemp -d)
+  trap 'rm -rf "$stage"' EXIT
+  xcrun actool build/AppIcon.xcassets \
+    --compile "$stage" \
+    --platform macosx \
+    --minimum-deployment-target 11.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$stage/AppIcon-partial-info.plist" >/dev/null
+  cp "$stage/Assets.car" build/Assets.car
+  exit 0
+fi
+
 SRC_DEFAULT="assets/icon-source/Default.png"
 SRC_DARK="assets/icon-source/Dark.png"
 CANVAS=1024      # macOS app-icon canvas

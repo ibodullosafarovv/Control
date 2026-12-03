@@ -1,17 +1,18 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { duration, fps, scenes, focusClock, focusNote, beats, drags, note } from './timeline.mjs';
 import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
 import { checkFlicker } from './check-flicker.mjs';
+import { filmOutput } from './output.mjs';
 
 checkTimeline();
 
-const exportsDir = resolve(import.meta.dirname, 'exports');
+const exportsDir = filmOutput;
 const chromePath = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const mode = process.argv[2] ?? 'inspect';
 if (!['inspect', 'draft', 'final'].includes(mode)) throw new Error('Usage: node render.mjs inspect|draft|final');

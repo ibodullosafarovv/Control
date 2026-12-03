@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
+import { filmOutput } from './output.mjs';
 
 const columns = 40;
 const rows = 24;
@@ -99,6 +100,6 @@ export async function checkFlicker(path) {
 }
 
 if (process.argv[1] === resolve(import.meta.filename)) {
-  const path = process.argv[2] ?? resolve(import.meta.dirname, 'exports', 'Control-Launch-4K60.mp4');
+  const path = process.argv[2] ?? resolve(filmOutput, 'Control-Launch-4K60.mp4');
   await checkFlicker(path);
 }

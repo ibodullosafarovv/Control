@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { scenes } from './timeline.mjs';
+import { filmOutput } from './output.mjs';
 
-const output = resolve(import.meta.dirname, 'exports');
+const output = filmOutput;
 const master = resolve(output, 'Control-Launch-4K60.mp4');
 const draft = resolve(output, 'Control-Launch-Draft-720p60.mp4');
 const previews = resolve(output, 'scenes');

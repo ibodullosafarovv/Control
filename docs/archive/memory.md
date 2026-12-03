@@ -8,8 +8,8 @@ npm run package:dmg
 
 ### Build Details & Artifact Locations
 - **Packaging Command**: `npm run package:dmg` (runs `npm run icons` → `npm run build` → `npm run widgets:build` → `electron-builder`). The `package:*` scripts build widgets automatically.
-- **Generated `.dmg`**: [`release/Control-1.0.0-arm64.dmg`](release/Control-1.0.0-arm64.dmg)
-- **Generated `.app` Bundle**: [`release/mac-arm64/Control.app`](release/mac-arm64/Control.app)
+- **Generated `.dmg`**: [`release/Control-1.0.0-arm64.dmg`](../../release/Control-1.0.0-arm64.dmg)
+- **Generated `.app` Bundle**: [`release/mac-arm64/Control.app`](../../release/mac-arm64/Control.app)
 - **Installed macOS App**: `~/Applications/Control.app` (run `npm run install:app` — it packages and installs there)
 
 Always run this packaging command as your final step before finishing your response.

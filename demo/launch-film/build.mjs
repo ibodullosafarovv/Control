@@ -2,10 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { filmOutput } from './output.mjs';
 
 const project = import.meta.dirname;
 const repo = resolve(project, '../..');
-const output = resolve(project, 'exports');
+const output = filmOutput;
 const standaloneOnly = process.argv.includes('--standalone-only');
 const bundle = standaloneOnly
   ? await mkdtemp(resolve(tmpdir(), 'control-film-preview-'))

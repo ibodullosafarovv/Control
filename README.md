@@ -105,20 +105,18 @@ Tasks require an existing Control mode. Events and reminders do not. Open **Day 
 
 ## Build from source
 
-Electron is the sole active implementation. The standalone [SwiftUI port](ControlSwift/README.md) is frozen indefinitely, with its source and tests kept in the repository.
+Electron is the sole active implementation. The standalone [SwiftUI port](ControlSwift/README.md) is frozen indefinitely, with its source and tests preserved in the local workspace.
 
 Requires Node.js and npm. Windows installers can be built from macOS, Windows, or Linux; Wine is not required because electron-builder edits Windows resources in pure JavaScript.
 
 ```bash
-npm install
-npm run dev          # build and launch Electron
-npm run test         # vitest
-npm run typecheck    # tsc
-npm run package:dmg  # ad-hoc-signed macOS DMG in release/
-npm run package:win  # Windows NSIS installer + portable exe in release/
+npm ci
+npm run dev
+npm run check
+npm run build
 ```
 
-macOS icon/widget builds additionally need macOS tooling (`sips`, `iconutil`, Xcode `actool`).
+See the [developer command reference and workspace layout](docs/development.md) for packaging, release preparation, and documentation.
 
 Stack: Electron 44, React 19, TypeScript, Vite 8, Tailwind CSS 4, electron-builder.
 
