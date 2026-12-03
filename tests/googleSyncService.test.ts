@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { safeStorage } from 'electron';
@@ -11,7 +11,12 @@ import type { ControlAppData } from '../src/types';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 
 vi.mock('electron', () => ({
-  safeStorage: { isEncryptionAvailable: () => false },
+  // A reversible stand-in for the OS credential service; production uses Electron's safeStorage.
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (value: string) => Buffer.from(value, 'utf8').reverse(),
+    decryptString: (value: Buffer) => Buffer.from(value).reverse().toString('utf8'),
+  },
   shell: { openExternal: vi.fn() },
   ipcMain: { handle: vi.fn(), on: vi.fn() },
 }));
@@ -33,7 +38,7 @@ function createService(fetchFn: typeof fetch, data: ControlAppData = INITIAL_APP
   const settings = { getWindow: () => null, getData: () => structuredClone(data),
     dataDir: path, env: { GOOGLE_OAUTH_CLIENT_ID: 'test.apps.googleusercontent.com' }, fetchFn };
   const restart = () => new GoogleSyncService(settings);
-  return { service: restart(), restart, state: new SyncStateStore(join(path, 'google-sync', 'state.json')) };
+  return { service: restart(), restart, dataDir: path, state: new SyncStateStore(join(path, 'google-sync', 'state.json')) };
 }
 
 afterEach(() => {
@@ -58,6 +63,17 @@ describe('Google integration account and consent', () => {
     } finally {
       service.stop();
     }
+  });
+
+  it('refuses to store Google credentials when the OS cannot encrypt them', async () => {
+    vi.spyOn(safeStorage, 'isEncryptionAvailable').mockReturnValue(false);
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(fakeConnection());
+    const { service, dataDir } = createService(async () => calendarReply());
+    const result = await service.connect();
+    expect(result).toMatchObject({ success: false });
+    expect(result.error).toContain('only stores Google credentials when your operating system can encrypt them');
+    expect(service.getStatus().connected).toBe(false);
+    expect(existsSync(`${dataDir}/google-tokens.json`)).toBe(false);
   });
 
   it('requests both permissions on first connect and shows list choices after one grant', async () => {

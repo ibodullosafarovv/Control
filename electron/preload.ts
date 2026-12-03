@@ -296,6 +296,9 @@ contextBridge.exposeInMainWorld('controlAPI', {
     cancelSignIn: () => invoke('control:account:cancelSignIn'),
     signOut: () => invoke('control:account:signOut'),
   },
+  legal: {
+    open: (doc: 'privacy' | 'terms') => invoke('control:legal:open', doc),
+  },
   // ── Google Calendar two-way sync (tokens never reach the renderer) ───────
   googleCalendar: {
     getStatus: (): Promise<GoogleSyncStatus> => invoke('control:google:getStatus'),

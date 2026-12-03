@@ -42,6 +42,7 @@ const googleFailure = (lastError: string): GoogleSyncStatus => ({
   available: false, configured: false, connected: false, needsReauth: false, phase: 'error', syncing: false,
   pendingOps: 0, conflictCount: 0, importedCount: 0, pushedCount: 0, insecureStorage: false, lastError,
 });
+const legalDocument = (v: unknown): v is 'privacy' | 'terms' => v === 'privacy' || v === 'terms';
 const accountFailure = (error: string) => ({ configured: false, signingIn: false, account: null, error });
 const spazioTasksChange = shape({ tasks: list(m.taskItem) });
 const spazioSessionChange = shape({ activeSession: m.activeSessionState });
@@ -126,6 +127,7 @@ export const contracts = {
   'control:account:signIn': endpoint([], m.controlAccountStatus, accountFailure),
   'control:account:cancelSignIn': flag(),
   'control:account:signOut': endpoint([], m.controlAccountStatus, accountFailure),
+  'control:legal:open': flag(legalDocument),
   'control:google:getStatus': endpoint([], m.googleSyncStatus, googleFailure),
   'control:google:getClientState': endpoint([], clientState, () => ({ configured: false })),
   'control:google:configure': op(id, shape({ calendarEnabled: optional(bool), tasksEnabled: optional(bool), selectedListIds: optional(list(calendarId)) })),

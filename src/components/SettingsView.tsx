@@ -20,6 +20,7 @@ import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
+import { GoogleSyncDisclosure, LegalLinks } from './GoogleDisclosure';
 
 interface SettingsViewProps {
   settings: UserSettings;
@@ -711,6 +712,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
 
+          {/* Disclosure before consent */}
+          {gcalApi && !googleStatus.connected && <GoogleSyncDisclosure />}
+
           {/* Disconnect confirmation */}
           {gcalApi && googleStatus.connected && confirmDisconnect && (
             <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
@@ -799,7 +803,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={event => void configureGoogle({ tasksEnabled: event.target.checked })} />
                   </label>
                   {(!taskSync.authorized || taskSync.error?.includes('access was denied')) && (
-                    <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>Authorize Google Tasks</button>
+                    <>
+                      <GoogleSyncDisclosure />
+                      <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>Authorize Google Tasks</button>
+                    </>
                   )}
                   {taskSync.authorized && taskSync.enabled && (
                     <div className="space-y-1.5 pl-5">
@@ -1031,6 +1038,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Telemetry never includes task names, notes, browsing history, blocked sites, or calendar contents.
             Turning this off stops future events immediately.
           </p>
+          <LegalLinks />
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Backup and restore</h3>
