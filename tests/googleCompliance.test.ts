@@ -27,11 +27,13 @@ describe('Google credential storage', () => {
     expect(fs.existsSync(file)).toBe(false);
   });
 
-  it('never reads a legacy unencrypted token file without encryption, and keeps the file', () => {
+  it('deletes a legacy unencrypted token file it cannot protect, and reports it for revocation', () => {
     const file = path.join(tmp(), 'google-tokens.json');
     fs.writeFileSync(file, JSON.stringify({ v: 1, secure: false, data: Buffer.from(JSON.stringify(tokens)).toString('base64') }));
-    expect(new TokenStore(file, unavailableCipher).load()).toBeNull();
-    expect(fs.existsSync(file)).toBe(true);
+    const discarded = vi.fn();
+    expect(new TokenStore(file, unavailableCipher, undefined, discarded).load()).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
+    expect(discarded).toHaveBeenCalledWith(tokens);
   });
 
   it('re-saves a legacy file encrypted once encryption is available', () => {

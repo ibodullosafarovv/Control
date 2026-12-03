@@ -9,9 +9,11 @@ import type { SpazioDataChange } from '../src/types/spazio';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 import { decodeStore } from './decodeStore';
 import { DATA_DIR, legacyDataDir } from './platform';
+import type { Cipher } from './google/credentials';
+import { hasSyncedGoogleData, isSidecar, mergeGoogleData, minimizeStoredEvents, sidecarIsEmpty, splitGoogleData, type GoogleSidecar } from './googleLocalData';
+import { open, seal } from './secureJson';
 
 const STORE_DIR = DATA_DIR;
-const STORE_FILE = path.join(STORE_DIR, 'data.json');
 /** Pre-rename data dir — copied over once for migration, never written again. */
 const LEGACY_STORE_DIR = legacyDataDir();
 
@@ -36,31 +38,62 @@ function copyDirRecursive(src: string, dest: string) {
   }
 }
 
+/**
+ * Google data protection state.
+ * - pending: before `unlock` (the OS key store is usable only after app ready)
+ * - none: no Google-derived data on this device
+ * - ok: Google-derived data is stored encrypted in google-data.json
+ * - locked: the OS cannot encrypt or decrypt right now
+ * - unreadable: google-data.json cannot be decrypted with this device's key
+ */
+export type GoogleDataState = 'pending' | 'none' | 'ok' | 'locked' | 'unreadable';
+
+/**
+ * Workspace store. Google-derived events and tasks are kept out of data.json:
+ * they are written, encrypted with the OS credential service, to
+ * google-data.json and merged back in memory. Without encryption they are not
+ * written at all. Pre-existing plaintext copies are migrated on unlock; until
+ * then (or while encryption is unavailable) they are written back unchanged,
+ * never extended with new Google data.
+ */
 export class LocalStore {
   private cache: ControlAppData = INITIAL_APP_DATA;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
   private writeBlocked = false;
+  private cipher: Cipher | null = null;
+  private googleState: GoogleDataState = 'pending';
+  /** Google records found in plaintext data.json at load, kept verbatim until migrated. */
+  private legacyGoogle: GoogleSidecar | null = null;
+  private readonly storeFile: string;
+  readonly googleFile: string;
 
-  constructor() {
+  constructor(private readonly dir: string = STORE_DIR) {
+    this.storeFile = path.join(dir, 'data.json');
+    this.googleFile = path.join(dir, 'google-data.json');
     this.ensureDir();
     this.load();
   }
 
+  get googleDataState(): GoogleDataState {
+    return this.googleState;
+  }
+
   private ensureDir() {
-    if (!fs.existsSync(STORE_DIR)) {
+    if (!fs.existsSync(this.dir)) {
       try {
-        fs.mkdirSync(STORE_DIR, { recursive: true });
+        fs.mkdirSync(this.dir, { recursive: true });
       } catch (err) {
         console.error('Failed to create store directory:', err);
       }
+      if (this.dir !== STORE_DIR) return;
       // One-time migration from the pre-rename data dir (data.json,
       // google-sync state, oauth, …). The legacy dir is left in place as a
       // backup and never read again once the new dir exists.
       try {
         if (fs.existsSync(LEGACY_STORE_DIR)) {
-          copyDirRecursive(LEGACY_STORE_DIR, STORE_DIR);
+          copyDirRecursive(LEGACY_STORE_DIR, this.dir);
           console.info('Migrated data directory from', LEGACY_STORE_DIR);
         }
       } catch (err) {
@@ -71,16 +104,18 @@ export class LocalStore {
 
   load(): ControlAppData {
     try {
-      if (fs.existsSync(STORE_FILE)) {
-        const parsed = decodeStore(JSON.parse(readText(STORE_FILE, 64 * 1024 * 1024)));
+      if (fs.existsSync(this.storeFile)) {
+        const parsed = decodeStore(JSON.parse(readText(this.storeFile, 64 * 1024 * 1024)));
         if (!parsed) throw new Error('Invalid saved data.');
-        this.cache = parsed;
+        this.cache = minimizeStoredEvents(parsed);
+        const { sidecar } = splitGoogleData(this.cache);
+        this.legacyGoogle = sidecarIsEmpty(sidecar) ? null : sidecar;
         return this.cache;
       }
     } catch (err) {
       console.warn('Failed to load store file, preserving original:', err);
       // Never replace a malformed or newer-format snapshot with defaults.
-      try { fs.renameSync(STORE_FILE, STORE_FILE + '.recovery-' + randomUUID()); }
+      try { fs.renameSync(this.storeFile, this.storeFile + '.recovery-' + randomUUID()); }
       catch { this.writeBlocked = true; }
 
     }
@@ -88,6 +123,89 @@ export class LocalStore {
     this.save(this.cache);
     this.flush();
     return this.cache;
+  }
+
+  /**
+   * Attach the OS cipher (after app ready) and bring in encrypted Google data.
+   * The cipher is only touched when Google data exists, so devices without
+   * Google sync never see a Keychain prompt.
+   */
+  unlock(cipher: Cipher): GoogleDataState {
+    this.cipher = cipher;
+    if (fs.existsSync(this.googleFile)) {
+      let opened;
+      try { opened = open(cipher, readText(this.googleFile, 64 * 1024 * 1024)); } catch { opened = { status: 'unreadable' as const }; }
+      if (opened.status === 'ok' && isSidecar(opened.value)) {
+        // google-data.json is written before data.json, so it is authoritative.
+        const merged = mergeGoogleData(splitGoogleData(this.cache).base, opened.value);
+        if (bounded(merged) && controlAppData(merged)) {
+          const migrated = this.legacyGoogle !== null;
+          this.cache = minimizeStoredEvents(merged);
+          this.legacyGoogle = null;
+          this.googleState = 'ok';
+          if (migrated) { this.dirty = true; this.flush(); }
+          return this.googleState;
+        }
+      }
+      this.googleState = opened.status === 'locked' ? 'locked' : 'unreadable';
+      console.warn(`Google data on this device is ${this.googleState}; it will not be changed.`);
+      return this.googleState;
+    }
+    if (!this.legacyGoogle) {
+      this.googleState = 'none';
+      return this.googleState;
+    }
+    if (!cipher.secure) {
+      this.googleState = 'locked';
+      return this.googleState;
+    }
+    // Migrate plaintext Google records from data.json into the encrypted file.
+    this.googleState = 'ok';
+    this.dirty = true;
+    if (!this.flush()) console.warn('Could not migrate Google data to encrypted storage yet; will retry.');
+    return this.googleState;
+  }
+
+  /**
+   * Delete the encrypted Google data file, for "remove Google data from this
+   * device". Call after the synced Google records were removed. Task titles
+   * copied into session history or notes are re-saved encrypted.
+   */
+  discardGoogleData(): boolean {
+    if (hasSyncedGoogleData(this.cache)) return false;
+    try { fs.rmSync(this.googleFile, { force: true }); } catch { return false; }
+    this.legacyGoogle = null;
+    this.googleState = this.cipher ? 'none' : 'pending';
+    this.dirty = true;
+    return this.flush();
+  }
+
+  /** Write the workspace, keeping Google-derived records out of plaintext. */
+  private write(data: ControlAppData): void {
+    const { base, sidecar } = splitGoogleData(data);
+    const protectedState = this.googleState === 'ok' || this.googleState === 'none';
+    if (protectedState && this.cipher) {
+      if (!sidecarIsEmpty(sidecar)) {
+        const sealed = seal(this.cipher, sidecar);
+        if (sealed) {
+          atomicText(this.googleFile, sealed);
+          this.googleState = 'ok';
+        } else {
+          // Encryption stopped working: keep the last encrypted copy, write nothing new.
+          this.googleState = 'locked';
+          console.warn('Google data was not saved because the operating system could not encrypt it.');
+        }
+      } else if (fs.existsSync(this.googleFile)) {
+        fs.rmSync(this.googleFile, { force: true });
+        this.googleState = 'none';
+      }
+      atomicText(this.storeFile, JSON.stringify(base));
+      return;
+    }
+    // pending / locked / unreadable: never add Google data to plaintext.
+    // Pre-existing plaintext records are written back unchanged so nothing is lost.
+    const out = this.legacyGoogle ? mergeGoogleData(base, this.legacyGoogle) : base;
+    atomicText(this.storeFile, JSON.stringify(out));
   }
 
   /**
@@ -112,7 +230,7 @@ export class LocalStore {
     if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
     try {
       const next = structuredClone(data);
-      atomicText(STORE_FILE, JSON.stringify(next));
+      this.write(next);
       this.cache = next;
       this.dirty = false;
       this.clearPendingFlush();
@@ -158,7 +276,7 @@ export class LocalStore {
     if (!this.dirty) return true;
     try {
       this.ensureDir();
-      atomicText(STORE_FILE, JSON.stringify(this.cache));
+      this.write(this.cache);
       this.dirty = false;
       return true;
     } catch (err) {

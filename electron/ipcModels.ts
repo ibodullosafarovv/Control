@@ -477,6 +477,7 @@ export const googleSyncStatus = shape<T.GoogleSyncStatus>({
   lastErrorCode: optional(str),
   conflictCount: num,
   insecureStorage: bool,
+  localData: optional(literal('present', 'locked', 'unreadable')),
   importedCount: num,
   pushedCount: num,
 });

@@ -133,6 +133,7 @@ export const contracts = {
   'control:google:configure': op(id, shape({ calendarEnabled: optional(bool), tasksEnabled: optional(bool), selectedListIds: optional(list(calendarId)) })),
   'control:google:connect': endpoint([optional(bool)], m.googleConnectResult, fail),
   'control:google:disconnect': endpoint([], m.googleDisconnectResult, fail),
+  'control:google:removeLocalData': endpoint([], m.googleDisconnectResult, fail),
   'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
   'control:google:selectCalendar': op(calendarId),
   'control:google:syncNow': endpoint([optional(shape({ full: optional(bool) }))], m.googleSyncNowResult, fail),

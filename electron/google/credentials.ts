@@ -107,7 +107,9 @@ export class TokenStore {
   constructor(
     private readonly filePath: string,
     private readonly cipher: Cipher,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = () => Date.now(),
+    /** Called with tokens from a plaintext file that was deleted because it cannot be encrypted. */
+    private readonly onDiscardPlain?: (tokens: AuthTokens) => void
   ) {}
 
   get usesSecureStorage(): boolean {
@@ -129,7 +131,11 @@ export class TokenStore {
       }
       const buf = Buffer.from(envelope.data, 'base64');
       if (!envelope.secure && this.cipher.refusePlain) {
-        this.cache = null;
+        // Legacy unencrypted tokens cannot be protected on this device: delete them.
+        let legacy: unknown;
+        try { legacy = JSON.parse(buf.toString('utf-8')); } catch { legacy = null; }
+        this.clear();
+        if (authTokens(legacy) && legacy.accessToken) this.onDiscardPlain?.(legacy);
         return null;
       }
       const plain = envelope.secure ? (this.cipher.secure ? this.cipher.decrypt(buf) : null) : buf;
