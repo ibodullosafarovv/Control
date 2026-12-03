@@ -36,6 +36,7 @@ assert.match(read('src/demo.tsx'),/useState\(guided\?\[\]:tasks0\)/);
 assert.match(read('src/demo.tsx'),/tour-showcase-session/);
 assert.match(read('src/components/FocusHeatmap.tsx'),/data-story-secret/);
 assert.match(read('public/assets/continuous-story.js'),/control-story-cursor/);
+{const rel=JSON.parse(read('public/assets/release.json'));assert.deepStrictEqual(Object.keys(rel).sort(),['downloadUrl','version'],'release.json schema must be {version, downloadUrl}');assert.ok(rel.downloadUrl===null||/^https:\/\//.test(rel.downloadUrl),'downloadUrl must be null or https');for(const f of ['release.js','download-link.js'])assert.match(read('public/assets/'+f),/downloadUrl/,f+' must read downloadUrl');}
 console.log(`PASS: ${n} TypeScript/TSX syntax checks, JavaScript syntax, duration bounds and release/source invariants.`);
 // Guided duration is consistent from the hero through the React bridge and payloads.
 const story=read('public/assets/continuous-story.js'),demo=read('src/demo.tsx');
