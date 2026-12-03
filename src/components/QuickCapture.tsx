@@ -2,6 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { THEMES } from '../styles/themes';
 import { shortcutLabel } from '../services/platform';
 import { normalizeThemeId } from '../services/themeId';
+import type { Note } from '../types';
+
+type QuickCaptureProps = {
+  theme?: string;
+  onSave?: (content: string) => Promise<{ success: boolean; note?: Note; error?: string } | undefined>;
+  onDismiss?: () => void;
+};
+
+const saveQuickNote = async (content: string) => window.controlAPI?.saveQuickNote(content);
+const closeCapture = () => window.close();
 
 /**
  * Standalone quick-capture window (opened with ?capture=1 from the global
@@ -9,13 +19,15 @@ import { normalizeThemeId } from '../services/themeId';
  * type, save, done. Attribution to the active task/mode happens in the
  * main process at save time. Themed via ?theme=<id> from the main window.
  */
-export const QuickCapture: React.FC = () => {
+export const QuickCapture: React.FC<QuickCaptureProps> = ({
+  theme, onSave = saveQuickNote, onDismiss = closeCapture,
+}) => {
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
-  const themeId = normalizeThemeId(new URLSearchParams(window.location.search).get('theme'));
+  const themeId = normalizeThemeId(theme ?? new URLSearchParams(window.location.search).get('theme'));
   const t = THEMES[themeId];
 
   useEffect(() => {
@@ -28,9 +40,9 @@ export const QuickCapture: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      const res = await window.controlAPI?.saveQuickNote(content);
+      const res = await onSave(content);
       if (res?.success) {
-        window.close();
+        onDismiss();
         return;
       }
       setError(res?.error || 'Could not save the note.');
@@ -67,7 +79,7 @@ export const QuickCapture: React.FC = () => {
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') window.close();
+          if (e.key === 'Escape') onDismiss();
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void save();
         }}
         placeholder="Capture it before it evaporates…"

@@ -1,6 +1,6 @@
 # Architecture
 
-Electron is the sole active implementation of Control. The [standalone SwiftUI port](ControlSwift/README.md) is frozen indefinitely, outside feature parity, CI, and release workflows. The native WidgetKit extension remains part of the Electron macOS bundle.
+Electron is the sole active implementation of Control. The [standalone SwiftUI port](../ControlSwift/README.md) is frozen indefinitely, outside feature parity, CI, and release workflows. The native WidgetKit extension remains part of the Electron macOS bundle.
 
 The React renderer owns user
 interaction and display state; Electron's main process owns operating-system

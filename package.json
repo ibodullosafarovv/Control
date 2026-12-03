@@ -12,18 +12,23 @@
     "widgets:build": "bash macos/ControlWidgets/bundle.sh",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm --prefix backend run typecheck && npm run analytics:build",
     "test": "vitest run",
     "start": "electron .",
     "dev": "npm run build && electron .",
-    "package:mac": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac --dir",
-    "package:dmg": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac dmg",
-    "package": "npm run icons && npm run build && npm run widgets:build && electron-builder --mac",
-    "package:win": "npm run build && electron-builder --win --x64",
-    "package:win:dir": "npm run build && electron-builder --win --dir --x64",
+    "package:mac": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac --dir",
+    "package:dmg": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac dmg",
+    "package": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac",
+    "package:win": "npm run build && bash scripts/package-local.sh --win --x64",
+    "package:win:dir": "npm run build && bash scripts/package-local.sh --win --dir --x64",
     "install:app": "npm run package:mac && bash scripts/install-app.sh",
     "analytics:dev": "vite --config analytics/vite.config.mts --configLoader runner",
-    "analytics:build": "tsc -p analytics/tsconfig.json && vite build --config analytics/vite.config.mts --configLoader runner"
+    "analytics:build": "tsc -p analytics/tsconfig.json && vite build --config analytics/vite.config.mts --configLoader runner",
+    "release:unsigned:prepare": "bash scripts/release/unsigned.sh prepare",
+    "release:unsigned:publish": "bash scripts/release/unsigned.sh publish",
+    "release:signed:prepare": "bash release.sh --workspace-output",
+    "release:status": "bash scripts/release/status.sh",
+    "icons:compile": "bash scripts/build-icons.sh --compile-only"
   },
   "build": {
     "appId": "com.control.studyapp",
@@ -111,6 +116,7 @@
       ]
     },
     "files": [
+      "!**/*.map",
       "dist/**/*",
       "dist-electron/**/*",
       "assets/**/*",
@@ -128,7 +134,7 @@
       {
         "provider": "github",
         "owner": "ibodullosafarovv",
-        "repo": "Control"
+        "repo": "Control-Releases"
       }
     ]
   },
