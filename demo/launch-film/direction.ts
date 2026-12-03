@@ -71,6 +71,7 @@ let priorScene = '';
 let tooltip: HTMLElement | null = null;
 let plannerToolsOpen = false;
 let lastPlannerHover = -100;
+let caretField: HTMLInputElement | HTMLTextAreaElement | null = null;
 const events = new Map<number, Array<() => void>>();
 const typing: Array<{ start: number; finish: number; text: string; target: string; timings: number[] }> = [];
 
@@ -384,6 +385,7 @@ export function resetDirection() {
   plannerToolsOpen = false;
   lastPlannerHover = -100;
   priorScene = '';
+  caretField = null;
   props.replaceChildren();
   inspection.credit = 0;
 }
@@ -406,10 +408,21 @@ export function drawFrame(index: number) {
   if (seconds >= 14.93 && seconds < 24) updatePlannerHover();
   frameStrictness(seconds);
   for (const action of events.get(index) ?? []) flushSync(action);
+  if (caretField) {
+    delete caretField.dataset.filmCaret;
+    caretField = null;
+  }
   for (const line of typing) {
-    if (index < line.start || index > line.finish || !line.timings.includes(index)) continue;
+    if (index < line.start || index > line.finish) continue;
+    const field = element<HTMLInputElement | HTMLTextAreaElement>(line.target);
+    if (index === line.start && document.activeElement !== field) field.focus({ preventScroll: true });
     const chars = line.timings.filter(time => time <= index).length;
-    flushSync(() => fieldValue(line.target, line.text.slice(0, chars)));
+    if (line.timings.includes(index)) {
+      flushSync(() => fieldValue(line.target, line.text.slice(0, chars)));
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
+    caretField = field;
+    field.dataset.filmCaret = '';
   }
 
   const metrics = root.querySelector<HTMLElement>('.control-metrics');

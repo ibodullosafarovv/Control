@@ -69,6 +69,7 @@ body { background: #1c1920; }
 /* CSS motion owned by the interactive app is frozen here. The liquid component
    keeps its own spring, driven by the film clock's animation frames. */
 #app *, #app *::before, #app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; caret-color: transparent; }
+#app [data-film-caret]:focus { caret-color: currentColor; caret-animation: manual; }
 #app .control-header { left: 0; right: 0; }
 #app [data-section="planner"] > * { min-height: 0; }
 #app .focus-launcher-content { padding-bottom: 340px; }
