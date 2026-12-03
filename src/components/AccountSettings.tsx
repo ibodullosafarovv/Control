@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, LogOut } from 'lucide-react';
 import type { ControlAccountStatus } from '../types';
+import { GoogleSignInDisclosure } from './GoogleDisclosure';
 
 const unavailable: ControlAccountStatus = { configured: false, signingIn: false, account: null };
 
@@ -69,6 +70,7 @@ export function AccountSettings({ onOpenGoogleSettings }: { onOpenGoogleSettings
       ) : status.configured ? (
         <>
           <p>Sign in with your Google email address. Your tasks, notes, and settings stay on this device.</p>
+          <GoogleSignInDisclosure />
           <div className="settings-backup-actions">
             <button type="button" className="task-primary-button" onClick={() => void run('signIn')}>
               Continue with Google <ExternalLink size={14} aria-hidden="true" />

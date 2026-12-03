@@ -17,6 +17,7 @@ import { obsidianManager } from './obsidian';
 import { plannerMarkdown } from './plannerMarkdown';
 import { GoogleSyncService } from './google/service';
 import { cancelAccountSignIn, registerAccountIpc } from './account';
+import { registerLegalIpc } from './legal';
 import { AutoExecService } from './autoexec';
 import { activityTracker } from './activity';
 import { feedbackService } from './feedback';
@@ -782,6 +783,7 @@ function setupLaunchAtLogin(enabled: boolean) {
 // Register IPC Handlers
 function setupIpc() {
   registerAccountIpc();
+  registerLegalIpc();
   // Google Calendar sync (status, OAuth, sync-now, renderer apply round-trip)
   googleSync.registerIpc();
   // Feedback and opt-in telemetry (no credentials are exposed to the renderer)

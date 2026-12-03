@@ -1112,6 +1112,9 @@ declare global {
         cancelSignIn: () => Promise<boolean>;
         signOut: () => Promise<ControlAccountStatus>;
       };
+      legal?: {
+        open: (doc: 'privacy' | 'terms') => Promise<boolean>;
+      };
       googleCalendar?: {
         getStatus: () => Promise<GoogleSyncStatus>;
         getClientState: () => Promise<{ configured: boolean; source?: string; hasSecret?: boolean }>;

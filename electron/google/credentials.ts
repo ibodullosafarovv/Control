@@ -34,6 +34,8 @@ export interface Cipher {
   decrypt(data: Buffer): Buffer | null;
   /** True when backed by the OS credential store (safeStorage). */
   secure: boolean;
+  /** When set, a token file stored without encryption is never read back. */
+  refusePlain?: boolean;
 }
 
 export interface OAuthClientConfig {
@@ -86,6 +88,18 @@ export const plainCipher: Cipher = {
   secure: false,
 };
 
+/**
+ * Used when the operating system cannot encrypt secrets. Google credentials are
+ * not written to disk at all in that case, and legacy unencrypted files are
+ * ignored until encryption becomes available (then they are re-saved encrypted).
+ */
+export const unavailableCipher: Cipher = {
+  encrypt: () => null,
+  decrypt: () => null,
+  secure: false,
+  refusePlain: true,
+};
+
 export class TokenStore {
   private cache: AuthTokens | null | undefined;
   private storedSecurely = false;
@@ -114,6 +128,10 @@ export class TokenStore {
         return null;
       }
       const buf = Buffer.from(envelope.data, 'base64');
+      if (!envelope.secure && this.cipher.refusePlain) {
+        this.cache = null;
+        return null;
+      }
       const plain = envelope.secure ? (this.cipher.secure ? this.cipher.decrypt(buf) : null) : buf;
       if (!plain) {
         this.cache = null;

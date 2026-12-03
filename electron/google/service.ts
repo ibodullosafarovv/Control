@@ -24,7 +24,7 @@ import {
   ClientConfigResult,
   GOOGLE_SIGN_IN_UNAVAILABLE,
   TokenStore,
-  plainCipher,
+  unavailableCipher,
   resolveClientConfig,
 } from './credentials';
 import { GoogleApiError, isTransientError } from './api';
@@ -98,9 +98,9 @@ function resolveSafeStorageCipher(): Cipher {
       };
     }
   } catch {
-    /* fall through to plain storage */
+    /* fall through: credentials are not stored without OS encryption */
   }
-  return plainCipher;
+  return unavailableCipher;
 }
 
 function makeSafeStorageCipher(): Cipher {
@@ -465,7 +465,7 @@ export class GoogleSyncService {
       this.stateStore.commit(state);
       if (!this.tokenStore.save(tokens)) {
         this.stateStore.commit(previous);
-        throw new OAuthError('auth_failed', 'Could not save Google authorization.');
+        throw new OAuthError('auth_failed', 'Control could not save Google authorization. It only stores Google credentials when your operating system can encrypt them.');
       }
       this.taskLists = undefined;
       this.taskError = undefined;
