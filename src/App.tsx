@@ -27,9 +27,8 @@ import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
 import { LeaveLockModal } from './components/LeaveLockModal';
 import { CommandPalette } from './components/CommandPalette';
-import { OnboardingTour } from './components/OnboardingTour';
+import { Onboarding } from './components/Onboarding';
 import { completeOnboardingSettings } from './features/onboarding/completion';
-import { navigationTarget, type TourStep } from './features/onboarding/tour';
 import { useSessionBlocking } from './features/session/useSessionBlocking';
 import { buildSessionBlockingRequest } from './features/session/sessionBlocking';
 import { blockerClient } from './services/blockerClient';
@@ -81,14 +80,15 @@ export const App: React.FC = () => {
   const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
   const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
+  const [tourSwipeCount, setTourSwipeCount] = useState(0);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
   const telemetrySentRef = useRef(false);
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
   const telemetryToggleRef = useRef(0);
   const needsOnboarding = data.settings.setupCompleted === false;
-  const [tourStep, setTourStep] = useState<TourStep | null>(null);
-  const showOnboarding = tourStep !== null;
+  const showOnboarding = needsOnboarding || isIntroductionOpen;
   const [activeTab, setActiveTab] = useState<NavTab>('timer');
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
@@ -213,10 +213,7 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => window.controlAPI?.onViewIntroduction?.(() => {
-    setActiveTab(navigationTarget('welcome'));
-    setTourStep('welcome');
-  }), []);
+  useEffect(() => window.controlAPI?.onViewIntroduction?.(() => setIsIntroductionOpen(true)), []);
   useEffect(() => window.controlAPI?.onOpenFeedback?.(() => setFeedbackOpen(true)), []);
 
   const {
@@ -1430,7 +1427,6 @@ export const App: React.FC = () => {
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)
   useEffect(() => {
-    if (showOnboarding) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       // Toggle Command Palette with Cmd+K / Ctrl+K
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -1452,19 +1448,14 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showOnboarding]);
+  }, []);
 
   useSectionSwipe(activeTab, (tab) => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
     setActiveTab(tab);
-  }, isLoaded && !showOnboarding && !feedbackOpen && !isLeaveModalOpen);
-
-  useEffect(() => {
-    if (!isLoaded || tourStep !== null || !needsOnboarding || activeSession) return;
-    setTourStep('welcome');
-    setActiveTab(navigationTarget('welcome'));
-  }, [isLoaded, tourStep, needsOnboarding, activeSession]);
+    if (showOnboarding) setTourSwipeCount(count => count + 1);
+  }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (!isLoaded) return <WorkspaceLoading />;
 
@@ -1522,7 +1513,6 @@ export const App: React.FC = () => {
           settings: { ...current.settings, theme: current.settings.theme === 'dark' ? 'light' : 'dark' },
         }))}
         onOpenReport={() => setFeedbackOpen(true)}
-        tourTarget={tourStep ? navigationTarget(tourStep) : null}
       />
 
       {/* Main Content Workspace */}
@@ -1757,31 +1747,18 @@ export const App: React.FC = () => {
       )}
 
       {showOnboarding && (
-        <OnboardingTour
-          step={tourStep}
-          activeTab={activeTab}
-          onTab={setActiveTab}
-          onOpenPlannerTools={() => {
-            const button = document.getElementById('planner-tools-button');
-            button?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
-            button?.focus({ preventScroll: true });
-          }}
-          onSkip={() => {
-            setTourStep(null);
-            updateAndPersistData((current) => ({
-              ...current,
-              settings: completeOnboardingSettings(current.settings, false),
-            }));
-          }}
+        <Onboarding
+          theme={theme}
+          reducedMotion={!!data.settings.reducedMotion}
+          data={data}
+          swipeCount={tourSwipeCount}
+          onSelectTab={(tab) => { setPreferencesSection(null); setIsCommandPaletteOpen(false); setActiveTab(tab); }}
           onComplete={() => {
-            setTourStep(null);
-            updateAndPersistData((current) => ({
-              ...current,
-              settings: completeOnboardingSettings(current.settings, false),
-            }));
-            setPreferencesSection(null);
-            setIsCommandPaletteOpen(false);
-            setActiveTab('timer');
+            updateAndPersistData((current) => {
+              const settings = completeOnboardingSettings(current.settings, false);
+              return settings === current.settings ? current : { ...current, settings };
+            });
+            setIsIntroductionOpen(false);
           }}
         />
       )}

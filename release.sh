@@ -3,7 +3,8 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: bash release.sh APP_PATH DEVELOPER_ID_SHA1 NOTARY_PROFILE [WIDGET_PROFILE]
+Usage: npm run release:signed:prepare -- APP_PATH DEVELOPER_ID_SHA1 NOTARY_PROFILE [WIDGET_PROFILE]
+       bash release.sh APP_PATH DEVELOPER_ID_SHA1 NOTARY_PROFILE [WIDGET_PROFILE]
 
 Run on the signer's Mac with Xcode and a Developer ID Application certificate
 and its private key in Keychain. Use the SHA-1 shown by:
@@ -15,8 +16,9 @@ Set up notarization once on that Mac using the signing team's credentials:
 APP_PATH is the Electron Control.app bundle. NOTARY_PROFILE is the
 Keychain profile name (for example, control-release). If supplying a widget
 provisioning profile, use a Developer ID profile for the embedded widget.
-The script writes a versioned DMG, update ZIP, and latest-mac.yml beside
-the input app. It does not publish them.
+The npm command writes a versioned DMG, update ZIP, and latest-mac.yml
+under CONTROL_WORKSPACE_DIR/packages (default: ../Control-Workspace).
+The standalone script writes them beside the input app.
 EOF
 }
 
@@ -25,6 +27,11 @@ die() {
   exit 1
 }
 
+workspace_output=0
+if [[ ${1:-} == --workspace-output ]]; then
+  workspace_output=1
+  shift
+fi
 if [[ ${1:-} == --help ]]; then
   usage
   exit 0
@@ -55,12 +62,17 @@ version=$(plutil -extract CFBundleShortVersionString raw "$input/Contents/Info.p
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Expected a stable three-part version."
 [[ $(lipo -archs "$input/Contents/MacOS/Control") == arm64 ]] || die "Expected an arm64-only app."
 output_dir=${input%/*}
+if (( workspace_output )); then
+  package_dir="${CONTROL_WORKSPACE_DIR:-../Control-Workspace}/packages"
+  mkdir -p "$package_dir"
+  output_dir=$(mktemp -d "$package_dir/Control-$version-arm64.XXXXXXXX")
+fi
 dmg_name="Control-${version}-arm64.dmg"
 zip_name="Control-${version}-arm64-mac.zip"
 for artifact in "$dmg_name" "$zip_name" latest-mac.yml; do
   [[ ! -e $output_dir/$artifact && ! -L $output_dir/$artifact ]] || die "Output already exists: $output_dir/$artifact"
 done
-work=$(mktemp -d "${input%/*}/.control-release.XXXXXX")
+work=$(mktemp -d "$output_dir/.control-release.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 volume="$work/volume"
 app="$volume/$name"

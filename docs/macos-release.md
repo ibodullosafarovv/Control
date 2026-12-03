@@ -1,6 +1,6 @@
 # Electron macOS release candidate
 
-Status: **not approved for publication**. Version 1.0.1 is newer than the existing GitHub release and tag v1.0.0. Confirm no newer release exists before publishing. Do not create a tag or release without the owner's approval. The frozen ControlSwift app is outside this process.
+Status: **not approved for publication**. Run `npm run release:status` before preparing a handoff and again before publication. Do not create a tag or release without the owner's approval. The frozen ControlSwift app is outside this process.
 
 ## Dependency review (2026-11-25)
 
@@ -17,9 +17,15 @@ Status: **not approved for publication**. Version 1.0.1 is newer than the existi
 
 The build should only process trusted repository content and configuration. This limits exposure but does not eliminate the vulnerability. npm suggests a major downgrade to electron-builder 25.1.0; that is not evidence of a safe or compatible fix and was not applied. Re-run `npm audit` before release, track upstream fixes, and assess any new findings. The lockfile records exact dependencies; use `npm ci` on a supported Node version (CI uses Node 22).
 
+## Distribution repositories
+
+- `ibodullosafarovv/Control` is the private source repository. It holds a legacy v1.0.0 release.
+- `ibodullosafarovv/Control-Unsigned` is the public handoff for unsigned packages. Use `npm run release:unsigned:publish` only after explicit approval.
+- `ibodullosafarovv/Control-Releases` is the public destination for signed packages and the feed embedded in the app. Confirm its release list with `npm run release:status`.
+
 ## Build and handoff
 
-On a trusted macOS arm64 machine with Xcode, XcodeGen, Python 3 and Pillow, and Node 22.12 or later, check out the exact approved commit, then:
+On a trusted macOS arm64 machine with Xcode, XcodeGen, and Node 22.12 or later, check out the exact approved commit, then:
 
 ```sh
 npm ci
@@ -30,7 +36,11 @@ codesign --verify --deep --strict --verbose=2 release/mac-arm64/Control.app
 lipo -archs release/mac-arm64/Control.app/Contents/MacOS/Control
 ```
 
-The last command must print `arm64`. The app is an ad-hoc-signed input, not a distributable release. Transfer it and this repository's `release.sh` securely to the signer; independently verify the input and script against the approved commit. Do not transfer private keys or Apple credentials. If generated icons or widget tooling are unavailable and their inputs are unchanged, the repository permits `npm run build` followed by `npx electron-builder --mac --dir --arm64 --publish never --config.mac.identity=-` using existing generated assets. That fallback does not prove a clean rebuild of those assets.
+The last command must print `arm64`. For a local signing handoff, run
+`npm run release:unsigned:prepare` from a clean checkout. Add `-- --dry-run`
+to verify the ZIP round trip without keeping a package. Preparation records
+the source commit, app fingerprint, and ZIP checksum. Use `-- --skip-build`
+to reuse an app stamped by the unsigned workflow for the same clean commit. The app is an ad-hoc-signed input, not a distributable release. Transfer it and this repository's `release.sh` securely to the signer; independently verify the input and script against the approved commit. Do not transfer private keys or Apple credentials. If generated icons or widget tooling are unavailable and their inputs are unchanged, the repository permits `npm run build` followed by `npx electron-builder --mac --dir --arm64 --publish never --config.mac.identity=-` using existing generated assets. That fallback does not prove a clean rebuild of those assets.
 
 ## Signer instructions
 
@@ -39,11 +49,11 @@ On the signer's Mac, install Xcode and Node, import the **Developer ID Applicati
 ```sh
 security find-identity -v -p codesigning
 xcrun notarytool store-credentials control-release
-bash release.sh /absolute/path/Control.app CERTIFICATE_SHA1 control-release /absolute/path/widget.provisionprofile
+npm run release:signed:prepare -- /absolute/path/Control.app CERTIFICATE_SHA1 control-release /absolute/path/widget.provisionprofile
 ```
 
-Use the 40-character SHA-1 of the intended Developer ID Application identity. Follow Apple's prompts for the credentials; never include secrets in command history. The fourth argument may be omitted only if no profile is required; test that assumption with Apple and WidgetKit. The script makes a copy, signs nested code and the app, submits the app to Apple, staples it, creates a ZIP, then signs, notarizes, and staples a DMG. It checks signatures and Gatekeeper, and writes `Control-1.0.1-arm64.dmg`, `Control-1.0.1-arm64-mac.zip`, and `latest-mac.yml` alongside the input. It refuses existing output names. Keep the full notary logs, review warnings, and stop on any failure. Signing and notarization have not yet been exercised with a Developer ID identity; this workflow requires end-to-end validation. The manually generated metadata provides a full-download update; no differential blockmap is generated.
+Use the 40-character SHA-1 of the intended Developer ID Application identity. Follow Apple's prompts for the credentials; never include secrets in command history. The fourth argument may be omitted only if no profile is required; test that assumption with Apple and WidgetKit. The script makes a copy, signs nested code and the app, submits the app to Apple, staples it, creates a ZIP, then signs, notarizes, and staples a DMG. It checks signatures and Gatekeeper, and writes `Control-1.0.1-arm64.dmg`, `Control-1.0.1-arm64-mac.zip`, and `latest-mac.yml` in a fresh directory under `../Control-Workspace/packages/`. For stand-alone signing on a machine without the repository, `bash release.sh` still writes alongside the input and refuses existing output names. Keep the full notary logs, review warnings, and stop on any failure. Signing and notarization have not yet been exercised with a Developer ID identity; this workflow requires end-to-end validation. The manually generated metadata provides a full-download update; no differential blockmap is generated.
 
-On a clean Mac, download the DMG, confirm Gatekeeper accepts it without overrides, install and launch the app, and verify widget registration and state, key functions, and persistence. Extract the ZIP and independently verify the signed/stapled app. Verify the metadata's ZIP name, size and SHA-512 against the final ZIP. Exercise upgrade from a genuinely installed older **same-team Developer ID-signed** version using a controlled GitHub release/feed and confirm download, quit, replacement, relaunch and data preservation. A first release signed by a different identity cannot be assumed to update an existing installation. The repository was public during this review. The existing v1.0.0 release contains a DMG and metadata but no update ZIP; its signing identity and migration path must be established. Do not publish a test release without approval.
+On a clean Mac, download the DMG, confirm Gatekeeper accepts it without overrides, install and launch the app, and verify widget registration and state, key functions, and persistence. Extract the ZIP and independently verify the signed/stapled app. Verify the metadata's ZIP name, size and SHA-512 against the final ZIP. Exercise upgrade from a genuinely installed older **same-team Developer ID-signed** version using a controlled GitHub release/feed and confirm download, quit, replacement, relaunch and data preservation. A first release signed by a different identity cannot be assumed to update an existing installation. The legacy v1.0.0 release in the source repository contains a DMG and metadata but no update ZIP. Its signing identity and migration path must be established. Do not publish a test release without approval.
 
-Once the owner approves publication, create the matching version tag and GitHub release, upload the three final files together, and verify the public feed and upgrade again. Never publish the intermediate ad-hoc bundle or regenerate the ZIP after calculating metadata. GitHub publishing configuration points to `ibodullosafarovv/Control`. The app checks the feed at startup and installs a downloaded update on quit.
+Once the owner approves publication, create the matching version tag and GitHub release, upload the three final files together, and verify the public feed and upgrade again. Never publish the intermediate ad-hoc bundle or regenerate the ZIP after calculating metadata. Publish the signed assets to `ibodullosafarovv/Control-Releases`. The app checks the feed at startup and installs a downloaded update on quit.

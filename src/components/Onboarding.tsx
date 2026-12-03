@@ -1,279 +1,84 @@
+import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Globe, Laptop, Pause, Shield, ShieldCheck, X, Zap } from 'lucide-react';
-import type { StudyMode, ThemeId } from '../types';
-import { THEMES } from '../styles/themes';
-import { blockerClient } from '../services/blockerClient';
-import { IS_MAC } from '../services/platform';
-import { FocusBlockingRules } from './FocusBlockingRules';
-import { FocusTimerDisplay } from './FocusTimerDisplay';
-import { BrandIcon } from './BrandIcon';
-import { OnboardingPractice } from './OnboardingPractice';
-import { INITIAL_MODES } from '../services/defaultData';
-import appIconLight from '../assets/icon-light.png';
-import appIconDark from '../assets/icon-dark.png';
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
+import type { ControlAppData, ThemeId } from '../types';
+import type { NavTab } from './navigation';
+import { findNewBlock, findNewTask } from '../features/onboarding/tour';
 import './Onboarding.css';
 
-const STEPS = [
-  { id: 'welcome', title: 'Welcome to Control.' },
-  { id: 'tasks', title: 'Start with a task.' },
-  { id: 'modes', title: 'Make space for what matters.' },
-  { id: 'draw', title: 'Make room in your day.' },
-  { id: 'schedule', title: 'Give a task a time.' },
-  { id: 'swipe', title: 'Find your way around.' },
-  { id: 'explore', title: 'Everything in its place.' },
-  { id: 'blocking', title: 'Protect your attention.' },
-  { id: 'ready', title: 'Your time is yours.' },
-] as const;
-
-const DEMO_RULES = {
-  blockingStrategy: 'dynamic_hosts',
-  blocklist: ['youtube.com', 'reddit.com', 'x.com'],
-  blockedApps: ['Discord', 'Slack', 'Steam'],
-} satisfies Pick<StudyMode, 'blockingStrategy' | 'blocklist' | 'blockedApps'>;
-
-
-const MODE_PRESENTATION = [
-  { Icon: Shield, description: 'Everyday focus' },
-  { Icon: BookOpen, description: 'Room for collaboration' },
-  { Icon: Zap, description: 'Fewer distractions' },
+type TourStep = 'welcome' | 'tasks' | 'modes' | 'planner' | 'swipe' | 'focus' | 'notes' | 'stats' | 'ready';
+const STEPS: { id: TourStep; title: string; tab?: NavTab; text: string }[] = [
+  { id: 'welcome', title: 'Welcome to Control', text: 'Let’s take a look around. You can use the app as we go, and skip or end the tour whenever you like.' },
+  { id: 'tasks', title: 'Add something to do', tab: 'tasks', text: 'Type a real task in the “Add a task…” field and choose Add Task. You can pick a mode for it or start a focus session later.' },
+  { id: 'modes', title: 'Make modes your own', tab: 'modes', text: 'A mode groups focus settings and blocking rules. Default is an everyday starting point; Study leaves more room for collaboration, while Deep Work blocks more. Open a mode to edit its websites and apps, or create your own. Blocking only applies when enabled and set up.' },
+  { id: 'planner', title: 'Give your task a time', tab: 'planner', text: 'Drag a task from Tasks Backlog onto the calendar, then confirm the details to save it. You can also use the + button, or drag on empty time to create an event. A planner block can have no mode.' },
+  { id: 'swipe', title: 'Move between sections', tab: 'planner', text: 'Try swiping horizontally with two fingers on your trackpad to move between sections. You can also use the navigation buttons at the top.' },
+  { id: 'focus', title: 'Start a focus session', tab: 'timer', text: 'Choose a duration and mode here when you’re ready to focus. You’re always in control of when a session starts.' },
+  { id: 'notes', title: 'Keep your thoughts nearby', tab: 'notes', text: 'Use Notes to capture ideas and keep them alongside your work.' },
+  { id: 'stats', title: 'See your progress', tab: 'history', text: 'Stats shows your completed focus sessions over time. It will fill in as you use Control.' },
+  { id: 'ready', title: 'Make Control yours', tab: 'tasks', text: 'Your task and any planner blocks you created are real and will stay here. Change your modes and settings whenever you like.' },
 ];
-
-function ModeExamples() {
-  return (
-    <div className="onboarding-modes">
-      <div className="onboarding-modes-caption">One mode <ArrowRight size={12} /> its own rules</div>
-      {INITIAL_MODES.map((mode, index) => {
-        const { Icon, description } = MODE_PRESENTATION[index];
-        const groups = [
-          { label: 'Sites', Icon: Globe, items: mode.blocklist },
-          { label: 'Apps', Icon: Laptop, items: mode.blockedApps ?? [] },
-        ];
-        return (
-          <div className="onboarding-mode-card" key={mode.id} style={{ '--mode-color': mode.color, '--mode-index': index } as CSSProperties}>
-            <div className="onboarding-mode-heading">
-              <span className="onboarding-mode-icon"><Icon size={17} /></span>
-              <span><strong>{mode.name}</strong><small>{description}</small></span>
-            </div>
-            <div className="onboarding-mode-rules">
-              {mode.blockingStrategy === 'none' ? <span className="onboarding-mode-empty">No blocking rules</span> : groups.map(group => (
-                <div className="onboarding-mode-rule" key={group.label} title={`${group.label}: ${group.items.join(', ')}`}>
-                  <span className="onboarding-rule-label"><group.Icon size={12} /> {group.label}</span>
-                  <span className="onboarding-rule-icons">
-                    {group.items.slice(0, 4).map(item => <span className="onboarding-rule-icon" key={item}><BrandIcon name={item} size={13} fallback="initials" /></span>)}
-                    {group.items.length > 4 && <span className="onboarding-rule-more">+{group.items.length - 4}</span>}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-const PREVIEW_SECONDS = 25 * 60;
-
-function TimerPreview({ accent, reducedMotion }: { accent: string; reducedMotion: boolean }) {
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    if (reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let seconds = 0;
-    const timer = window.setInterval(() => {
-      seconds += 1;
-      setElapsed(seconds);
-      if (seconds === 8) window.clearInterval(timer);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion]);
-
-  return (
-    <div className="onboarding-timer focus-timer-panel task-session-panel">
-      <div className="control-eyebrow onboarding-timer-status">
-        <span className="control-session-dot" /> Focusing
-      </div>
-      <FocusTimerDisplay secondsLeft={PREVIEW_SECONDS - elapsed} progress={elapsed / PREVIEW_SECONDS} accent={accent} />
-      <span className="onboarding-timer-pause"><Pause size={15} fill="currentColor" /></span>
-    </div>
-  );
-}
 
 interface OnboardingProps {
   theme: ThemeId;
   reducedMotion: boolean;
-  firstLaunch: boolean;
-  onComplete: (blockingSelected: boolean) => void;
-  onDismiss?: () => void;
+  data: ControlAppData;
+  swipeCount: number;
+  onSelectTab: (tab: NavTab) => void;
+  onComplete: () => void;
 }
 
-export function Onboarding({ theme, reducedMotion, firstLaunch, onComplete, onDismiss }: OnboardingProps) {
-  const colors = THEMES[theme];
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const confettiRef = useRef<HTMLCanvasElement>(null);
+export function Onboarding({ theme, reducedMotion, data, swipeCount, onSelectTab, onComplete }: OnboardingProps) {
   const [step, setStep] = useState(0);
-  const [blockingSelected, setBlockingSelected] = useState(false);
-  const [settingUp, setSettingUp] = useState(false);
-  const [setupError, setSetupError] = useState('');
-  const { id, title } = STEPS[step];
-  void firstLaunch;
+  const [completed, setCompleted] = useState<Partial<Record<TourStep, boolean>>>({});
+  const initialTaskIds = useRef(new Set(data.tasks.map(task => task.id)));
+  const initialBlockIds = useRef(new Set(Object.values(data.plans).flatMap(plan => plan.blocks.map(block => block.id))));
+  const initialSwipeCount = useRef(swipeCount);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rewarded = useRef(new Set<TourStep>());
+  const current = STEPS[step];
 
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-
-  useLayoutEffect(() => {
-    titleRef.current?.focus({ preventScroll: true });
-  }, [step]);
-
-  const goToReady = (selected: boolean) => {
-    setBlockingSelected(selected);
-    setSetupError('');
-    setStep(STEPS.findIndex(item => item.id === 'ready'));
-  };
-
-  const setUpBlocking = async () => {
-    if (!IS_MAC) {
-      goToReady(true);
-      return;
-    }
-
-    setSettingUp(true);
-    setSetupError('');
-    setStep(STEPS.findIndex(item => item.id === 'blocking'));
-    try {
-      const result = await blockerClient.installHelper();
-      if (!result.success) {
-        setSetupError('Website blocking setup wasn’t completed. You can try again or continue without it.');
-        return;
-      }
-      goToReady(true);
-    } catch {
-      setSetupError('Website blocking setup wasn’t completed. You can try again or continue without it.');
-    } finally {
-      setSettingUp(false);
+  const reward = (id: TourStep) => {
+    if (rewarded.current.has(id)) return;
+    rewarded.current.add(id);
+    setCompleted(previous => previous[id] ? previous : { ...previous, [id]: true });
+    if (!reducedMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && canvasRef.current) {
+      confetti.create(canvasRef.current, { resize: true, useWorker: false })({ particleCount: 65, spread: 70, origin: { x: .8, y: .7 }, disableForReducedMotion: true });
     }
   };
 
-  const celebrate = () => {
-    if (reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !confettiRef.current) return;
-    confetti.create(confettiRef.current, { resize: true, useWorker: false })({ particleCount: 60, spread: 65, origin: { y: .5 }, disableForReducedMotion: true });
+  useEffect(() => {
+    if (current.id === 'tasks' && !completed.tasks && findNewTask(data.tasks, initialTaskIds.current)) reward('tasks');
+    if (current.id === 'planner' && !completed.planner && findNewBlock(data.plans, initialBlockIds.current)) reward('planner');
+    if (current.id === 'swipe' && !completed.swipe && swipeCount > initialSwipeCount.current) reward('swipe');
+  }, [data.tasks, data.plans, swipeCount, current.id, completed, reducedMotion]);
+
+  const go = (next: number) => {
+    const target = STEPS[next];
+    if (!target) return;
+    if (target.id === 'swipe') initialSwipeCount.current = swipeCount;
+    setStep(next);
+    if (target.tab) onSelectTab(target.tab);
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="onboarding"
-      data-theme-mode={colors.isDark ? 'dark' : 'light'}
-      data-reduced-motion={reducedMotion}
-      data-section="timer"
-      aria-labelledby="onboarding-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!settingUp) onDismiss?.();
-      }}
-      style={{
-        '--onboarding-bg': colors.bgPrimary,
-        '--control-surface': colors.bgCard,
-        '--control-border': colors.border,
-        '--control-secondary': colors.textSecondary,
-        '--control-accent': colors.accent,
-        '--control-on-accent': colors.accentText,
-        color: colors.textPrimary,
-        colorScheme: colors.isDark ? 'dark' : 'light',
-      } as CSSProperties}
-    >
-      <canvas className="onboarding-confetti" ref={confettiRef} aria-hidden="true" />
-      <div className="onboarding-chrome">
-        {step > 0 && (
-          <button type="button" className="onboarding-icon-button" aria-label="Back" disabled={settingUp}
-            onClick={() => { setSetupError(''); setStep(step - 1); }}>
-            <ArrowLeft size={18} />
+    <>
+      <canvas className="tour-confetti" ref={canvasRef} aria-hidden="true" />
+      <aside className="control-tour" data-theme-mode={theme === 'dark' ? 'dark' : 'light'} aria-label="Control introduction">
+        <div className="control-tour-top"><span>Getting started · {step + 1} of {STEPS.length}</span><button type="button" onClick={onComplete} aria-label="End introduction"><X size={17} /></button></div>
+        <div className="control-tour-copy" aria-live="polite">
+          <h2>{current.title}</h2>
+          <p>{current.text}</p>
+          {completed[current.id] && <p className="control-tour-success"><Check size={15} /> Nice work!</p>}
+          {(current.id === 'tasks' || current.id === 'planner' || current.id === 'swipe') && !completed[current.id] && <p className="control-tour-hint">Try it in the app, or continue when you’re ready.</p>}
+        </div>
+        <div className="control-tour-actions">
+          {step > 0 && <button type="button" className="control-tour-back" onClick={() => go(step - 1)}><ArrowLeft size={14} /> Back</button>}
+          <button type="button" className="control-tour-next" onClick={() => step === STEPS.length - 1 ? onComplete() : go(step + 1)}>
+            {step === 0 ? 'Start tour' : step === STEPS.length - 1 ? 'Finish' : 'Continue'} <ArrowRight size={14} />
           </button>
-        )}
-        {onDismiss && (
-          <button type="button" className="onboarding-icon-button onboarding-close" aria-label="Close introduction"
-            disabled={settingUp} onClick={onDismiss}>
-            <X size={18} />
-          </button>
-        )}
-      </div>
-
-      <div className="onboarding-content">
-        <div className="onboarding-stage" data-scene={id} key={`stage-${id}`}>
-          {id === 'welcome' && (
-            <div className="onboarding-mark">
-              <img src={colors.isDark ? appIconDark : appIconLight} alt="" draggable={false} />
-            </div>
-          )}
-          {(id === 'tasks' || id === 'draw' || id === 'schedule' || id === 'swipe') && <OnboardingPractice kind={id} onSuccess={celebrate} />}
-          {id === 'modes' && (
-            <ModeExamples />
-          )}
-          {id === 'explore' && <div className="onboarding-practice onboarding-explore">
-            <div><strong>Focus</strong><span>Start a timer and protect your attention</span></div>
-            <div><strong>Notes</strong><span>Keep thoughts close to your work</span></div>
-            <div><strong>Stats</strong><span>Look back at your focus over time</span></div>
-          </div>}
-          {id === 'blocking' && (
-            <div className="onboarding-blocking" inert aria-hidden="true">
-              <FocusBlockingRules mode="Focus session" rules={DEMO_RULES} active />
-              <span className="onboarding-shield"><ShieldCheck size={20} /></span>
-            </div>
-          )}
-          {id === 'ready' && <TimerPreview accent={colors.accent} reducedMotion={reducedMotion} />}
         </div>
-
-        <div className="onboarding-copy" key={`copy-${id}`}>
-          <h1 id="onboarding-title" ref={titleRef} tabIndex={-1}>{title}</h1>
-          {id === 'welcome' && <p>Plan your day, focus on a task, and make time for breaks.</p>}
-          {id === 'tasks' && <p>Add what you want to do in Tasks. Set a duration and start focusing now, or schedule it for later. Try completing the example.</p>}
-          {id === 'modes' && <p>Modes group the sites and apps you want to block during focus. Default is your everyday starting point; Study allows more collaboration, while Deep Work blocks more. Edit the rules or create your own.</p>}
-          {id === 'draw' && <p>In Planner, drag down an empty part of the calendar to choose a time range, then fill in the event details.</p>}
-          {id === 'schedule' && <p>Drag a task from the Planner backlog onto the calendar to give it a time. You can also move or resize an existing block.</p>}
-          {id === 'swipe' && <p>Use a two-finger horizontal trackpad swipe to move between sections, or select a section directly. Try it in this example.</p>}
-          {id === 'modes' && <p className="sr-only">Starter examples: {INITIAL_MODES.map(mode => `${mode.name}: ${mode.blockingStrategy === 'none' ? 'no blocking rules' : `blocked sites ${mode.blocklist.join(', ')}; blocked apps ${(mode.blockedApps ?? []).join(', ')}`}`).join('. ')}.</p>}
-          {id === 'explore' && <p>Focus, Notes, and Stats each have a place in the sidebar. Explore at your own pace and adjust Control in Settings.</p>}
-          {id === 'blocking' && !setupError && <p>{IS_MAC ? 'Optional: website blocking requires one-time administrator approval from macOS. You can set it up later.' : 'Optional: set up blocking now, or choose later.'}</p>}
-          {id === 'ready' && <p>Choose a mode, start a session, and adjust your settings as you go.</p>}
-          {id === 'blocking' && setupError && <p role="status">{setupError}</p>}
-        </div>
-
-        <div className="onboarding-actions" aria-busy={settingUp}>
-          {id !== 'blocking' && id !== 'ready' && (
-            <button type="button" className="onboarding-primary" onClick={() => setStep(step + 1)}>
-              {id === 'welcome' ? 'Get started' : 'Continue'} <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          )}
-          {id === 'blocking' && (
-            <>
-              <button type="button" className="onboarding-primary" disabled={settingUp} onClick={() => void setUpBlocking()}>
-                {settingUp ? 'Setting up…' : 'Set up blocking'} <ArrowRight size={16} aria-hidden="true" />
-              </button>
-              <button type="button" className="onboarding-later" disabled={settingUp} onClick={() => goToReady(false)}>
-                {IS_MAC ? 'Continue without website blocking' : 'Later'}
-              </button>
-            </>
-          )}
-          {id === 'ready' && (
-            <button type="button" className="onboarding-primary" onClick={() => onComplete(blockingSelected)}>
-              Open Control <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
-        <ol className="onboarding-progress" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
-          {STEPS.map((item, index) => (
-            <li key={item.id} aria-current={index === step ? 'step' : undefined}>
-              <span className="sr-only">{item.title}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </dialog>
+      </aside>
+    </>
   );
 }
