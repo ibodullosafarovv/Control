@@ -1,10 +1,10 @@
 # Control launch film
 
-The 60-second cut follows three Research tasks through Control’s Tasks, Planner, Focus, Notes, and Stats views. The project lives inside the Control repo and renders the same React components and styles in an isolated browser workspace. It uses fixture data, simulated time, and a synthesized stereo score. It does not mount the desktop app or activate macOS blocking.
+The 64-second cut opens at 9:15 PM on a populated Planner. The Focus view resumes the last seconds of a rest break, starts the next work cycle automatically and captures two Quick Notes. The second half revisits those notes, shows the day’s focus total and schedules tomorrow’s tasks from Planner’s Week view. The project uses Control’s actual React views with in-memory fixtures, simulated time and no system blocking.
 
 ## Preview and export
 
-Run these commands from the repository root with the repo’s npm dependencies installed. Offline export also requires Chromium and FFmpeg. Set `CHROME_PATH` to override the macOS Chrome default. The renderer launches a temporary browser profile and reads the built preview from disk.
+Run these commands from the repository root with npm dependencies installed. Offline export also requires Chromium and FFmpeg. Set `CHROME_PATH` to override the macOS Chrome default.
 
 ```sh
 node demo/launch-film/build.mjs
@@ -13,13 +13,15 @@ node demo/launch-film/render.mjs draft
 node demo/launch-film/render.mjs final
 ```
 
-Open `../Control-Workspace/marketing/launch-film/Control-Launch-Preview.html` in a browser for playback, scrubbing, and scene selection. You can also link directly to a scene by appending its ID, for example `#planner`. The draft command exports the 720p60 cut and eight individual scene MP4s. The final command exports a native 3840 × 2160 H.264 master at 60 fps. After the master exists, `node demo/launch-film/previews.mjs` derives the draft and scene MP4s from it. Run `node demo/launch-film/verify.mjs` to verify all ten MP4s with ffprobe and scan the two full cuts for transient tile flashes. The commands share the output directory `../Control-Workspace/marketing/launch-film/`, relative to the repository root. Set `CONTROL_WORKSPACE_DIR` to select another workspace directory. The preview and both exports use Clash Display when it is installed locally.
+Open `../Control-Workspace/marketing/launch-film/Control-Launch-Preview.html` for playback, scrubbing and scene selection. Add `#planner` to preview the opening shot. Set `CONTROL_WORKSPACE_DIR` to use a different output workspace. Draft exports use 720p60. The final export uses 3840 × 2160 at 60 fps.
+
+The preview and offline renderer have a built-in reference score. For an export with a mastered soundtrack, set `FILM_AUDIO` to the absolute path to a matching 64-second audio file. The released night cut uses “Beach Club” by Purrple Cat and a longer transition based on [Whoosh stereo light (transition)](https://freesound.org/people/xkeril/sounds/701104/) by xkeril (CC0).
+
+`render.mjs inspect` verifies the stationary opening time line, automatic handoff, insertion carets, saved notes, focus total, Planner Tools stacking and saved next-day blocks. It also checks preview scrubbing. Pass timestamps after `inspect` to select which stills to capture. Both full render modes automatically scan every frame for transient tile flashes.
 
 ## Edit the cut
 
-- `timeline.mjs` contains scene ranges, camera keyframes, click cues, task beats, drag timings, and countdown landmarks. Times are in seconds and round to a 60 fps frame for discrete actions.
-- `direction.ts` dispatches the product interactions, measures rendered targets, and drives the pointer, camera, captions, and typing. The Planner panel follows the pointer and closes after the same 150 ms hover grace period as the app. Planner drops use Control’s cycle confirmation, accepted with Return. The OS menu visuals are drawn from the underlying native select options and dispatch their normal change events.
-- `workspace.tsx` connects the real views to one in-memory workspace. Tasks persist into the Planner, then into the Strict session and Stats. The Planner shows one planning moment at 8:45. The Focus timer runs for 15 simulated minutes while Quick Note saves a note under the active task. The film reopens that saved note in Notes after completion.
-- `film.css`, `pointer.svg`, and `grain.svg` contain the stage treatment and replaceable pointer. The brief described a separate cursor reference that was unavailable, so this version uses an original macOS-style pointer.
-- `score.mjs` mixes the original synth score with CC0 clicks, drops, and a completion cue. The music takes its tonal texture and pacing from the opening 14 seconds of the supplied reference. The same mix runs in the preview and is muxed into the MP4. [Sound effect credits](audio/README.md).
-- `render.mjs inspect` emits scene checkpoints and the final fixture state. Pass custom timestamps after `inspect` to check revised choreography before rendering a full export.
+- `timeline.mjs` contains the scene boundaries, camera keyframes, typing frames, Planner gestures and countdown landmarks.
+- `direction.ts` drives Control’s normal interactions and places the camera, cursor and timed overlays.
+- `workspace.tsx` seeds the evening work, notes folders and task queue. The Focus view’s actual break-to-work transition drives the handoff, and Planner stores tomorrow’s drops in the same fixture.
+- `film.css` defines the evening look, the opaque Planner Tools panel and the visible carets in the film.

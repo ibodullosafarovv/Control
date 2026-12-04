@@ -1,8 +1,8 @@
 // Only the isolated film entry installs this clock. No app runtime imports it.
 const NativeDate = Date;
 const date = (hour: number, minute: number) => new NativeDate(2026, 11, 2, hour, minute).getTime();
-export const openingTime = date(8, 45);
-export const sessionTime = date(9, 0);
+export const openingTime = date(21, 15);
+export const sessionTime = openingTime + 5000;
 export const day = '2026-12-02';
 let now = openingTime;
 let motionTime = 0;

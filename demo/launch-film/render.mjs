@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { duration, fps, scenes, focusClock, focusNote, beats, drags, note, composer, digits, quickNote } from './timeline.mjs';
+import { duration, fps, scenes, focusStart, focusEnd, focusClock, captures, beats, drags, note, quickNote } from './timeline.mjs';
 import { soundtrack } from './soundtrack.mjs';
 import { checkStory, checkTimeline, checkVideo } from './verify.mjs';
 import { checkFlicker } from './check-flicker.mjs';
@@ -109,7 +109,7 @@ async function page(browser, standalone = false) {
   const url = pathToFileURL(standalone
     ? join(exportsDir, 'Control-Launch-Preview.html')
     : join(process.env.FILM_BUNDLE_DIR ?? join(exportsDir, 'preview'), 'index.html'));
-  await send('Page.navigate', { url: standalone ? `${url.href}#planner` : `${url.href}?render` });
+  await send('Page.navigate', { url: standalone ? url.href : `${url.href}?render` });
   for (let tryCount = 0; tryCount < 100; tryCount++) {
     if (await evaluate('typeof window.controlFilm !== "undefined"')) break;
     if (errors.has(sessionId)) throw new Error(errors.get(sessionId));
@@ -120,14 +120,6 @@ async function page(browser, standalone = false) {
   return {
     async seek(index) { return evaluate(`window.controlFilm.seek(${index})`); },
     evaluate,
-    async click(selector) {
-      const { x, y } = await evaluate(`(() => {
-        const { x, y, width, height } = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-        return { x: x + width / 2, y: y + height / 2 };
-      })()`);
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-    },
     async screenshot(format = 'jpeg') {
       const { data } = await send('Page.captureScreenshot', {
         format, ...(format === 'jpeg' ? { quality: 96 } : {}), fromSurface: true, optimizeForSpeed: true,
@@ -175,11 +167,11 @@ async function rasterize(scene, temp, renderer) {
   let still;
   for (let index = start; index < end; index++) {
     let image;
-    if (index >= 58 * fps && still) image = still;
+    if (index >= 63 * fps && still) image = still;
     else {
       await view.seek(index);
       image = await view.screenshot();
-      if (index >= 58 * fps) still = image;
+      if (index >= 63 * fps) still = image;
     }
     if (!process.stdin.write(image)) await Promise.race([once(process.stdin, 'drain'), done]);
     if ((index - start + 1) % 120 === 0) console.log(`${mode} · ${scene.id} · ${index - start + 1}/${end - start}`);
@@ -198,151 +190,96 @@ async function inspect(renderer) {
   const view = await page(renderer);
   const checkpoints = process.argv.slice(3).length
     ? process.argv.slice(3).map(Number)
-    : [2.10, 3.9, 6.2, 12.9, 14.0, 15.02, 16.45, 17.4, 22.5, 25.90, 27.25, 29.90, 30.98, 33.9,
-      37.15, 40.51, 41.04, 42.04, 43.08, 43.54, 46.80, 48.38, 50.85, 52.45, 54.3, 58.82];
+    : [2.5, 8.2, 11.1, 12.1, 16.9, 20.8, 23.4, 27.1, 28.7, 31, 34, 39, 44.3, 47.1, 51.1, 53.8, 55.6, 58.75, 60.3, 63.2];
   for (const time of checkpoints) {
     await view.seek(Math.round(time * fps));
-    const screenshot = await view.screenshot('png');
-    await writeFile(join(stills, `${String(time.toFixed(2)).padStart(5, '0')}.png`), screenshot);
+    await writeFile(join(stills, `${time.toFixed(2).padStart(5, '0')}.png`), await view.screenshot('png'));
     console.log(`Inspected ${time.toFixed(2)}s`);
   }
-  for (const [time, expected] of [[15.18, false], [16.54, true], [18.18, false], [19.38, true], [23.38, false]]) {
+
+  async function read(time, expression) {
     await view.seek(Math.round(time * fps));
-    const open = await view.evaluate('Boolean(document.querySelector("#planner-sidebar"))');
-    if (open !== expected) throw new Error(`Planner tools visibility at ${time}s: expected ${expected}, received ${open}`);
+    return view.evaluate(expression);
   }
-  const markerTops = [];
-  for (const time of [15.2, 19, 22.5, 23.9]) {
-    await view.seek(Math.round(time * fps));
-    markerTops.push(await view.evaluate(`document.querySelector('[data-section="planner"] .pointer-events-none.z-30 > [class*="bg-[#ff3b30]"]')
-      ?.parentElement.style.top`));
+
+  const marker = `document.querySelector('[data-section="planner"] .pointer-events-none.z-30 > [class*="bg-[#ff3b30]"]')?.parentElement.style.top`;
+  const firstMarker = await read(.5, marker);
+  if (!firstMarker || firstMarker !== await read(6.8, marker)) throw new Error('The opening Planner marker moved.');
+
+  const session = await read(focusStart - 1, 'window.controlFilm.inspect().active');
+  const working = await read(focusStart + .1, 'window.controlFilm.inspect().active');
+  if (session?.phase !== 'short_break' || working?.phase !== 'work' || working.isPaused) {
+    throw new Error('Focus did not start automatically when rest ended.');
   }
-  if (!markerTops[0] || new Set(markerTops).size !== 1) {
-    throw new Error(`Planner current-time marker moved: ${markerTops.join(', ')}`);
-  }
-  for (const [time, selector] of [[5.9, composer], [25.4, digits], [37.6, quickNote], [39.3, null]]) {
-    await view.seek(Math.round(time * fps));
-    const correct = await view.evaluate(`(() => {
-      const field = document.querySelector('[data-film-caret]');
-      const selector = ${JSON.stringify(selector)};
-      if (selector === null) return field === null;
-      return field?.matches(selector) && field === document.activeElement
-        && field.selectionStart === field.value.length && field.selectionEnd === field.value.length
-        && getComputedStyle(field).caretAnimation === 'manual';
-    })()`);
-    if (!correct) throw new Error(`Unexpected insertion caret at ${time}s.`);
-  }
-  const gestures = drags.flatMap(drag => [
-    [drag.approach, drag.hover], [drag.hover + .035, drag.grab - .05], [drag.grab + .035, drag.release - .035],
-  ]);
-  const plannerPeaks = await view.evaluate(`(() => {
-    const cursor = document.querySelector('#cursor');
-    const frame = time => Math.round(time * ${fps});
-    return ${JSON.stringify(gestures)}.map(([start, stop]) => {
-      let previous;
-      let peak = 0;
-      for (let index = frame(start); index <= frame(stop); index++) {
-        window.controlFilm.seek(index);
-        const point = new DOMMatrix(cursor.style.transform);
-        if (previous) peak = Math.max(peak, Math.hypot(point.m41 - previous.m41, point.m42 - previous.m42));
-        previous = point;
-      }
-      return Math.round(peak * ${fps});
-    });
-  })()`);
-  if (Math.max(...plannerPeaks) > 1000) throw new Error(`Planner cursor peak speeds: ${plannerPeaks.join(', ')} px/s.`);
-  console.log(`Planner pointer peaks (1600-pixel stage): ${plannerPeaks.join(', ')} pixels per second.`);
-  await view.seek(Math.round(beats.strict * fps));
-  const strictInFrame = await view.evaluate(`(() => {
-    const frame = document.querySelector('#stage').getBoundingClientRect();
-    const row = document.querySelector('.focus-strictness').getBoundingClientRect();
-    const button = document.querySelector('[role="radio"][aria-label="Strict"]');
-    const target = button.getBoundingClientRect();
-    const cursor = document.querySelector('#cursor').getBoundingClientRect();
-    return row.top > frame.height * .24 && row.bottom < frame.bottom
-      && cursor.left >= target.left && cursor.left <= target.right
-      && cursor.top >= target.top && cursor.top <= target.bottom
-      && button.getAttribute('aria-checked') === 'true';
-  })()`);
-  if (!strictInFrame) throw new Error('Strict selection or pointer hotspot is outside its shot.');
-  for (const [time, remaining] of focusClock) {
-    await view.seek(Math.round(time * fps));
-    const timer = await view.evaluate(`document.querySelector('${remaining ? '#app' : '#props'} .control-display')?.textContent`);
+  for (const [time, remaining] of focusClock.filter(([, remaining]) => remaining)) {
+    const timer = await read(time, "document.querySelector('#app .control-display')?.textContent");
     const expected = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
     if (timer !== expected) throw new Error(`Countdown at ${time.toFixed(3)}s: expected ${expected}, received ${timer}`);
   }
-  const finalSeconds = await view.evaluate(`(() => {
-    const values = [];
-    for (let frame = Math.round(39.65 * ${fps}); frame <= Math.round(40.40 * ${fps}); frame++) {
-      window.controlFilm.seek(frame);
-      values.push(Number(document.querySelector('#app .control-display').textContent.slice(-2)));
-    }
-    return values;
-  })()`);
-  if (finalSeconds[0] !== 15 || finalSeconds.at(-1) !== 5 ||
-      finalSeconds.some((value, i) => i > 0 && value > finalSeconds[i - 1]) ||
-      finalSeconds.some((value, i) => i >= 6 && finalSeconds[i - 6] === value)) {
-    throw new Error('The timer stopped or reversed during the Mark Done move.');
+  for (const capture of captures) {
+    const caret = await read((capture.start + capture.end) / 2, `(() => {
+      const field = document.querySelector(${JSON.stringify(quickNote)});
+      return field && field === document.activeElement && field.dataset.filmCaret === ''
+        && field.selectionStart === field.value.length && field.selectionEnd === field.value.length
+        && getComputedStyle(field).caretAnimation === 'manual';
+    })()`);
+    if (!caret) throw new Error(`Unexpected insertion caret in "${capture.title}".`);
+    const saved = await read(capture.save + .12, `(() => {
+      const { active, notes } = window.controlFilm.inspect();
+      return active?.phase === 'work' && notes.at(-1)?.content === ${JSON.stringify(capture.text)}
+        && !document.querySelector('.film-quick-note');
+    })()`);
+    if (!saved) throw new Error(`"${capture.title}" was not saved during Focus.`);
   }
-  await view.seek(Math.round((beats.saveNote + .1) * fps));
-  const saved = await view.evaluate(`(() => {
-    const { active, notes } = window.controlFilm.inspect();
-    return active && !active.isPaused && notes[0]?.content === ${JSON.stringify(focusNote)}
-      && !document.querySelector('.film-quick-note');
-  })()`);
-  if (!saved) throw new Error('Quick Note was not saved while Focus was active.');
-  await view.seek(Math.round((beats.reviewNote + .1) * fps));
-  const reviewed = await view.evaluate(`document.querySelector(${JSON.stringify(note)})?.value`);
-  if (reviewed !== focusNote) throw new Error('Saved note was not displayed after Focus.');
-  await view.seek(fps * duration - 1);
-  const state = await view.evaluate('window.controlFilm.inspect()');
+  const folders = await read(30.5, `['Research', 'Lecture notes', 'Ideas'].every(name =>
+    [...document.querySelectorAll('[title="Collapse"] span')].some(label => {
+      const bounds = label.getBoundingClientRect();
+      const app = document.querySelector('#app').getBoundingClientRect();
+      return label.textContent.trim() === name && bounds.bottom <= Math.min(app.bottom, innerHeight);
+    }))`);
+  if (!folders) throw new Error('The three Notes folders were not displayed.');
+  const reviewed = await read(beats.reviewNote + .1, `document.querySelector(${JSON.stringify(note)})?.value`);
+  if (reviewed !== captures[0].text) throw new Error('The captured note was not reopened.');
+  const stats = await read(beats.stats + 1, "document.querySelectorAll('.control-metric-value')[1]?.textContent");
+  if (!(await read(beats.tasks + 1, "document.querySelectorAll('.task-row-title').length >= 10"))) {
+    throw new Error('The populated task queue was not shown.');
+  }
+  if (!(await read(beats.week + .5, "document.querySelector('[role=radio][aria-label=Week]')?.getAttribute('aria-checked') === 'true'"))) {
+    throw new Error('Planner did not switch to Week.');
+  }
+  for (const drag of drags) {
+    const onTop = await read(drag.grab - .1, `(() => {
+      const panel = document.querySelector('#planner-sidebar');
+      if (!panel || getComputedStyle(panel).backgroundColor !== 'rgb(23, 26, 38)') return false;
+      const rect = panel.getBoundingClientRect();
+      return [.10, .5, .88].every(y => panel.contains(document.elementFromPoint(rect.right - 12, rect.top + rect.height * y)));
+    })()`);
+    if (!onTop) throw new Error(`Planner Tools did not cover the calendar during drag ${drag.task + 1}.`);
+  }
+  if (await read(60.45, "Boolean(document.querySelector('#planner-sidebar'))")) throw new Error('Planner Tools hid the finished plan.');
+  const state = await read(duration - 1 / fps, 'window.controlFilm.inspect()');
+  checkStory(state, stats);
   await writeFile(join(stills, 'state.json'), JSON.stringify(state, null, 2));
-  const checks = await view.evaluate(`({
-    stats: [...document.querySelectorAll('.control-metric-value')].slice(0, 2).map(x => x.textContent),
-    goal: document.body.innerText.includes('Daily goal met'),
-    today: document.querySelector('[data-day="2026-12-02"]')?.getAttribute('aria-label'),
-    font: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family),
-    geometry: ['#camera','#stage'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()),
-  })`);
-  checkStory(state, checks);
-  console.log(JSON.stringify(checks, null, 2));
+  console.log('Planner stacking, rest-to-focus handoff, carets, note review, stats and next-day saves passed.');
   await view.close();
 
   const preview = await page(renderer, true);
   const seeked = await preview.evaluate(`(() => {
     const track = document.querySelector('input[type="range"]');
-    if (document.querySelector('#controls select').value !== 'planner' || Number(track.min) !== 900) return false;
-    track.value = '1410';
+    track.value = '3500';
     track.dispatchEvent(new Event('input'));
-    const state = window.controlFilm.inspect();
-    const plan = Object.values(state.plans)[0];
-    if (state.frame !== 1410 || plan?.blocks.map(block => block.startTime).join(',') !== '09:00,10:00,11:00'
-      || document.querySelector('#planner-sidebar')) return false;
-    track.value = '998';
+    if (window.controlFilm.inspect().frame !== 3500) return false;
+    track.value = '120';
     track.dispatchEvent(new Event('input'));
-    return window.controlFilm.inspect().frame === 998 && document.body.textContent.includes('Tasks Backlog');
+    return window.controlFilm.inspect().frame === 120 && window.controlFilm.inspect().active?.phase === 'short_break';
   })()`);
-  if (!seeked) throw new Error('The standalone Planner scene failed its forward/backward scrub check.');
-  await preview.click('#controls button');
-  let played = false;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    if (await preview.evaluate('window.controlFilm.inspect().frame > 1008')) {
-      played = true;
-      break;
-    }
-    await new Promise(resolve => setTimeout(resolve, 150));
-  }
-  if (!played) throw new Error('The standalone preview did not advance after Play.');
-  await preview.click('#controls button');
-  const paused = await preview.evaluate('document.querySelector("#controls button").textContent');
-  if (paused !== 'Play') throw new Error('The standalone preview failed to pause.');
-  console.log('Standalone preview scene selection, scrubbing, playback and pause passed.');
+  if (!seeked) throw new Error('The standalone preview failed its forward/backward scrub check.');
   await preview.close();
 }
 
 async function exportFilm(temp) {
-  const audioPath = join(temp, 'score.wav');
-  await writeFile(audioPath, await soundtrack());
+  const audioPath = process.env.FILM_AUDIO ?? join(temp, 'score.wav');
+  if (!process.env.FILM_AUDIO) await writeFile(audioPath, await soundtrack());
   let next = 0;
   const paths = [];
   const workerCount = Number(process.env.FILM_WORKERS ?? (isFinal ? 5 : 4));

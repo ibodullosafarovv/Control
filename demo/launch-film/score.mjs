@@ -68,10 +68,10 @@ export function score(effects) {
     [28.8, 5.8, 42, [54, 57, 61, 64]], [33.6, 5.8, 47, [54, 57, 62, 66]],
     [38.4, 5.8, 43, [55, 59, 62, 66]], [43.2, 5.8, 50, [54, 57, 61, 64]],
     [48, 5.8, 45, [55, 57, 61, 69]], [52.8, 5.7, 43, [55, 59, 62, 66]],
-    [57.15, 2.85, 50, [54, 57, 62, 69]],
+    [57.15, 5.25, 47, [54, 57, 62, 66]], [61.5, 2.5, 50, [54, 57, 62, 69]],
   ];
   for (const [start, length, bass, notes] of harmony) {
-    const focus = start >= 33 && start < 43;
+    const focus = start >= focusStart && start < focusEnd;
     const level = focus ? .63 : 1;
     notes.forEach((note, index) => {
       synth(start + index * .11, length - index * .11, note, level * .041 / Math.sqrt(index + 1),
@@ -86,11 +86,11 @@ export function score(effects) {
     [9.92, 62], [11.16, 66], [12.88, 69], [15.03, 71], [17.05, 66],
     [19.58, 61], [21.30, 64], [24.13, 69], [26.62, 71], [29.55, 73], [31.40, 69],
     [34.2, 66], [37.16, 62], [41.22, 66], [44.04, 69], [46.61, 76],
-    [49.41, 73], [51.64, 71], [53.85, 66], [56.70, 69], [57.84, 74],
+    [49.41, 73], [51.64, 71], [53.85, 66], [56.70, 69], [58.44, 74], [61.85, 74],
   ];
   for (const [start, note] of melody) {
     const pan = note % 2 ? -.29 : .29;
-    const level = start >= 33 && start < 43 ? .60 : 1;
+    const level = start >= focusStart && start < focusEnd ? .60 : 1;
     synth(start, 1.92, note, .121 * level, pan, 'glass', 3.8);
     synth(start + .248, 1.7, note, .030 * level, -pan * 1.55, 'glass', 3.8);
     synth(start + .496, 1.1, note, .012 * level, pan * 1.35, 'glass', 3.8);

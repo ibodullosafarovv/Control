@@ -1,8 +1,8 @@
 import { flushSync } from 'react-dom';
 import {
-  fps, appWidth, scenes, titles, taskBeats,
-  drags, beats, focusStart, focusEnd, focusClock, camera, composer, note, quickNote, focusNote, noteTyping,
-  typingFrames, priority, digits, taskPicker, cell,
+  fps, appWidth, scenes, priorities, captures,
+  drags, beats, focusStart, focusEnd, focusClock, camera, note, quickNote,
+  typingFrames, workMinutes,
 } from './timeline.mjs';
 import { openingTime, sessionTime, tickClock, setTime } from './clock';
 import { inspection } from './workspace';
@@ -58,17 +58,16 @@ const center = (target: Target, x = .5, y = .5) => {
   return { x: rect.x + rect.width * x, y: rect.y + rect.height * y };
 };
 
-const initial: Point = { x: -250, y: 450 };
+const initial: Point = { x: 840, y: 170 };
+const clockLabel = document.querySelector<HTMLTimeElement>('#film-clock')!;
 let pointer = initial;
 let path: { from: Point; to: Point; start: number; end: number; bend: number; ease: Ease } | null = null;
 let angle = 0;
 let lastClick = -100;
 let frame = -1;
-let popup: HTMLDivElement | null = null;
 let drag: { card: HTMLElement; ghost: HTMLElement; offset: Point; transfer: DataTransfer; grid: HTMLElement } | null = null;
 let endingView: HTMLElement | null = null;
 let priorScene = '';
-let tooltip: HTMLElement | null = null;
 let plannerToolsOpen = false;
 let lastPlannerHover = -100;
 let caretField: HTMLInputElement | HTMLTextAreaElement | null = null;
@@ -109,61 +108,23 @@ function pointAndClick(moveStart: number, clickTime: number, target: Target, ben
 }
 
 function fieldValue(target: string, value: string) {
-  const field = element<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(target);
-  const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
-    : field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  const field = element<HTMLInputElement | HTMLTextAreaElement>(target);
+  const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, value);
-  field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function pressReturn(target: string, command = false) {
-  const field = element(target);
-  const accepted = field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: command, bubbles: true, cancelable: true }));
-  if (accepted && target === composer) field.closest('form')!.requestSubmit();
+function key(target: string, key: string, metaKey = false) {
+  element(target).dispatchEvent(new KeyboardEvent('keydown', { key, metaKey, bubbles: true, cancelable: true }));
 }
 
 function typeText(start: number, end: number, target: string, text: string) {
   typing.push({ start: at(start), finish: at(end), text, target, timings: typingFrames(start, end, text) });
 }
 
-function openSelect(target: string) {
-  click(target);
-  const select = element<HTMLSelectElement>(target);
-  const rect = localRect(select);
-  popup = document.createElement('div');
-  popup.className = 'film-select';
-  popup.setAttribute('role', 'presentation');
-  Object.assign(popup.style, { left: `${rect.x - 3}px`, top: `${rect.y + rect.height + 5}px`, minWidth: `${rect.width + 6}px` });
-  for (const option of select.options) {
-    const row = document.createElement('div');
-    row.textContent = option.label;
-    row.dataset.value = option.value;
-    row.dataset.selected = String(option.selected);
-    popup.append(row);
-  }
-  props.append(popup);
-}
-
-function chooseSelect(target: string, value: () => string, openAt: number, chooseAt: number, moveAt: number) {
-  pointAndClick(moveAt, openAt, target);
-  // Native select menus live outside Chromium's page surface. This in-frame
-  // menu uses the actual options and dispatches the select's normal change.
-  events.get(at(openAt))!.pop();
-  on(openAt, () => openSelect(target));
-  const option = () => element(`[data-value="${value()}"]`, popup!);
-  move(openAt + .22, chooseAt - .19, () => center(option, .58), .14);
-  on(chooseAt, () => {
-    fieldValue(target, value());
-    popup?.remove();
-    popup = null;
-    (get(target) as HTMLElement).blur();
-    lastClick = frame;
-  });
-}
-
 function backlogCard(task: number) {
-  return [...root.querySelectorAll<HTMLElement>('[draggable="true"]')].find(item => item.textContent?.includes(titles[task]))
-    ?? (() => { throw new Error(`Missing backlog task: ${titles[task]}`); })();
+  return [...root.querySelectorAll<HTMLElement>('[draggable="true"]')].find(item => item.textContent?.includes(priorities[task]))
+    ?? (() => { throw new Error(`Missing backlog task: ${priorities[task]}`); })();
 }
 
 function hourSlot(hour: number) {
@@ -203,17 +164,12 @@ function updatePlannerHover() {
   flushSync(() => inspection.showPlannerTools(open));
 }
 
-function frameStrictness(seconds: number) {
-  const launcher = root.querySelector<HTMLElement>('.focus-launcher');
-  if (!launcher || seconds < 27.68) return;
-  const strictness = element('.focus-strictness', launcher);
-  const blocking = element('.focus-blocking-rules', launcher);
-  const strictScroll = Math.max(0, localRect(strictness).y + launcher.scrollTop - 208);
-  const blockingScroll = Math.max(0, localRect(blocking).y + launcher.scrollTop - 350);
-  const settle = ramp(seconds, 27.70, 28.52);
-  const reveal = ramp(seconds, 29.74, 30.66);
-  const returnToTimer = 1 - ramp(seconds, 31.34, 31.98);
-  launcher.scrollTop = mix(settle * strictScroll, blockingScroll, reveal) * returnToTimer;
+function plannerScroll(hour: number) {
+  const row = hourSlot(hour).parentElement as HTMLElement;
+  let scroll = row.parentElement;
+  while (scroll && scroll.scrollHeight <= scroll.clientHeight) scroll = scroll.parentElement;
+  if (!scroll) throw new Error('Missing Planner scroll container');
+  scroll.scrollTop = row.offsetTop;
 }
 
 function progress(now: number, keys: number[][], easing: (t: number) => number) {
@@ -227,77 +183,83 @@ function progress(now: number, keys: number[][], easing: (t: number) => number) 
 }
 
 function simulatedTime(seconds: number) {
-  if (seconds >= focusStart) {
-    const [remaining] = progress(seconds, focusClock, value => value);
-    return sessionTime + Math.floor(900 - remaining + 1e-8) * 1000;
-  }
-  // The Planner depicts one planning moment. Advance to 9:00 after leaving it.
-  return mix(openingTime, sessionTime, ramp(seconds, at(beats.focus) / fps, focusStart));
-}
-
-function animatedStats(seconds: number) {
-  if (seconds < 49 || seconds > 50.85) return;
-  const credit = Math.round(15 * ramp(seconds, 49.30, 50.70));
-  if (inspection.credit === credit) return;
-  inspection.credit = credit;
-  flushSync(inspection.renderStats);
+  if (seconds < beats.focus) return openingTime;
+  if (seconds < focusStart) return openingTime + Math.floor(seconds - beats.focus) * 1000;
+  const [remaining] = progress(seconds, focusClock, value => value);
+  return sessionTime + Math.floor(workMinutes * 60 - remaining + 1e-8) * 1000;
 }
 
 function renderDirection(seconds: number) {
   const [x, y, zoom, destX, destY] = progress(seconds, camera, smooth);
   const tx = destX - x * zoom;
-  const ty = seconds >= 5 && seconds < 55 ? Math.max(103, destY - y * zoom) : destY - y * zoom;
+  const ty = Math.max(99, destY - y * zoom);
   geometry.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
-  geometry.style.opacity = String(ramp(seconds, 2.54, 3.32) * (1 - ramp(seconds, 56, 57)));
-  const captureRoom = ramp(seconds, 34.78, 35.20) * (1 - ramp(seconds, beats.saveNote, 39.22));
-  geometry.style.setProperty('--film-timer-offset', `${-90 * captureRoom}px`);
-  geometry.style.setProperty('--film-capture-enter', String(ramp(seconds, beats.captureNote, 35.29)));
-  light.style.transform = `translate3d(${mix(-120, 135, ramp(seconds, 33, 43))}px,${mix(0, -90, ramp(seconds, 33, 43))}px,0)`;
-  light.style.opacity = String(.58 + .32 * ramp(seconds, 36, 42.8));
+  geometry.style.opacity = String(1 - ramp(seconds, 61.15, 61.95));
+  const captureRoom = captures.reduce((room, capture) => Math.max(room,
+    ramp(seconds, capture.open - .12, capture.open + .25) * (1 - ramp(seconds, capture.save, capture.save + .28))), 0);
+  geometry.style.setProperty('--film-timer-offset', `${-110 * captureRoom}px`);
+  geometry.style.setProperty('--film-capture-enter', String(captureRoom));
+  const late = ramp(seconds, 22.4, 23.3);
+  light.style.transform = `translate3d(${mix(-50, 110, late)}px,${mix(0, -60, late)}px,0)`;
+  light.style.opacity = String(mix(.84, .68, late));
+  const timeText = seconds >= beats.tomorrow ? 'Thu, Dec 3' : seconds >= 22.67 ? '11:45 PM' : '9:15 PM';
+  if (clockLabel.textContent !== timeText) clockLabel.textContent = timeText;
+  clockLabel.style.opacity = String(1 - ramp(seconds, 61.12, 61.8));
 
   const scene = scenes.find(candidate => seconds >= candidate.start && seconds < candidate.end)!;
   if (scene.id !== priorScene) {
     caption.textContent = scene.title;
-    caption.dataset.scene = scene.id;
     priorScene = scene.id;
   }
-  const intro = scene.start === 0;
-  const enter = ramp(seconds, scene.start + (intro ? 1 : .06), scene.start + (intro ? 1.74 : .61));
-  const exit = ramp(seconds, scene.end - (intro ? 1.05 : .44), scene.end - .02);
+  const enter = scene.start === 0 ? 1 : ramp(seconds, scene.start, scene.start + .4);
+  const exit = ramp(seconds, scene.end - .35, scene.end);
   caption.style.opacity = String(enter * (1 - exit));
-  caption.style.transform = `translate3d(0,${18 * (1 - enter) - 9 * exit}px,0)`;
+  caption.style.transform = `translate3d(0,${12 * (1 - enter) - 6 * exit}px,0)`;
   const press = 1 - .13 * Math.sin(Math.PI * clamp((frame - lastClick + 3) / 12));
   const px = tx + pointer.x * zoom;
   const py = ty + pointer.y * zoom;
   cursor.style.transform = `translate3d(${px - 3}px,${py - 2}px,0) rotate(${angle}deg) scale(${press})`;
-  cursor.style.opacity = seconds < 4.35 || seconds >= 55.35 ? '0' : '1';
+  cursor.style.opacity = String(1 - ramp(seconds, 61, 61.6));
 
-  const finish = ramp(seconds, 57, 57.80);
-  const copy = ramp(seconds, 57.26, 58);
+  const finish = ramp(seconds, 61.75, 62.50);
+  const copy = ramp(seconds, 62.03, 62.75);
   endCard.style.visibility = finish ? 'visible' : 'hidden';
   stage.style.setProperty('--end-mark', String(finish));
   stage.style.setProperty('--end-copy', String(copy));
   stage.style.setProperty('--end-lift', `${20 * (1 - copy)}px`);
 
   if (endingView) {
-    if (seconds >= 43.42) {
+    if (seconds >= focusEnd + .38) {
       endingView.remove();
       endingView = null;
     } else {
-      endingView.style.opacity = String(1 - ramp(seconds, 43.14, 43.41));
+      endingView.style.opacity = String(1 - ramp(seconds, focusEnd + .12, focusEnd + .36));
     }
   }
 }
 
-for (const [index, beat] of taskBeats.entries()) {
-  move(beat.move, beat.click - .08, () => center(composer, .12), .16);
-  on(beat.click, () => click(composer));
-  typeText(beat.type, beat.submit - .17, composer, titles[index]);
-  on(beat.submit, () => { pressReturn(composer); });
+on(0, () => plannerScroll(18));
+pointAndClick(5.82, beats.focus, nav('Focus'), .08);
+for (const [index, capture] of captures.entries()) {
+  on(capture.open, () => inspection.openQuickNote(index));
+  move(capture.open + .08, capture.start - .06, () => center(quickNote, .12, .17), .06);
+  typeText(capture.start, capture.end, quickNote, capture.text);
+  on(capture.save, () => key(quickNote, 'Enter', true));
 }
-
-chooseSelect(priority, () => 'high', beats.priorityOpen, beats.priorityPick, 11.48);
-pointAndClick(13.54, beats.planner, () => textMatch('Plan my day'), -.15);
+move(24.67, beats.done - .08, () => center(() => textMatch('Mark Done')), .10);
+on(beats.done, () => click(() => textMatch('Mark Done')));
+pointAndClick(28.36, beats.notes, nav('Notes'));
+const firstNote = () => [...root.querySelectorAll('p')].find(item => item.textContent === captures[0].text)
+  ?? (() => { throw new Error('Missing captured research note'); })();
+pointAndClick(31.73, beats.reviewNote, firstNote);
+on(beats.closeNote, () => key(note, 'Escape'));
+pointAndClick(35.42, beats.stats, nav('Stats'));
+pointAndClick(42.43, beats.tasks, nav('Tasks'));
+pointAndClick(48.38, beats.planner, nav('Planner'));
+pointAndClick(49.68, beats.week, '[aria-label="Planner view"] button[aria-label="Week"]');
+on(beats.week + .04, () => plannerScroll(16));
+pointAndClick(51.2, beats.tomorrow, '[role="button"][aria-label="Thursday, December 3"]');
+on(beats.tomorrow + .04, () => plannerScroll(8));
 
 for (const beat of drags) {
   const card = () => backlogCard(beat.task);
@@ -339,55 +301,19 @@ for (const beat of drags) {
   });
 }
 
-move(22.95, beats.focus - .09, () => center(nav('Focus')), .06, plannerEase);
-on(beats.focus, () => click(nav('Focus')));
-pointAndClick(24.11, beats.durationClick, digits);
-typeText(24.95, 25.56, digits, '15');
-on(beats.durationCommit, () => pressReturn(digits));
-chooseSelect(taskPicker, () => inspection.state!.tasks[0].id, beats.taskOpen, beats.taskPick, 26.03);
-pointAndClick(28.64, beats.strict, 'button[role="radio"][aria-label="Strict"]', .15);
-pointAndClick(32.02, focusStart, () => textMatch('Start Focus'), -.16);
-on(beats.captureNote, () => inspection.openQuickNote());
-move(35.21, 35.52, () => center(quickNote, .09, .15), .06);
-typeText(noteTyping[0], noteTyping[1], quickNote, focusNote);
-on(beats.saveNote, () => pressReturn(quickNote, true));
-move(39.25, beats.done - .10, () => center(() => textMatch('Mark Done')), -.13);
-on(beats.done, () => click(() => textMatch('Mark Done')));
-move(40.45, 41.22, () => ({ x: 1075, y: 542 }), .16);
-pointAndClick(43.16, beats.notes, nav('Notes'), .15);
-pointAndClick(44.24, beats.reviewNote, () => textMatch(focusNote, 'p'), -.10);
-move(45.36, 46.03, () => ({ x: 972, y: 481 }), .12);
-on(beats.closeNote, () => element(note).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-pointAndClick(48.15, beats.stats, nav('Stats'), .11);
-move(51.74, 52.22, () => center(cell), .18);
-on(52.36, () => {
-  const target = element(cell);
-  const rect = localRect(target);
-  tooltip = document.createElement('div');
-  tooltip.className = 'film-tooltip';
-  tooltip.textContent = target.getAttribute('title');
-  Object.assign(tooltip.style, { left: `${rect.x + rect.width / 2}px`, top: `${rect.y - 8}px` });
-  props.append(tooltip);
-});
-on(52.94, () => { tooltip?.remove(); tooltip = null; });
-move(53.18, 54.32, () => ({ x: 1350, y: 705 }), .18);
-
 export function resetDirection() {
   pointer = initial;
   frame = -1;
   angle = 0;
   path = null;
   lastClick = -100;
-  popup = null;
   drag = null;
   endingView = null;
-  tooltip = null;
   plannerToolsOpen = false;
   lastPlannerHover = -100;
   priorScene = '';
   caretField = null;
   props.replaceChildren();
-  inspection.credit = 0;
 }
 
 export function drawFrame(index: number) {
@@ -405,8 +331,7 @@ export function drawFrame(index: number) {
   }
   flushSync(tickClock);
   pointerAt(frame);
-  if (seconds >= 14.93 && seconds < 24) updatePlannerHover();
-  frameStrictness(seconds);
+  if (inspection.state?.tab === 'planner') updatePlannerHover();
   for (const action of events.get(index) ?? []) flushSync(action);
   if (caretField) {
     delete caretField.dataset.filmCaret;
@@ -425,14 +350,10 @@ export function drawFrame(index: number) {
     field.dataset.filmCaret = '';
   }
 
-  const metrics = root.querySelector<HTMLElement>('.control-metrics');
-  if (metrics) {
-    metrics.scrollTop = 210 * ramp(seconds, 50.97, 51.69) * (1 - ramp(seconds, 53.16, 54.03));
-    const today = metrics.querySelector<HTMLElement>(cell);
-    if (today) {
-      const credit = .74 + .26 * ramp(seconds, 51.43, 51.94);
-      today.style.setProperty('--heatmap-intensity', `${100 * Math.min(Number(today.dataset.level) / 4, credit)}%`);
-    }
+  const tasksScroll = root.querySelector<HTMLElement>('[data-section="tasks"] .control-scroll-inset');
+  if (tasksScroll) {
+    const travel = ramp(seconds, 44.7, 46.8) - ramp(seconds, 47.22, 48.22);
+    tasksScroll.scrollTop = (tasksScroll.scrollHeight - tasksScroll.clientHeight) * travel;
   }
   if (drag) {
     drag.ghost.style.left = `${pointer.x - drag.offset.x}px`;
@@ -440,26 +361,16 @@ export function drawFrame(index: number) {
     const grid = localRect(drag.grid);
     const sidebar = root.querySelector('#planner-sidebar');
     const sidebarRect = sidebar ? localRect(sidebar) : null;
+    // Cover calendar and floating drag art under the opaque Tools panel.
+    const ghostLeft = pointer.x - drag.offset.x;
+    const overlap = sidebarRect && pointer.x > sidebarRect.x + sidebarRect.width
+      ? Math.max(0, sidebarRect.x + sidebarRect.width - ghostLeft) : 0;
+    drag.ghost.style.clipPath = overlap ? `inset(-30px -30px -30px ${overlap}px)` : '';
     const gridStart = sidebarRect ? Math.max(grid.x, sidebarRect.x + sidebarRect.width) : grid.x;
     if (pointer.x > gridStart && pointer.y > grid.y) {
       const { grid: target, transfer } = drag;
       flushSync(() => dragEvent(target, 'dragover', transfer));
     }
   }
-  if (popup) {
-    for (const row of popup.children) {
-      const rect = localRect(row);
-      (row as HTMLElement).dataset.hover = String(pointer.x >= rect.x && pointer.x <= rect.x + rect.width
-        && pointer.y >= rect.y && pointer.y <= rect.y + rect.height);
-    }
-  }
-  if (seconds < 15) {
-    root.querySelectorAll<HTMLElement>('.task-queue-row').forEach((row, index) => {
-      const entry = ramp(seconds, taskBeats[index].submit, taskBeats[index].submit + .27);
-      row.style.opacity = String(entry);
-      row.style.transform = `translateY(${(1 - entry) * 8}px)`;
-    });
-  }
-  animatedStats(seconds);
   renderDirection(seconds);
 }
