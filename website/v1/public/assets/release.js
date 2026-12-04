@@ -19,7 +19,7 @@ const target=valid(release&&release.downloadUrl);
 if(!target){soon();return}
 const v=typeof release.version==='string'&&/^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/.test(release.version)?release.version:'';
 if(status)status.textContent=v?'Version '+v:'Available';
-if(text)text.textContent='Download Control for macOS.';
+if(text)text.textContent='For Macs with Apple silicon (M1 or later).';
 const a=document.createElement('a');
 a.className='button';a.href=target.href;a.rel='noopener';a.textContent='Download for Mac';
 actions.replaceChildren(a);
