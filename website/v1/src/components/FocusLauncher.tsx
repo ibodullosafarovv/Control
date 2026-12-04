@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Play, Shield, ShieldOff, LockKeyhole, LockOpen, ShieldCheck, ShieldAlert } from 'lucide-react';
 import './FocusStrictness.css';
-import { FocusTunnel } from './FocusTunnel';
 import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
@@ -146,8 +145,6 @@ export function FocusLauncher({
             <LiquidSegmentedControl segments={strictnessLevels} value={strictness} onChange={setStrictness}
               aria-label="Session strictness" className="focus-strictness-segmented" />
           </div>
-          <FocusTunnel strictness={strictness} color={strictnessLevels.find(level => level.value === strictness)!.color}
-            apps={[...mode.blockedApps, ...mode.blocklist].slice(0, 4)} />
           <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
             {strictness === 'locked' ? 'Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.' :
               strictness === 'strict' ? 'Blocking is required; skipping and ending early are disabled.' :
