@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { duration, fps, scenes, focusNote } from './timeline.mjs';
+import { duration, fps, scenes, captures, priorities } from './timeline.mjs';
 import { checkFlicker } from './check-flicker.mjs';
 import { filmOutput } from './output.mjs';
 
@@ -15,29 +15,26 @@ export function checkTimeline() {
   }
 }
 
-export function checkStory(state, checkpoints) {
+export function checkStory(state, stats) {
   const { tasks, plans, completion, notes } = state;
-  assert.deepEqual(tasks.map(task => [task.title, task.completed]), [
-    ['Write research outline', true], ['Review lecture notes', false], ['Practice calculus', false],
+  assert.equal(tasks.length, 15);
+  assert.equal(tasks[0].completed, true);
+  assert.equal(plans['2026-12-02'].blocks.find(block => block.id === 'deep-work').status, 'completed');
+  assert.deepEqual(plans['2026-12-03'].blocks.map(block => [block.taskId, block.startTime]), [
+    [tasks[1].id, '09:00'], [tasks[2].id, '10:00'], [tasks[3].id, '11:00'],
   ]);
-  assert.equal(tasks[0].priority, 'high');
-  const [plan] = Object.values(plans);
-  assert.deepEqual(plan.blocks.map(block => [block.taskId, block.startTime, block.endTime]), [
-    [tasks[0].id, '09:00', '09:15'], [tasks[1].id, '10:00', '10:15'], [tasks[2].id, '11:00', '11:15'],
-  ]);
-  assert.equal(plan.blocks[0].status, 'completed');
-  assert.equal(completion.actualWorkMinutes, 15);
+  assert.deepEqual(tasks.slice(1, 4).map(task => task.title), priorities);
+  assert.equal(completion.actualWorkMinutes, 202);
   assert.equal(completion.skippedPhases, 0);
   assert.equal(completion.finishedEarly, false);
-  assert.deepEqual(completion.taskIds, [tasks[0].id]);
-  assert.equal(notes.length, 1);
-  assert.equal(notes[0].content, focusNote);
-  assert.equal(notes[0].taskId, tasks[0].id);
-  assert.ok(Date.parse(notes[0].createdAt) > Date.parse(completion.startTime));
-  assert.ok(Date.parse(notes[0].createdAt) < Date.parse(completion.endTime));
-  assert.deepEqual(checkpoints.stats, ['12h 45m', '1h 0m']);
-  assert.equal(checkpoints.goal, true);
-  assert.match(checkpoints.today, /60 focus minutes$/);
+  assert.equal(notes.length, 8);
+  assert.deepEqual(notes.slice(-2).map(note => note.content), captures.map(capture => capture.text));
+  for (const note of notes.slice(-2)) {
+    assert.equal(note.taskId, tasks[0].id);
+    assert.equal(note.folderId, 'research');
+    assert.ok(Date.parse(note.createdAt) < Date.parse(completion.endTime));
+  }
+  assert.equal(stats, '6h 2m');
 }
 
 export function checkVideo(path, width, height, seconds) {

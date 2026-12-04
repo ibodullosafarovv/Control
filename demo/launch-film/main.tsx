@@ -66,7 +66,7 @@ const ready = Promise.all([
 Object.assign(window, {
   controlFilm: {
     ready, seek,
-    inspect: () => ({ ...inspection.state, frame: current, credit: inspection.credit }),
+    inspect: () => ({ ...inspection.state, frame: current }),
   },
 });
 

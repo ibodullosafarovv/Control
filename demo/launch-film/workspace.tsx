@@ -2,7 +2,6 @@ import { useState, type CSSProperties } from 'react';
 import { Header, type NavTab } from '../../src/components/Header';
 import { TasksView } from '../../src/components/TasksView';
 import { PlannerView } from '../../src/components/PlannerView';
-import { FocusLauncher } from '../../src/components/FocusLauncher';
 import { ActiveSessionView } from '../../src/components/ActiveSessionView';
 import { SessionCompletionView } from '../../src/components/SessionCompletionView';
 import { NotesView } from '../../src/components/NotesView';
@@ -10,31 +9,99 @@ import { QuickCapture } from '../../src/components/QuickCapture';
 import { HistoryView } from '../../src/components/HistoryView';
 import { INITIAL_SETTINGS } from '../../src/services/defaultData';
 import { THEMES } from '../../src/styles/themes';
-import type { ActiveSessionState, ControlSession, DayPlan, FocusStrictness, Note, NoteFolder, StudyMode, TaskItem } from '../../src/types';
+import type { ActiveSessionState, ControlSession, DayPlan, Note, NoteFolder, ScheduleBlock, StudyMode, TaskItem } from '../../src/types';
 import { day, sessionTime } from './clock';
+import { priorities, workMinutes } from './timeline.mjs';
 
-const theme = THEMES.light;
+const theme = THEMES.dark;
 const ignore = () => {};
 const mode: StudyMode = {
-  id: 'research', name: 'Research', icon: 'BookOpen', color: '#327767', order: 0, isDefault: true,
+  id: 'research', name: 'Deep Work', icon: 'BookOpen', color: '#327767', order: 0, isDefault: true,
   blocklist: ['youtube.com', 'reddit.com', 'instagram.com'], blockedApps: ['Telegram', 'Discord'],
-  allowlist: [], blockingStrategy: 'dynamic_hosts', workDuration: 15, breakDuration: 5,
+  allowlist: [], blockingStrategy: 'dynamic_hosts', workDuration: 30, breakDuration: 5,
   createdAt: new Date(2026, 8, 1).toISOString(),
 };
 const modes = [mode];
-const settings = { ...INITIAL_SETTINGS, defaultModeId: mode.id, soundEnabled: false, dailyGoalMinutes: 60 };
-const emptyFolders: NoteFolder[] = [];
-const historyMinutes = [40, 60, 35, 45, 55, 25, 50, 40, 30, 60, 20, 45, 50, 35, 40, 35, 40, 45];
-const history: ControlSession[] = historyMinutes.map((minutes, index) => {
-  const offset = index === historyMinutes.length - 1 ? 0 : 1 + (16 - index) * (index < 8 ? 12 : 3);
-  const start = new Date(2026, 11, 2 - offset, offset === 0 ? 7 : 16, index % 2 === 0 ? 0 : 15).getTime();
+const settings = { ...INITIAL_SETTINGS, defaultModeId: mode.id, soundEnabled: false, autoStartWork: true, dailyGoalMinutes: 360 };
+const stamp = new Date(2026, 11, 2, 8).toISOString();
+const taskTitles = [
+  'Draft research outline', ...priorities, 'Compare sources', 'Annotate two articles', 'Practice calculus',
+  'Revise seminar slides', 'Organize references', 'Send feedback', 'Back up research notes',
+  'Sketch discussion points', 'Review project deadlines', 'Summarize the reading', 'File annotated PDFs',
+];
+const initialTasks: TaskItem[] = taskTitles.map((title, index) => ({
+  id: `night-task-${index}`, title, modeId: mode.id, order: index, cycles: 1,
+  workMinutes: index === 0 ? workMinutes : 30, breakMinutes: 5, completed: index === 4, createdAt: stamp,
+  priority: index >= 1 && index <= 3 ? 'high' : 'none',
+}));
+const focusTask = initialTasks[0];
+
+const folders: NoteFolder[] = [
+  { id: 'research', name: 'Research', color: '#63bca1', icon: 'BookOpen', modeId: mode.id, createdAt: stamp },
+  { id: 'lectures', name: 'Lecture notes', color: '#a58cfa', icon: 'GraduationCap', createdAt: stamp },
+  { id: 'ideas', name: 'Ideas', color: '#e9ad7c', icon: 'Lightbulb', createdAt: stamp },
+];
+const initialNotes: Note[] = [
+  ['research', 'Reading list', 'Start with the two review articles.'],
+  ['research', 'Interview prompts', 'Ask about the original data.'],
+  ['lectures', 'Methods seminar', 'Compare the two sampling approaches.'],
+  ['lectures', 'Week five', 'Revisit the examples before the next class.'],
+  ['ideas', 'Opening question', 'What would change our conclusion?'],
+  ['ideas', 'Ways to explain the result', 'Try a diagram in the introduction.'],
+].map(([folderId, title, body], index) => ({
+  id: `seed-note-${index}`, folderId, content: `${title}\n${body}`, createdAt: stamp, updatedAt: stamp,
+}));
+
+function block(id: string, title: string, startTime: string, endTime: string, status: ScheduleBlock['status'], color: string): ScheduleBlock {
   return {
-    id: `history-${index}`, modeId: mode.id, modeName: mode.name, modeIcon: 'BookOpen', isChillMode: false,
-    startTime: new Date(start).toISOString(), endTime: new Date(start + minutes * 60000).toISOString(),
-    plannedWorkMinutes: minutes, actualWorkMinutes: minutes, completedCycles: 1, plannedCycles: 1,
-    status: 'completed', countTowardStats: true,
+    id, date: day, startTime, endTime, modeId: '', modeName: title, modeIcon: 'BookOpen', modeColor: color,
+    workDuration: 30, breakDuration: 0, cycles: 1, status, kind: 'event', timerEnabled: false,
   };
-});
+}
+
+const initialPlans: Record<string, DayPlan> = {
+  [day]: {
+    date: day, goals: [], timeWindows: [], isApproved: true, updatedAt: stamp,
+    blocks: [
+      block('morning', 'Read and annotate', '09:00', '10:00', 'completed', '#6cb6a1'),
+      block('seminar', 'Seminar prep', '12:00', '13:00', 'completed', '#9b8be1'),
+      block('review', 'Review lecture notes', '16:00', '16:40', 'completed', '#6cb6a1'),
+      block('dinner', 'Dinner', '18:30', '19:15', 'completed', '#b78872'),
+      block('sources', 'Compare sources', '20:18', '21:10', 'completed', '#6cb6a1'),
+      block('rest', 'Rest break', '21:10', '21:15', 'approved', '#b78872'),
+      {
+        ...block('deep-work', focusTask.title, '21:15', '23:45', 'approved', '#6cb6a1'),
+        modeId: mode.id, kind: 'task', timerEnabled: true, workDuration: workMinutes,
+        taskId: focusTask.id, taskTitle: focusTask.title, cycleIndex: 1, cyclesTotal: 1,
+      },
+    ],
+  },
+};
+const history: ControlSession[] = [
+  ...[50, 35, 120, 90, 100, 145, 40, 75, 105, 80].map((minutes, index) => ({
+    minutes, start: new Date(2026, 11, 1 - index * 3, 16).getTime(),
+  })),
+  ...[[60, 9], [60, 12], [40, 16]].map(([minutes, hour]) => ({
+    minutes, start: new Date(2026, 11, 2, hour).getTime(),
+  })),
+].map(({ minutes, start }, index) => ({
+  id: `history-${index}`, modeId: mode.id, modeName: mode.name, modeIcon: 'BookOpen', isChillMode: false,
+  startTime: new Date(start).toISOString(), endTime: new Date(start + minutes * 60000).toISOString(),
+  plannedWorkMinutes: minutes, actualWorkMinutes: minutes, completedCycles: 1, plannedCycles: 1,
+  status: 'completed', countTowardStats: true,
+}));
+
+const rest: ActiveSessionState = {
+  id: 'film-night-focus', strictness: 'strict', modeId: mode.id, modeName: mode.name,
+  modeColor: mode.color!, modeIcon: mode.icon!, isChillMode: false, phase: 'short_break',
+  phaseStartTime: sessionTime - 300000, phaseDurationSeconds: 300, workDurationMins: workMinutes, breakDurationMins: 5,
+  totalCycles: 2, currentCycle: 1, completedCyclesCount: 1, accumulatedWorkSeconds: 52 * 60,
+  isPaused: false, pauseStartedAt: null, totalPauseSecondsThisPhase: 0,
+  taskIds: [initialTasks[4].id, focusTask.id], activeTaskId: focusTask.id, completedTaskIds: [],
+  blocklist: mode.blocklist, blockedApps: mode.blockedApps, blockingStrategy: mode.blockingStrategy,
+  countTowardStats: true, startedAt: new Date(sessionTime - 57 * 60000).toISOString(),
+  sourceBlockId: 'deep-work', sourceBlockDate: day,
+};
 
 export interface FilmState {
   tab: NavTab;
@@ -45,26 +112,23 @@ export interface FilmState {
   active: ActiveSessionState | null;
 }
 export const inspection: {
-  state: FilmState | null; credit: number; renderStats: () => void;
-  showPlannerTools: (open: boolean) => void; openQuickNote: () => void;
+  state: FilmState | null;
+  showPlannerTools: (open: boolean) => void; openQuickNote: (capture: number) => void;
 } = {
-  state: null, credit: 0, renderStats: ignore, showPlannerTools: ignore, openQuickNote: ignore,
+  state: null, showPlannerTools: ignore, openQuickNote: ignore,
 };
 
 export function Workspace() {
-  const [tab, setTab] = useState<NavTab>('tasks');
+  const [tab, setTab] = useState<NavTab>('planner');
   const [plannerTools, showPlannerTools] = useState(false);
   inspection.showPlannerTools = showPlannerTools;
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [plans, setPlans] = useState<Record<string, DayPlan>>({});
-  const [active, setActive] = useState<ActiveSessionState | null>(null);
+  const [tasks, setTasks] = useState(initialTasks);
+  const [plans, setPlans] = useState(initialPlans);
+  const [active, setActive] = useState<ActiveSessionState | null>(rest);
   const [completion, setCompletion] = useState<ControlSession | null>(null);
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [captureOpen, setCaptureOpen] = useState(false);
-  inspection.openQuickNote = () => setCaptureOpen(true);
-  const [minutes, setMinutes] = useState(25);
-  const [, updateStats] = useState(0);
-  inspection.renderStats = () => updateStats(value => value + 1);
+  const [notes, setNotes] = useState(initialNotes);
+  const [capture, setCapture] = useState<number | null>(null);
+  inspection.openQuickNote = setCapture;
   inspection.state = { tab, tasks, plans, completion, notes, active };
 
   function addTask(title: string, modeId = mode.id, cycles = 1, workMinutes = mode.workDuration, breakMinutes = mode.breakDuration) {
@@ -82,23 +146,8 @@ export function Workspace() {
     return true;
   }
 
-  function start(workMinutes: number, taskId: string | null, strictness: FocusStrictness) {
-    if (!taskId || strictness !== 'strict' || workMinutes !== 15) throw new Error('Focus must start in Strict with the 15-minute task');
-    const source = plans[day]?.blocks.find(block => block.taskId === taskId);
-    setActive({
-      id: 'film-focus', modeId: mode.id, modeName: mode.name, modeColor: mode.color!, modeIcon: mode.icon!,
-      isChillMode: false, phase: 'work', strictness, phaseStartTime: sessionTime,
-      workDurationMins: workMinutes, breakDurationMins: 5, phaseDurationSeconds: workMinutes * 60,
-      totalCycles: 1, currentCycle: 1, completedCyclesCount: 0, accumulatedWorkSeconds: 0,
-      isPaused: false, pauseStartedAt: null, totalPauseSecondsThisPhase: 0, taskIds: [taskId],
-      activeTaskId: taskId, completedTaskIds: [], blocklist: mode.blocklist, blockedApps: mode.blockedApps,
-      blockingStrategy: mode.blockingStrategy, countTowardStats: true, startedAt: new Date(sessionTime).toISOString(),
-      sourceBlockId: source?.id, sourceBlockDate: source?.date,
-    });
-  }
-
   function finish(summary: ControlSession) {
-    if (summary.actualWorkMinutes !== 15 || summary.finishedEarly || summary.tasksCompleted !== 1) {
+    if (summary.actualWorkMinutes !== 202 || summary.finishedEarly || summary.tasksCompleted !== 2) {
       throw new Error(`Unexpected natural completion: ${JSON.stringify(summary)}`);
     }
     setCompletion(summary);
@@ -110,35 +159,30 @@ export function Workspace() {
     const task = tasks.find(item => item.id === active.activeTaskId);
     const timestamp = new Date().toISOString();
     setNotes(previous => [...previous, {
-      id: 'film-focus-note', content, taskId: task?.id, taskTitle: task?.title,
+      id: `film-focus-note-${previous.length}`, folderId: 'research', content, taskId: task?.id, taskTitle: task?.title,
       modeId: active.modeId, modeName: active.modeName, createdAt: timestamp, updatedAt: timestamp,
     }]);
-    setCaptureOpen(false);
+    setCapture(null);
     return { success: true };
   }
 
   const sessions = completion ? [...history, completion] : history;
-  const statsSessions = completion && inspection.credit > 0 ? [
-    ...history, { ...completion, actualWorkMinutes: inspection.credit },
-  ] : history;
-
   return (
     <div className="control-shell flex flex-col overflow-hidden relative film-shell" style={{
-      backgroundColor: theme.bgPrimary, color: theme.textPrimary, colorScheme: 'light',
+      backgroundColor: theme.bgPrimary, color: theme.textPrimary, colorScheme: 'dark',
       '--control-surface': theme.bgCard, '--control-border': theme.border, '--control-secondary': theme.textSecondary,
       '--control-accent': theme.accent, '--control-accent-hover': theme.accentHover, '--control-on-accent': theme.accentText,
       '--control-danger': theme.danger,
     } as CSSProperties}>
-      <div className="film-window-chrome" aria-hidden="true"><i /><i /><i /></div>
-      <Header activeTab={tab} onSelectTab={setTab} activeSession={active} isDark={false}
+      <Header activeTab={tab} onSelectTab={setTab} activeSession={active} isDark
         onOpenPreferences={ignore} onOpenCommandPalette={ignore} onToggleColorMode={ignore} onOpenReport={ignore} />
       <main data-section={tab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
-        {tab === 'tasks' && <TasksView tasks={tasks} modes={modes} sessions={sessions} dailyGoalMinutes={60}
+        {tab === 'tasks' && <TasksView tasks={tasks} modes={modes} sessions={sessions} dailyGoalMinutes={360}
           onAddTask={addTask} onUpdateTask={updateTask} onDeleteTask={ignore} onClearCompletedTasks={ignore} onReorderTasks={setTasks}
-          onStartControlWithTask={ignore} onOpenPlanner={() => setTab('planner')} theme="light" />}
+          onStartControlWithTask={ignore} onOpenPlanner={() => setTab('planner')} theme="dark" />}
         {tab === 'planner' && <PlannerView toolsOpen={plannerTools} modes={modes} tasks={tasks} sessions={sessions} plans={plans}
           onSavePlan={(date, plan) => setPlans(previous => ({ ...previous, [date]: plan }))}
-          onOpenCalendarSettings={ignore} onStartBlockInTimer={ignore} theme="light" />}
+          onOpenCalendarSettings={ignore} onStartBlockInTimer={ignore} theme="dark" />}
         {tab === 'timer' && (active ? (
           <div className="control-scroll-under-toolbar flex-1 flex flex-col overflow-hidden min-h-0">
             <ActiveSessionView sessionState={active} allTasks={tasks} modes={modes} onUpdateSessionState={setActive} onUpdateTask={updateTask}
@@ -151,23 +195,21 @@ export function Workspace() {
                     block => block.id === active.sourceBlockId ? { ...block, status: 'completed' } : block,
                   ) } }));
                 }
-              }} theme="light" settings={settings} />
+              }} theme="dark" settings={settings} />
           </div>
         ) : completion ? (
           <SessionCompletionView session={completion} onReturnToLauncher={() => setTab('tasks')}
-            onViewHistory={() => setTab('history')} onViewTasks={() => setTab('tasks')} theme="light" />
-        ) : (
-          <FocusLauncher minutes={minutes} onMinutes={setMinutes} mode={mode} tasks={tasks} blocking blockingAvailable blockingEnabled
-            starting={false} onStart={start} onSaveMode={ignore} onBlocking={ignore} onOpenModes={ignore} theme="light" />
-        ))}
-        {tab === 'notes' && <NotesView notes={notes} modes={modes} noteFolders={emptyFolders} onSaveNotes={setNotes}
-          onSaveFolders={ignore} onSaveNotesAndFolders={setNotes} onBackToTasks={() => setTab('tasks')} theme="light" />}
-        {tab === 'history' && <HistoryView sessions={statsSessions} modes={modes} tasks={tasks} dailyGoalMinutes={60}
-          onChangeDailyGoal={ignore} onClearAllSessions={ignore} onDeleteSession={ignore} onBackToTasks={() => setTab('tasks')} theme="light" />}
+            onViewHistory={() => setTab('history')} onViewTasks={() => setTab('tasks')} theme="dark" />
+        ) : null)}
+        {tab === 'notes' && <NotesView notes={notes} modes={modes} noteFolders={folders} onSaveNotes={setNotes}
+          onSaveFolders={ignore} onSaveNotesAndFolders={setNotes} onBackToTasks={() => setTab('tasks')} theme="dark" />}
+        {tab === 'history' && <HistoryView sessions={sessions} modes={modes} tasks={tasks} dailyGoalMinutes={360}
+          onChangeDailyGoal={ignore} onClearAllSessions={ignore} onDeleteSession={ignore} onBackToTasks={() => setTab('tasks')} theme="dark" />}
       </main>
-      {active && captureOpen && (
+      {tab === 'timer' && active && capture !== null && (
         <aside className="film-quick-note" aria-label="Quick Note">
-          <QuickCapture theme="light" onSave={saveQuickNote} onDismiss={() => setCaptureOpen(false)} />
+          <QuickCapture key={capture} theme="dark" onSave={saveQuickNote}
+            onDismiss={() => setCapture(previous => previous === capture ? null : previous)} />
         </aside>
       )}
     </div>
