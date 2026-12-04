@@ -4,6 +4,7 @@ const date = (hour: number, minute: number) => new NativeDate(2026, 11, 2, hour,
 export const openingTime = date(21, 15);
 export const sessionTime = openingTime + 5000;
 export const day = '2026-12-02';
+export const tomorrow = '2026-12-03';
 let now = openingTime;
 let motionTime = 0;
 let nextId = 0;

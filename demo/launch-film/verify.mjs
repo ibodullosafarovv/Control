@@ -17,10 +17,21 @@ export function checkTimeline() {
 
 export function checkStory(state, stats) {
   const { tasks, plans, completion, notes } = state;
-  assert.equal(tasks.length, 15);
+  assert.equal(tasks.length, 20);
   assert.equal(tasks[0].completed, true);
-  assert.equal(plans['2026-12-02'].blocks.find(block => block.id === 'deep-work').status, 'completed');
-  assert.deepEqual(plans['2026-12-03'].blocks.map(block => [block.taskId, block.startTime]), [
+  const today = plans['2026-12-02'].blocks;
+  const tomorrow = plans['2026-12-03'].blocks;
+  assert.equal(today.find(block => block.id === 'deep-work').status, 'completed');
+  for (const blocks of [today, tomorrow]) {
+    assert.equal(blocks.length, 15);
+    assert.ok(blocks.filter(block => block.kind === 'task').length >= 7);
+    assert.ok(blocks.filter(block => block.kind === 'event').length >= 7);
+    assert.ok(new Set(blocks.map(block => block.modeColor)).size >= 6);
+  }
+  const placed = tomorrow.filter(block => priorities.includes(block.taskTitle))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  assert.equal(new Set(placed.map(block => block.modeColor)).size, 3);
+  assert.deepEqual(placed.map(block => [block.taskId, block.startTime]), [
     [tasks[1].id, '09:00'], [tasks[2].id, '10:00'], [tasks[3].id, '11:00'],
   ]);
   assert.deepEqual(tasks.slice(1, 4).map(task => task.title), priorities);

@@ -206,6 +206,22 @@ async function inspect(renderer) {
   const firstMarker = await read(.5, marker);
   if (!firstMarker || firstMarker !== await read(6.8, marker)) throw new Error('The opening Planner marker moved.');
 
+  for (const time of [2.5, beats.focus + .7, beats.notes + .7, beats.stats + .7, beats.tasks + .7, 60.45]) {
+    const aligned = await read(time, `(() => {
+      const bounds = selector => document.querySelector(selector)?.getBoundingClientRect();
+      const header = bounds('.control-header');
+      const navigation = bounds('.control-nav');
+      const actions = bounds('.control-header-actions');
+      const active = bounds('.control-nav [aria-current="page"]');
+      const pill = bounds('.control-nav .liquid-segmented__blob');
+      const center = rect => rect.left + rect.width / 2;
+      return header && navigation && actions && active && pill &&
+        Math.abs(center(header) - center(navigation)) < 1 &&
+        Math.abs(center(active) - center(pill)) < 2 && navigation.right < actions.left;
+    })()`);
+    if (!aligned) throw new Error(`Misaligned navigation at ${time}s.`);
+  }
+
   const session = await read(focusStart - 1, 'window.controlFilm.inspect().active');
   const working = await read(focusStart + .1, 'window.controlFilm.inspect().active');
   if (session?.phase !== 'short_break' || working?.phase !== 'work' || working.isPaused) {

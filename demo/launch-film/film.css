@@ -194,6 +194,10 @@ html[data-render] #controls { display: none; }
   background-color: #171a26 !important;
   backdrop-filter: none;
 }
+#app #planner-sidebar > section ul {
+  max-height: 4rem;
+  overflow-y: auto;
+}
 #app [data-section="planner"]:has(#planner-sidebar)::after {
   content: "";
   position: absolute;
