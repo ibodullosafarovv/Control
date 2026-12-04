@@ -10,28 +10,36 @@ import { HistoryView } from '../../src/components/HistoryView';
 import { INITIAL_SETTINGS } from '../../src/services/defaultData';
 import { THEMES } from '../../src/styles/themes';
 import type { ActiveSessionState, ControlSession, DayPlan, Note, NoteFolder, ScheduleBlock, StudyMode, TaskItem } from '../../src/types';
-import { day, sessionTime } from './clock';
+import { day, tomorrow, sessionTime } from './clock';
 import { priorities, workMinutes } from './timeline.mjs';
 
 const theme = THEMES.dark;
 const ignore = () => {};
 const mode: StudyMode = {
-  id: 'research', name: 'Deep Work', icon: 'BookOpen', color: '#327767', order: 0, isDefault: true,
+  id: 'research', name: 'Deep Work', icon: 'BookOpen', color: '#6ccbb0', order: 0, isDefault: true,
   blocklist: ['youtube.com', 'reddit.com', 'instagram.com'], blockedApps: ['Telegram', 'Discord'],
   allowlist: [], blockingStrategy: 'dynamic_hosts', workDuration: 30, breakDuration: 5,
   createdAt: new Date(2026, 8, 1).toISOString(),
 };
-const modes = [mode];
+const writing: StudyMode = { ...mode, id: 'writing', name: 'Writing', color: '#f2ac61', icon: 'PenLine', order: 1, isDefault: false };
+const study: StudyMode = { ...mode, id: 'study', name: 'Study', color: '#ac91fa', icon: 'GraduationCap', order: 2, isDefault: false };
+const admin: StudyMode = { ...mode, id: 'admin', name: 'Admin', color: '#6db7f5', icon: 'ListChecks', order: 3, isDefault: false };
+const modes = [mode, writing, study, admin];
 const settings = { ...INITIAL_SETTINGS, defaultModeId: mode.id, soundEnabled: false, autoStartWork: true, dailyGoalMinutes: 360 };
 const stamp = new Date(2026, 11, 2, 8).toISOString();
-const taskTitles = [
-  'Draft research outline', ...priorities, 'Compare sources', 'Annotate two articles', 'Practice calculus',
-  'Revise seminar slides', 'Organize references', 'Send feedback', 'Back up research notes',
-  'Sketch discussion points', 'Review project deadlines', 'Summarize the reading', 'File annotated PDFs',
+const taskDefinitions: Array<[string, StudyMode, boolean?]> = [
+  ['Draft research outline', mode],
+  [priorities[0], mode], [priorities[1], writing], [priorities[2], study],
+  ['Compare sources', mode, true], ['Annotate two articles', mode], ['Practice calculus', study],
+  ['Revise seminar slides', writing], ['Organize references', admin], ['Send feedback', admin],
+  ['Back up research notes', admin], ['Sketch discussion points', writing], ['Review project deadlines', admin],
+  ['Summarize the reading', study], ['File annotated PDFs', admin], ['Read and annotate', mode, true],
+  ['Prepare seminar questions', study, true], ['Review methods', study, true],
+  ['Draft project update', writing, true], ['Sort interview notes', admin, true],
 ];
-const initialTasks: TaskItem[] = taskTitles.map((title, index) => ({
-  id: `night-task-${index}`, title, modeId: mode.id, order: index, cycles: 1,
-  workMinutes: index === 0 ? workMinutes : 30, breakMinutes: 5, completed: index === 4, createdAt: stamp,
+const initialTasks: TaskItem[] = taskDefinitions.map(([title, taskMode, completed = false], index) => ({
+  id: `night-task-${index}`, title, modeId: taskMode.id, order: index, cycles: 1,
+  workMinutes: index === 0 ? workMinutes : taskMode.workDuration, breakMinutes: 5, completed, createdAt: stamp,
   priority: index >= 1 && index <= 3 ? 'high' : 'none',
 }));
 const focusTask = initialTasks[0];
@@ -52,30 +60,61 @@ const initialNotes: Note[] = [
   id: `seed-note-${index}`, folderId, content: `${title}\n${body}`, createdAt: stamp, updatedAt: stamp,
 }));
 
-function block(id: string, title: string, startTime: string, endTime: string, status: ScheduleBlock['status'], color: string): ScheduleBlock {
-  return {
-    id, date: day, startTime, endTime, modeId: '', modeName: title, modeIcon: 'BookOpen', modeColor: color,
-    workDuration: 30, breakDuration: 0, cycles: 1, status, kind: 'event', timerEnabled: false,
-  };
+const palette = {
+  personal: '#f593a0', rest: '#ffbb78', collaboration: '#81a5ff', movement: '#9bce7a',
+};
+
+function schedule(date: string, entries: Array<[string, string, string, string?]>): DayPlan {
+  const status = date === day ? 'completed' : 'approved';
+  const blocks = entries.map(([startTime, endTime, title, color], index): ScheduleBlock => {
+    const task = color ? undefined : initialTasks.find(item => item.title === title);
+    const taskMode = modes.find(item => item.id === task?.modeId);
+    if (!color && (!task || !taskMode)) throw new Error(`Missing Planner task: ${title}`);
+    const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    return {
+      id: task === focusTask ? 'deep-work' : `${date}-${index}`, date, startTime, endTime,
+      modeId: taskMode?.id ?? '', modeName: title, modeIcon: taskMode?.icon ?? 'Calendar',
+      modeColor: taskMode?.color ?? color!, workDuration: minutes(endTime) - minutes(startTime),
+      breakDuration: 0, cycles: 1, status: task === focusTask ? 'approved' : status,
+      kind: task ? 'task' : 'event', timerEnabled: Boolean(task),
+      ...(task && { taskId: task.id, taskTitle: task.title, cycleIndex: 1, cyclesTotal: 1 }),
+    };
+  });
+  return { date, goals: [], timeWindows: [], isApproved: true, updatedAt: stamp, blocks };
 }
 
 const initialPlans: Record<string, DayPlan> = {
-  [day]: {
-    date: day, goals: [], timeWindows: [], isApproved: true, updatedAt: stamp,
-    blocks: [
-      block('morning', 'Read and annotate', '09:00', '10:00', 'completed', '#6cb6a1'),
-      block('seminar', 'Seminar prep', '12:00', '13:00', 'completed', '#9b8be1'),
-      block('review', 'Review lecture notes', '16:00', '16:40', 'completed', '#6cb6a1'),
-      block('dinner', 'Dinner', '18:30', '19:15', 'completed', '#b78872'),
-      block('sources', 'Compare sources', '20:18', '21:10', 'completed', '#6cb6a1'),
-      block('rest', 'Rest break', '21:10', '21:15', 'approved', '#b78872'),
-      {
-        ...block('deep-work', focusTask.title, '21:15', '23:45', 'approved', '#6cb6a1'),
-        modeId: mode.id, kind: 'task', timerEnabled: true, workDuration: workMinutes,
-        taskId: focusTask.id, taskTitle: focusTask.title, cycleIndex: 1, cyclesTotal: 1,
-      },
-    ],
-  },
+  [day]: schedule(day, [
+    ['08:00', '08:35', 'Breakfast & inbox', palette.personal],
+    ['09:00', '10:00', 'Read and annotate'],
+    ['10:30', '11:15', 'Project check-in', palette.collaboration],
+    ['12:00', '13:00', 'Prepare seminar questions'],
+    ['13:05', '13:55', 'Lunch', palette.rest],
+    ['14:15', '15:05', 'Draft project update'],
+    ['15:15', '15:55', 'Library pickup', palette.movement],
+    ['16:00', '16:40', 'Review methods'],
+    ['16:55', '17:35', 'Study group', palette.collaboration],
+    ['17:40', '18:18', 'Sort interview notes'],
+    ['18:30', '19:15', 'Dinner', palette.personal],
+    ['19:27', '20:07', 'Evening walk', palette.movement],
+    ['20:18', '21:10', 'Compare sources'],
+    ['21:10', '21:15', 'Rest break', palette.rest],
+    ['21:15', '23:45', focusTask.title],
+  ]),
+  [tomorrow]: schedule(tomorrow, [
+    ['08:08', '08:48', 'Breakfast & daily review', palette.personal],
+    ['09:35', '09:58', 'Team check-in', palette.collaboration],
+    ['10:35', '10:57', 'Library pickup', palette.movement],
+    ['11:35', '12:15', 'Organize references'],
+    ['12:23', '13:08', 'Lunch', palette.rest],
+    ['13:20', '14:05', 'Methods seminar', palette.collaboration],
+    ['14:15', '14:55', 'Practice calculus'],
+    ['15:05', '15:55', 'Revise seminar slides'],
+    ['16:04', '16:44', 'Annotate two articles'],
+    ['16:55', '17:27', 'Send feedback'],
+    ['17:35', '18:25', 'Campus run', palette.movement],
+    ['18:35', '19:25', 'Dinner', palette.personal],
+  ]),
 };
 const history: ControlSession[] = [
   ...[50, 35, 120, 90, 100, 145, 40, 75, 105, 80].map((minutes, index) => ({

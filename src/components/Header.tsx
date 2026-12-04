@@ -47,7 +47,7 @@ export function Header({
 
   return (
     <header className="control-header window-drag-region z-40">
-      <div data-tour-target={tourTarget ? 'navigate' : undefined} className="flex min-w-0">
+      <div data-tour-target={tourTarget ? 'navigate' : undefined} className="control-header-navigation">
         <LiquidSegmentedControl
           navigation
           className="control-nav"
