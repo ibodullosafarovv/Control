@@ -1,3 +1,4 @@
+import { movePriorityTask } from './services/taskPriorityQueue';
 import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import {
   ControlAppData,
@@ -679,15 +680,10 @@ export const App: React.FC = () => {
     syncToObsidianIfEnabled();
   };
 
-  const handleReorderTasks = (reordered: TaskItem[]) => {
-    updateAndPersistData((prev) => {
-      const remaining = new Map(prev.tasks.map(task => [task.id, task]));
-      const tasks = reordered.flatMap(task => {
-        const latest = remaining.get(task.id);
-        remaining.delete(task.id);
-        return latest ? [latest] : [];
-      });
-      tasks.push(...remaining.values());
+  const handleReorderTasks = (sourceId: string, priority: 'high' | 'medium' | 'low', targetId?: string, after = false) => {
+    updateAndPersistData(prev => {
+      const tasks = movePriorityTask(prev.tasks, sourceId, priority, targetId, after);
+      if (tasks === prev.tasks) return prev;
       syncToObsidianIfEnabled(tasks);
       return { ...prev, tasks };
     });

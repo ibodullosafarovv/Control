@@ -1,12 +1,13 @@
+import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import { useModalFocus } from '../hooks/useModalFocus';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
   Shield, X, Sparkles, Layers, Calendar,
-  ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil, Flag
+  ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil
 } from 'lucide-react';
-import { TaskItem, TaskPriority, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
+import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_BLOCKLIST } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
@@ -33,7 +34,7 @@ interface TasksViewProps {
   onAddTask: (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number, destination?: TaskItem['googleTask']) => TaskItem;
   onUpdateTask: (task: TaskItem, expected: TaskItem) => boolean;
   onDeleteTask: (taskId: string) => void;
-  onReorderTasks: (reordered: TaskItem[]) => void;
+  onReorderTasks: (sourceId: string, priority: 'high' | 'medium' | 'low', targetId?: string, after?: boolean) => void;
   onClearCompletedTasks: () => void;
   onStartControlWithTask: (task: TaskItem, modeOverride?: StudyMode) => void;
   /** True while auth/blocking is starting; prevents duplicate start flows. */
@@ -92,7 +93,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const [newTitle, setNewTitle] = useState('');
-  const [taskSort, setTaskSort] = useState<'manual' | 'priority'>('manual');
   const googleDestination = defaultGoogleTaskDestination(googleTasks);
   const [composerMode, setComposerMode] = useState<{
     modeId?: string;
@@ -113,6 +113,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   }, [taskNavigation]);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
+  const [dropGroup, setDropGroup] = useState<string | null>(null);
+  const previousPositions = useRef(new Map<string, number>());
   const [modePickerView, setModePickerView] = useModeViewPref();
 
   // Mode Selection Modal state for adding task
@@ -309,10 +311,32 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const uncompleted = tasks.filter((t) => !t.completed);
   const completed = tasks.filter((t) => t.completed);
 
-  const priorityOrder: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2, none: 3 };
-  const upNextTasks = taskSort === 'priority'
-    ? [...uncompleted].sort((a, b) => priorityOrder[a.priority ?? 'none'] - priorityOrder[b.priority ?? 'none'])
-    : uncompleted;
+  const priorities = queuePriorities;
+  const groupOf = taskQueuePriority;
+  const [queueClock, setQueueClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setQueueClock(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const timeKey = `${String(queueClock.getHours()).padStart(2, '0')}:${String(queueClock.getMinutes()).padStart(2, '0')}`;
+  const { ordered: upNextTasks, main: mainTask } = priorityQueue(tasks, localDayKey(queueClock), timeKey);
+
+  useLayoutEffect(() => {
+    const previous = previousPositions.current;
+    const next = new Map<string, number>();
+    for (const task of upNextTasks) {
+      const row = document.getElementById(`control-task-${task.id}`);
+      if (!row) continue;
+      const top = row.getBoundingClientRect().top;
+      next.set(task.id, top);
+      const old = previous.get(task.id);
+      if (old !== undefined && old !== top && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        row.getAnimations().forEach(animation => animation.cancel());
+        row.animate([{ transform: `translateY(${old - top}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' });
+      }
+    }
+    previousPositions.current = next;
+  });
 
   // Spaced-repetition reviews due today or earlier.
   const dueForReview = dueReviews(tasks, todayKey);
@@ -326,19 +350,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
     onUpdateTask({ ...task, review: gradeReview(task.review, quality, todayKey) }, task);
   };
 
-  const reorderTask = (sourceId: string, targetId: string, after: boolean) => {
-    if (taskSort !== 'manual' || sourceId === targetId) return;
-    const list = [...uncompleted];
-    const sourceIndex = list.findIndex((task) => task.id === sourceId);
-    if (sourceIndex < 0 || !list.some((task) => task.id === targetId)) return;
-    const [moved] = list.splice(sourceIndex, 1);
-    const targetIndex = list.findIndex((task) => task.id === targetId);
-    list.splice(targetIndex + (after ? 1 : 0), 0, moved);
-    onReorderTasks([...list, ...completed]);
+  const reorderTask = (sourceId: string, priority: 'high' | 'medium' | 'low', targetId?: string, after = false) => {
+    if (sourceId !== targetId) onReorderTasks(sourceId, priority, targetId, after);
   };
 
   const dragProps = (task: TaskItem) => ({
-    draggable: taskSort === 'manual' && editingTaskId !== task.id,
+    draggable: editingTaskId !== task.id,
     onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
       setDraggedTaskId(task.id);
       event.dataTransfer.effectAllowed = 'move';
@@ -347,40 +364,34 @@ export const TasksView: React.FC<TasksViewProps> = ({
     onDragOver: (event: React.DragEvent<HTMLDivElement>) => {
       if (!draggedTaskId || draggedTaskId === task.id) return;
       event.preventDefault();
+      event.stopPropagation();
+      setDropGroup(null);
       event.dataTransfer.dropEffect = 'move';
       const rect = event.currentTarget.getBoundingClientRect();
       const after = event.clientY >= rect.top + rect.height / 2;
-      setDropTarget((prev) => prev?.id === task.id && prev.after === after ? prev : { id: task.id, after });
+      setDropTarget(prev => prev?.id === task.id && prev.after === after ? prev : { id: task.id, after });
     },
     onDrop: (event: React.DragEvent<HTMLDivElement>) => {
       event.preventDefault();
+      event.stopPropagation();
       const rect = event.currentTarget.getBoundingClientRect();
-      if (draggedTaskId) reorderTask(draggedTaskId, task.id, event.clientY >= rect.top + rect.height / 2);
+      if (draggedTaskId) reorderTask(draggedTaskId, groupOf(task), task.id, event.clientY >= rect.top + rect.height / 2);
       setDraggedTaskId(null);
       setDropTarget(null);
     },
-    onDragEnd: () => { setDraggedTaskId(null); setDropTarget(null); },
+    onDragEnd: () => { setDraggedTaskId(null); setDropTarget(null); setDropGroup(null); },
   });
 
   const dragHandle = (task: TaskItem) => (
-    <button
-      type="button"
-      className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
-      style={{ color: currentTheme.textMuted }}
-      disabled={taskSort !== 'manual'}
-      title={taskSort === 'manual' ? "Drag to reorder; use arrow keys to move" : "Select manual order to reorder"}
+    <button type="button" className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+      style={{ color: currentTheme.textMuted }} title="Drag to reorder; use up and down arrows to move"
       aria-label={`Reorder ${stripDateSuffix(task.title)}`}
-      onKeyDown={(event) => {
-        const index = uncompleted.findIndex((item) => item.id === task.id);
-        const target = event.key === 'ArrowUp' ? uncompleted[index - 1] : event.key === 'ArrowDown' ? uncompleted[index + 1] : undefined;
-        if (target) {
-          event.preventDefault();
-          reorderTask(task.id, target.id, event.key === 'ArrowDown');
-        }
-      }}
-    >
-      <GripVertical className="w-4 h-4" />
-    </button>
+      onKeyDown={event => {
+        const group = uncompleted.filter(item => groupOf(item) === groupOf(task));
+        const index = group.findIndex(item => item.id === task.id);
+        const target = event.key === 'ArrowUp' ? group[index - 1] : event.key === 'ArrowDown' ? group[index + 1] : undefined;
+        if (target) { event.preventDefault(); reorderTask(task.id, groupOf(task), target.id, event.key === 'ArrowDown'); }
+      }}><GripVertical className="w-4 h-4" /></button>
   );
 
   const dropStyle = (id: string) => dropTarget?.id === id
@@ -500,21 +511,20 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
 
-                <label className="flex items-center gap-2 text-sm mb-3" style={{ color: currentTheme.textSecondary }}>
-                  Sort by
-                  <select aria-label="Sort tasks by" className="control-quiet-button" value={taskSort} onChange={event => setTaskSort(event.target.value as 'manual' | 'priority')}>
-                    <option value="manual">Manual order</option>
-                    <option value="priority">Priority</option>
-                  </select>
-                </label>
-                <div className="task-queue-list">
-                  {upNextTasks.map((task) => (
+                {priorities.map(priority => {
+                  const group = upNextTasks.filter(task => groupOf(task) === priority);
+                  return <details key={priority} open className={`task-priority-group task-priority-${priority} ${dropGroup === priority ? 'task-priority-drop' : ''}`}
+                    onDragOver={event => { if (draggedTaskId) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropTarget(null); setDropGroup(priority); } }}
+                    onDrop={event => { event.preventDefault(); if (draggedTaskId) reorderTask(draggedTaskId, priority); setDraggedTaskId(null); setDropTarget(null); setDropGroup(null); }}>
+                    <summary className="control-task-disclosure">{priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
+                    <div className="task-queue-list task-priority-list">
+                  {group.map((task) => (
                     <div
                       key={task.id}
                       id={`control-task-${task.id}`}
                       tabIndex={-1}
                       {...dragProps(task)}
-                      className="task-queue-row liquid-glass-card group cursor-grab active:cursor-grabbing"
+                      className={`task-queue-row liquid-glass-card group cursor-grab active:cursor-grabbing ${mainTask?.id === task.id ? 'task-main-priority' : ''}`}
                       style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
@@ -538,16 +548,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             >
                               {stripDateSuffix(task.title) || 'Untitled task'}
                             </span>
-                            {task.priority && task.priority !== 'none' && (
-                              <span
-                                className="inline-flex items-center gap-1 ml-2 text-xs font-semibold"
-                                style={{ color: task.priority === 'high' ? '#ef4444' : task.priority === 'medium' ? '#d97706' : '#3b82f6' }}
-                                aria-label={`${task.priority} priority`}
-                              >
-                                <Flag size={13} fill="currentColor" aria-hidden="true" />
-                                {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
-                              </span>
-                            )}
                             {taskDetails(task)}
                           </div>
 
@@ -563,14 +563,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           aria-label={`Priority for ${stripDateSuffix(task.title)}`}
                           title="Set task priority"
                           className="control-quiet-button"
-                          value={task.priority ?? 'none'}
-                          onChange={event => onUpdateTask({ ...task, priority: event.target.value as TaskPriority }, task)}
+                          value={groupOf(task)}
+                          onChange={event => reorderTask(task.id, event.target.value as 'high' | 'medium' | 'low')}
                         >
-                          <option value="none">None</option>
                           <option value="high">High</option>
                           <option value="medium">Medium</option>
                           <option value="low">Low</option>
                         </select>
+                        {mainTask?.id === task.id && <button type="button" className="task-primary-button" disabled={isStartingSession} onClick={() => onStartControlWithTask(task)}><Play size={14} fill="currentColor" /> Start focus</button>}
                         {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
 
                         <details className="task-row-options relative">
@@ -627,13 +627,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     </div>
                   ))}
 
-                  {upNextTasks.length === 0 && (
-                    <div className="task-queue-empty">
-                      <p>No tasks queued</p>
-                      <p>Add a task above to start planning your work.</p>
+                  {group.length === 0 && <div className="task-priority-empty">Drop a task here</div>}
                     </div>
-                  )}
-                </div>
+                  </details>;
+                })}
             </section>
 
             {/* Completed tasks */}
