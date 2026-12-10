@@ -1749,14 +1749,6 @@ export const App: React.FC = () => {
       {showOnboarding && (
         <Onboarding
           theme={theme}
-          onOpenBlockingSetup={() => {
-            updateAndPersistData((current) => {
-              const settings = completeOnboardingSettings(current.settings, false);
-              return settings === current.settings ? current : { ...current, settings };
-            });
-            setIsIntroductionOpen(false);
-            setPreferencesSection('settings');
-          }}
           onComplete={() => {
             updateAndPersistData((current) => {
               const settings = completeOnboardingSettings(current.settings, false);
