@@ -196,9 +196,10 @@ It also flushes caches. Installation validates its sudoers temp file with
 `visudo -cf`; removal deletes both helper and sudoers files through a separate
 privileged prompt.
 
-The introduction links to website blocking setup in **Settings → General**,
-where users can approve the helper with one administrator prompt. An existing
-authorized helper is reused. Users can also use the Shield controls later.
+The introduction and **Settings → General → Website blocking** offer the same
+helper setup, with one administrator prompt. Setup can be skipped or retried
+later. An existing authorized helper is reused, and the current status is
+shown in both places. Users can also use the Shield controls.
 
 ### Windows privilege path
 

@@ -65,6 +65,4 @@
 .settings-content .settings-switch:checked { background: var(--settings-accent); border-color: var(--settings-accent); }
 .settings-content .settings-switch:focus-visible { outline-color: var(--settings-accent); }
 
-.settings-setup-button { flex: none; padding: 9px 14px; border-radius: 10px; background: var(--settings-accent); color: var(--control-on-accent); font-size: 12px; font-weight: 700; }
-.settings-setup-button:disabled { opacity: .6; cursor: default; }
-.settings-setup-button:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 3px; }
+.settings-blocking-setup .website-setup { width: 100%; }

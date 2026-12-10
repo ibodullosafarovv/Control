@@ -1,0 +1,7 @@
+.website-setup { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.website-setup strong { font-size: 13px; }
+.website-setup p { margin: 4px 0 0; color: var(--control-secondary); font-size: 12px; line-height: 1.5; }
+.website-setup .website-setup-error { color: var(--control-text, inherit); }
+.website-setup-button { flex: none; padding: 9px 14px; border-radius: 10px; background: var(--control-accent); color: var(--control-on-accent); font-size: 12px; font-weight: 700; }
+.website-setup-button:disabled { opacity: .6; cursor: wait; }
+.website-setup-button:focus-visible { outline: 2px solid var(--control-accent); outline-offset: 3px; }
