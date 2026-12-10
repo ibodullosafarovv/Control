@@ -56,4 +56,46 @@ Use the 40-character SHA-1 of the intended Developer ID Application identity. Fo
 
 On a clean Mac, download the DMG, confirm Gatekeeper accepts it without overrides, install and launch the app, and verify widget registration and state, key functions, and persistence. Extract the ZIP and independently verify the signed/stapled app. Verify the metadata's ZIP name, size and SHA-512 against the final ZIP. Exercise upgrade from a genuinely installed older **same-team Developer ID-signed** version using a controlled GitHub release/feed and confirm download, quit, replacement, relaunch and data preservation. A first release signed by a different identity cannot be assumed to update an existing installation. The legacy v1.0.0 release in the source repository contains a DMG and metadata but no update ZIP. Its signing identity and migration path must be established. Do not publish a test release without approval.
 
+## Upgrade and rollback rehearsal
+
+Use the actual distributed installer and a disposable workspace on the same Mac.
+Record the old app's designated requirement and Team ID, and repeat that check on
+the signed candidate. Compare the installed version against the candidate and
+assign a higher version before testing automatic updates.
+
+1. Quit Control, then take a protected backup of the complete workspace directory
+   and keep the verified old installer. Keep the backup outside the active data
+   path and protect it with disk encryption. Workspaces from v1.0.1 can contain
+   plaintext Google data. Keep OS Keychain items on the same Mac.
+2. Upgrade a copy of the workspace. Check that tasks, notes and planned events
+   are present, Google data has moved out of the plaintext file, and the signed
+   app can reopen the migrated data through Safe Storage after a restart. Run an
+   automatic update against a controlled feed with the intended signing identity.
+3. To roll back, quit the candidate and move its whole data directory aside.
+   Restore the pre-upgrade directory as a unit and open it with the verified
+   previous app. Keep the newer directory encrypted and available to the
+   candidate so work created since the upgrade can be recovered separately.
+   Restoring a local backup does not roll back Google server changes or restore
+   revoked OAuth access.
+4. Verify the previous app opens the restored tasks, notes and plans, and that
+   the candidate still opens the archived upgraded workspace. The v1.0.1 store
+   rejects the newer sidecar selector and opens a recovery workspace if launched
+   directly against migrated data.
+
+The checksum-matched v1.0.1 app and the candidate passed this store-level
+rehearsal with invented tasks and notes and a test cipher. The candidate also
+migrated a v1.0.1 fixture through the actual macOS app. Production Keychain
+continuity and the automatic update still require the signed build.
+
+## WidgetKit release check
+
+On the same signed test install, use Notification Center or the desktop widget
+gallery to add Today's Plan, Quick Note, Focus Timer and Quick Stats. Confirm the
+host runs the extension from the installed app. With a disposable workspace,
+make a local note and start and stop a focus session. Check that the widgets
+reflect the changes after a timeline refresh. With disposable Google records,
+check that the plan and note show the generic Google labels. Remove the temporary
+widgets when finished. Registration and view rendering should be recorded
+separately from a successful timeline refresh in the signed host.
+
 Once the owner approves publication, create the matching version tag and GitHub release, upload the three final files together, and verify the public feed and upgrade again. Never publish the intermediate ad-hoc bundle or regenerate the ZIP after calculating metadata. Publish the signed assets to `ibodullosafarovv/Control-Releases`. The app checks the feed at startup and installs a downloaded update on quit.
