@@ -18,7 +18,8 @@ import {
 import { THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
-import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
+import { IS_MAC, IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
+import { blockerClient } from '../services/blockerClient';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import { GoogleSyncDisclosure, LegalLinks } from './GoogleDisclosure';
 
@@ -53,6 +54,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
+
+  const [helperReady, setHelperReady] = useState<boolean | null>(null);
+  const [helperBusy, setHelperBusy] = useState(false);
+  const [helperMessage, setHelperMessage] = useState('');
+  useEffect(() => {
+    if (!IS_MAC) return;
+    let cancelled = false;
+    blockerClient.getHelperStatus().then(status => { if (!cancelled) setHelperReady(status.ready); })
+      .catch(() => { if (!cancelled) setHelperMessage('Could not check website blocking setup.'); });
+    return () => { cancelled = true; };
+  }, []);
+  const setupWebsiteBlocking = async () => {
+    setHelperBusy(true);
+    setHelperMessage('');
+    try {
+      const result = await blockerClient.installHelper();
+      const status = await blockerClient.getHelperStatus();
+      setHelperReady(status.ready);
+      setHelperMessage(result.success && status.ready ? 'Website blocking is ready for focus sessions.' : result.error || 'Setup was not completed. Please try again.');
+    } catch (error) {
+      setHelperMessage(error instanceof Error ? error.message : 'Setup failed. Please try again.');
+    } finally { setHelperBusy(false); }
+  };
 
   const [isSyncingObsidian, setIsSyncingObsidian] = useState(false);
   const [obsidianFeedback, setObsidianFeedback] = useTemporaryMessage();
@@ -1040,6 +1064,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <input type="checkbox" checked={settings.blockingEnabled !== false} disabled={blockingLocked}
               onChange={(event) => handleUpdate({ blockingEnabled: event.target.checked })} role="switch" className="settings-switch" />
           </label>
+          {IS_MAC && <div className="settings-row settings-blocking-setup">
+            <span><strong>Website blocking setup</strong><small>{helperReady ? 'Ready for focus sessions.' : 'Approve once to let Control block websites during focus sessions.'}</small>{helperMessage && <small role="status">{helperMessage}</small>}</span>
+            <button type="button" className="settings-setup-button" disabled={helperBusy || helperReady === true} onClick={setupWebsiteBlocking}>
+              {helperBusy ? 'Setting up…' : helperReady ? 'Ready' : 'Set up'}
+            </button>
+          </div>}
+          {IS_WINDOWS && <div className="settings-row"><span><strong>Website blocking setup</strong><small>Windows asks for administrator approval when website blocking changes.</small></span></div>}
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Startup</h3>

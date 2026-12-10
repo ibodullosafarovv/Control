@@ -54,7 +54,7 @@ For release preparation, signing, notarization, and update verification, see [ma
 
 ## Getting started
 
-On macOS, choose **Set up website blocking** on the first screen and approve the macOS prompt once. You can also choose **Continue without website blocking**. Choose **Open Control** to go to Focus. Replay the introduction from **Help → View Introduction**.
+On macOS, choose **Set up blocking** in the introduction or open **Settings → General → Website blocking setup**, then approve the macOS prompt once. Setup is optional. Replay the introduction from **Help → View Introduction**.
 
 1. Add a few concrete tasks in **Tasks**.
 2. Create or adjust a preset in **Modes**.
@@ -124,7 +124,7 @@ Stack: Electron 44, React 19, TypeScript, Vite 8, Tailwind CSS 4, electron-build
 
 - **App won't open (macOS)** — verify the download source and signing/notarization status; do not override a Gatekeeper warning.
 - **SmartScreen warning (Windows)** — the build is unsigned; choose "More info → Run anyway" only for a build you trust.
-- **Blocking doesn't work** — check the blocking rules on Focus. On Windows, approve the UAC prompt when a session starts or ends. On macOS, use **Help → View Introduction → Set up blocking** to install the optional passwordless helper.
+- **Blocking doesn't work** — check the blocking rules on Focus. On Windows, approve the UAC prompt when a session starts or ends. On macOS, use **Settings → General → Website blocking setup** to install the optional passwordless helper.
 - **Google Calendar doesn't sync** — verify the OAuth client, API enablement, and connection status in Settings. See the [setup guide](docs/google-calendar-setup.md).
 - **Templates are not parsed** — check the vault path and template syntax, then preview before applying. See the [template guide](docs/creating-templates.md).
 - **Data appears missing** — inspect `~/.control-app/` (macOS) or `%APPDATA%\Control\` (Windows), plus your backups, before resetting anything.
