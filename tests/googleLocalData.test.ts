@@ -179,6 +179,25 @@ describe('LocalStore encryption at rest', () => {
     expect(fs.readFileSync(path.join(dir, 'google-data.json'), 'utf8')).toBe(sealedBefore);
   });
 
+  it('rejects a Google apply when encryption fails before either snapshot is saved', () => {
+    const dir = tmp();
+    legacy(dir);
+    expect(new LocalStore(dir).unlock(cipher)).toBe('ok');
+    const googleFile = path.join(dir, 'google-data.json');
+    const encrypted = fs.readFileSync(googleFile, 'utf8');
+    const base = plaintext(dir);
+    const store = new LocalStore(dir);
+    expect(store.unlock(failingEncrypt)).toBe('ok');
+    const before = store.get();
+    const update = store.get();
+    update.plans[today].blocks.push(block('gcal-new', { source: 'google', modeName: 'NEW_GOOGLE_EVENT' }));
+
+    expect(store.commitGoogleChanges(update)).toBe(false);
+    expect(store.get()).toEqual(before);
+    expect(fs.readFileSync(googleFile, 'utf8')).toBe(encrypted);
+    expect(plaintext(dir)).toBe(base);
+  });
+
   it('never overwrites an encrypted file it cannot decrypt', () => {
     const dir = tmp();
     legacy(dir);

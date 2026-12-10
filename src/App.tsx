@@ -18,7 +18,7 @@ import {
 import { INITIAL_APP_DATA } from './services/defaultData';
 import { storage } from './services/storage';
 import { mutateSpazioTasks, spazioFailure, spazioRevision, spazioSuccess, spazioTaskList } from './services/spazioTasks';
-import type { SpazioDataChange, SpazioDispatch, SpazioReply } from './types/spazio';
+import type { SpazioDispatch, SpazioReply } from './types/spazio';
 import { THEMES } from './styles/themes';
 import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
@@ -33,16 +33,18 @@ import { completeOnboardingSettings } from './features/onboarding/completion';
 import { useSessionBlocking } from './features/session/useSessionBlocking';
 import { buildSessionBlockingRequest } from './features/session/sessionBlocking';
 import { blockerClient } from './services/blockerClient';
-import { obsidianService, mergeImportedTasks } from './services/obsidian';
+import { obsidianService } from './services/obsidian';
+import { useObsidianTasks } from './features/obsidian/useObsidianTasks';
+import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { plannerMd } from './services/plannerMarkdown';
 import { allocateSessionMinutes } from './services/progress';
 import { completePlannerBlock, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
-import { applyMutationsToData, googleSync, useGoogleSyncStatus } from './services/googleSync';
+import { googleSync } from './services/googleSync';
 import { googleTaskFilter } from './services/googleDataScope';
-import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
+import { defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
 import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
@@ -79,17 +81,12 @@ function scheduleOverrides(block: ScheduleBlock) {
 }
 
 export const App: React.FC = () => {
-  const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
-  const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
-  const [isLoaded, setIsLoaded] = useState(false);
   const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
   const telemetrySentRef = useRef(false);
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
   const telemetryToggleRef = useRef(0);
-  const needsOnboarding = data.settings.setupCompleted === false;
-  const showOnboarding = needsOnboarding || isIntroductionOpen;
   const [activeTab, setActiveTab] = useState<NavTab>('timer');
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
@@ -101,13 +98,23 @@ export const App: React.FC = () => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [preferencesSection]);
   const preferencesRef = useModalFocus(!!preferencesSection);
-  const theme = data.settings.theme;
 
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [completedSessionSummary, setCompletedSessionSummary] = useState<ControlSession | null>(null);
   const [isStartingSession, setIsStartingSession] = useState<boolean>(false);
   const activeSessionRef = useRef<ActiveSessionState | null>(null);
+  const restoreSession = useCallback((session: ActiveSessionState) => {
+    activeSessionRef.current = session;
+    setActiveSession(session);
+    setActiveTab('timer');
+  }, []);
+  const workspace = useWorkspaceData(restoreSession);
+  const { data, dataRef, isLoaded, updateAndPersistData, commitSpazioData, googleStatus } = workspace;
+  const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace);
+  const needsOnboarding = data.settings.setupCompleted === false;
+  const showOnboarding = needsOnboarding || isIntroductionOpen;
+  const theme = data.settings.theme;
   const startInFlightRef = useRef(false);
   const purposeRequestInFlightRef = useRef<string | null>(null);
 
@@ -116,75 +123,6 @@ export const App: React.FC = () => {
 
   // Command Palette state
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
-  // Initial Load from Storage / IPC
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      const stored = await storage.loadData();
-      if (cancelled) return;
-      dataRef.current = stored;
-      setData(stored);
-      plannerMd.setVaultPath(stored.settings.obsidian?.vaultPath || '');
-
-
-      // Check if there is an active session from persistence
-      if (stored.activeSession) {
-        const active = stored.activeSession;
-        const now = Date.now();
-        // B-04: freeze elapsed while paused — a paused session must not be
-        // aged out by wall time between pauseStartedAt and relaunch.
-        const effectiveNow = active.isPaused && active.pauseStartedAt
-          ? active.pauseStartedAt
-          : now;
-        const elapsed = active.phaseStartTime <= 0
-          ? 0
-          : Math.floor((effectiveNow - active.phaseStartTime - active.totalPauseSecondsThisPhase * 1000) / 1000);
-
-        if (elapsed < active.phaseDurationSeconds) {
-          activeSessionRef.current = active;
-          setActiveSession(active);
-          setActiveTab('timer');
-          // Blocking is reconciled by the main process on startup and then by
-          // the declarative session effect below. No renderer-owned start here.
-        } else {
-          // S-07: expired-on-restart is real work, not silent loss — record it.
-          const acc = active.accumulatedWorkSeconds || 0;
-          const sessions = [...stored.sessions];
-          if (acc >= 60) {
-            sessions.unshift({
-              id: active.id,
-              modeId: active.modeId,
-              modeName: active.modeName,
-              modeIcon: active.modeIcon,
-              isChillMode: !!active.isChillMode,
-              startTime: active.startedAt,
-              endTime: new Date().toISOString(),
-              plannedWorkMinutes: active.totalCycles * active.workDurationMins,
-              actualWorkMinutes: Math.max(1, Math.round(acc / 60)),
-              plannedCycles: active.totalCycles,
-              completedCycles: active.completedCyclesCount || 0,
-              status: 'cancelled',
-              countTowardStats: active.countTowardStats,
-              tasksTotal: active.taskIds.length,
-              tasksCompleted: (active.completedTaskIds || []).length,
-              taskIds: [...active.taskIds],
-              finishedEarly: true,
-              skipReason: 'app-restarted',
-            });
-          }
-          const updated = { ...stored, activeSession: null, sessions };
-          dataRef.current = updated;
-          setData(updated);
-          storage.saveData(updated);
-        }
-      }
-
-      setIsLoaded(true);
-    };
-    void load();
-    return () => { cancelled = true; };
-  }, []);
-
   // Sync theme mode globally to documentElement for full DOM CSS theme awareness
   const currentTheme = THEMES[theme];
   useEffect(() => {
@@ -198,8 +136,8 @@ export const App: React.FC = () => {
 
   // Accessibility: reduced motion + legibility-optimized typography
   useEffect(() => {
-    const reduced = !!dataRef.current.settings.reducedMotion;
-    const dyslexic = !!dataRef.current.settings.dyslexicFont;
+    const reduced = !!data.settings.reducedMotion;
+    const dyslexic = !!data.settings.dyslexicFont;
     document.documentElement.dataset.reducedMotion = reduced ? 'true' : 'false';
     document.documentElement.dataset.typography = dyslexic ? 'dyslexic' : 'normal';
   }, [data.settings.reducedMotion, data.settings.dyslexicFont]);
@@ -230,22 +168,6 @@ export const App: React.FC = () => {
     dataRef,
     blockingEnabled: data.settings.blockingEnabled !== false,
   });
-
-  // Save changes to storage safely without stale closures
-  const updateAndPersistData = useCallback(
-    (updater: ControlAppData | ((prev: ControlAppData) => ControlAppData)) => {
-      const next = typeof updater === 'function' ? updater(dataRef.current) : updater;
-      if (next === dataRef.current) return;
-      const previous = dataRef.current;
-      const durable = next.googleTaskDeletions !== previous.googleTaskDeletions ||
-        next.googleTaskCalendarDeletions !== previous.googleTaskCalendarDeletions ||
-        (next.tasks !== previous.tasks && next.tasks.some(task => task.googleTask));
-      dataRef.current = next;
-      setData(next);
-      void storage.saveData(next, durable);
-    },
-    []
-  );
 
   useEffect(() => {
     if (import.meta.env.MODE !== 'website-demo' || !isLoaded) return;
@@ -288,22 +210,7 @@ export const App: React.FC = () => {
       }
     })();
   }, [isLoaded, data.settings.feedbackTelemetryConsent, data.settings.installationId,
-    data.settings.lastTelemetryDate, updateAndPersistData]);
-
-  const commitSpazioData = useCallback((change: SpazioDataChange) => {
-    const next = { ...dataRef.current, ...change };
-    if (!storage.saveSpazioData(next, change)) return false;
-    dataRef.current = next;
-    setData(next);
-    return true;
-  }, []);
-
-  const persistData = (updated: ControlAppData) => {
-    updateAndPersistData(updated);
-  };
-
-  // ── Google Calendar two-way sync ─────────────────────────────────────────
-  const googleStatus = useGoogleSyncStatus();
+    data.settings.lastTelemetryDate, dataRef, updateAndPersistData]);
 
   // ── Automatic time tracking + distraction autopsy (main → renderer) ─────
   // Samples and kill events arrive here; the renderer owns caps/retention and
@@ -412,167 +319,8 @@ export const App: React.FC = () => {
   }, [updateAndPersistData]);
 
   useEffect(() => {
-    const api = window.controlAPI?.googleCalendar;
-    if (!api || !isLoaded) return;
-
-    const stopInit = googleSync.init();
-
-    // Main process asks the renderer to fold remote changes into app data.
-    // The sync engine only advances its sync token after this resolves.
-    const stopApply = googleSync.registerApplyHandler((mutations) => storage.afterPendingSaves(() => {
-      const previous = dataRef.current;
-      const tasksApplied = applyGoogleTaskChanges(previous, mutations);
-      if (!tasksApplied) return { success: false, error: 'Tasks changed while syncing. Control will retry.' };
-      const next = applyMutationsToData(tasksApplied, mutations);
-      if (next !== previous) {
-        if (!storage.saveGoogleData(next, mutations.requestId)) return { success: false, error: 'Could not save incoming Google changes.' };
-        dataRef.current = next;
-        setData(next);
-      }
-      return { success: true };
-    }));
-
-    const handleOnline = () => {
-      api.notifyOnline().catch(() => undefined);
-    };
-    window.addEventListener('online', handleOnline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      stopApply();
-      stopInit();
-    };
-  }, [isLoaded]);
-
-  // Mirror connection flags into settings.googleCalendar so backups carry them.
-  // lastSyncedAt is deliberately NOT mirrored: every sync updates it, which
-  // would re-save on every status push and schedule syncs in a loop.
-  useEffect(() => {
-    if (!googleStatus.available || !googleStatus.connected) {
-      const cur = dataRef.current.settings.googleCalendar;
-      if (cur.connected) {
-        updateAndPersistData((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            googleCalendar: { ...prev.settings.googleCalendar, connected: false },
-          },
-        }));
-      }
-      return;
-    }
-    const cur = dataRef.current.settings.googleCalendar;
-    const nextEmail = googleStatus.userEmail ?? cur.userEmail;
-    if (cur.connected && (cur.userEmail ?? undefined) === (nextEmail ?? undefined)) return;
-    updateAndPersistData((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        googleCalendar: {
-          ...prev.settings.googleCalendar,
-          connected: true,
-          ...(nextEmail ? { userEmail: nextEmail } : {}),
-        },
-      },
-    }));
-  }, [googleStatus, updateAndPersistData]);
-
-  useEffect(() => {
     activeSessionRef.current = activeSession;
   }, [activeSession]);
-
-  // Debounced so rapid changes (reorder bursts, StrictMode double-invoke)
-  // coalesce into one export. Always reads the latest state at fire time.
-  const syncTimerRef = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (syncTimerRef.current) {
-      window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
-    }
-  }, []);
-  const handleObsidianSynced = useCallback(() => {
-    updateAndPersistData((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        obsidian: prev.settings.obsidian
-          ? { ...prev.settings.obsidian, lastSyncedAt: new Date().toISOString() }
-          : prev.settings.obsidian,
-      },
-    }));
-  }, [updateAndPersistData]);
-
-  const syncToObsidianIfEnabled = useCallback(
-    (_tasksToSync?: TaskItem[]) => {
-      if (syncTimerRef.current) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-      syncTimerRef.current = window.setTimeout(() => {
-        syncTimerRef.current = null;
-        const cfg = dataRef.current.settings.obsidian;
-        if (!cfg?.enabled || !cfg.autoSync || !cfg.vaultPath) return;
-        obsidianService
-          .syncTasks(dataRef.current.tasks, dataRef.current.modes, cfg)
-          .then((res) => {
-            if (res.success) {
-              updateAndPersistData((prev) => ({
-                ...prev,
-                settings: {
-                  ...prev.settings,
-                  obsidian: prev.settings.obsidian
-                    ? { ...prev.settings.obsidian, lastSyncedAt: new Date().toISOString() }
-                    : prev.settings.obsidian,
-                },
-              }));
-            }
-          })
-          .catch((err) => {
-            console.warn('Auto-sync to Obsidian notice:', err);
-          });
-      }, 900);
-    },
-    [updateAndPersistData]
-  );
-
-  // Two-way import: whenever a note under Control/Tasks changes on disk,
-  // read everything back and reconcile. The file wins; the app never
-  // re-exports here (the files are already the newer state).
-  const handleObsidianTasksChanged = useCallback(async () => {
-    const cfg = dataRef.current.settings.obsidian;
-    if (!cfg?.enabled || !cfg.vaultPath) return;
-    if (obsidianService.isSyncing()) return;
-    try {
-      const res = await obsidianService.readTasks(cfg);
-      if (!res.success) return;
-      const merged = mergeImportedTasks(
-        dataRef.current.tasks,
-        res.tasks,
-        obsidianService.getLastExportedIds(),
-        dataRef.current.modes
-      );
-      if (merged.changed) {
-        updateAndPersistData((prev) => ({ ...prev, tasks: merged.tasks }));
-        // Hand-made notes without an id get one written by a single export.
-        if (merged.needsIdBackfill) syncToObsidianIfEnabled();
-      }
-    } catch (err) {
-      console.warn('Obsidian tasks import failed:', err);
-    }
-  }, [updateAndPersistData, syncToObsidianIfEnabled]);
-
-  useEffect(() => {
-    if (!window.controlAPI?.onTasksFileChanged) return;
-    return window.controlAPI.onTasksFileChanged(() => {
-      void handleObsidianTasksChanged();
-    });
-  }, [handleObsidianTasksChanged]);
-
-  // Reconcile once after boot so edits made while the app was closed land too.
-  useEffect(() => {
-    if (!isLoaded) return;
-    void handleObsidianTasksChanged();
-  }, [isLoaded, handleObsidianTasksChanged]);
 
   // Task Handlers
   const handleAddTask = (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number, destination?: TaskItem['googleTask']): TaskItem => {
@@ -591,7 +339,7 @@ export const App: React.FC = () => {
     };
     updateAndPersistData((prev) => {
       const updatedTasks = [...prev.tasks, newTask];
-      syncToObsidianIfEnabled(updatedTasks);
+      syncToObsidianIfEnabled();
       return { ...prev, tasks: updatedTasks };
     });
     return newTask;
@@ -624,7 +372,7 @@ export const App: React.FC = () => {
         setActiveSession(updatedActive);
         activeSessionRef.current = updatedActive;
       }
-      syncToObsidianIfEnabled(updatedTasks);
+      syncToObsidianIfEnabled();
       return {
         ...prev,
         tasks: updatedTasks,
@@ -633,7 +381,7 @@ export const App: React.FC = () => {
     });
 
     return newTask;
-  }, [googleStatus.tasks, syncToObsidianIfEnabled, updateAndPersistData]);
+  }, [dataRef, googleStatus.tasks, syncToObsidianIfEnabled, updateAndPersistData]);
 
   const handleAddExistingTaskToQueue = useCallback((taskId: string) => {
     updateAndPersistData((prev) => {
@@ -684,7 +432,7 @@ export const App: React.FC = () => {
     updateAndPersistData(prev => {
       const tasks = movePriorityTask(prev.tasks, sourceId, priority, targetId, after);
       if (tasks === prev.tasks) return prev;
-      syncToObsidianIfEnabled(tasks);
+      syncToObsidianIfEnabled();
       return { ...prev, tasks };
     });
   };
@@ -990,7 +738,7 @@ export const App: React.FC = () => {
     });
     void api.spazioReady().catch(() => undefined);
     return unsubscribe;
-  }, [commitSpazioData, isLoaded, syncToObsidianIfEnabled]);
+  }, [commitSpazioData, dataRef, isLoaded, syncToObsidianIfEnabled]);
 
   // Purpose hands Control an exact Mode ID. No duration, blocklist, or mode
   // profile crosses the app boundary, so Modes stay the single source of truth.
@@ -1109,7 +857,7 @@ export const App: React.FC = () => {
       stopStart();
       stopEnd();
     };
-  }, [updateAndPersistData]);
+  }, [dataRef, updateAndPersistData]);
 
   // ── Renderer-side scheduler fallback (browser/dev without the main-process
   // scheduler) ─────────────────────────────────────────────────────────────
@@ -1167,7 +915,7 @@ export const App: React.FC = () => {
     void tick();
     const id = window.setInterval(() => void tick(), 30 * 1000);
     return () => window.clearInterval(id);
-  }, [updateAndPersistData]);
+  }, [dataRef, updateAndPersistData]);
 
   // Update live active session state
   const handleUpdateSessionState = useCallback((updated: ActiveSessionState) => {
@@ -1419,7 +1167,7 @@ export const App: React.FC = () => {
 
   const handleImportBackup = (imported: ControlAppData) => {
     const theme = normalizeThemeId(imported.settings.theme);
-    persistData({ ...imported, settings: { ...imported.settings, theme } });
+    updateAndPersistData({ ...imported, settings: { ...imported.settings, theme } });
   };
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)

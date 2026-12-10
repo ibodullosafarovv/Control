@@ -7,9 +7,7 @@ import type {
  * of plaintext files. Electron-free so it can be unit tested.
  */
 
-import { GOOGLE_BLOCK_FIELDS, googleBlockIds, isGoogleTask, isImportedGoogleTask } from '../src/services/googleDataScope';
-
-export { googleTaskFilter, isGoogleBlock, isGoogleTask } from '../src/services/googleDataScope';
+import { GOOGLE_BLOCK_FIELDS, googleBlockIds, isGoogleBlock, isGoogleTask, isImportedGoogleTask } from '../src/services/googleDataScope';
 
 export interface GoogleSidecar {
   v: 1;
@@ -42,18 +40,16 @@ export function sidecarIsEmpty(s: GoogleSidecar): boolean {
     !s.fields?.notes?.length && !s.fields?.blocks?.length && !s.fields?.sessions?.length;
 }
 
-export function hasGoogleData(data: ControlAppData): boolean {
-  return !sidecarIsEmpty(splitGoogleData(data).sidecar);
-}
-
 /**
  * Synced Google records (events, tasks, queued Google changes), excluding
  * titles copied into Control's own history and notes.
  */
 export function hasSyncedGoogleData(data: ControlAppData): boolean {
-  const { sidecar } = splitGoogleData(data);
-  return !!(sidecar.tasks.length || sidecar.blocks.length || sidecar.googleTaskDeletions?.length ||
-    sidecar.googleTaskCalendarDeletions?.length);
+  if (data.googleTaskDeletions?.length || data.googleTaskCalendarDeletions?.length) return true;
+  // A task linked through a Google block only matters if that block is present,
+  // which already makes the workspace contain synced data.
+  return data.tasks.some(task => isGoogleTask(task)) ||
+    Object.values(data.plans || {}).some(plan => plan.blocks?.some(isGoogleBlock));
 }
 
 /** Separate Google-derived records (with their positions) from the rest of the workspace. */

@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'url';
-import { atomicText, canUseVault, readText } from './safeFiles';
+import { atomicText, readText } from './safeFiles';
 import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
 import { SpazioBridge } from './spazioBridge';
@@ -15,6 +15,7 @@ import { sessionBlocking } from './sessionBlocking';
 import { calendarManager } from './calendar';
 import { obsidianManager } from './obsidian';
 import { plannerMarkdown } from './plannerMarkdown';
+import { registerVaultIpc } from './vaultIpc';
 import { GoogleSyncService } from './google/service';
 import { cancelAccountSignIn, registerAccountIpc } from './account';
 import { registerLegalIpc } from './legal';
@@ -35,7 +36,7 @@ import type { CompanionCommand } from './companion';
 import { IS_MAC, IS_WINDOWS, dataPath } from './platform';
 import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { MAIN_WINDOW_MIN_SIZE, manageWindowState, readWindowState } from './windowState';
-import { ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, PurposeSessionRequest, TaskItem, StudyMode, ObsidianConfig, Note, NoteFolder, SessionBlockingRequest } from '../src/types';
+import { ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../src/types';
 
 let mainWindow: BrowserWindow | null = null;
 let mainWindowState: ReturnType<typeof manageWindowState> | null = null;
@@ -781,8 +782,8 @@ function setupLaunchAtLogin(enabled: boolean) {
   }
 }
 
-// Register IPC Handlers
 function setupIpc() {
+  const refreshVaultWatchers = registerVaultIpc(() => mainWindow, sendToRenderer);
   registerAccountIpc();
   registerLegalIpc();
   // Google Calendar sync (status, OAuth, sync-now, renderer apply round-trip)
@@ -791,42 +792,12 @@ function setupIpc() {
   feedbackService.registerIpc();
   // Automatic study-day execution (scheduler status, session round-trips)
   autoExec.registerIpc();
-  // Keep the Control/<tasks> folder watched so Obsidian edits flow back in
-  const ensureTasksWatch = (config: ObsidianConfig | undefined) => {
-    if (config?.enabled && canUseVault(config.vaultPath)) {
-      obsidianManager.ensureWatching(config, () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('control:tasksFileChanged');
-        }
-      });
-    } else {
-      obsidianManager.stopWatching();
-    }
-  };
-
   validatedHandle('control:getData', async () => {
     return localStore.get();
   });
 
   const onDataSaved = (data: ControlAppData) => {
-    // Follow vault path changes so Markdown two-way sync stays attached
-    try {
-      ensureTasksWatch(data?.settings?.obsidian);
-      const vaultPath = data?.settings?.obsidian?.vaultPath;
-      if (vaultPath && canUseVault(vaultPath)) {
-        plannerMarkdown.ensureWatching(vaultPath, (payload) => {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('control:plannerFileChanged', payload);
-          }
-        });
-      } else {
-        plannerMarkdown.stopWatching();
-      }
-    } catch {
-      // A folder may have moved or become unreadable. The independent data save succeeded.
-      obsidianManager.stopWatching();
-      plannerMarkdown.stopWatching();
-    }
+    refreshVaultWatchers(data.settings.obsidian);
     googleSync.onLocalDataSaved();
     autoExec.onLocalDataSaved();
     publishWidgetState();
@@ -837,22 +808,18 @@ function setupIpc() {
     onDataSaved(data);
     return true;
   });
-  validatedSyncHandle('control:google:saveApplied', (data, requestId) => {
-    if (!googleSync.canSaveApplied(requestId) || !localStore.commit(data)) return false;
+  const publishCommittedData = () => {
     setImmediate(() => {
       try { onDataSaved(localStore.get()); }
-      catch { console.warn('Could not publish the Google sync changes.'); }
+      catch (error) { console.warn('Could not publish committed data:', error); }
     });
     return true;
+  };
+  validatedSyncHandle('control:google:saveApplied', (data, requestId) => {
+    return googleSync.canSaveApplied(requestId) && localStore.commitGoogleChanges(data) && publishCommittedData();
   });
   validatedSyncHandle('control:spazioSave', change => {
-    if (!localStore.saveDurably(change)) return false;
-    // The committed write remains acknowledged even if a secondary integration fails.
-    setImmediate(() => {
-      try { onDataSaved(localStore.get()); }
-      catch (error) { console.warn('Could not publish the Spazio change:', error); }
-    });
-    return true;
+    return localStore.saveDurably(change) && publishCommittedData();
   });
   validatedHandle('control:spazioReady', () => spazioBridge.ready());
   validatedHandle('control:spazioReply', (id, reply) => spazioBridge.reply(id, reply));
@@ -919,44 +886,12 @@ function setupIpc() {
     return { success: true } as const;
   });
 
-  validatedHandle('control:updateTray', async (text: string, title?: string, tooltip?: string) => {
-    if (tray) {
-      try {
-        const titleToSet = text ? (text.startsWith(' ') ? text : ` ${text}`) : '';
-        if (titleToSet !== lastTitle) {
-          lastTitle = titleToSet;
-          if (IS_MAC) {
-            try {
-              tray.setTitle(titleToSet, { fontType: 'monospacedDigit' });
-            } catch {}
-          }
-        }
-        if (tooltip && tooltip !== lastTooltip) {
-          lastTooltip = tooltip;
-          tray.setToolTip(tooltip);
-        }
-      } catch {}
-    }
-    return { success: true } as const;
-  });
-
   validatedHandle('control:sendNotification', async (title: string, body: string) => {
     if (Notification.isSupported()) {
       new Notification({
         title: typeof title === 'string' ? title.slice(0, 120) || 'Control' : 'Control',
         body: typeof body === 'string' ? body.slice(0, 500) : '',
       }).show();
-    }
-    return { success: true } as const;
-  });
-
-  validatedHandle('control:setMinimalWindow', async (isMinimal: boolean) => {
-    if (mainWindow) {
-      if (isMinimal) {
-        mainWindow.setSize(540, 480, true);
-      } else {
-        mainWindow.setSize(1060, 740, true);
-      }
     }
     return { success: true } as const;
   });
@@ -969,44 +904,8 @@ function setupIpc() {
     return { success: true } as const;
   });
 
-  validatedHandle('control:syncToGoogleCalendar', async (blocks: ScheduleBlock[], config: GoogleCalendarConfig) => {
-    return await calendarManager.syncToGoogleCalendar(blocks, config);
-  });
-
   validatedHandle('control:exportToIcs', async (blocks: ScheduleBlock[]) => {
     return await calendarManager.exportToIcs(blocks);
-  });
-
-  validatedHandle('control:selectDirectory', async () => {
-    return await obsidianManager.selectDirectory(mainWindow);
-  });
-
-  validatedHandle(
-    'control:syncToObsidian',
-    async (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig) => {
-      const result = await obsidianManager.syncTasks(tasks, modes, config);
-      ensureTasksWatch(config);
-      return result;
-    }
-  );
-
-  validatedHandle('control:tasksMdRead', async (config: ObsidianConfig) => {
-    ensureTasksWatch(config);
-    return await obsidianManager.readTasks(config);
-  });
-
-  validatedHandle(
-    'control:syncNotesToObsidian',
-    async (notes: Note[], folders: NoteFolder[], config: ObsidianConfig) => {
-      return await obsidianManager.syncNotes(
-        notes, folders,
-        config
-      );
-    }
-  );
-
-  validatedHandle('control:openPath', async (targetPath: string) => {
-    return await obsidianManager.openPath(targetPath);
   });
 
   validatedHandle('control:setLaunchAtLogin', async (enabled: boolean) => {
@@ -1018,118 +917,6 @@ function setupIpc() {
     sessionBlocking.invalidate();
     return await blocker.startSelfControl(blocklist, minutes);
   });
-
-  // ── Markdown Day Planner (Obsidian is the source of truth) ────────────────
-  const ensurePlannerWatch = (vaultPath: string) => {
-    plannerMarkdown.ensureWatching(vaultPath, (payload) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('control:plannerFileChanged', payload);
-      }
-    });
-  };
-
-  validatedHandle('control:plannerMdStatus', async (vaultPath: string) => {
-    if (vaultPath) ensurePlannerWatch(vaultPath);
-    return plannerMarkdown.getStatus(vaultPath);
-  });
-
-  validatedHandle('control:plannerMdListTemplates', async (vaultPath: string) => {
-    if (!vaultPath) return [];
-    ensurePlannerWatch(vaultPath);
-    return plannerMarkdown.listTemplates(vaultPath);
-  });
-
-  validatedHandle('control:plannerMdReadDay', async (vaultPath: string, date: string) => {
-    if (!vaultPath) return null;
-    ensurePlannerWatch(vaultPath);
-    return plannerMarkdown.readDay(vaultPath, date);
-  });
-
-  validatedHandle(
-    'control:plannerMdApplyTemplate',
-    async (vaultPath: string, templateName: string, date: string, variables: Record<string, string>) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      ensurePlannerWatch(vaultPath);
-      return plannerMarkdown.applyTemplate(vaultPath, templateName, date, variables || {});
-    }
-  );
-
-  validatedHandle(
-    'control:plannerMdCreateTemplate',
-    async (vaultPath: string, name: string, content: string) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      ensurePlannerWatch(vaultPath);
-      return plannerMarkdown.createTemplate(vaultPath, name, content);
-    }
-  );
-
-  validatedHandle(
-    'control:plannerMdSaveDayAsTemplate',
-    async (vaultPath: string, date: string, name: string) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      ensurePlannerWatch(vaultPath);
-      return plannerMarkdown.saveDayAsTemplate(vaultPath, date, name);
-    }
-  );
-
-  validatedHandle(
-    'control:plannerMdDuplicateTemplate',
-    async (vaultPath: string, name: string, newName: string) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      ensurePlannerWatch(vaultPath);
-      return plannerMarkdown.duplicateTemplate(vaultPath, name, newName);
-    }
-  );
-
-  validatedHandle('control:plannerMdDeleteTemplate', async (vaultPath: string, name: string) => {
-    if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-    ensurePlannerWatch(vaultPath);
-    return plannerMarkdown.deleteTemplate(vaultPath, name);
-  });
-
-  validatedHandle(
-    'control:plannerMdWriteTemplate',
-    async (vaultPath: string, name: string, content: string) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      ensurePlannerWatch(vaultPath);
-      return plannerMarkdown.writeTemplate(vaultPath, name, content);
-    }
-  );
-
-  validatedHandle(
-    'control:plannerMdToggleTask',
-    async (vaultPath: string, date: string, taskIndex: number, completed: boolean) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      return plannerMarkdown.toggleTask(vaultPath, date, taskIndex, completed);
-    }
-  );
-
-  validatedHandle(
-    'control:plannerMdUpdateTaskTitle',
-    async (vaultPath: string, date: string, taskIndex: number, title: string) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      return plannerMarkdown.updateTaskTitle(vaultPath, date, taskIndex, title);
-    }
-  );
-
-  validatedHandle('control:plannerMdOpenFile', async (filePath: string) => {
-    return await obsidianManager.openPath(filePath);
-  });
-
-  validatedHandle('control:plannerMdReadTemplate', async (vaultPath: string, templateName: string) => {
-    if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-    ensurePlannerWatch(vaultPath);
-    return plannerMarkdown.readTemplate(vaultPath, templateName);
-  });
-
-  validatedHandle(
-    'control:plannerMdUpdateDaySchedule',
-    async (vaultPath: string, date: string, sectionBody: string) => {
-      if (!vaultPath) return { success: false, error: 'No Obsidian vault selected.' };
-      ensurePlannerWatch(vaultPath);
-      return plannerMarkdown.updateDaySchedule(vaultPath, date, sectionBody);
-    }
-  );
 
   validatedHandle('control:minimizeToTray', async () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1189,6 +976,8 @@ function setupIpc() {
     exitControl();
     return { success: true } as const;
   });
+
+  return refreshVaultWatchers;
 }
 
 // Allow audio cues and alarms to play without strict Chromium autoplay restrictions
@@ -1317,7 +1106,7 @@ app.whenReady().then(() => {
     });
   }
 
-  setupIpc();
+  const refreshVaultWatchers = setupIpc();
   createMainWindow();
   if (!isolatedUiTest) spazioBridge.start();
   createApplicationMenu();
@@ -1359,22 +1148,7 @@ app.whenReady().then(() => {
     }
   })();
 
-  // Start watching the vault's Control folder for two-way Markdown sync
-  const vaultPath = settings.obsidian?.vaultPath;
-  if (vaultPath && canUseVault(vaultPath)) {
-    plannerMarkdown.ensureWatching(vaultPath, (payload) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('control:plannerFileChanged', payload);
-      }
-    });
-  }
-  if (settings.obsidian?.enabled && vaultPath && canUseVault(vaultPath)) {
-    obsidianManager.ensureWatching(settings.obsidian, () => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('control:tasksFileChanged');
-      }
-    });
-  }
+  refreshVaultWatchers(settings.obsidian);
 
   // Distraction autopsy: log apps terminated while blocking is active.
   appBlocker.setKillListener((appName) => {

@@ -3,6 +3,8 @@ import * as path from 'path';
 import * as os from 'os';
 import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock } from '../src/types';
 import { DATA_DIR, IS_MAC } from './platform';
+import { atomicText } from './safeFiles';
+import { toLocalDateStr } from '../src/services/calendarGrid';
 import { googleTaskFilter, isGoogleBlock } from '../src/services/googleDataScope';
 
 /**
@@ -15,7 +17,7 @@ const GOOGLE_TASK_LABEL = 'Google task';
 /**
  * Bridges the app's state to the native macOS WidgetKit widgets.
  *
- * Widgets run in a separate, non-sandboxed extension process, so we publish a
+ * Widgets run in a separate extension process, so we publish a
  * small, stable JSON snapshot to a well-known path in the app's data dir that
  * the extension reads on its timeline tick. Keeping the schema in one file here
  * (and mirrored in macos/ControlWidgets/Sources/Shared/WidgetModels.swift) keeps
@@ -95,13 +97,6 @@ export interface WidgetState {
   today: { date: string; blocks: WidgetBlock[] };
   stats: WidgetStats;
   note: WidgetNote | null;
-}
-
-function toLocalDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 /** Local calendar date of an epoch-ms / ISO timestamp, or null if unparseable. */
@@ -307,9 +302,7 @@ export function writeWidgetState(data: ControlAppData): boolean {
 
     if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
     const contents = JSON.stringify(state, null, 2);
-    const tmp = `${STATE_FILE}.tmp.${Date.now()}`;
-    fs.writeFileSync(tmp, contents, 'utf-8');
-    fs.renameSync(tmp, STATE_FILE);
+    atomicText(STATE_FILE, contents);
 
     // Mirror into the widget extension's sandbox container (only when macOS
     // has already created it) so the widget has a second, sandbox-native
@@ -317,9 +310,7 @@ export function writeWidgetState(data: ControlAppData): boolean {
     try {
       const containerDir = path.dirname(WIDGET_CONTAINER_FILE);
       if (IS_MAC && fs.existsSync(containerDir)) {
-        const containerTmp = `${WIDGET_CONTAINER_FILE}.tmp.${Date.now()}`;
-        fs.writeFileSync(containerTmp, contents, 'utf-8');
-        fs.renameSync(containerTmp, WIDGET_CONTAINER_FILE);
+        atomicText(WIDGET_CONTAINER_FILE, contents);
       }
     } catch (err) {
       console.warn('Failed to mirror widget state into the widget container:', err);

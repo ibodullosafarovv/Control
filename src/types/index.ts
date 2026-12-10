@@ -1004,11 +1004,8 @@ declare global {
       removeBlockerHelper: () => Promise<{ success: boolean; error?: string }>;
       searchInstalledApps: (query: string) => Promise<InstalledAppInfo[]>;
       updateTraySession: (info: TraySessionInfo) => Promise<IpcActionResult>;
-      updateTray: (text: string, title?: string, tooltip?: string) => Promise<IpcActionResult>;
       sendNotification: (title: string, body: string) => Promise<IpcActionResult>;
-      setMinimalWindow: (isMinimal: boolean) => Promise<IpcActionResult>;
       setDockIconAppearance: (isDark: boolean) => Promise<IpcActionResult>;
-      syncToGoogleCalendar: (blocks: ScheduleBlock[], config: GoogleCalendarConfig) => Promise<{ success: boolean; syncedCount: number; error?: string }>;
       exportToIcs: (blocks: ScheduleBlock[]) => Promise<{ success: boolean; filePath?: string; error?: string }>;
       selectDirectory: () => Promise<{ canceled: boolean; filePaths: string[] }>;
       syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig) => Promise<ObsidianSyncResult>;
