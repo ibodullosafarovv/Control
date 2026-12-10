@@ -11,6 +11,7 @@ import { GOOGLE_BLOCK_FIELDS, googleBlockIds, isGoogleBlock, isGoogleTask, isImp
 
 export interface GoogleSidecar {
   v: 1;
+  calendarEmail?: string;
   tasks: Array<{ i: number; task: TaskItem }>;
   blocks: Array<{ date: string; i: number; block: ScheduleBlock }>;
   googleTaskDeletions?: GoogleTaskDeletion[];
@@ -27,7 +28,7 @@ export function isSidecar(value: unknown): value is GoogleSidecar {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
   const optionalList = (x: unknown) => x === undefined || Array.isArray(x);
-  return v.v === 1 && Array.isArray(v.tasks) && Array.isArray(v.blocks) &&
+  return v.v === 1 && (v.calendarEmail === undefined || typeof v.calendarEmail === 'string') && Array.isArray(v.tasks) && Array.isArray(v.blocks) &&
     v.tasks.every(e => !!e && Number.isInteger((e as { i: unknown }).i) && typeof (e as { task: unknown }).task === 'object') &&
     v.blocks.every(e => !!e && Number.isInteger((e as { i: unknown }).i) && typeof (e as { date: unknown }).date === 'string' &&
       typeof (e as { block: unknown }).block === 'object') &&
@@ -36,7 +37,7 @@ export function isSidecar(value: unknown): value is GoogleSidecar {
 }
 
 export function sidecarIsEmpty(s: GoogleSidecar): boolean {
-  return !s.tasks.length && !s.blocks.length && !s.googleTaskDeletions?.length && !s.googleTaskCalendarDeletions?.length &&
+  return !s.calendarEmail && !s.tasks.length && !s.blocks.length && !s.googleTaskDeletions?.length && !s.googleTaskCalendarDeletions?.length &&
     !s.fields?.notes?.length && !s.fields?.blocks?.length && !s.fields?.sessions?.length;
 }
 
@@ -100,7 +101,9 @@ export function splitGoogleData(data: ControlAppData): { base: ControlAppData; s
     return kept;
   });
   if (fields.blocks || fields.notes || fields.sessions) sidecar.fields = fields;
-  const base: ControlAppData = { ...data, tasks, plans };
+  const { userEmail, ...googleCalendar } = data.settings.googleCalendar;
+  if (userEmail) sidecar.calendarEmail = userEmail;
+  const base: ControlAppData = { ...data, tasks, plans, settings: { ...data.settings, googleCalendar } };
   if (notes) base.notes = notes;
   if (sessions) base.sessions = sessions;
   if (data.googleTaskDeletions?.length) sidecar.googleTaskDeletions = data.googleTaskDeletions;
@@ -131,6 +134,12 @@ export function mergeGoogleData(base: ControlAppData, sidecar: GoogleSidecar): C
     }
   }
   const merged: ControlAppData = { ...base, tasks, plans };
+  if (sidecar.calendarEmail) {
+    merged.settings = {
+      ...base.settings,
+      googleCalendar: { ...base.settings.googleCalendar, userEmail: sidecar.calendarEmail },
+    };
+  }
   if (f?.notes?.length && base.notes) {
     const titles = new Map(f.notes.map(entry => [entry.id, entry.taskTitle]));
     merged.notes = base.notes.map(note => titles.has(note.id) ? { ...note, taskTitle: titles.get(note.id) } : note);

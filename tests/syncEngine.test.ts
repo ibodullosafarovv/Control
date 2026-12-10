@@ -99,6 +99,7 @@ interface Harness {
 
 function makeHarness(opts: {
   plans?: Record<string, DayPlan>;
+  failStateSave?: boolean;
   taskCalendarDeletions?: GoogleTaskCalendarDeletion[];
   state?: SyncState;
   listEventsImpl?: CalendarApiPort['listEvents'];
@@ -142,7 +143,9 @@ function makeHarness(opts: {
     stateStore: {
       load: () => state.current,
       save: (s) => {
-        state.current = s;
+        if (opts.failStateSave) return false;
+        state.current = structuredClone(s);
+        return true;
       },
     },
     localData: {
@@ -789,4 +792,18 @@ describe('SyncEngine.op coalescing', () => {
     expect(second.success).toBe(false);
     expect(h.state.current.ops).toHaveLength(1);
   });
+});
+
+
+it('does not push changes that could not be saved to the sync outbox', async () => {
+  const harness = makeHarness({
+    plans: { [TODAY]: makePlan(TODAY, [makeBlock('unsaved-item', TODAY, { source: 'control' })]) },
+    failStateSave: true,
+  });
+
+  expect(await harness.engine.syncOnce()).toMatchObject({ success: false, errorCode: 'state_storage' });
+  expect(harness.api.insertEvent).not.toHaveBeenCalled();
+  expect(harness.api.patchEvent).not.toHaveBeenCalled();
+  expect(harness.api.deleteEvent).not.toHaveBeenCalled();
+  expect(harness.state.current.ops).toEqual([]);
 });

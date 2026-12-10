@@ -239,17 +239,18 @@ function buildStats(data: ControlAppData, today: string): WidgetStats {
   };
 }
 
-function buildNote(data: ControlAppData): WidgetNote | null {
+function buildNote(data: ControlAppData, protectedTaskIds: ReadonlySet<string>): WidgetNote | null {
   const notes = Array.isArray(data.notes) ? data.notes : [];
   if (!notes.length) return null;
   const latest = notes
     .slice()
     .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))[0];
   if (!latest?.content?.trim()) return null;
+  const redactTitle = latest.taskId && (protectedTaskIds.has(latest.taskId) || latest.taskId.startsWith('gtask-'));
   return {
     text: latest.content.trim().slice(0, 280),
     updatedAt: latest.updatedAt || latest.createdAt || '',
-    taskTitle: latest.taskTitle || null,
+    taskTitle: redactTitle && latest.taskTitle ? GOOGLE_TASK_LABEL : latest.taskTitle || null,
   };
 }
 
@@ -259,7 +260,8 @@ export function buildWidgetState(data: ControlAppData): WidgetState {
   // Attach the active task title to the session snapshot (kept separate above
   // so buildSession stays free of task lookups).
   const fromGoogle = googleTaskFilter(data);
-  const taskTitle = (task?: ControlAppData['tasks'][number]) => task ? (fromGoogle(task) ? GOOGLE_TASK_LABEL : task.title || null) : null;
+  const protectedTaskIds = new Set(data.tasks.filter(fromGoogle).map(task => task.id));
+  const taskTitle = (task?: ControlAppData['tasks'][number]) => task ? (protectedTaskIds.has(task.id) ? GOOGLE_TASK_LABEL : task.title || null) : null;
   if (session.active) {
     if (data.activeSession?.activeTaskId) {
       const task = (data.tasks || []).find((t) => t.id === data.activeSession?.activeTaskId);
@@ -280,7 +282,7 @@ export function buildWidgetState(data: ControlAppData): WidgetState {
     session,
     today: { date: today, blocks: buildTodayBlocks(data, today) },
     stats: buildStats(data, today),
-    note: buildNote(data),
+    note: buildNote(data, protectedTaskIds),
   };
 }
 

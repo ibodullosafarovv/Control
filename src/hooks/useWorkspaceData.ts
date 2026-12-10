@@ -87,38 +87,17 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     };
   }, [isLoaded, publishData]);
 
-  // Mirror connection flags into settings.googleCalendar so backups carry them.
-  // lastSyncedAt is deliberately NOT mirrored: every sync updates it, which
-  // would re-save on every status push and schedule syncs in a loop.
+  const connected = googleStatus.available && googleStatus.connected;
   useEffect(() => {
-    if (!googleStatus.available || !googleStatus.connected) {
-      const cur = dataRef.current.settings.googleCalendar;
-      if (cur.connected) {
-        updateAndPersistData((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            googleCalendar: { ...prev.settings.googleCalendar, connected: false },
-          },
-        }));
-      }
-      return;
-    }
-    const cur = dataRef.current.settings.googleCalendar;
-    const nextEmail = googleStatus.userEmail ?? cur.userEmail;
-    if (cur.connected && (cur.userEmail ?? undefined) === (nextEmail ?? undefined)) return;
-    updateAndPersistData((prev) => ({
+    if (!isLoaded) return;
+    updateAndPersistData(prev => prev.settings.googleCalendar.connected === connected ? prev : {
       ...prev,
       settings: {
         ...prev.settings,
-        googleCalendar: {
-          ...prev.settings.googleCalendar,
-          connected: true,
-          ...(nextEmail ? { userEmail: nextEmail } : {}),
-        },
+        googleCalendar: { ...prev.settings.googleCalendar, connected },
       },
-    }));
-  }, [googleStatus, updateAndPersistData]);
+    });
+  }, [connected, isLoaded, updateAndPersistData]);
 
   return { data, dataRef, isLoaded, updateAndPersistData, commitSpazioData, googleStatus };
 }
