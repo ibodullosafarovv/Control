@@ -1417,3 +1417,18 @@ button.focus-rule-tile:hover { color: inherit; background: color-mix(in srgb, va
 
 /* Prevent horizontal scroll chaining from starting browser history navigation. */
 html, body { overscroll-behavior-x: none; }
+
+/* The task queue retains a light visual structure, with emphasis reserved for now. */
+.task-priority-group { min-width: 0; }
+.task-priority-group > summary { padding: 10px 2px; cursor: pointer; }
+.task-priority-group > summary span { opacity: .6; margin-inline-start: 6px; }
+.task-priority-list { min-height: 42px; padding-bottom: 6px; }
+.task-priority-empty { padding: 12px 16px; color: var(--control-secondary); font-size: 12px; opacity: .7; }
+.task-priority-high .task-queue-row { padding-block: 15px; }
+.task-priority-low .task-queue-row { padding-block: 5px; }
+.task-queue-row.task-main-priority { padding-block: 22px; background: color-mix(in srgb, var(--control-accent) 12%, var(--control-surface)); }
+.task-main-priority .task-row-title { font-size: 1.15rem; font-weight: 700; }
+.task-queue-row { transition: background-color 160ms ease, opacity 160ms ease, box-shadow 120ms ease, padding 160ms ease; }
+@media (prefers-reduced-motion: reduce) { .task-queue-row { transition: none; } }
+.task-priority-drop > summary, .task-priority-drop .task-priority-empty { color: var(--control-accent); }
+.task-priority-drop .task-priority-list { background: color-mix(in srgb, var(--control-accent) 8%, transparent); border-radius: var(--control-radius-control); }
