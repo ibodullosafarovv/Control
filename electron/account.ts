@@ -33,10 +33,11 @@ function getStatus(): ControlAccountStatus {
     }
     if ((opened.status === 'ok' || opened.status === 'plain') && controlAccount(opened.value)) {
       if (opened.status === 'plain') {
-        // Legacy plaintext identity: encrypt it, or remove it if this device cannot.
         const sealed = seal(cipher, opened.value);
-        if (sealed) atomicText(accountFile, sealed);
-        else { rmSync(accountFile, { force: true }); return status; }
+        if (!sealed) {
+          return { ...status, error: 'Control cannot migrate your saved account until the operating system can encrypt it.' };
+        }
+        atomicText(accountFile, sealed);
       }
       return { ...status, account: opened.value };
     }
@@ -48,7 +49,7 @@ function getStatus(): ControlAccountStatus {
 
 async function signIn(): Promise<ControlAccountStatus> {
   const current = getStatus();
-  if (current.signingIn || current.account) return current;
+  if (current.signingIn || current.account || current.error) return current;
 
   let identity: unknown;
   try {

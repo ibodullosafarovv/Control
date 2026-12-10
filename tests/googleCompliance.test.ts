@@ -36,6 +36,16 @@ describe('Google credential storage', () => {
     expect(discarded).toHaveBeenCalledWith(tokens);
   });
 
+  it('discards legacy tokens when the key store is available but encryption fails', () => {
+    const file = path.join(tmp(), 'google-tokens.json');
+    fs.writeFileSync(file, JSON.stringify({ v: 1, secure: false, data: Buffer.from(JSON.stringify(tokens)).toString('base64') }));
+    const discarded = vi.fn();
+    const failingCipher = { secure: true, encrypt: () => null, decrypt: () => null };
+    expect(new TokenStore(file, failingCipher, undefined, discarded).load()).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
+    expect(discarded).toHaveBeenCalledWith(tokens);
+  });
+
   it('re-saves a legacy file encrypted once encryption is available', () => {
     const file = path.join(tmp(), 'google-tokens.json');
     fs.writeFileSync(file, JSON.stringify({ v: 1, secure: false, data: Buffer.from(JSON.stringify(tokens)).toString('base64') }));

@@ -90,8 +90,8 @@ export const plainCipher: Cipher = {
 
 /**
  * Used when the operating system cannot encrypt secrets. Google credentials are
- * not written to disk at all in that case, and legacy unencrypted files are
- * ignored until encryption becomes available (then they are re-saved encrypted).
+ * not written to disk in that case. Legacy unencrypted tokens are removed
+ * and sent for best-effort revocation.
  */
 export const unavailableCipher: Cipher = {
   encrypt: () => null,
@@ -130,14 +130,6 @@ export class TokenStore {
         return null;
       }
       const buf = Buffer.from(envelope.data, 'base64');
-      if (!envelope.secure && this.cipher.refusePlain) {
-        // Legacy unencrypted tokens cannot be protected on this device: delete them.
-        let legacy: unknown;
-        try { legacy = JSON.parse(buf.toString('utf-8')); } catch { legacy = null; }
-        this.clear();
-        if (authTokens(legacy) && legacy.accessToken) this.onDiscardPlain?.(legacy);
-        return null;
-      }
       const plain = envelope.secure ? (this.cipher.secure ? this.cipher.decrypt(buf) : null) : buf;
       if (!plain) {
         this.cache = null;
@@ -148,9 +140,16 @@ export class TokenStore {
         this.cache = null;
         return null;
       }
+      if (!envelope.secure) {
+        if (this.cipher.secure && this.save(tokens)) return tokens;
+        if (this.cipher.refusePlain || this.cipher.secure) {
+          this.clear();
+          this.onDiscardPlain?.(tokens);
+          return null;
+        }
+      }
       this.cache = tokens;
       this.storedSecurely = envelope.secure === true;
-      if (!this.storedSecurely && this.cipher.secure) this.save(tokens);
       return tokens;
     } catch (err) {
       console.warn('[gcal] Failed to read stored credentials:', err instanceof Error ? err.message : err);
@@ -182,13 +181,14 @@ export class TokenStore {
     }
   }
 
-  clear(): void {
+  clear(): boolean {
     this.cache = null;
     this.storedSecurely = false;
     try {
-      if (fs.existsSync(this.filePath)) fs.unlinkSync(this.filePath);
+      fs.rmSync(this.filePath, { force: true });
+      return true;
     } catch {
-      /* best effort */
+      return false;
     }
   }
 

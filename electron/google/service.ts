@@ -93,9 +93,9 @@ export interface GoogleSyncServiceOptions {
 }
 
 const gcalLogger: SyncLogger = {
-  info: (msg, meta) => console.log(`[gcal] ${msg}`, meta && Object.keys(meta).length ? meta : ''),
-  warn: (msg, meta) => console.warn(`[gcal] ${msg}`, meta && Object.keys(meta).length ? meta : ''),
-  error: (msg, meta) => console.error(`[gcal] ${msg}`, meta && Object.keys(meta).length ? meta : ''),
+  info: msg => console.log(`[gcal] ${msg}`),
+  warn: msg => console.warn(`[gcal] ${msg}`),
+  error: msg => console.error(`[gcal] ${msg}`),
 };
 
 export class GoogleSyncService {
@@ -349,7 +349,9 @@ export class GoogleSyncService {
       const status = this.getStatus();
       delete status.calendarAccountId;
       delete status.tasks; // Task list names and identifiers are unnecessary in copied diagnostics.
-      delete status.userEmail; // The Google address is not needed to diagnose sync.
+      delete status.userEmail;
+      delete status.calendarId; // Primary and shared calendar IDs can be email addresses.
+      delete status.lastError; // Google error text can contain account or event data.
       return {
         generatedAt: new Date().toISOString(),
         client: {
@@ -525,7 +527,9 @@ export class GoogleSyncService {
       if (tokens?.refreshToken || tokens?.accessToken) {
         await revokeToken(tokens.refreshToken ?? tokens.accessToken, this.opts.fetchFn ?? fetch);
       }
-      this.tokenStore.clear();
+      if (!this.tokenStore.clear()) {
+        return { success: false, error: 'Could not remove the stored Google authorization. Try again.' };
+      }
       this.needsReauth = false;
       this.offline = false;
       this.taskLists = undefined;
@@ -602,8 +606,9 @@ export class GoogleSyncService {
     }
     const state = this.stateStore.load();
     if (state.targetCalendarId === calendarId) return { success: true };
-    state.targetCalendarId = calendarId;
-    this.stateStore.save(state);
+    if (!this.stateStore.save({ ...state, targetCalendarId: calendarId })) {
+      return { success: false, error: 'Could not save the selected Google calendar.' };
+    }
     this.pushStatus();
     this.scheduleSync(500, true);
     return { success: true };
@@ -653,9 +658,9 @@ export class GoogleSyncService {
         : { success: true, created: 0, updated: 0, deleted: 0, imported: 0, errorCode: undefined, error: undefined };
       if (result.errorCode === 'auth_required') this.needsReauth = true;
       this.offline = result.errorCode === 'offline';
-      if (result.success) this.offline = false;
+      if (result.errorCode === 'state_storage') return result;
       if (!this.authBroken() && this.hasTasksAccess(this.tokenStore.load())) {
-        await this.syncTasks(state);
+        await this.syncTasks(structuredClone(this.stateStore.load()));
       } else if (state.tasksEnabled) {
         this.taskError = 'Authorize Google Tasks in Settings to resume task sync.';
       }
@@ -696,7 +701,7 @@ export class GoogleSyncService {
         state.taskLists = this.taskLists;
         if (onlyList) state.taskListIds = [onlyList.id];
         delete state.taskRetryAt;
-        this.stateStore.save(state);
+        this.stateStore.commit(state);
       }
       const available = new Set(this.taskLists.map(list => list.id));
       const selected = state.taskListIds ?? [];
@@ -707,7 +712,7 @@ export class GoogleSyncService {
       }
       if (selected.length && !this.taskError) {
         state.lastTasksSyncedAt = new Date().toISOString();
-        this.stateStore.save(state);
+        this.stateStore.commit(state);
       }
     } catch (error) {
       if (error instanceof GoogleApiError && isTransientError(error)) {

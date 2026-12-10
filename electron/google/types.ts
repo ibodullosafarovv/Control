@@ -200,7 +200,7 @@ export interface SyncRunResult {
 
 export interface SyncStateStorePort {
   load(): SyncState;
-  save(state: SyncState): void;
+  save(state: SyncState): boolean;
 }
 
 export interface LocalDataPort {

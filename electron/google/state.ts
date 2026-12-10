@@ -200,17 +200,18 @@ export class SyncStateStore implements SyncStateStorePort {
         if (opened.status === 'ok' || opened.status === 'plain') {
           this.cache = migrateState(opened.value);
           if (opened.status === 'plain') {
-            // Legacy plaintext: encrypt it now, or leave it untouched if we cannot.
             const sealed = seal(this.cipher, this.cache);
             if (sealed) atomicText(this.filePath, sealed);
+            else this.locked = true;
           }
           return this.cache;
         }
         this.locked = true;
         console.warn(`[gcal] Sync state is ${opened.status}; it will not be changed.`);
       }
-    } catch (err) {
-      console.warn('[gcal] Failed to load sync state, starting fresh:', err instanceof Error ? err.message : err);
+    } catch {
+      this.locked = true;
+      console.warn('[gcal] Could not read or migrate the existing sync state.');
     }
     this.cache = emptySyncState();
     return this.cache;
@@ -224,14 +225,13 @@ export class SyncStateStore implements SyncStateStorePort {
     return sealed;
   }
 
-  save(state: SyncState): void {
-    this.cache = state;
+  save(state: SyncState): boolean {
     try {
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      atomicText(this.filePath, this.serialize(state));
-    } catch (err) {
-      console.error('[gcal] Failed to persist sync state:', err instanceof Error ? err.message : err);
+      this.commit(state);
+      return true;
+    } catch {
+      console.error('[gcal] Failed to persist sync state.');
+      return false;
     }
   }
 
@@ -239,7 +239,7 @@ export class SyncStateStore implements SyncStateStorePort {
   commit(state: SyncState): void {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     atomicText(this.filePath, this.serialize(state));
-    this.cache = state;
+    this.cache = structuredClone(state);
   }
 
   forAccount(accountId: string): SyncStateStore {
@@ -270,6 +270,7 @@ export class SyncStateStore implements SyncStateStorePort {
       load: () => state,
       save: (s) => {
         state = s;
+        return true;
       },
     };
   }

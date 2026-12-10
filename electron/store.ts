@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { atomicText, readText } from './safeFiles';
-import { bounded } from './validation';
+import { bounded, isRecord } from './validation';
 import { controlAppData } from './ipcModels';
 import { ControlAppData } from '../src/types';
 import type { SpazioDataChange } from '../src/types/spazio';
@@ -11,7 +11,7 @@ import { decodeStore } from './decodeStore';
 import { DATA_DIR, legacyDataDir } from './platform';
 import type { Cipher } from './google/credentials';
 import { hasSyncedGoogleData, isSidecar, mergeGoogleData, minimizeStoredEvents, sidecarIsEmpty, splitGoogleData, type GoogleSidecar } from './googleLocalData';
-import { open, seal } from './secureJson';
+import { open, seal, type Opened } from './secureJson';
 
 const STORE_DIR = DATA_DIR;
 /** Pre-rename data dir — copied over once for migration, never written again. */
@@ -24,6 +24,9 @@ const LEGACY_STORE_DIR = legacyDataDir();
  */
 const SAVE_DEBOUNCE_MS = 1_500;
 const SAVE_MAX_WAIT_MS = 30_000;
+const STORE_LIMIT = 64 * 1024 * 1024;
+const GOOGLE_FILES = ['google-data.json', 'google-data-next.json'] as const;
+type GoogleSlot = 0 | 1 | null;
 
 function copyDirRecursive(src: string, dest: string) {
   fs.mkdirSync(dest, { recursive: true });
@@ -67,11 +70,10 @@ export class LocalStore {
   /** Google records found in plaintext data.json at load, kept verbatim until migrated. */
   private legacyGoogle: GoogleSidecar | null = null;
   private readonly storeFile: string;
-  readonly googleFile: string;
+  private googleSlot: GoogleSlot = null;
 
   constructor(private readonly dir: string = STORE_DIR) {
     this.storeFile = path.join(dir, 'data.json');
-    this.googleFile = path.join(dir, 'google-data.json');
     this.ensureDir();
     this.load();
   }
@@ -105,7 +107,14 @@ export class LocalStore {
   load(): ControlAppData {
     try {
       if (fs.existsSync(this.storeFile)) {
-        const parsed = decodeStore(JSON.parse(readText(this.storeFile, 64 * 1024 * 1024)));
+        const raw: unknown = JSON.parse(readText(this.storeFile, STORE_LIMIT));
+        if (!isRecord(raw)) throw new Error('Invalid saved data.');
+        const { googleDataSlot = fs.existsSync(this.googlePath(0)) ? 0 : null, ...workspace } = raw;
+        if (googleDataSlot !== 0 && googleDataSlot !== 1 && googleDataSlot !== null) {
+          throw new Error('Invalid Google data slot.');
+        }
+        this.googleSlot = googleDataSlot;
+        const parsed = decodeStore(workspace);
         if (!parsed) throw new Error('Invalid saved data.');
         this.cache = minimizeStoredEvents(parsed);
         const { sidecar } = splitGoogleData(this.cache);
@@ -120,6 +129,10 @@ export class LocalStore {
 
     }
     this.cache = structuredClone(INITIAL_APP_DATA);
+    if (GOOGLE_FILES.some(file => fs.existsSync(path.join(this.dir, file)))) {
+      this.writeBlocked = true;
+      return this.cache;
+    }
     this.save(this.cache);
     this.flush();
     return this.cache;
@@ -132,25 +145,34 @@ export class LocalStore {
    */
   unlock(cipher: Cipher): GoogleDataState {
     this.cipher = cipher;
-    if (fs.existsSync(this.googleFile)) {
-      let opened;
-      try { opened = open(cipher, readText(this.googleFile, 64 * 1024 * 1024)); } catch { opened = { status: 'unreadable' as const }; }
-      if (opened.status === 'ok' && isSidecar(opened.value)) {
-        // google-data.json is written before data.json, so it is authoritative.
-        const merged = mergeGoogleData(splitGoogleData(this.cache).base, opened.value);
-        if (bounded(merged) && controlAppData(merged)) {
-          const migrated = this.legacyGoogle !== null;
-          this.cache = minimizeStoredEvents(merged);
-          this.legacyGoogle = null;
-          this.googleState = 'ok';
-          if (migrated) { this.dirty = true; this.flush(); }
-          return this.googleState;
+    const googleFile = this.googleSlot === null ? undefined : this.googlePath(this.googleSlot);
+    if (googleFile && fs.existsSync(googleFile)) {
+      let opened: Opened = { status: 'unreadable' };
+      try {
+        opened = open(cipher, readText(googleFile, STORE_LIMIT));
+        if (opened.status === 'ok' && isSidecar(opened.value)) {
+          const { base, sidecar: legacy } = splitGoogleData(this.cache);
+          const merged = mergeGoogleData(base, {
+            ...opened.value,
+            calendarEmail: opened.value.calendarEmail ?? legacy.calendarEmail,
+          });
+          if (bounded(merged) && controlAppData(merged)) {
+            const migrated = this.legacyGoogle !== null;
+            this.cache = minimizeStoredEvents(merged);
+            this.googleState = 'ok';
+            if (migrated) {
+              this.dirty = true;
+              this.flush();
+            }
+            return this.googleState;
+          }
         }
+      } catch {
+        // Keep the encrypted snapshot in place if it cannot be read or merged.
       }
-      this.googleState = opened.status === 'locked' ? 'locked' : 'unreadable';
-      console.warn(`Google data on this device is ${this.googleState}; it will not be changed.`);
-      return this.googleState;
+      return this.blockGoogleData(opened.status === 'locked' ? 'locked' : 'unreadable');
     }
+    if (googleFile) return this.blockGoogleData('unreadable');
     if (!this.legacyGoogle) {
       this.googleState = 'none';
       return this.googleState;
@@ -166,51 +188,78 @@ export class LocalStore {
     return this.googleState;
   }
 
-  /**
-   * Delete the encrypted Google data file, for "remove Google data from this
-   * device". Call after the synced Google records were removed. Task titles
-   * copied into session history or notes are re-saved encrypted.
-   */
-  discardGoogleData(): boolean {
-    if (hasSyncedGoogleData(this.cache)) return false;
-    try { fs.rmSync(this.googleFile, { force: true }); } catch { return false; }
-    this.legacyGoogle = null;
-    this.googleState = this.cipher ? 'none' : 'pending';
-    this.dirty = true;
-    return this.flush();
+  private blockGoogleData(state: 'locked' | 'unreadable'): GoogleDataState {
+    this.googleState = state;
+    console.warn(`Google data on this device is ${state}; it will not be changed.`);
+    return state;
   }
 
-  /** Write the workspace, keeping Google-derived records out of plaintext. */
+  private googlePath(slot: 0 | 1): string {
+    return path.join(this.dir, GOOGLE_FILES[slot]);
+  }
+
+  private pruneGoogleFiles(): boolean {
+    try {
+      for (const slot of [0, 1] as const) {
+        if (slot !== this.googleSlot) fs.rmSync(this.googlePath(slot), { force: true });
+      }
+      return true;
+    } catch (error) {
+      console.warn('Could not remove superseded Google data:', error);
+      return false;
+    }
+  }
+
+  discardGoogleData(): boolean {
+    if (hasSyncedGoogleData(this.cache)) return false;
+    const data = structuredClone(this.cache);
+    delete data.settings.googleCalendar.userEmail;
+    const previousState = this.googleState;
+    this.googleState = this.cipher ? 'none' : 'pending';
+    if (!this.commitGoogleChanges(data)) {
+      this.googleState = previousState;
+      return false;
+    }
+    return this.pruneGoogleFiles();
+  }
+
   private write(data: ControlAppData, requireGoogleEncryption = false): void {
     const { base, sidecar } = splitGoogleData(data);
-    const protectedState = this.googleState === 'ok' || this.googleState === 'none';
-    if (protectedState && this.cipher) {
-      if (!sidecarIsEmpty(sidecar)) {
-        const sealed = seal(this.cipher, sidecar);
-        if (sealed) {
-          atomicText(this.googleFile, sealed);
-          this.googleState = 'ok';
-        } else {
-          // Encryption stopped working: keep the last encrypted copy, write nothing new.
-          this.googleState = 'locked';
-          const error = 'Google data was not saved because the operating system could not encrypt it.';
-          if (requireGoogleEncryption) throw new Error(error);
-          console.warn(error);
-        }
-      } else if (fs.existsSync(this.googleFile)) {
-        fs.rmSync(this.googleFile, { force: true });
-        this.googleState = 'none';
+    const hasGoogle = !sidecarIsEmpty(sidecar);
+    const canWriteGoogle = this.googleState === 'ok' || this.googleState === 'none';
+    const sealed = hasGoogle && canWriteGoogle && this.cipher ? seal(this.cipher, sidecar) : null;
+    if (hasGoogle && !sealed) {
+      if (canWriteGoogle) this.blockGoogleData('locked');
+      if (requireGoogleEncryption) throw new Error('Google data encryption is unavailable.');
+    }
+
+    // The base file selects the committed sidecar. A failed base rename leaves
+    // the previous slot authoritative, including on restart.
+    if (sealed || (!hasGoogle && canWriteGoogle)) {
+      const slot = sealed ? (this.googleSlot === 0 ? 1 : 0) : null;
+      const contents = this.serializeWorkspace(base, slot);
+      if (sealed && slot !== null) {
+        if (Buffer.byteLength(sealed) > STORE_LIMIT) throw new Error('Google data exceeds the supported file size.');
+        atomicText(this.googlePath(slot), sealed);
       }
-      atomicText(this.storeFile, JSON.stringify(base));
+      atomicText(this.storeFile, contents);
+      this.googleSlot = slot;
+      this.googleState = sealed ? 'ok' : 'none';
+      this.legacyGoogle = null;
+      this.pruneGoogleFiles();
       return;
     }
-    if (requireGoogleEncryption && !sidecarIsEmpty(sidecar)) {
-      throw new Error('Google data encryption is unavailable.');
-    }
-    // pending / locked / unreadable: never add Google data to plaintext.
-    // Pre-existing plaintext records are written back unchanged so nothing is lost.
+
+    // Preserve legacy plaintext on a locked device until migration succeeds.
     const out = this.legacyGoogle ? mergeGoogleData(base, this.legacyGoogle) : base;
-    atomicText(this.storeFile, JSON.stringify(out));
+    atomicText(this.storeFile, this.serializeWorkspace(out, this.googleSlot));
+  }
+
+  private serializeWorkspace(data: ControlAppData, slot: GoogleSlot): string {
+    const hasSidecar = slot !== null || GOOGLE_FILES.some(file => fs.existsSync(path.join(this.dir, file)));
+    const contents = JSON.stringify(hasSidecar ? { ...data, googleDataSlot: slot } : data);
+    if (Buffer.byteLength(contents) > STORE_LIMIT) throw new Error('Workspace exceeds the supported file size.');
+    return contents;
   }
 
   /**

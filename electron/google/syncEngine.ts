@@ -116,7 +116,7 @@ export class SyncEngine {
       imported: 0,
       conflicts: 0,
     };
-    const state = this.ports.stateStore.load();
+    const state = structuredClone(this.ports.stateStore.load());
     const window = calendarSyncWindow(this.ports.now());
 
     const local = this.snapshotLocal(state);
@@ -225,7 +225,7 @@ export class SyncEngine {
       result.errorCode = code;
       state.lastError = message;
       state.lastErrorCode = code;
-      this.save(state);
+      if (code !== 'state_storage') this.ports.stateStore.save(state);
       this.ports.logger.warn('Sync run failed', { code, error: message });
       return result;
     }
@@ -1120,7 +1120,9 @@ export class SyncEngine {
   }
 
   private save(state: SyncState): void {
-    this.ports.stateStore.save(state);
+    if (!this.ports.stateStore.save(state)) {
+      throw new FatalSyncError('Control could not save Google sync state. Sync is paused for this run.', 'state_storage');
+    }
     this.ports.onStateSaved?.(state);
   }
 

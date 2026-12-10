@@ -4,7 +4,20 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { process.env.CONTROL_DATA_DIR = `/tmp/control-local-data-test-${process.pid}`; });
-const { send } = vi.hoisted(() => ({ send: { fn: (_c: string, _m: unknown) => undefined as void } }));
+const { send, failedWrite } = vi.hoisted(() => ({
+  send: { fn: (_c: string, _m: unknown) => undefined as void },
+  failedWrite: { file: '' },
+}));
+vi.mock('../electron/safeFiles', async importOriginal => {
+  const actual = await importOriginal<typeof import('../electron/safeFiles')>();
+  return {
+    ...actual,
+    atomicText: (file: string, content: string) => {
+      if (file === failedWrite.file) throw new Error('Injected base write failure');
+      actual.atomicText(file, content);
+    },
+  };
+});
 vi.mock('electron', () => ({
   safeStorage: {
     isEncryptionAvailable: () => true,
@@ -55,6 +68,7 @@ const link = { accountId: 'acct', listId: 'list', remoteId: 'r1' };
 /** A workspace with every kind of Google-derived record next to ordinary ones. */
 function workspace(): ControlAppData {
   const data = structuredClone(INITIAL_APP_DATA);
+  data.settings.googleCalendar.userEmail = 'legacy-workspace@example.com';
   const raw = JSON.stringify({ kind: 'calendar#event', id: 'e1', attendees: [{ email: 'guest@example.com' }], organizer: { email: 'boss@example.com' } });
   data.plans = { [today]: { date: today, goals: [], timeWindows: [], isApproved: true, updatedAt: '2026-12-01T00:00:00.000Z', blocks: [
     block('local-1', { modeName: 'My own block' }),
@@ -79,7 +93,7 @@ function workspace(): ControlAppData {
   }];
   return data;
 }
-const SECRETS = ['SECRET_EVENT_TITLE', 'SECRET_EVENT_NOTES', 'SECRET_TASK_TITLE', 'SECRET_TASK_NOTES', 'SECRET_DELETED', 'guest@example.com'];
+const SECRETS = ['SECRET_EVENT_TITLE', 'SECRET_EVENT_NOTES', 'SECRET_TASK_TITLE', 'SECRET_TASK_NOTES', 'SECRET_DELETED', 'guest@example.com', 'legacy-workspace@example.com'];
 const plaintext = (dir: string) => fs.readdirSync(dir).filter(n => n !== 'google-data.json').map(n => {
   const p = path.join(dir, n); return fs.statSync(p).isFile() ? fs.readFileSync(p, 'utf8') : '';
 }).join('\n');
@@ -138,6 +152,7 @@ describe('LocalStore encryption at rest', () => {
     const reopened = new LocalStore(dir);
     expect(reopened.unlock(cipher)).toBe('ok');
     expect(pick(reopened.get())).toEqual(pick(expected));
+    expect(reopened.get().settings.googleCalendar.userEmail).toBe('legacy-workspace@example.com');
   });
 
   it('does not touch the OS key store when there is no Google data', () => {
@@ -196,6 +211,66 @@ describe('LocalStore encryption at rest', () => {
     expect(store.get()).toEqual(before);
     expect(fs.readFileSync(googleFile, 'utf8')).toBe(encrypted);
     expect(plaintext(dir)).toBe(base);
+  });
+
+  it('preserves legacy records when encryption fails during the first upgrade', () => {
+    const dir = tmp();
+    legacy(dir);
+    expect(new LocalStore(dir).unlock(failingEncrypt)).toBe('locked');
+    expect(fs.existsSync(path.join(dir, 'google-data.json'))).toBe(false);
+
+    const restarted = new LocalStore(dir);
+    expect(restarted.unlock(cipher)).toBe('ok');
+    expect(restarted.get().tasks.find(t => t.id === 'gtask-1')?.title).toBe('SECRET_TASK_TITLE');
+    for (const secret of SECRETS) expect(plaintext(dir)).not.toContain(secret);
+  });
+
+  it('opens the previous paired snapshot when the base rename fails after staging new Google data', () => {
+    const dir = tmp();
+    legacy(dir);
+    const store = new LocalStore(dir);
+    expect(store.unlock(cipher)).toBe('ok');
+    const before = store.get();
+    const update = store.get();
+    const date = '2026-11-05';
+    update.plans[date] = {
+      date, goals: [], timeWindows: [], isApproved: true, updatedAt: '2026-11-05T10:00:00Z',
+      blocks: [block('gcal-new', { date, source: 'google' })],
+    };
+
+    failedWrite.file = path.join(dir, 'data.json');
+    try {
+      expect(store.commitGoogleChanges(update)).toBe(false);
+    } finally {
+      failedWrite.file = '';
+    }
+    expect(store.get()).toEqual(before);
+    const reopened = new LocalStore(dir);
+    expect(reopened.unlock(cipher)).toBe('ok');
+    expect(reopened.get()).toEqual(before);
+    expect(reopened.commitGoogleChanges(update)).toBe(true);
+    const committed = new LocalStore(dir);
+    expect(committed.unlock(cipher)).toBe('ok');
+    expect(committed.get()).toEqual(update);
+  });
+
+  it('removes the sync email and obsolete slot while preserving encrypted titles in history and notes', () => {
+    const dir = tmp();
+    legacy(dir);
+    const store = new LocalStore(dir);
+    expect(store.unlock(cipher)).toBe('ok');
+    expect(store.commitGoogleChanges(applyRemoval(store.get()))).toBe(true);
+    expect(store.discardGoogleData()).toBe(true);
+
+    const reopened = new LocalStore(dir);
+    expect(reopened.unlock(cipher)).toBe('ok');
+    const data = reopened.get();
+    expect(data.settings.googleCalendar.userEmail).toBeUndefined();
+    expect(data.notes?.[0].taskTitle).toBe('SECRET_TASK_TITLE');
+    expect(data.sessions[0].taskTitles).toEqual(['SECRET_TASK_TITLE']);
+    expect(hasSyncedGoogleData(data)).toBe(false);
+    expect(fs.readdirSync(dir).filter(name => /^google-data.*\.json$/.test(name))).toHaveLength(1);
+    expect(fs.readFileSync(path.join(dir, 'data.json'), 'utf8')).not.toContain('SECRET_TASK_TITLE');
   });
 
   it('never overwrites an encrypted file it cannot decrypt', () => {
@@ -370,6 +445,8 @@ describe('isolation of Google-derived data', () => {
     data.activeSession = { ...(data.activeSession ?? {}), activeTaskId: 'gtask-1' } as ControlAppData['activeSession'];
     const state = JSON.stringify(buildWidgetState(data));
     expect(state).not.toContain('SECRET_EVENT_TITLE');
+    expect(state).not.toContain('SECRET_TASK_TITLE');
+    expect(buildWidgetState(data).note?.taskTitle).toBe('Google task');
     expect(state).toContain('Calendar event');
     expect(state).toContain('My own block');
   });
