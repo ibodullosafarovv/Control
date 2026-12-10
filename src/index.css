@@ -1420,8 +1420,16 @@ html, body { overscroll-behavior-x: none; }
 
 /* The task queue retains a light visual structure, with emphasis reserved for now. */
 .task-priority-group { min-width: 0; }
-.task-priority-group > summary { padding: 10px 2px; cursor: pointer; }
-.task-priority-group > summary span { opacity: .6; margin-inline-start: 6px; }
+.task-priority-group > summary { display: flex; align-items: center; width: fit-content; gap: 7px; padding: 10px 2px; cursor: pointer; list-style: none; color: var(--task-priority-color); }
+.task-priority-group > summary::-webkit-details-marker { display: none; }
+.task-priority-high { --task-priority-color: #d34848; }
+.task-priority-medium { --task-priority-color: #a66b0b; }
+.task-priority-low { --task-priority-color: #3978bf; }
+.task-priority-flag { transform-origin: 3px 13px; transform: rotate(-18deg); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.task-priority-group[open] > summary .task-priority-flag { transform: rotate(0deg); }
+.task-priority-group > summary:focus-visible .task-priority-flag { transition: none; }
+@media (prefers-reduced-motion: reduce) { .task-priority-flag { transition: none; } }
+.task-priority-group > summary span { opacity: .7; }
 .task-priority-list { min-height: 42px; padding-bottom: 6px; }
 .task-priority-empty { padding: 12px 16px; color: var(--control-secondary); font-size: 12px; opacity: .7; }
 .task-priority-high .task-queue-row { padding-block: 15px; }
