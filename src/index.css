@@ -71,6 +71,7 @@
 }
 
 .control-workspace {
+  overscroll-behavior-x: none;
   padding-block-start: var(--control-toolbar-height);
 }
 
@@ -1413,3 +1414,6 @@ button.focus-rule-tile:hover { color: inherit; background: color-mix(in srgb, va
   color: inherit;
   background: var(--control-surface);
 }
+
+/* Prevent horizontal scroll chaining from starting browser history navigation. */
+html, body { overscroll-behavior-x: none; }
