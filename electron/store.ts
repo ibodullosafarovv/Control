@@ -181,7 +181,7 @@ export class LocalStore {
   }
 
   /** Write the workspace, keeping Google-derived records out of plaintext. */
-  private write(data: ControlAppData): void {
+  private write(data: ControlAppData, requireGoogleEncryption = false): void {
     const { base, sidecar } = splitGoogleData(data);
     const protectedState = this.googleState === 'ok' || this.googleState === 'none';
     if (protectedState && this.cipher) {
@@ -193,7 +193,9 @@ export class LocalStore {
         } else {
           // Encryption stopped working: keep the last encrypted copy, write nothing new.
           this.googleState = 'locked';
-          console.warn('Google data was not saved because the operating system could not encrypt it.');
+          const error = 'Google data was not saved because the operating system could not encrypt it.';
+          if (requireGoogleEncryption) throw new Error(error);
+          console.warn(error);
         }
       } else if (fs.existsSync(this.googleFile)) {
         fs.rmSync(this.googleFile, { force: true });
@@ -201,6 +203,9 @@ export class LocalStore {
       }
       atomicText(this.storeFile, JSON.stringify(base));
       return;
+    }
+    if (requireGoogleEncryption && !sidecarIsEmpty(sidecar)) {
+      throw new Error('Google data encryption is unavailable.');
     }
     // pending / locked / unreadable: never add Google data to plaintext.
     // Pre-existing plaintext records are written back unchanged so nothing is lost.
@@ -226,11 +231,15 @@ export class LocalStore {
     return this.commit({ ...this.cache, ...change });
   }
 
-  commit(data: ControlAppData): boolean {
+  commitGoogleChanges(data: ControlAppData): boolean {
+    return this.commit(data, { requireGoogleEncryption: true });
+  }
+
+  commit(data: ControlAppData, { requireGoogleEncryption = false } = {}): boolean {
     if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
     try {
       const next = structuredClone(data);
-      this.write(next);
+      this.write(next, requireGoogleEncryption);
       this.cache = next;
       this.dirty = false;
       this.clearPendingFlush();

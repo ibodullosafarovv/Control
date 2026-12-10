@@ -1,5 +1,5 @@
 import type { SpazioDataChange } from '../types/spazio';
-import { IpcActionResult, ControlAppData, BlockerStatus, AppBlockerStatus, BlockerHelperStatus, SessionBlockingRequest, SessionBlockingResult, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, TraySessionInfo, StudyMode, ActiveSessionState } from '../types';
+import { ControlAppData, StudyMode, ActiveSessionState } from '../types';
 import { DEFAULT_MODE_ID, INITIAL_APP_DATA } from './defaultData';
 import { dropOrphanFolderIds, sanitizeModeFolders } from './modeFolders';
 import { repairBlocklist } from './domains';
@@ -211,34 +211,6 @@ function migrateActiveSession(session: ActiveSessionState | null | undefined): A
   };
 }
 
-export interface ControlElectronAPI {
-  getData: () => Promise<ControlAppData | null>;
-  saveData: (data: ControlAppData, durable?: boolean) => Promise<boolean>;
-  startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
-  stopBlocking: () => Promise<{ success: boolean; error?: string }>;
-  getBlockerStatus: () => Promise<BlockerStatus>;
-  startAppBlocking: (apps: string[]) => Promise<{ success: boolean; error?: string }>;
-  stopAppBlocking: () => Promise<{ success: boolean; error?: string }>;
-  getAppBlockerStatus: () => Promise<AppBlockerStatus>;
-  syncSessionBlocking?: (request: SessionBlockingRequest) => Promise<SessionBlockingResult>;
-  stopSessionBlocking?: () => Promise<SessionBlockingResult>;
-  getBlockerHelperStatus?: () => Promise<BlockerHelperStatus>;
-  installBlockerHelper?: () => Promise<{ success: boolean; error?: string }>;
-  removeBlockerHelper?: () => Promise<{ success: boolean; error?: string }>;
-  updateTraySession: (info: TraySessionInfo) => Promise<IpcActionResult>;
-  updateTray: (text: string, title?: string, tooltip?: string) => Promise<IpcActionResult>;
-  sendNotification: (title: string, body: string) => Promise<IpcActionResult>;
-  setMinimalWindow: (isMinimal: boolean) => Promise<IpcActionResult>;
-  syncToGoogleCalendar: (blocks: ScheduleBlock[], config: GoogleCalendarConfig) => Promise<{ success: boolean; syncedCount: number; error?: string }>;
-  exportToIcs: (blocks: ScheduleBlock[]) => Promise<{ success: boolean; filePath?: string; error?: string }>;
-  setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
-  openSelfControl: (blocklist: string[], minutes: number) => Promise<{ success: boolean; error?: string }>;
-  getPurposeSessionRequest?: () => Promise<import('../types').PurposeSessionRequest | null>;
-  acknowledgePurposeSessionRequest?: (id: string) => Promise<boolean>;
-  onPurposeSessionRequested?: (callback: () => void) => () => void;
-  onTrayAction?: (callback: (action: string) => void) => () => void;
-}
-
 const LOCAL_STORAGE_KEY = 'control_system_app_data_v1';
 /** Pre-rename key — read once for migration, never written again. */
 const LEGACY_LOCAL_STORAGE_KEY = 'focus_system_app_data_v1';
@@ -319,7 +291,6 @@ function richness(d: ControlAppData | null): number {
 }
 
 export class StorageService {
-  private inMemoryData: ControlAppData = INITIAL_APP_DATA;
   private saveQueue: Promise<boolean> = Promise.resolve(true);
 
   async loadData(): Promise<ControlAppData> {
@@ -360,12 +331,10 @@ export class StorageService {
         console.warn('Failed to migrate localStorage data to file store', err);
       }
     }
-    this.inMemoryData = normalized;
-    return this.inMemoryData;
+    return normalized;
   }
 
   async saveData(data: ControlAppData, durable?: boolean): Promise<boolean> {
-    this.inMemoryData = data;
     const task = this.saveQueue.then(async () => {
       // Electron owns the file store. Mirroring every save into localStorage
       // as well duplicated the write (and JSON.stringify) on every timer tick
@@ -390,11 +359,9 @@ export class StorageService {
     return task;
   }
 
-  saveSpazioData(data: ControlAppData, change: SpazioDataChange): boolean {
+  saveSpazioData(change: SpazioDataChange): boolean {
     try {
-      if (!window.controlAPI?.saveSpazioData(change)) return false;
-      this.inMemoryData = data;
-      return true;
+      return window.controlAPI?.saveSpazioData(change) ?? false;
     } catch (error) {
       console.warn('Could not commit the Spazio change:', error);
       return false;
@@ -402,9 +369,7 @@ export class StorageService {
   }
 
   saveGoogleData(data: ControlAppData, requestId: string): boolean {
-    if (!window.controlAPI?.googleCalendar?.saveApplied(data, requestId)) return false;
-    this.inMemoryData = data;
-    return true;
+    return window.controlAPI?.googleCalendar?.saveApplied(data, requestId) ?? false;
   }
 
   async afterPendingSaves<T>(commit: () => T): Promise<T> {
@@ -416,10 +381,6 @@ export class StorageService {
       await pending;
     } while (pending !== this.saveQueue);
     return commit();
-  }
-
-  getCachedData(): ControlAppData {
-    return this.inMemoryData;
   }
 }
 

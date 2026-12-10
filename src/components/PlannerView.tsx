@@ -1,5 +1,5 @@
 import { TemporaryNotification } from './TemporaryNotification';
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2,
   CheckCircle2, Sparkles, X, Edit3,
@@ -15,25 +15,20 @@ import { DynamicIcon } from './DynamicIcon';
 import { stripDateSuffix } from '../services/taskTitles';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import {
-  DRAG_THRESHOLD_PX,
-  createRange,
   hhmmToMinutes,
   layoutOverlappingBlocks,
-  makeCopy,
   minutesToHHMM,
   minutesToY,
-  moveRange,
   nextSharedHorizon,
-  resizeRange,
-  resizeStartRange,
   snapDropMinutes,
-  snapMinutes,
   toLocalDateStr,
 } from '../services/calendarGrid';
 import { clampCycles, fitCyclesToDuration, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES } from '../services/sessionFlow';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
+import { useCalendarDrag } from '../features/planner/useCalendarDrag';
+import { useCalendarViewport } from '../features/planner/useCalendarViewport';
 import { getTaskCyclePlan } from '../features/planner/taskCyclePlan';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
@@ -54,6 +49,13 @@ const calendarViews: readonly LiquidSegment<CalendarView>[] = [
   { value: 'day', label: 'Day', color: '#488ff5' },
   { value: 'week', label: 'Week', color: '#9a6df0' },
 ];
+
+function layoutTimedBlocks(blocks: ScheduleBlock[]) {
+  const timed = blocks.filter(block => !block.allDay);
+  const layout = layoutOverlappingBlocks(timed);
+  const horizons = new Map(timed.map(block => [block.id, nextSharedHorizon(block.id, timed, layout)]));
+  return { timed, layout, horizons };
+}
 
 interface PlannerViewProps {
   reducedMotion?: boolean;
@@ -129,24 +131,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   const START_HOUR = 0;
   const END_HOUR = 24;
-  // Vertical zoom: pixels per hour slot. Cmd/Ctrl + scroll (or a trackpad
-  // pinch) over the grid scales this value, growing the time ruler on the left
-  // and every event card with it.
-  const HOUR_HEIGHT_MIN = 36;
-  const HOUR_HEIGHT_MAX = 220;
-  const HOUR_HEIGHT_DEFAULT = 68;
-  const [hourHeight, setHourHeight] = useState<number>(HOUR_HEIGHT_DEFAULT);
-  const hourHeightRef = useRef<number>(HOUR_HEIGHT_DEFAULT);
-  hourHeightRef.current = hourHeight;
-  const pendingScrollTopRef = useRef<number | null>(null);
-  const smoothRestoreRef = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (smoothRestoreRef.current) window.clearTimeout(smoothRestoreRef.current);
-  }, []);
-  // While a zoom gesture is in flight, geometry transitions are suppressed so
-  // the ruler, cards and current-time line track the cursor 1:1 instead of
-  // easing behind it and only settling once the gesture ends.
-  const [isZooming, setIsZooming] = useState(false);
   const TOTAL_HOURS = END_HOUR - START_HOUR;
   // Horizontal breathing room for overlapping event columns (Apple Calendar
   // packs them tightly). Day view has more room than the narrow week columns.
@@ -275,247 +259,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Free duration used when the task is scheduled with no mode.
   const [cycleModalDuration, setCycleModalDuration] = useState<number>(60);
 
-  // Open near the current hour while keeping the full day scrollable.
-  const gridScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (gridScrollRef.current) {
-      const currentH = new Date().getHours();
-      const targetH = Math.max(START_HOUR, Math.min(END_HOUR - 4, currentH - 1));
-      const scrollPos = (targetH - START_HOUR) * hourHeightRef.current;
-      gridScrollRef.current.scrollTop = scrollPos;
-    }
-  }, [calendarView]);
-
-  // Zoom the time grid with Cmd/Ctrl + scroll (macOS trackpad pinch also
-  // arrives as wheel + ctrlKey). The time under the pointer stays anchored.
-  useEffect(() => {
-    const el = gridScrollRef.current;
-    if (!el) return;
-
-    const handleZoomWheel = (e: WheelEvent) => {
-      if (!e.metaKey && !e.ctrlKey) return;
-      e.preventDefault();
-
-      const oldHeight = hourHeightRef.current;
-      const pointerY = e.clientY - el.getBoundingClientRect().top;
-      const factor = Math.exp(-e.deltaY * 0.0015);
-      const nextHeight = Math.max(
-        HOUR_HEIGHT_MIN,
-        Math.min(HOUR_HEIGHT_MAX, Math.round(oldHeight * factor)),
-      );
-      if (nextHeight === oldHeight) return;
-
-      // Disable smooth scrolling while zooming so the anchor stays exact, and
-      // silence geometry transitions so nothing eases behind the cursor. Both
-      // are restored shortly after the gesture stops.
-      setIsZooming(true);
-      el.style.scrollBehavior = 'auto';
-      if (smoothRestoreRef.current !== null) window.clearTimeout(smoothRestoreRef.current);
-      smoothRestoreRef.current = window.setTimeout(() => {
-        el.style.scrollBehavior = '';
-        smoothRestoreRef.current = null;
-        setIsZooming(false);
-      }, 200);
-      // Absolute minute value currently sitting under the pointer.
-      const minutes = START_HOUR * 60 + ((el.scrollTop + pointerY) / oldHeight) * 60;
-      // Where that same minute lands after the resize — scroll so it stays put.
-      const nextContentY = ((minutes - START_HOUR * 60) / 60) * nextHeight;
-      pendingScrollTopRef.current = nextContentY - pointerY;
-
-      hourHeightRef.current = nextHeight;
-      setHourHeight(nextHeight);
-    };
-
-    el.addEventListener('wheel', handleZoomWheel, { passive: false });
-    return () => el.removeEventListener('wheel', handleZoomWheel);
-  }, []);
-
-  // Apply the anchored scroll position in the same frame the zoomed layout is
-  // committed (before paint) so there is no one-frame jump.
-  useLayoutEffect(() => {
-    if (pendingScrollTopRef.current !== null && gridScrollRef.current) {
-      gridScrollRef.current.scrollTop = pendingScrollTopRef.current;
-      pendingScrollTopRef.current = null;
-    }
-  }, [hourHeight]);
+  const { gridScrollRef, hourHeight, hourHeightRef, isZooming } = useCalendarViewport(calendarView);
 
   // Keep the mini month following date navigation.
   useEffect(() => {
     setMiniCalendarMonth(new Date(selectedDate + 'T00:00:00'));
   }, [selectedDate]);
 
-  // ── Drag & drop (move / resize / create / Alt-copy) ──────────────────────
-  // Pointer-based: press-and-hold slightly, then drag. A plain click (no
-  // movement) keeps its existing behavior (open the editor). Commits go
-  // through persistBlocksForDate, so timestamps and Google sync behave like
-  // manual edits; cross-day moves keep the block id, so sync mappings survive.
-  interface DragPreviewState {
-    mode: 'move' | 'resize' | 'resize-start' | 'create';
-    blockId?: string;
-    date: string;
-    start: number; // minutes since midnight
-    end: number;
-    title: string;
-    altCopy: boolean;
-  }
-  interface DragSession {
-    mode: 'move' | 'resize' | 'resize-start' | 'create';
-    block: ScheduleBlock | null;
-    origDate: string;
-    origStart: number;
-    origEnd: number;
-    anchorStart: number; // snapped minutes at pointerdown (create mode)
-    grabOffset: number; // pointer minutes minus block top at grab (move mode)
-    startX: number;
-    startY: number;
-    active: boolean;
-  }
-  const dragRef = useRef<DragSession | null>(null);
-  const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
   // HTML5 drag from the Tasks Backlog sidebar onto the calendar grid.
   const taskDragRef = useRef<string | null>(null);
   const [taskDropPreview, setTaskDropPreview] = useState<{ taskId: string; date: string; start: number } | null>(null);
   const taskDropTitle = taskDropPreview
     ? (tasks.find(t => t.id === taskDropPreview.taskId)?.title || 'Task')
     : '';
-  const suppressClickUntil = useRef(0);
-  const dayEventsRef = useRef<HTMLDivElement | null>(null);
-  const weekEventsRef = useRef<HTMLDivElement | null>(null);
-  // Cleanup for the exact listeners installed at dragstart (they close over
-  // that render). Runs on drop/cancel and on unmount mid-drag.
-  const dragCleanupRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    return () => {
-      dragRef.current = null;
-      taskDragRef.current = null;
-      dragCleanupRef.current();
-    };
-  }, []);
-  // Fresh-state mirrors: window listeners installed at dragstart close over
-  // one render, so commits read through refs instead of stale closures.
-  const plansRef = useRef(plans);
-  plansRef.current = plans;
-  const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
-  const selectedDateRef = useRef(selectedDate);
-  selectedDateRef.current = selectedDate;
-  const persistRef = useRef(persistBlocksForDate);
-  persistRef.current = persistBlocksForDate;
-
-  const suppressClick = () => {
-    suppressClickUntil.current = Date.now() + 350;
-  };
-  const isClickSuppressed = () => Date.now() < suppressClickUntil.current;
-
-  const minutesFromClientY = (clientY: number): number | null => {
-    const el = calendarView === 'week' ? weekEventsRef.current : dayEventsRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    return START_HOUR * 60 + ((clientY - rect.top) / hourHeightRef.current) * 60;
-  };
-
-  const dateFromClientX = (clientX: number): string | null => {
-    if (calendarView !== 'week') return selectedDateRef.current;
-    const el = weekEventsRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return null;
-    const idx = Math.max(0, Math.min(6, Math.floor(((clientX - rect.left) / rect.width) * 7)));
-    return weekDaysInfo[idx]?.dateStr ?? null;
-  };
-
-  const detachDragListeners = () => {
-    dragCleanupRef.current();
-    dragCleanupRef.current = () => {};
-  };
-
-  // R-04: the calendar event is exactly the wall length the timer will run.
-  //  • Single-cycle blocks: work = wall, no trailing break (unchanged).
-  //  • Multi-cycle blocks: a resize snaps to the nearest whole number of mode
-  //    cycles and the event is re-laid to that exact wall, so a block can
-  //    never claim a length the session will not actually run.
-  const syncTimerWall = (b: ScheduleBlock, startTime: string, endTime: string): ScheduleBlock => {
-    // Free-form plan block (no mode) or a template's timer-off block: the event
-    // is just a time range — never derive a timer shape from it.
-    if (b.timerEnabled === false || !b.modeId) return { ...b, startTime, endTime };
-    const [sH, sM] = startTime.split(':').map(Number);
-    const [eH, eM] = endTime.split(':').map(Number);
-    if ((b.cycles || 1) <= 1) {
-      const wall = Math.max(15, (eH * 60 + eM) - (sH * 60 + sM));
-      return { ...b, startTime, endTime, workDuration: wall, breakDuration: 0 };
-    }
-    const mode = modes.find((m) => m.id === b.modeId);
-    const task = b.taskId ? tasks?.find((t) => t.id === b.taskId) : null;
-    const w = Math.max(1, b.workDuration || resolveTaskWorkMinutes(task, undefined, mode?.workDuration));
-    const brk = Math.max(0, b.breakDuration ?? resolveTaskBreakMinutes(task, undefined, mode?.breakDuration));
-    const dur = Math.max(0, (eH * 60 + eM) - (sH * 60 + sM));
-    const cycles = fitCyclesToDuration(dur, w, brk);
-    const wall = sessionWallMinutes(w, brk, cycles);
-    const startMins = sH * 60 + sM;
-    return {
-      ...b,
-      startTime,
-      endTime: minutesToHHMM(Math.min(24 * 60 - 1, startMins + wall)),
-      cycles,
-      workDuration: w,
-      breakDuration: brk,
-    };
-  };
-
-  const commitMove = (
-    block: ScheduleBlock,
-    toDate: string,
-    start: number,
-    end: number,
-    altCopy: boolean
-  ) => {
-    const startTime = minutesToHHMM(start);
-    const endTime = minutesToHHMM(end);
-    const persist = persistRef.current;
-    const currentPlans = plansRef.current;
-    const selDate = selectedDateRef.current;
-    const source = currentPlans[block.date]?.blocks.find(item => item.id === block.id);
-    if (!source) return;
-    const target = currentPlans[toDate]?.blocks || (toDate === selDate ? blocksRef.current : []);
-    if (altCopy) {
-      const copy = makeCopy(
-        source,
-        toDate,
-        startTime,
-        endTime,
-        () => `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
-      );
-      persist(toDate, [...target, syncTimerWall(copy, copy.startTime, copy.endTime)]);
-      return;
-    }
-    const moved = syncTimerWall({ ...source, date: toDate }, startTime, endTime);
-    if (toDate === source.date) {
-      persist(toDate, target.map(item => item.id === source.id ? moved : item));
-    } else {
-      persist(toDate, [...target, moved], { movedFrom: { date: source.date, blockId: source.id }, editedBlock: source });
-    }
-  };
-
-  const commitResize = (block: ScheduleBlock, end: number) => {
-    const currentPlans = plansRef.current;
-    const list = currentPlans[block.date]?.blocks || [];
-    if (!list.some((b) => b.id === block.id)) return;
-    persistRef.current(
-      block.date,
-      list.map((b) => (b.id === block.id ? syncTimerWall(b, b.startTime, minutesToHHMM(end)) : b))
-    );
-  };
-
-  const commitResizeStart = (block: ScheduleBlock, start: number) => {
-    const currentPlans = plansRef.current;
-    const list = currentPlans[block.date]?.blocks || [];
-    if (!list.some((b) => b.id === block.id)) return;
-    persistRef.current(
-      block.date,
-      list.map((b) => (b.id === block.id ? syncTimerWall(b, minutesToHHMM(start), b.endTime) : b))
-    );
-  };
-
   const openRangeModal = (date: string, start: number, end: number, allDay = false) => {
     setBlockEdit(undefined);
     setBlockTitle('');
@@ -531,165 +287,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setBlockKind('task');
     setBlockCycles(1);
     setIsEditModalOpen(true);
-  };
-
-  const handleDragMove = (e: PointerEvent) => {
-    const s = dragRef.current;
-    if (!s) return;
-    const dx = e.clientX - s.startX;
-    const dy = e.clientY - s.startY;
-    if (!s.active) {
-      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-      s.active = true;
-      document.body.style.userSelect = 'none';
-    }
-    const raw = minutesFromClientY(e.clientY);
-    if (raw === null) return;
-    const snapped = snapMinutes(raw);
-    if (s.mode === 'move' && s.block) {
-      const date = dateFromClientX(e.clientX) || s.origDate;
-      const moved = moveRange(s.origStart, s.origEnd, snapped - s.grabOffset - s.origStart);
-      const altCopy = e.altKey;
-      document.body.style.cursor = altCopy ? 'copy' : 'grabbing';
-      setDragPreview({
-        mode: 'move',
-        blockId: s.block.id,
-        date,
-        start: moved.start,
-        end: moved.end,
-        title: s.block.modeName,
-        altCopy,
-      });
-    } else if (s.mode === 'resize' && s.block) {
-      document.body.style.cursor = 'ns-resize';
-      setDragPreview({
-        mode: 'resize',
-        blockId: s.block.id,
-        date: s.origDate,
-        start: s.origStart,
-        end: resizeRange(s.origStart, snapped),
-        title: s.block.modeName,
-        altCopy: false,
-      });
-    } else if (s.mode === 'resize-start' && s.block) {
-      document.body.style.cursor = 'ns-resize';
-      setDragPreview({
-        mode: 'resize-start',
-        blockId: s.block.id,
-        date: s.origDate,
-        start: resizeStartRange(s.origEnd, snapped),
-        end: s.origEnd,
-        title: s.block.modeName,
-        altCopy: false,
-      });
-    } else if (s.mode === 'create') {
-      document.body.style.cursor = 'crosshair';
-      const date = dateFromClientX(e.clientX) || s.origDate;
-      const r = createRange(s.anchorStart, snapped);
-      setDragPreview({ mode: 'create', date, start: r.start, end: r.end, title: '', altCopy: false });
-    }
-  };
-
-  const handleDragEnd = (e: PointerEvent) => {
-    const s = dragRef.current;
-    dragRef.current = null;
-    detachDragListeners();
-    setDragPreview(null);
-    if (!s || !s.active) return; // plain click — existing onClick handles it
-    suppressClick();
-    if (s.mode === 'create') {
-      const raw = minutesFromClientY(e.clientY);
-      if (raw === null) return;
-      const r = createRange(s.anchorStart, snapMinutes(raw));
-      const date = dateFromClientX(e.clientX) || s.origDate;
-      openRangeModal(date, r.start, r.end);
-      return;
-    }
-    if (!s.block) return;
-    const raw = minutesFromClientY(e.clientY);
-    if (raw === null) return;
-    const snapped = snapMinutes(raw);
-    if (s.mode === 'move') {
-      const date = dateFromClientX(e.clientX) || s.origDate;
-      const moved = moveRange(s.origStart, s.origEnd, snapped - s.grabOffset - s.origStart);
-      commitMove(s.block, date, moved.start, moved.end, e.altKey);
-    } else if (s.mode === 'resize-start') {
-      commitResizeStart(s.block, resizeStartRange(s.origEnd, snapped));
-    } else {
-      commitResize(s.block, resizeRange(s.origStart, snapped));
-    }
-  };
-
-  const handleDragCancel = () => {
-    dragRef.current = null;
-    detachDragListeners();
-    setDragPreview(null);
-    suppressClick();
-  };
-
-  const handleDragKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && dragRef.current) {
-      e.stopPropagation();
-      handleDragCancel();
-    }
-  };
-
-  const beginDrag = (
-    e: React.PointerEvent,
-    session: Omit<DragSession, 'startX' | 'startY' | 'active' | 'grabOffset' | 'anchorStart'> & {
-      grabOffset?: number;
-      anchorStart?: number;
-    }
-  ) => {
-    if (e.pointerType === 'touch') return; // touch keeps native scroll
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    e.preventDefault();
-    dragRef.current = {
-      ...session,
-      startX: e.clientX,
-      startY: e.clientY,
-      active: false,
-      grabOffset: session.grabOffset ?? 0,
-      anchorStart: session.anchorStart ?? 0,
-    };
-    window.addEventListener('pointermove', handleDragMove);
-    window.addEventListener('pointerup', handleDragEnd);
-    window.addEventListener('pointercancel', handleDragCancel);
-    window.addEventListener('keydown', handleDragKey, true);
-    dragCleanupRef.current = () => {
-      window.removeEventListener('pointermove', handleDragMove);
-      window.removeEventListener('pointerup', handleDragEnd);
-      window.removeEventListener('pointercancel', handleDragCancel);
-      window.removeEventListener('keydown', handleDragKey, true);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-  };
-
-  const startCardDrag = (e: React.PointerEvent, block: ScheduleBlock, mode: 'move' | 'resize' | 'resize-start') => {
-    const raw = minutesFromClientY(e.clientY);
-    beginDrag(e, {
-      mode,
-      block,
-      origDate: block.date,
-      origStart: hhmmToMinutes(block.startTime),
-      origEnd: hhmmToMinutes(block.endTime),
-      grabOffset: mode === 'move' && raw !== null ? raw - hhmmToMinutes(block.startTime) : 0,
-    });
-  };
-
-  const startCreateDrag = (e: React.PointerEvent, date: string) => {
-    const raw = minutesFromClientY(e.clientY);
-    if (raw === null) return;
-    beginDrag(e, {
-      mode: 'create',
-      block: null,
-      origDate: date,
-      origStart: 0,
-      origEnd: 0,
-      anchorStart: snapMinutes(raw),
-    });
   };
 
   const isSelectedToday = selectedDate === todayStr;
@@ -721,6 +318,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       };
     });
   }, [selectedDate, todayStr]);
+
+  const {
+    dragPreview, dayEventsRef, weekEventsRef, minutesFromClientY, dateFromClientX,
+    isClickSuppressed, startCardDrag, startCreateDrag,
+  } = useCalendarDrag({
+    calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks, modes, tasks,
+    persistBlocksForDate, openRangeModal,
+  });
 
   // Calculate position of the live current-time indicator line (Apple Red).
   // Uses minutesToY — the exact same coordinate system as event cards and the
@@ -1249,13 +854,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // All-day events stay outside the timed grid: a 00:00–
   // 23:59 block would otherwise cover the whole day and force everything
   // into one cascade cluster.
-  const gridBlocks = useMemo(() => blocks.filter((b) => !b.allDay), [blocks]);
   const allDayItems = calendarView === 'week'
     ? weekDaysInfo.flatMap(({ dateStr, dayName, dayNum }) => (plans[dateStr]?.blocks ?? [])
       .filter(block => block.allDay)
       .map(block => ({ block, dayLabel: `${dayName} ${dayNum}` })))
     : blocks.filter(block => block.allDay).map(block => ({ block }));
-  const dayLayout = useMemo(() => layoutOverlappingBlocks(gridBlocks), [gridBlocks]);
+  const columns = useMemo(() => {
+    const dates = calendarView === 'day' ? [selectedDate] : weekDaysInfo.map(day => day.dateStr);
+    return Object.fromEntries(dates.map(date => [date, layoutTimedBlocks(plans[date]?.blocks ?? [])]));
+  }, [calendarView, selectedDate, weekDaysInfo, plans]);
+  const day = columns[selectedDate];
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
       <TemporaryNotification feedback={syncFeedback} onDismiss={() => setSyncFeedback(null)} isDark={isDark} />
@@ -1626,7 +1234,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               {/* Scheduled Event Cards (Day View) */}
               <div ref={dayEventsRef} className="absolute top-0 left-16 sm:left-20 right-4 bottom-0 pointer-events-none">
-                {gridBlocks.map((block) => {
+                {day.timed.map((block) => {
                   const [sH, sM] = block.startTime.split(':').map(Number);
                   const [eH, eM] = block.endTime.split(':').map(Number);
 
@@ -1641,7 +1249,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   // event sharing this card's horizontal space, so a short block
                   // can never grow into the one below it.
                   const naturalHeight = (durationMins / 60) * hourHeight - DAY_EVENT_GAP_PX;
-                  const horizon = nextSharedHorizon(block.id, gridBlocks, dayLayout);
+                  const horizon = day.horizons.get(block.id) ?? 24 * 60;
                   const horizonHeight = ((horizon - startAbsMins) / 60) * hourHeight - DAY_EVENT_GAP_PX;
                   const height = Math.max(2, Math.min(Math.max(DAY_MIN_EVENT_HEIGHT, naturalHeight), horizonHeight));
 
@@ -1649,7 +1257,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   const kind = blockKindOf(block);
                   const canStart = kind === 'task' && block.timerEnabled !== false;
                   const blockColor = block.modeColor || mode?.color || currentTheme.accent;
-                  const place = dayLayout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
+                  const place = day.layout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
                   const narrow = place.width < 1;
                   const compact = height < 52;
                   // Per-cycle progress for task-linked blocks: "cycle x of z"
@@ -1988,9 +1596,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {/* Blocks for all 7 Days across week */}
                 <div ref={weekEventsRef} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none grid grid-cols-7">
                   {weekDaysInfo.map((col) => {
-                    const dayBlocks = plans[col.dateStr]?.blocks || [];
-                    const gridBlocks = dayBlocks.filter((b) => !b.allDay);
-                    const colLayout = layoutOverlappingBlocks(gridBlocks);
+                    const { timed, layout, horizons } = columns[col.dateStr];
                     return (
                       <div key={col.dateStr} className="relative h-full px-1">
                         {(recordedByDay.get(col.dateStr) || []).map((r, i) => (
@@ -2010,7 +1616,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             title={`${r.title} (recorded)`}
                           />
                         ))}
-                        {gridBlocks.map((block) => {
+                        {timed.map((block) => {
                           const [sH, sM] = block.startTime.split(':').map(Number);
                           const [eH, eM] = block.endTime.split(':').map(Number);
 
@@ -2023,13 +1629,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           // Same rule as day view: real duration, readable floor,
                           // capped at the next event sharing this card's columns.
                           const naturalHeight = (durationMins / 60) * hourHeight - WEEK_EVENT_GAP_PX;
-                          const horizon = nextSharedHorizon(block.id, gridBlocks, colLayout);
+                          const horizon = horizons.get(block.id) ?? 24 * 60;
                           const horizonHeight = ((horizon - startAbsMins) / 60) * hourHeight - WEEK_EVENT_GAP_PX;
                           const height = Math.max(2, Math.min(Math.max(WEEK_MIN_EVENT_HEIGHT, naturalHeight), horizonHeight));
 
                           const mode = modes.find((m) => m.id === block.modeId);
                           const blockColor = block.modeColor || mode?.color || currentTheme.accent;
-                          const place = colLayout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
+                          const place = layout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
                           const compactWeek = height < 44;
                           const cycleTask = block.taskId ? (tasks || []).find((t) => t.id === block.taskId) : null;
                           const cycleDone =

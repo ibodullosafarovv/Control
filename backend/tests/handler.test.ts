@@ -172,6 +172,25 @@ describe('worker routing and validation', () => {
     expect(await authorized.json()).toMatchObject({ ok: true, role: 'admin' });
   });
 
+  it('projects overview counts through the authenticated JSON API', async () => {
+    const handler = createHandler(await envWithAdmin({
+      adminToken: 'test-token',
+      reportRow: { downloads: 7, installations: 3, count: 2, dau: 1, wau: 3, mau: 4 },
+    }));
+    const response = await handler.fetch(request('/v1/admin/overview?from=2026-01-01&to=2026-01-07', {
+      headers: { Authorization: 'Bearer test-token' },
+    }), {} as ExecutionContext);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      from: '2026-01-01T00:00:00.000Z', to: '2026-01-07T23:59:59.999Z',
+      downloads: 7, installations: 3, uniqueInstallations: 3,
+      openReports: 2, dailyActive: 1, weeklyActive: 3, monthlyActive: 4,
+      activity: [], installActivity: [], recent: [], reportsByType: [],
+    });
+  });
+
   it('binds a full-length report search as a literal case-insensitive substring', async () => {
     const env = await envWithAdmin({ adminToken: 'token' });
     const statement = env.DB.prepare('');

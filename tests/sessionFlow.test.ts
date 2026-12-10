@@ -1,3 +1,6 @@
+import type { ActiveSessionState } from '../src/types';
+import { INITIAL_APP_DATA } from '../src/services/defaultData';
+import { recoverWorkspace } from '../src/features/session/recoverWorkspace';
 import { describe, expect, it } from 'vitest';
 import { clampCycles, fitCyclesToDuration, isSingleBlockMode, remainingTaskCycles, resolveSessionCycles, resolveWorkCompletion, sessionWallMinutes } from '../src/services/sessionFlow';
 
@@ -106,5 +109,41 @@ describe('sessionWallMinutes', () => {
     expect(sessionWallMinutes(30, 7, 1)).toBe(30);
     expect(sessionWallMinutes(20, 5, 4)).toBe(4 * 20 + 3 * 5);
     expect(sessionWallMinutes(30, 7, 4)).toBe(4 * 30 + 3 * 7);
+  });
+});
+
+
+describe('workspace recovery', () => {
+  const active: ActiveSessionState = {
+    id: 'restored', modeId: 'focus', modeName: 'Focus', modeIcon: '', modeColor: '#fff',
+    isChillMode: false, workDurationMins: 25, breakDurationMins: 5, totalCycles: 2,
+    currentCycle: 1, phase: 'work', phaseStartTime: 1_000, phaseDurationSeconds: 180,
+    accumulatedWorkSeconds: 121, completedCyclesCount: 0, isPaused: false, pauseStartedAt: null,
+    totalPauseSecondsThisPhase: 0, taskIds: ['task'], activeTaskId: 'task', completedTaskIds: [],
+    blocklist: [], blockedApps: [], blockingStrategy: 'none', countTowardStats: true,
+    startedAt: new Date(1_000).toISOString(),
+  };
+  const stored = { ...INITIAL_APP_DATA, activeSession: active };
+
+  it('restores a paused phase after the original deadline has passed', () => {
+    const paused = { ...stored, activeSession: { ...active, isPaused: true, pauseStartedAt: 120_000 } };
+    expect(recoverWorkspace(paused, 600_000)).toBe(paused);
+  });
+
+  it('records elapsed work once when a phase expires while Control is closed', () => {
+    const recovered = recoverWorkspace(stored, 181_000);
+    expect(recovered.activeSession).toBeNull();
+    expect(recovered.sessions[0]).toMatchObject({
+      id: active.id, actualWorkMinutes: 2, status: 'cancelled', skipReason: 'app-restarted',
+      endTime: new Date(181_000).toISOString(), taskIds: active.taskIds,
+    });
+    expect(recoverWorkspace(recovered, 200_000)).toBe(recovered);
+  });
+
+  it('clears an expired session with under a minute of work without adding history', () => {
+    const short = { ...stored, activeSession: { ...active, accumulatedWorkSeconds: 59 } };
+    const recovered = recoverWorkspace(short, 181_000);
+    expect(recovered.activeSession).toBeNull();
+    expect(recovered.sessions).toBe(short.sessions);
   });
 });

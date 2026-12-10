@@ -25,9 +25,9 @@ export const isImportedGoogleTask = (task: TaskItem) => task.id.startsWith('gtas
 export const isImportedGoogleBlockId = (id?: string) => !!id && id.startsWith('gcal-');
 
 /** `blockIds` adds Google-linked planner blocks; without it, ID prefixes still identify imports. */
-export function isGoogleTask(task: TaskItem, blockIds: Set<string> = new Set()): boolean {
+export function isGoogleTask(task: TaskItem, blockIds?: ReadonlySet<string>): boolean {
   return !!task.googleTask || isImportedGoogleTask(task) ||
-    (task.source === 'calendar' && !!task.sourceId && (blockIds.has(task.sourceId) || isImportedGoogleBlockId(task.sourceId)));
+    (task.source === 'calendar' && !!task.sourceId && (blockIds?.has(task.sourceId) || isImportedGoogleBlockId(task.sourceId)));
 }
 
 export function googleTaskFilter(data: Pick<ControlAppData, 'plans'>): (task: TaskItem) => boolean {

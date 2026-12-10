@@ -21,10 +21,10 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined;
-          if (id.includes('react') || id.includes('scheduler')) return 'react';
-          if (id.includes('lucide-react') || id.includes('simple-icons')) return 'icons';
-          if (id.includes('date-fns')) return 'calendar';
+          const pkg = id.split('/node_modules/').at(-1)?.split('/')[0];
+          if (pkg === 'react' || pkg === 'react-dom' || pkg === 'scheduler') return 'react';
+          if (pkg === 'lucide-react' || pkg === 'simple-icons') return 'icons';
+          if (pkg === 'date-fns') return 'calendar';
           return undefined;
         },
       },

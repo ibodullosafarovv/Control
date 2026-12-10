@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
-  IpcActionResult, ControlAppData, ScheduleBlock, GoogleCalendarConfig, BlockingStrategy, BlockerStatus,
+  IpcActionResult, ControlAppData, ScheduleBlock, BlockingStrategy, BlockerStatus,
   AppBlockerStatus, InstalledAppInfo, TraySessionInfo, PurposeSessionRequest, TaskItem,
   StudyMode, ObsidianConfig, ObsidianSyncResult, TasksMdReadResult, PlannerMdStatus, PlannerTemplate,
   DayMarkdownPlan, ApplyTemplateResult, PlannerMdOpResult, PlannerMdTaskOpResult,
@@ -54,16 +54,10 @@ contextBridge.exposeInMainWorld('controlAPI', {
     invoke('control:searchInstalledApps', query),
   updateTraySession: (info: TraySessionInfo): Promise<IpcActionResult> =>
     invoke('control:updateTraySession', info),
-  updateTray: (text: string, title?: string, tooltip?: string): Promise<IpcActionResult> =>
-    invoke('control:updateTray', text, title, tooltip),
   sendNotification: (title: string, body: string): Promise<IpcActionResult> =>
     invoke('control:sendNotification', title, body),
-  setMinimalWindow: (isMinimal: boolean): Promise<IpcActionResult> =>
-    invoke('control:setMinimalWindow', isMinimal),
   setDockIconAppearance: (isDark: boolean): Promise<IpcActionResult> =>
     invoke('control:setDockIconAppearance', isDark),
-  syncToGoogleCalendar: (blocks: ScheduleBlock[], config: GoogleCalendarConfig): Promise<{ success: boolean; syncedCount: number; error?: string }> =>
-    invoke('control:syncToGoogleCalendar', blocks, config),
   exportToIcs: (blocks: ScheduleBlock[]): Promise<{ success: boolean; filePath?: string; error?: string }> =>
     invoke('control:exportToIcs', blocks),
   selectDirectory: (): Promise<{ canceled: boolean; filePaths: string[] }> =>
