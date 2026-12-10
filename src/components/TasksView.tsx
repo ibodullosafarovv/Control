@@ -389,7 +389,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   return (
     <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
-      <div className="control-scroll-inset control-page-flow flex-1 flex flex-col lg:overflow-y-auto max-w-3xl mx-auto w-full min-w-0">
+      <div className="control-scroll-inset control-page-flow flex-1 flex flex-col lg:overflow-y-auto max-w-5xl mx-auto w-full min-w-0">
         <header className="control-page-header">
           <div className="task-hero-copy">
             <h1 className="control-page-title">Tasks</h1>

@@ -1114,7 +1114,7 @@
 
 .focus-launcher-content {
   display: grid;
-  width: min(100%, 768px);
+  width: min(100%, 1024px);
   margin-inline: auto;
 }
 
@@ -1253,7 +1253,7 @@
 .focus-blocking-rules {
   display: grid;
   width: 100%;
-  max-width: 768px;
+  max-width: 1024px;
   gap: var(--control-space-4);
   padding: var(--control-space-4) var(--control-space-5);
   background: linear-gradient(145deg, color-mix(in srgb, var(--control-secondary) 4%, var(--control-surface)), var(--control-surface) 65%);
