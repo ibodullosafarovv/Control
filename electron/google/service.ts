@@ -197,7 +197,6 @@ export class GoogleSyncService {
     return resolveClientConfig(this.env, this.dataDir);
   }
 
-  /** Why Google sync must not run with the data currently on this device, if it must not. */
   private localDataBlocked(): string | undefined {
     const state = this.opts.localDataState?.();
     if (state === 'locked' || this.stateStore.unreadable) {
@@ -209,7 +208,6 @@ export class GoogleSyncService {
     return undefined;
   }
 
-  /** Locally synced Google data remains on this device. */
   private localDataPresent(): GoogleSyncStatus['localData'] {
     const state = this.opts.localDataState?.();
     if (state === 'locked' || state === 'unreadable') return state;

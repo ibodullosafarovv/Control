@@ -1,7 +1,5 @@
 import type { ControlAppData, ScheduleBlock, TaskItem } from '../types';
 
-/** Which workspace records are Google-derived. Shared by the main process and the renderer. */
-
 /** Fields that only exist because a block is linked to Google Calendar. */
 export const GOOGLE_BLOCK_FIELDS = [
   'googleCalendarEventId', 'googleCalendarSyncedAt', 'googleCalendarId', 'googleEventETag',
