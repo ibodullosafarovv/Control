@@ -82,7 +82,6 @@ export const App: React.FC = () => {
   const dataRef = useRef<ControlAppData>(INITIAL_APP_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
-  const [tourSwipeCount, setTourSwipeCount] = useState(0);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
   const telemetrySentRef = useRef(false);
@@ -1456,7 +1455,6 @@ export const App: React.FC = () => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
     setActiveTab(tab);
-    if (showOnboarding) setTourSwipeCount(count => count + 1);
   }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (!isLoaded) return <WorkspaceLoading />;
@@ -1751,10 +1749,14 @@ export const App: React.FC = () => {
       {showOnboarding && (
         <Onboarding
           theme={theme}
-          reducedMotion={!!data.settings.reducedMotion}
-          data={data}
-          swipeCount={tourSwipeCount}
-          onSelectTab={(tab) => { setPreferencesSection(null); setIsCommandPaletteOpen(false); setActiveTab(tab); }}
+          onOpenBlockingSetup={() => {
+            updateAndPersistData((current) => {
+              const settings = completeOnboardingSettings(current.settings, false);
+              return settings === current.settings ? current : { ...current, settings };
+            });
+            setIsIntroductionOpen(false);
+            setPreferencesSection('settings');
+          }}
           onComplete={() => {
             updateAndPersistData((current) => {
               const settings = completeOnboardingSettings(current.settings, false);

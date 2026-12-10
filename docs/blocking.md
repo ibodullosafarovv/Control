@@ -196,9 +196,9 @@ It also flushes caches. Installation validates its sudoers temp file with
 `visudo -cf`; removal deletes both helper and sudoers files through a separate
 privileged prompt.
 
-The first macOS welcome screen offers helper setup with one administrator
-prompt. An existing authorized helper is reused. Users who skip or cancel can
-return through **Help → View Introduction** or use the Shield controls later.
+The introduction links to website blocking setup in **Settings → General**,
+where users can approve the helper with one administrator prompt. An existing
+authorized helper is reused. Users can also use the Shield controls later.
 
 ### Windows privilege path
 

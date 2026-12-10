@@ -818,7 +818,7 @@ export class DistractionBlocker {
     }
 
     throw new Error(IS_MAC
-      ? 'Website blocking needs one-time setup. Open Help → View Introduction → Set up blocking.'
+      ? 'Website blocking needs one-time setup. Open Settings → General → Website blocking setup.'
       : 'Control does not have permission to update the hosts file.');
   }
 
