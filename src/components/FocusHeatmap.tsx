@@ -1,3 +1,4 @@
+import { ChoicePicker } from './ChoicePicker';
 import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { addDays, differenceInCalendarDays, startOfDay, subYears } from 'date-fns';
@@ -62,7 +63,7 @@ export function FocusHeatmap({ sessions, goalMinutes }: FocusHeatmapProps) {
           </p>
         </div>
         {pastYears.length > 0 ? (
-          <select
+          <ChoicePicker
             className="focus-heatmap-range"
             aria-label="Focus heatmap range"
             value={displayedYear ?? 'recent'}
@@ -74,7 +75,7 @@ export function FocusHeatmap({ sessions, goalMinutes }: FocusHeatmapProps) {
           >
             <option value="recent">Last 12 months</option>
             {pastYears.map(value => <option key={value} value={value}>{value}</option>)}
-          </select>
+          </ChoicePicker>
         ) : <span className="focus-heatmap-secondary text-xs">Last 12 months</span>}
       </div>
 

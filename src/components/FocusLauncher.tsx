@@ -1,5 +1,6 @@
+import { ChoicePicker } from './ChoicePicker';
 import { useState } from 'react';
-import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck, ShieldAlert } from 'lucide-react';
 import './FocusStrictness.css';
 import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -96,14 +97,13 @@ export function FocusLauncher({
             <div className="focus-launcher-actions">
               {openTasks.length > 0 && (
                 <div className="focus-task-picker">
-                  <select aria-label="Focus task" value={selectedTaskId} disabled={starting}
+                  <ChoicePicker aria-label="Focus task" value={selectedTaskId} disabled={starting}
                     onChange={(event) => setTaskId(event.target.value)}>
                     <option value="">{selectedTaskId ? 'No task' : 'Choose a task'}</option>
                     {openTasks.map((task) => (
                       <option key={task.id} value={task.id}>{stripDateSuffix(task.title) || 'Untitled task'}</option>
                     ))}
-                  </select>
-                  <ChevronDown size={13} aria-hidden="true" />
+                  </ChoicePicker>
                 </div>
               )}
               <button type="button" className="task-primary-button" onClick={() => onStart(commitDuration(), selectedTaskId || null, strictness)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>

@@ -1,3 +1,4 @@
+import { ChoicePicker } from './ChoicePicker';
 import { GoalPicker } from './TimePicker';
 import React, { useState } from 'react';
 import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
@@ -350,7 +351,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   </div>
                   {onSaveModes && modes.length > 0 && (
                     <span className="flex items-center gap-1.5 shrink-0">
-                      <select
+                      <ChoicePicker aria-label="Mode to block this app in"
                         value={targetId}
                         onChange={(e) => setBlockTargets((prev) => ({ ...prev, [o.name]: e.target.value }))}
                         className="px-2 py-1.5 ui-radius-control liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[110px]"
@@ -360,7 +361,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         {modes.map((m) => (
                           <option key={m.id} value={m.id}>{m.name}</option>
                         ))}
-                      </select>
+                      </ChoicePicker>
                       <button
                         onClick={() => {
                           const mode = modes.find((m) => m.id === targetId);

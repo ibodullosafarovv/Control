@@ -1,3 +1,4 @@
+import { ChoicePicker } from './ChoicePicker';
 import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
 import {
@@ -296,7 +297,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                   <span className="text-[11px] shrink-0" style={{ color: currentTheme.textSecondary }}>
                     Mode{t.kind === 'task' ? '' : ' (optional)'}
                   </span>
-                  <select
+                  <ChoicePicker aria-label="Mode"
                     value={effectiveModeId}
                     onChange={(e) =>
                       setModeOverrides((prev) => {
@@ -317,7 +318,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                         {m.name}
                       </option>
                     ))}
-                  </select>
+                  </ChoicePicker>
                 </div>
                 {broken && (
                   <p className="text-[11px] text-rose-400">

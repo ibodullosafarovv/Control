@@ -7,7 +7,7 @@ const pad = (value: number) => String(value).padStart(2, '0');
 
 type ChangeEvent = { target: { value: string } };
 
-function Wheel({ label, value, max, onChange, format = pad }: { label: string; value: number; max: number; onChange(value: number): void; format?(value: number): string }) {
+export function Wheel({ label, value, max, onChange, format = pad }: { label: string; value: number; max: number; onChange(value: number): void; format?(value: number): string }) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; top: number; moved: boolean } | null>(null);
   const last = useRef(value);
@@ -30,7 +30,8 @@ function Wheel({ label, value, max, onChange, format = pad }: { label: string; v
       onScroll={e => choose(Math.round(e.currentTarget.scrollTop / ROW))}
       onKeyDown={e => {
         const next = e.key === 'ArrowUp' ? value - 1 : e.key === 'ArrowDown' ? value + 1 : e.key === 'PageUp' ? value - 5 : e.key === 'PageDown' ? value + 5 : e.key === 'Home' ? 0 : e.key === 'End' ? max : null;
-        if (next !== null) { e.preventDefault(); choose(next); ref.current?.scrollTo({ top: Math.max(0, Math.min(max, next)) * ROW, behavior: 'instant' }); }
+        if (next !== null) { e.preventDefault(); e.stopPropagation(); choose(next); ref.current?.scrollTo({ top: Math.max(0, Math.min(max, next)) * ROW, behavior: 'instant' }); }
+        else if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
       }}
       onPointerDown={e => { if (e.pointerType === 'mouse') { drag.current = { y: e.clientY, top: e.currentTarget.scrollTop, moved: false }; e.currentTarget.setPointerCapture(e.pointerId); } }}
       onPointerMove={e => { if (drag.current) { const delta = e.clientY - drag.current.y; if (Math.abs(delta) > 3) drag.current.moved = true; e.currentTarget.scrollTop = drag.current.top - delta; } }}
