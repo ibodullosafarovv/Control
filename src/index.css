@@ -157,6 +157,8 @@
   -webkit-app-region: no-drag;
 }
 
+.control-header-action-group { display: flex; align-items: center; gap: 2px; }
+
 .control-header-actions button {
   display: grid;
   place-items: center;
@@ -178,15 +180,15 @@
 .control-header-actions .liquid-segmented__label { display: none; }
 .control-header-actions .liquid-segmented__option:hover { color: var(--liquid-tint); }
 
-.control-header-actions button:hover,
 .control-header-actions button:focus-visible {
-  color: var(--control-accent);
-  background: color-mix(in srgb, var(--control-accent) 10%, var(--liquid-toolbar-surface));
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
-.control-header-actions button:active {
-  background: color-mix(in srgb, var(--control-accent) 18%, transparent);
-}
+.control-header .control-header-actions .liquid-segmented__surface { background: transparent; box-shadow: none; backdrop-filter: none; }
+.control-header .control-header-actions :is(.control-header-action-group, .control-header-action-circle) { box-shadow: none; }
+.control-header .control-header-actions .liquid-segmented__option { background: transparent; }
+.control-header .control-header-actions .liquid-segmented__blob { border: 0; box-shadow: none; }
 
 @media (max-width: 879px) {
   .control-nav .liquid-segmented__label { display: none; }
