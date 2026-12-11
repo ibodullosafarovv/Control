@@ -3,6 +3,7 @@ import { Settings, Search, Moon, Sun, MessageSquare } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
+import { GlassAction } from './GlassAction';
 
 import { navigation, type NavTab } from './navigation';
 
@@ -61,21 +62,11 @@ export function Header({
 
       <div className="control-header-actions">
         <div className="control-header-action-group">
-          <LiquidSegmentedControl navigation aria-label="Search control" value={null} reducedMotion={reducedMotion}
-            segments={[{ value: 'search', label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', icon: <Search size={16} /> }]}
-            onChange={onOpenCommandPalette} />
-          <LiquidSegmentedControl navigation aria-label="Settings control" value={null} reducedMotion={reducedMotion}
-            segments={[{ value: 'settings', label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', icon: <Settings size={16} /> }]}
-            onChange={() => onOpenPreferences('settings')} />
+          <GlassAction label="Search" title={`Search (${shortcutLabel('K')})`} color="#4b9fe8" reducedMotion={reducedMotion} onClick={onOpenCommandPalette}><Search size={16} aria-hidden="true" /></GlassAction>
+          <GlassAction label="Open settings" title={`Settings (${shortcutLabel(',')})`} color="#8b9099" reducedMotion={reducedMotion} onClick={() => onOpenPreferences('settings')}><Settings size={16} aria-hidden="true" /></GlassAction>
         </div>
-        <LiquidSegmentedControl navigation className="control-header-action-circle" aria-label="Appearance"
-          value={null} reducedMotion={reducedMotion}
-          segments={[{ value: 'theme', label: colorModeLabel, color: '#e5a83d', icon: isDark ? <Sun size={16} /> : <Moon size={16} /> }]}
-          onChange={onToggleColorMode} />
-        <LiquidSegmentedControl navigation className="control-header-action-circle" aria-label="Feedback"
-          value={null} reducedMotion={reducedMotion}
-          segments={[{ value: 'report', label: 'Open report form', title: 'Report', color: '#e77d83', icon: <MessageSquare size={16} /> }]}
-          onChange={onOpenReport} />
+        <GlassAction className="control-header-action-circle" label={colorModeLabel} title={colorModeLabel} color="#e5a83d" reducedMotion={reducedMotion} onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
+        <GlassAction className="control-header-action-circle" label="Open report form" title="Report" color="#e77d83" reducedMotion={reducedMotion} onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
       </div>
     </header>
   );
