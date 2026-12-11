@@ -1,4 +1,3 @@
-import { ChoicePicker } from './ChoicePicker';
 import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
 import {
@@ -318,7 +317,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                     <span className="text-[10px] opacity-70" style={{ color: currentTheme.textSecondary }}>
                       Control
                     </span>
-                    <ChoicePicker aria-label="Control"
+                    <select
                       value={effControl === null || effControl === undefined ? '' : effControl ? 'on' : 'off'}
                       onChange={(e) =>
                         setOverride(s.order, {
@@ -331,7 +330,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                       <option value="">Follow mode</option>
                       <option value="on">On</option>
                       <option value="off">Off</option>
-                    </ChoicePicker>
+                    </select>
                   </label>
                 </div>
                 {s.modeName && (

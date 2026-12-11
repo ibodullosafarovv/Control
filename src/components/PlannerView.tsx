@@ -1,4 +1,3 @@
-import { ChoicePicker } from './ChoicePicker';
 import { TimePicker } from './TimePicker';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -1847,7 +1846,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
                     Mode (optional)
                   </label>
-                  <ChoicePicker aria-label="Mode"
+                  <select
                     value={cycleModalModeId}
                     onChange={(e) => setCycleModalModeId(e.target.value)}
                     className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
@@ -1861,7 +1860,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {mm.name}
                       </option>
                     ))}
-                  </ChoicePicker>
+                  </select>
                 </div>
 
                 <div>

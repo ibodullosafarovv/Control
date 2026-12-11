@@ -1,4 +1,3 @@
-import { ChoicePicker } from './ChoicePicker';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -538,7 +537,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     <span className="flex-1" />
                     {group.folder && (
                       linkingFolderId === group.folder.id ? (
-                        <ChoicePicker aria-label="Link a mode for auto-filing"
+                        <select
                           autoFocus
                           value={group.folder.modeId || ''}
                           onChange={(e) => handleLinkMode(group.folder!.id, e.target.value)}
@@ -551,7 +550,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           {modes.map((m) => (
                             <option key={m.id} value={m.id}>{m.name}</option>
                           ))}
-                        </ChoicePicker>
+                        </select>
                       ) : (
                         <span className="flex items-center">
                           <button
@@ -772,7 +771,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <label className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
             Folder
           </label>
-          <ChoicePicker aria-label="Folder"
+          <select
             value={draftFolderId}
             onChange={(e) => setDraftFolderId(e.target.value)}
             className="px-3 py-2 ui-radius-control liquid-glass-input text-xs outline-none cursor-pointer"
@@ -782,7 +781,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             {folders.map((f) => (
               <option key={f.id} value={f.id}>{f.name}</option>
             ))}
-          </ChoicePicker>
+          </select>
           <span className="flex-1" />
           {!isCreating && (
             <button

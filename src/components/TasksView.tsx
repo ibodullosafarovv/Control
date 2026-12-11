@@ -1,5 +1,3 @@
-import { ChoicePicker } from './ChoicePicker';
-import './ChoicePicker.css';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import { useModalFocus } from '../hooks/useModalFocus';
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
@@ -7,7 +5,7 @@ import confetti from 'canvas-confetti';
 import {
   Plus, Check, Trash2, GripVertical, Play, CheckCircle2,
   Shield, X, Sparkles, Layers, Calendar,
-  FolderSync, Flame, Target, RotateCcw, Pencil, Flag
+  ChevronDown, FolderSync, Flame, Target, RotateCcw, Pencil, Flag
 } from 'lucide-react';
 import { TaskItem, StudyMode, ModeFolder, ThemeId, ObsidianConfig, ControlSession, GoogleTaskSyncStatus } from '../types';
 import { THEMES } from '../styles/themes';
@@ -15,9 +13,12 @@ import { DEFAULT_BLOCKLIST } from '../services/defaultData';
 import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
+import { groupModesByFolder } from '../services/modeFolders';
 import { localDayKey, minutesOnDay } from '../services/progress';
 import { clampCycles, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES, DEFAULT_CYCLES, checkQuestionDensity } from '../services/sessionFlow';
 import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
+import { ModeViewToggle } from './ModeViewToggle';
+import { useModeViewPref } from './useModeViewPref';
 import { TaskEditor } from './TaskEditor';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 
@@ -115,6 +116,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [dropGroup, setDropGroup] = useState<string | null>(null);
   const [queueAnnouncement, setQueueAnnouncement] = useState('');
   const previousPositions = useRef(new Map<string, number>());
+  const [modePickerView, setModePickerView] = useModeViewPref();
 
   // Mode Selection Modal state for adding task
   const [isModeModalOpen, setIsModeModalOpen] = useState(false);
@@ -127,8 +129,24 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const selectedMode = modes.find((m) => m.id === composerMode.modeId) || modes[0];
 
-  const modeGroupLabel = (folderId?: string) => modeFolders?.find(folder => folder.id === folderId)?.name || 'Ungrouped';
-  const detailMode = modes.find(mode => mode.id === modalSelectedModeId) || selectedMode;
+  // Folder-grouped mode ordering for the pickers (flat key order untouched).
+  const folderNameById = new Map((modeFolders || []).map((f) => [f.id, f.name]));
+  const showFolderLabels = (modeFolders?.length || 0) > 0;
+  const presetGroups = groupModesByFolder(modes, modeFolders || []);
+  const orderedModes = presetGroups.flatMap((group) => group.modes);
+  const modeGroupLabel = (folderId?: string) =>
+    showFolderLabels ? (folderId ? folderNameById.get(folderId) || 'Ungrouped' : 'Ungrouped') : '';
+  const modePickerEntries: Array<{ label: string | null; m: StudyMode; idx: number }> = (() => {
+    const entries: Array<{ label: string | null; m: StudyMode; idx: number }> = [];
+    let prev: string | null = null;
+    for (const m of orderedModes) {
+      const label = modeGroupLabel(m.folderId);
+      const show = showFolderLabels && label !== prev;
+      prev = label;
+      entries.push({ label: show ? label : null, m, idx: modes.indexOf(m) });
+    }
+    return entries;
+  })();
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,8 +156,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     setComposerMode({ modeId: selectedMode?.id });
   };
 
-  const openTaskModes = (modeId?: string) => {
-    setModalSelectedModeId(modeId ?? selectedMode?.id);
+  const openTaskModes = () => {
+    setModalSelectedModeId(selectedMode?.id);
     setPendingTaskCycles(composerMode.cycles ?? DEFAULT_CYCLES);
     setPendingTaskWorkMinutes(composerMode.workMinutes ?? DEFAULT_WORK_MINUTES);
     setPendingTaskBreakMinutes(composerMode.breakMinutes ?? DEFAULT_BREAK_MINUTES);
@@ -343,24 +361,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
     draggable: editingTaskId !== task.id,
     onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
       event.currentTarget.getAnimations().forEach(animation => animation.cancel());
-      const rect = event.currentTarget.getBoundingClientRect();
-      const preview = document.createElement('canvas');
-      preview.width = 320;
-      preview.height = 52;
-      const context = preview.getContext('2d');
-      if (context) {
-        context.fillStyle = isDark ? '#282a30' : '#ffffff';
-        context.strokeStyle = isDark ? '#555861' : '#d7dce2';
-        context.beginPath();
-        context.roundRect(1, 1, 318, 50, 10);
-        context.fill();
-        context.stroke();
-        context.fillStyle = currentTheme.textPrimary;
-        context.font = '500 14px system-ui';
-        context.textBaseline = 'middle';
-        context.fillText(stripDateSuffix(task.title) || 'Untitled task', 16, 26, 288);
-        event.dataTransfer.setDragImage(preview, Math.max(0, Math.min(320, (event.clientX - rect.left) / rect.width * 320)), Math.max(0, Math.min(52, (event.clientY - rect.top) / rect.height * 52)));
-      }
       setDraggedTaskId(task.id);
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', task.id);
@@ -446,12 +446,21 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 aria-label="New task"
                 className="task-composer-input"
               />
-              <div className="mode-selector">
-                <ChoicePicker aria-label="Task mode" value={selectedMode?.id || ''} onChange={event => setComposerMode(previous => ({ ...previous, modeId: event.target.value }))}>
-                  {modes.map(mode => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
-                </ChoicePicker>
-                {selectedMode && <div className="mode-selector-tools"><button type="button" className="mode-selector-details" onClick={() => openTaskModes()}>Mode details and timing</button></div>}
-              </div>
+              <button
+                type="button"
+                className="task-mode-picker"
+                style={{ '--task-mode-color': selectedMode?.color || currentTheme.accent } as React.CSSProperties}
+                onClick={openTaskModes}
+                disabled={!selectedMode}
+                aria-label={selectedMode ? `Choose task mode (current: ${selectedMode.name})` : 'No task modes available'}
+                aria-haspopup="dialog"
+                aria-expanded={isModeModalOpen}
+                title={selectedMode?.name}
+              >
+                <DynamicIcon name={selectedMode?.icon || 'Shield'} className="w-4 h-4 shrink-0" />
+                <span className="truncate">{selectedMode?.name || 'No mode'}</span>
+                <ChevronDown size={13} className="shrink-0" aria-hidden="true" />
+              </button>
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
                 <Plus size={15} aria-hidden="true" />
                 Add Task
@@ -711,7 +720,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Task settings"
-            className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 sm:p-7 ui-radius-panel border shadow-2xl z-10 space-y-5 animate-modal-in"
+            className="relative w-full max-w-xl p-6 sm:p-7 ui-radius-panel border shadow-2xl z-10 space-y-5 animate-modal-in"
             style={{
               backgroundColor: isDark ? '#0f111c' : '#ffffff',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -757,14 +766,160 @@ export const TasksView: React.FC<TasksViewProps> = ({
               </div>
             )}
 
-            {detailMode && <div className="task-mode-details" style={{ borderColor: currentTheme.border }}>
-              <div className="task-mode-details-title">
-                <span className="task-mode-details-icon" style={{ color: detailMode.color || currentTheme.accent, backgroundColor: `${detailMode.color || currentTheme.accent}20` }}><DynamicIcon name={detailMode.icon || 'Shield'} className="w-4 h-4" /></span>
-                <div><strong>{detailMode.name}</strong><span>{modeGroupLabel(detailMode.folderId)}</span></div>
+            {/* Modes Cards Grid */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
+                <span>AVAILABLE MODES</span>
+                <span className="flex items-center gap-2">
+                  <span className="hidden sm:inline">Press keys [1 - {Math.min(9, modes.length)}] or arrows</span>
+                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} theme={theme} />
+                </span>
               </div>
-              {detailMode.description && <p>{detailMode.description}</p>}
-              <p>{detailMode.blocklist.length} {detailMode.blocklist.length === 1 ? 'website' : 'websites'} · {(detailMode.blockedApps || []).length} {(detailMode.blockedApps || []).length === 1 ? 'app' : 'apps'} blocked</p>
-            </div>}
+
+              <div className={modePickerView === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto pr-1' : 'space-y-1.5 max-h-[300px] overflow-y-auto pr-1'}>
+                {modePickerEntries.map(({ label, m, idx }) => {
+                  const isSelected = m.id === modalSelectedModeId;
+                  return (
+                    <React.Fragment key={m.id}>
+                      {label && (
+                        <div
+                          className="sm:col-span-2 text-[10px] font-mono font-bold uppercase tracking-widest pt-1.5"
+                          style={{ color: currentTheme.textMuted }}
+                        >
+                          {label}
+                        </div>
+                      )}
+                      {modePickerView === 'grid' ? (                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setModalSelectedModeId(m.id)}
+                      className={`p-3.5 ui-radius-control text-left transition-all cursor-pointer border relative group ${
+                        isSelected
+                          ? isDark
+                            ? 'bg-sky-500/15 border-sky-400 shadow-[0_0_15px_rgba(56,189,248,0.25)]'
+                            : 'bg-sky-50 border-sky-500 shadow-md'
+                          : 'liquid-glass border hover:scale-[1.01]'
+                      }`}
+                      style={{
+                        borderColor: isSelected
+                          ? undefined
+                          : isDark
+                          ? 'rgba(255,255,255,0.08)'
+                          : 'rgba(0,0,0,0.06)',
+                      }}
+                    >
+                      {/* Top Row: Icon, Name, Key Badge */}
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center space-x-2">
+                          <span 
+                            className="p-1 ui-radius-control"
+                            style={{ 
+                              backgroundColor: `${m.color || '#38bdf8'}20`, 
+                              color: m.color || '#38bdf8' 
+                            }}
+                          >
+                            <DynamicIcon name={m.icon || 'Shield'} className="w-3.5 h-3.5" />
+                          </span>
+                          <span 
+                            className="text-xs font-bold truncate"
+                            style={{ color: isSelected ? undefined : currentTheme.textPrimary }}
+                          >
+                            {m.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center space-x-1.5">
+                          {idx < 9 && (
+                            <kbd 
+                              className="text-[10px] font-mono px-1.5 py-0.2 ui-radius-control liquid-glass opacity-70"
+                              style={{ color: currentTheme.textSecondary }}
+                            >
+                              {idx + 1}
+                            </kbd>
+                          )}
+                          <span 
+                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                              isSelected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-500/40'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Mode Details */}
+                      <div className="flex items-center space-x-2 text-[11px] font-mono opacity-80" style={{ color: currentTheme.textSecondary }}>
+                        <span>{modeGroupLabel(m.folderId) || 'Ungrouped'}</span>
+                        <span>·</span>
+                        <span>{m.blocklist.length + (m.blockedApps?.length || 0)} blocked</span>
+                      </div>
+                    </button>
+                      ) : (
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setModalSelectedModeId(m.id)}
+                        className={`w-full p-2.5 ui-radius-control flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
+                          isSelected
+                            ? isDark
+                              ? 'bg-sky-500/15 border-sky-400'
+                              : 'bg-sky-50 border-sky-500'
+                            : 'liquid-glass border'
+                        }`}
+                        style={{
+                          borderColor: isSelected
+                            ? undefined
+                            : isDark
+                            ? 'rgba(255,255,255,0.08)'
+                            : 'rgba(0,0,0,0.06)',
+                        }}
+                      >
+                        <span
+                          className="p-1 ui-radius-control shrink-0"
+                          style={{
+                            backgroundColor: `${m.color || '#38bdf8'}20`,
+                            color: m.color || '#38bdf8',
+                          }}
+                        >
+                          <DynamicIcon name={m.icon || 'Shield'} className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span
+                            className="text-xs font-bold block truncate"
+                            style={{ color: currentTheme.textPrimary }}
+                          >
+                            {m.name}
+                          </span>
+                          <span
+                            className="text-[11px] font-mono opacity-70"
+                            style={{ color: currentTheme.textSecondary }}
+                          >
+                            {modeGroupLabel(m.folderId) || 'Ungrouped'} · {m.blocklist.length + (m.blockedApps?.length || 0)} blocked
+                          </span>
+                        </span>
+                        {idx < 9 && (
+                          <kbd
+                            className="text-[10px] font-mono px-1.5 py-0.2 ui-radius-control liquid-glass opacity-70 shrink-0"
+                            style={{ color: currentTheme.textSecondary }}
+                          >
+                            {idx + 1}
+                          </kbd>
+                        )}
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                            isSelected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-500/40'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </span>
+                      </button>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Time and cycles for this task (chosen here, stored on the task) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

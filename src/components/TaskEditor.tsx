@@ -1,4 +1,3 @@
-import { ChoicePicker } from './ChoicePicker';
 import { TimePicker } from './TimePicker';
 import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
@@ -77,12 +76,12 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
           </label>
           <label className="block">
             Priority
-            <ChoicePicker aria-label="Priority" className={input} value={priority} onChange={event => setPriority(event.target.value as TaskPriority)}>
+            <select className={input} value={priority} onChange={event => setPriority(event.target.value as TaskPriority)}>
               <option value="none">None</option>
               <option value="high">High — Important work that needs attention</option>
               <option value="medium">Medium — Important, but not urgent</option>
               <option value="low">Low — Work that can wait</option>
-            </ChoicePicker>
+            </select>
           </label>
           <label className="block">
             Description
@@ -116,11 +115,11 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
           {canChooseParent && (parents.length > 0 || parentId) && (
             <label className="block">
               Parent task
-              <ChoicePicker aria-label="Parent task" className={input} value={parentId} onChange={event => setParentId(event.target.value)}>
+              <select className={input} value={parentId} onChange={event => setParentId(event.target.value)}>
                 <option value="">Top-level task</option>
                 {parentId && !parents.some(parent => parent.id === parentId) && <option value={parentId}>Current parent</option>}
                 {parents.map(parent => <option key={parent.id} value={parent.id}>{parent.title || 'Untitled task'}</option>)}
-              </ChoicePicker>
+              </select>
             </label>
           )}
           {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the scheduled date. The time stays in Control.</p>}
