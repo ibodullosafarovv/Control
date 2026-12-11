@@ -1,3 +1,4 @@
+import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -198,8 +199,8 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
             <label className="text-[11px] font-bold block mb-1" style={{ color: currentTheme.textSecondary }}>
               Start time
             </label>
-            <input
-              type="time"
+            <TimePicker
+              label="Start time"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
               className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs outline-none"

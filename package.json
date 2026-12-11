@@ -7,7 +7,8 @@
     "dev:vite": "vite --configLoader runner",
     "build:vite": "vite build --configLoader runner",
     "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json && node scripts/bundle-google-oauth.cjs",
-    "build": "npm run build:vite && npm run build:electron",
+    "build": "npm run build:vite && npm run build:electron && npm run build:haptics",
+    "build:haptics": "bash scripts/build-haptics.sh",
     "icons": "bash scripts/build-icons.sh",
     "widgets:build": "bash macos/ControlWidgets/bundle.sh",
     "typecheck": "tsc -p tsconfig.json",
@@ -48,6 +49,10 @@
         {
           "from": "build/Assets.car",
           "to": "Assets.car"
+        },
+        {
+          "from": "build/haptics",
+          "to": "haptics"
         },
         {
           "from": "build/widgets",

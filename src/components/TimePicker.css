@@ -1,0 +1,23 @@
+.time-picker { position: relative; display: inline-block; max-width: 100%; }
+.time-picker-trigger { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--control-surface); color: var(--control-secondary); font-size: 12px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+.time-picker-trigger strong, .time-picker-trigger span:last-child { color: var(--control-text, inherit); }
+.time-picker-trigger:focus-visible, .time-wheel:focus-visible, .time-picker-popover button:focus-visible { outline: 2px solid var(--section-accent, #8b80ff); outline-offset: 2px; }
+.time-picker-popover { position: absolute; z-index: 80; top: calc(100% + 6px); left: 0; width: 224px; padding: 12px; border: 1px solid var(--control-border); border-radius: 14px; background: var(--control-surface); color: inherit; box-shadow: 0 12px 32px rgba(0,0,0,.24); }
+.time-picker-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+.time-picker-head button, .time-picker-clear { color: var(--section-accent, #8b80ff); font-size: 11px; font-weight: 700; cursor: pointer; }
+.time-picker-wheels { display: flex; justify-content: center; align-items: center; gap: 3px; }
+.time-wheel-wrap { position: relative; width: 68px; height: 108px; perspective: 180px; }
+.time-wheel-highlight { position: absolute; inset: 36px 0; border-radius: 8px; background: color-mix(in srgb, var(--section-accent, #8b80ff) 16%, transparent); pointer-events: none; }
+.time-wheel { position: relative; height: 108px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; padding: 36px 0; box-sizing: border-box; touch-action: pan-y; cursor: grab; }
+.time-wheel::-webkit-scrollbar { display: none; }
+.time-wheel:active { cursor: grabbing; }
+.time-wheel-row { height: 36px; display: grid; place-items: center; scroll-snap-align: center; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; user-select: none; }
+.time-picker-colon { font-size: 18px; font-weight: 700; }
+.goal-picker-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.goal-picker-presets button { padding: 5px 8px; border-radius: 7px; background: color-mix(in srgb, currentColor 7%, transparent); font-size: 11px; font-weight: 700; cursor: pointer; }
+.goal-picker-presets button.selected { background: color-mix(in srgb, var(--section-accent, #8b80ff) 24%, transparent); color: var(--section-accent, #8b80ff); }
+.goal-picker-caption { color: var(--control-secondary); font-size: 10px; text-align: center; }
+.goal-picker .time-wheel-wrap { width: 100px; }
+.goal-picker-unit { font-size: 12px; color: var(--control-secondary); }
+.time-picker-clear { display: block; margin: 8px auto 0; }
+@media (prefers-reduced-motion: reduce) { .time-wheel { scroll-behavior: auto; } .time-wheel-row { transform: none !important; } }

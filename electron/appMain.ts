@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'url';
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { atomicText, readText } from './safeFiles';
 import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
@@ -782,7 +783,31 @@ function setupLaunchAtLogin(enabled: boolean) {
   }
 }
 
+let hapticProcess: ChildProcessWithoutNullStreams | null = null;
+let lastHaptic = 0;
+function playPickerHaptic(): boolean {
+  if (!IS_MAC || isolatedUiTest) return false;
+  const now = Date.now();
+  if (now - lastHaptic < 45) return true;
+  lastHaptic = now;
+  if (!hapticProcess || hapticProcess.exitCode !== null) {
+    const executable = app.isPackaged
+      ? path.join(process.resourcesPath, 'haptics', 'control-haptics')
+      : path.join(app.getAppPath(), 'build', 'haptics', 'control-haptics');
+    if (!fs.existsSync(executable)) return false;
+    const child = spawn(executable, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+    child.on('error', () => { if (hapticProcess === child) hapticProcess = null; });
+    child.stdin.on('error', () => { if (hapticProcess === child) hapticProcess = null; });
+    child.on('exit', () => { if (hapticProcess === child) hapticProcess = null; });
+    hapticProcess = child;
+  }
+  hapticProcess.stdin.write('\n');
+  return true;
+}
+app.on('will-quit', () => { hapticProcess?.kill(); });
+
 function setupIpc() {
+  validatedHandle('control:timePickerHaptic', playPickerHaptic);
   const refreshVaultWatchers = registerVaultIpc(() => mainWindow, sendToRenderer);
   registerAccountIpc();
   registerLegalIpc();
