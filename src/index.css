@@ -169,9 +169,29 @@
   cursor: pointer;
 }
 
-.control-header-actions .control-header-action-circle button {
+.control-header-actions button.control-header-action-circle {
   width: calc(var(--control-control-height) + 6px);
   height: calc(var(--control-control-height) + 6px);
+}
+
+.control-header-actions button.control-glass-action {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+
+.control-glass-action__surface {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--action-tint);
+  background: color-mix(in srgb, var(--control-surface) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
+  pointer-events: none;
 }
 
 .control-header-actions [data-navigation] .liquid-segmented__surface { padding: 3px; }
