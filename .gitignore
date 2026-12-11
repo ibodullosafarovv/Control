@@ -6,6 +6,7 @@ dist/
 dist-electron/
 # Local builder staging. Store standalone handoffs and packages outside the repo.
 /release/
+/Control-arm64.dmg
 /.build/
 /.venv-build/
 /.playwright-mcp/
