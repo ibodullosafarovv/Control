@@ -1223,7 +1223,6 @@ export const App: React.FC = () => {
     onSaveNotes: handleSaveNotes,
     onSaveFolders: handleSaveNoteFolders,
     onSaveNotesAndFolders: handleSaveNotesAndFolders,
-    onBackToTasks: () => setActiveTab('tasks'),
     theme,
   };
 
@@ -1449,7 +1448,6 @@ export const App: React.FC = () => {
             onSaveModes={handleSaveModes}
             onDeleteSession={handleDeleteSession}
             onClearAllSessions={handleClearAllSessions}
-            onBackToTasks={() => setActiveTab('tasks')}
             theme={theme}
           />
         )}

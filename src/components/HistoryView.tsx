@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, ArrowLeft, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
@@ -18,7 +18,6 @@ interface HistoryViewProps {
   onSaveModes?: (modes: StudyMode[]) => void;
   onDeleteSession: (sessionId: string) => void;
   onClearAllSessions: () => void;
-  onBackToTasks: () => void;
   theme: ThemeId;
 }
 
@@ -33,7 +32,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onSaveModes,
   onDeleteSession,
   onClearAllSessions,
-  onBackToTasks,
   theme,
 }) => {
   const currentTheme = THEMES[theme];
@@ -117,14 +115,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
       >
         <div className="flex items-center space-x-3">
-          <button
-            onClick={onBackToTasks}
-            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
-            style={{ color: currentTheme.textSecondary }}
-            title="Back to Tasks"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
           <div>
             <h1 
               className="control-page-title"
