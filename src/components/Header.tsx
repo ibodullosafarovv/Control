@@ -60,13 +60,14 @@ export function Header({
       </div>
 
       <div className="control-header-actions">
-        <LiquidSegmentedControl navigation className="control-header-action-group" aria-label="Search and settings"
-          value={null} reducedMotion={reducedMotion}
-          segments={[
-            { value: 'search', label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', icon: <Search size={16} /> },
-            { value: 'settings', label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', icon: <Settings size={16} /> },
-          ]}
-          onChange={action => action === 'search' ? onOpenCommandPalette() : onOpenPreferences('settings')} />
+        <div className="control-header-action-group">
+          <LiquidSegmentedControl navigation aria-label="Search control" value={null} reducedMotion={reducedMotion}
+            segments={[{ value: 'search', label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', icon: <Search size={16} /> }]}
+            onChange={onOpenCommandPalette} />
+          <LiquidSegmentedControl navigation aria-label="Settings control" value={null} reducedMotion={reducedMotion}
+            segments={[{ value: 'settings', label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', icon: <Settings size={16} /> }]}
+            onChange={() => onOpenPreferences('settings')} />
+        </div>
         <LiquidSegmentedControl navigation className="control-header-action-circle" aria-label="Appearance"
           value={null} reducedMotion={reducedMotion}
           segments={[{ value: 'theme', label: colorModeLabel, color: '#e5a83d', icon: isDark ? <Sun size={16} /> : <Moon size={16} /> }]}
