@@ -321,23 +321,25 @@ export const TasksView: React.FC<TasksViewProps> = ({
   }, []);
   const timeKey = `${String(queueClock.getHours()).padStart(2, '0')}:${String(queueClock.getMinutes()).padStart(2, '0')}`;
   const { ordered: upNextTasks, main: mainTask } = priorityQueue(tasks, localDayKey(queueClock), timeKey);
+  const queueOrder = JSON.stringify(upNextTasks.map(task => [groupOf(task), task.id]));
 
   useLayoutEffect(() => {
     const previous = previousPositions.current;
     const next = new Map<string, number>();
-    for (const task of upNextTasks) {
-      const row = document.getElementById(`control-task-${task.id}`);
+    for (const [, id] of JSON.parse(queueOrder) as [string, string][]) {
+      const row = document.getElementById(`control-task-${id}`);
       if (!row) continue;
+      if (draggedTaskId) row.getAnimations().forEach(animation => animation.cancel());
       const top = row.getBoundingClientRect().top;
-      next.set(task.id, top);
-      const old = previous.get(task.id);
-      if (old !== undefined && old !== top && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      next.set(id, top);
+      const old = previous.get(id);
+      if (!draggedTaskId && old !== undefined && old !== top && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         row.getAnimations().forEach(animation => animation.cancel());
         row.animate([{ transform: `translateY(${old - top}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' });
       }
     }
     previousPositions.current = next;
-  });
+  }, [queueOrder, draggedTaskId]);
 
   // Spaced-repetition reviews due today or earlier.
   const dueForReview = dueReviews(tasks, todayKey);
@@ -358,6 +360,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const dragProps = (task: TaskItem) => ({
     draggable: editingTaskId !== task.id,
     onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
+      event.currentTarget.getAnimations().forEach(animation => animation.cancel());
       setDraggedTaskId(task.id);
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', task.id);
