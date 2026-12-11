@@ -1,5 +1,4 @@
-import { Children, isValidElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Children, isValidElement, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Wheel } from './TimePicker';
 import './ChoicePicker.css';
 
@@ -31,27 +30,14 @@ export function ChoicePicker({ children, value, onChange, disabled, title, 'aria
     const label = textOf(child.props.children).trim().replace(/\s+/g, ' ');
     return [{ value: String(child.props.value ?? label), label }];
   });
-  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(String(value));
-  const index = Math.max(0, options.findIndex(option => option.value === (open && commitOnDone ? draft : String(value))));
-  const selected = options[index];
+  useEffect(() => { setDraft(String(value)); }, [value]);
+  const index = Math.max(0, options.findIndex(option => option.value === (commitOnDone ? draft : String(value))));
   const label = ariaLabel || title || 'Choose an option';
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [open]);
-  return <div className="time-picker choice-picker" ref={root} style={style} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onBlur?.(); }} onKeyDown={event => {
-    if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); }
-  }}>
-    <button type="button" className="time-picker-trigger choice-picker-trigger" disabled={disabled || !selected} autoFocus={autoFocus} aria-label={`${label}: ${selected?.label || 'No options'}`} aria-expanded={open} aria-haspopup="true" onClick={() => { if (!open) setDraft(String(value)); setOpen(!open); }}>
-      <span>{selected?.label || 'No options'}</span><ChevronDown size={14} aria-hidden="true" />
-    </button>
-    {open && selected && <div className="time-picker-popover choice-picker-popover" role="group" aria-label={label}>
-      <div className="time-picker-head"><span>{label}</span><button type="button" onClick={() => { if (commitOnDone && draft !== String(value)) onChange({ target: { value: draft } }); setOpen(false); }}>Done</button></div>
-      <Wheel label={label} value={index} max={options.length - 1} format={n => options[n]?.label || ''} onChange={n => { if (commitOnDone) setDraft(options[n].value); else onChange({ target: { value: options[n].value } }); }} />
-    </div>}
+  return <div className="choice-picker" style={style} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onBlur?.(); }}>
+    {options.length ? <Wheel label={label} value={index} max={options.length - 1} disabled={disabled} autoFocus={autoFocus} format={n => options[n]?.label || ''} onChange={n => {
+      if (commitOnDone) setDraft(options[n].value); else onChange({ target: { value: options[n].value } });
+    }} /> : <span className="choice-picker-empty">No options</span>}
+    {commitOnDone && draft !== String(value) && <button type="button" className="choice-picker-apply" onClick={() => onChange({ target: { value: draft } })}>Apply</button>}
   </div>;
 }
