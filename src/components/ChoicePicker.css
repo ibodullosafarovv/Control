@@ -1,20 +1,21 @@
 .choice-picker, .expandable-picker { min-width: 0; width: 100%; }
-.expandable-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 38px; padding: 8px 11px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--control-surface); color: inherit; text-align: left; font-size: 12px; font-weight: 650; cursor: pointer; }
+.expandable-picker { position: relative; }
+.expandable-picker[data-open="true"] { z-index: 80; }
+.expandable-picker-trigger { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 38px; padding: 8px 30px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--control-surface); color: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
 .expandable-picker-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expandable-picker-chevron { flex: none; transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1); }
-.expandable-picker-trigger[aria-expanded="true"] .expandable-picker-chevron { transform: rotate(180deg); }
+.expandable-picker-chevron { position: absolute; right: 10px; flex: none; color: var(--control-secondary); }
 .expandable-picker-trigger:disabled { opacity: .5; cursor: default; }
-.expandable-picker-trigger:focus-visible, .expandable-option:focus-visible, .expandable-picker-done:focus-visible { outline: 2px solid var(--section-accent, #8b80ff); outline-offset: 2px; }
-.expandable-picker-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1); }
-.expandable-picker-panel[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
-.expandable-picker-clip { min-height: 0; overflow: hidden; }
-.expandable-picker-content { padding-top: 6px; }
-.expandable-options { max-height: 220px; overflow-y: auto; display: grid; gap: 3px; padding: 5px; border-radius: 10px; background: color-mix(in srgb, var(--control-secondary) 7%, var(--control-surface)); }
-.expandable-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 7px 9px; border-radius: 7px; text-align: left; font-size: 12px; cursor: pointer; }
-.expandable-option span { min-width: 0; overflow-wrap: anywhere; }
-.expandable-option[aria-pressed="true"] { background: color-mix(in srgb, var(--section-accent, #8b80ff) 16%, transparent); font-weight: 700; }
-@media (hover: hover) and (pointer: fine) { .expandable-option:hover { background: color-mix(in srgb, var(--section-accent, #8b80ff) 12%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .expandable-picker-panel, .expandable-picker-chevron { transition: none; } }
+.expandable-picker-trigger:focus-visible, .time-wheel:focus-visible, .expandable-picker-done:focus-visible { outline: 2px solid var(--section-accent, #8b80ff); outline-offset: 2px; }
+.expandable-picker[data-open="true"] .expandable-picker-trigger { opacity: 0; pointer-events: none; }
+.expandable-picker-panel { position: absolute; z-index: 2; top: 50%; left: 0; width: 100%; height: 38px; overflow: hidden; opacity: 0; visibility: hidden; transform: translateY(-50%); border: 1px solid var(--control-border); border-radius: 14px; background: var(--control-surface); box-shadow: 0 12px 32px rgba(0,0,0,.18); transition: height 220ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 220ms; }
+.expandable-picker-panel[data-open="true"] { height: 168px; opacity: 1; visibility: visible; transition-delay: 0s; }
+.expandable-picker-content { position: absolute; top: 50%; left: 0; width: 100%; height: 168px; transform: translateY(-50%); display: flex; flex-direction: column; align-items: stretch; }
+.drum-cap, .drum-actions { flex: none; height: 30px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.drum-actions { padding: 0 8px; }
+.choice-picker .time-wheel-wrap { width: 100%; }
+.choice-picker .time-wheel-row { display: block; overflow: hidden; padding: 8px 12px; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.expandable-picker-done, .time-picker-action { color: var(--section-accent, #8b80ff); font-size: 11px; font-weight: 700; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .expandable-picker-panel { transition: none; } }
 .mode-selector { width: min(100%, 240px); flex: none; }
 .mode-selector-tools { display: flex; justify-content: flex-end; padding-top: 4px; }
 .mode-selector-details { color: var(--control-secondary); font-size: 11px; font-weight: 600; cursor: pointer; }
@@ -25,9 +26,5 @@
 .task-mode-details p { margin-top: 8px; }
 .task-mode-details-icon { padding: 7px; border-radius: 8px; }
 .focus-task-picker { width: min(100%, 20rem); }
-.focus-task-picker .expandable-option svg { position: static; inset: auto; transform: none; }
-.focus-task-picker .expandable-picker-chevron { position: static; inset: auto; top: auto; transform: none; }
-.focus-task-picker .expandable-picker-trigger[aria-expanded="true"] .expandable-picker-chevron { transform: rotate(180deg); }
+.focus-task-picker .expandable-picker-chevron { position: absolute; top: 50%; transform: translateY(-50%); }
 @media (max-width: 640px) { .task-composer { flex-wrap: wrap; } .task-composer-input { flex-basis: 55%; } .mode-selector { order: 3; width: 100%; } }
-.expandable-picker-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 4px 2px; }
-.expandable-picker-done, .time-picker-action { color: var(--section-accent, #8b80ff); font-size: 11px; font-weight: 700; cursor: pointer; }

@@ -1,6 +1,6 @@
-import { Children, isValidElement, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Children, isValidElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ExpandablePicker } from './ExpandablePicker';
+import { Wheel } from './TimePicker';
 
 type OptionProps = { value?: string | number; children?: ReactNode };
 type Change = { target: { value: string } };
@@ -12,7 +12,7 @@ function textOf(children: ReactNode): string {
   }).join('');
 }
 
-export function ChoicePicker({ children, value, onChange, disabled, title, 'aria-label': ariaLabel, style, autoFocus, onBlur }: {
+export function ChoicePicker({ children, value, onChange, disabled, title, 'aria-label': ariaLabel, style, autoFocus, onBlur, commitOnDone = false }: {
   children: ReactNode; value: string | number; onChange(event: Change): void; disabled?: boolean;
   commitOnDone?: boolean; autoFocus?: boolean; onBlur?(): void; title?: string; 'aria-label'?: string;
   className?: string; style?: CSSProperties;
@@ -23,21 +23,25 @@ export function ChoicePicker({ children, value, onChange, disabled, title, 'aria
     return [{ value: String(child.props.value ?? label), label }];
   });
   const [open, setOpen] = useState(!!autoFocus);
+  const [draft, setDraft] = useState(String(value));
   const root = useRef<HTMLDivElement>(null);
-  const selected = options.find(option => option.value === String(value)) || options[0];
+  useEffect(() => { if (!open) setDraft(String(value)); }, [value, open]);
+  const current = commitOnDone && open ? draft : String(value);
+  const index = Math.max(0, options.findIndex(option => option.value === current));
+  const selected = options[index];
   const label = ariaLabel || title || 'Choose an option';
+  const finish = (indexToCommit: number) => {
+    const next = options[indexToCommit]?.value;
+    root.current?.querySelector<HTMLButtonElement>('.expandable-picker-trigger')?.focus();
+    if (commitOnDone && next !== undefined && next !== String(value)) onChange({ target: { value: next } });
+    else if (onBlur && next === String(value)) onBlur();
+    setOpen(false);
+  };
   return <div ref={root} className="choice-picker" style={style} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onBlur?.(); }}>
-    <ExpandablePicker label={label} value={selected?.label || 'No options'} disabled={disabled || !selected} autoFocus={autoFocus} open={open} onOpenChange={setOpen}>
-      <div className="expandable-options" role="group" aria-label={`${label} options`}>
-        {options.map(option => <button type="button" key={option.value} className="expandable-option" aria-pressed={option.value === String(value)} onClick={() => {
-          const changed = option.value !== String(value);
-          if (changed) window.controlAPI?.timePickerHaptic?.();
-          root.current?.querySelector<HTMLButtonElement>('.expandable-picker-trigger')?.focus();
-          if (changed) onChange({ target: { value: option.value } });
-          else onBlur?.();
-          setOpen(false);
-        }}><span>{option.label}</span>{option.value === String(value) && <Check size={14} aria-hidden="true" />}</button>)}
-      </div>
+    <ExpandablePicker label={label} value={selected?.label || 'No options'} disabled={disabled || !selected} autoFocus={autoFocus} open={open} onOpenChange={next => { if (next) setDraft(String(value)); setOpen(next); }}>
+      {selected && <><div className="drum-cap" aria-hidden="true" /><Wheel label={label} value={index} max={options.length - 1} disabled={disabled} format={n => options[n]?.label || ''} onChange={n => {
+        if (commitOnDone) setDraft(options[n].value); else onChange({ target: { value: options[n].value } });
+      }} onActivate={finish} /><div className="drum-actions"><button type="button" className="expandable-picker-done" onClick={() => finish(index)}>Done</button></div></>}
     </ExpandablePicker>
   </div>;
 }
