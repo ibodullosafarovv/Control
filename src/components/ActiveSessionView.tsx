@@ -1,4 +1,3 @@
-import { ChoicePicker } from './ChoicePicker';
 import { FocusTimerDisplay } from './FocusTimerDisplay';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
@@ -867,7 +866,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           {showTaskList && modes && modes.length > 0 && (
             <div className="text-[11px] font-mono flex items-center gap-2" style={{ color: currentTheme.textSecondary }}>
               <span>Next cycles</span>
-              <ChoicePicker aria-label="Mode for remaining cycles"
+              <select
                 className="px-2 py-1 ui-radius-control text-xs cursor-pointer"
                 value={sessionState.modeId}
                 onChange={(e) => onSwitchModeForRemaining?.(e.target.value)}
@@ -876,7 +875,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                 {modes.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
-              </ChoicePicker>
+              </select>
             </div>
           )}
 
