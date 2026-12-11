@@ -41,11 +41,11 @@ export function Wheel({ label, value, max, onChange, format = pad, disabled = fa
       }}
       onPointerDown={e => { if (e.pointerType === 'mouse') { drag.current = { y: e.clientY, top: e.currentTarget.scrollTop, moved: false }; e.currentTarget.style.scrollSnapType = 'none'; e.currentTarget.setPointerCapture(e.pointerId); } }}
       onPointerMove={e => { if (drag.current) { const delta = e.clientY - drag.current.y; if (Math.abs(delta) > 3) drag.current.moved = true; e.currentTarget.scrollTop = drag.current.top - delta; } }}
-      onPointerUp={e => { if (drag.current) { const moved = drag.current.moved; drag.current = null; e.currentTarget.style.scrollSnapType = ''; const next = moved ? Math.round(e.currentTarget.scrollTop / ROW) : Math.round((e.currentTarget.scrollTop + e.clientY - e.currentTarget.getBoundingClientRect().top - ROW * 1.5) / ROW); choose(next); e.currentTarget.scrollTo({ top: Math.max(0, Math.min(max, next)) * ROW, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); if (!moved && !disabled) onActivate?.(Math.max(0, Math.min(max, next)));  } }}
+      onPointerUp={e => { if (drag.current) { const moved = drag.current.moved; drag.current = null; e.currentTarget.style.scrollSnapType = ''; const next = moved ? Math.round(e.currentTarget.scrollTop / ROW) : Math.round((e.currentTarget.scrollTop + e.clientY - e.currentTarget.getBoundingClientRect().top - ROW * 1.5) / ROW); choose(next); e.currentTarget.scrollTo({ top: Math.max(0, Math.min(max, next)) * ROW, behavior: moved && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); if (!moved && !disabled) onActivate?.(Math.max(0, Math.min(max, next)));  } }}
       onPointerCancel={e => { drag.current = null; e.currentTarget.style.scrollSnapType = ''; }}>
       {Array.from({ length: max + 1 }, (_, n) => {
         const distance = n - value;
-        return <div key={n} className="time-wheel-row" aria-hidden="true" style={{ transform: `rotateX(${Math.max(-70, Math.min(70, -distance * 25))}deg) scale(${Math.max(0.75, 1 - Math.abs(distance) * 0.08)})`, opacity: Math.max(0.25, 1 - Math.abs(distance) * 0.3) }}>{format(n)}</div>;
+        return <div key={n} className="time-wheel-row" aria-hidden="true" style={{ transform: `rotateX(${Math.max(-70, Math.min(70, -distance * 25))}deg) scale(${Math.max(0.75, 1 - Math.abs(distance) * 0.08)})`, opacity: Math.max(0.25, 1 - Math.abs(distance) * 0.3) }} onClick={event => { const pointerType = (event.nativeEvent as PointerEvent).pointerType; if (!disabled && (pointerType === 'touch' || pointerType === 'pen')) { choose(n); onActivate?.(n); } }}>{format(n)}</div>;
       })}
     </div>
   </div>;
@@ -57,9 +57,9 @@ export function TimePicker({ value, onChange, label = 'Time', allowClear = false
   const set = (h: number, m: number) => onChange({ target: { value: `${pad(h)}:${pad(m)}` } });
   return <div className="time-picker" role="group" aria-label={label}>
     <ExpandablePicker label={label} value={value || 'Set time'} open={open} onOpenChange={setOpen}>
-      {!value && <button type="button" className="time-picker-action" onClick={() => set(hour, minute)}>Set to {pad(hour)}:{pad(minute)}</button>}
+      <div className="drum-cap">{!value && <button type="button" className="time-picker-action" onClick={() => set(hour, minute)}>Set to {pad(hour)}:{pad(minute)}</button>}</div>
       <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
-      <div className="expandable-picker-actions">{allowClear && value && <button type="button" className="time-picker-action" onClick={event => { restorePickerFocus(event.currentTarget); onChange({ target: { value: '' } }); setOpen(false); }}>Clear time</button>}<button type="button" className="expandable-picker-done" onClick={event => { restorePickerFocus(event.currentTarget); setOpen(false); }}>Done</button></div>
+      <div className="drum-actions">{allowClear && value && <button type="button" className="time-picker-action" onClick={event => { restorePickerFocus(event.currentTarget); onChange({ target: { value: '' } }); setOpen(false); }}>Clear time</button>}<button type="button" className="expandable-picker-done" onClick={event => { restorePickerFocus(event.currentTarget); setOpen(false); }}>Done</button></div>
     </ExpandablePicker>
   </div>;
 }
@@ -70,9 +70,9 @@ export function GoalPicker({ value, onChange }: { value: number; onChange(value:
   return <div className="time-picker goal-picker" role="group" aria-label="Daily goal">
     <div className="goal-picker-label">Daily goal</div>
     <ExpandablePicker label="Daily goal" value={format(value)} open={open} onOpenChange={setOpen}>
-      <div className="goal-picker-presets">{[30, 60, 120, 180, 240].map(n => <button type="button" key={n} className={n === value ? 'selected' : ''} onClick={() => { if (n !== value) { onChange(n); window.controlAPI?.timePickerHaptic?.(); } }}>{format(n)}</button>)}</div>
+      <div className="goal-picker-presets drum-cap">{[30, 60, 120, 180, 240].map(n => <button type="button" key={n} className={n === value ? 'selected' : ''} onClick={() => { if (n !== value) { onChange(n); window.controlAPI?.timePickerHaptic?.(); } }}>{format(n)}</button>)}</div>
       <div className="time-picker-wheels"><Wheel label="Daily goal, 15 minute increments" value={Math.max(0, Math.min(47, Math.round(value / 15) - 1))} max={47} format={n => format((n + 1) * 15)} onChange={n => onChange((n + 1) * 15)} /></div>
-      <div className="expandable-picker-actions"><button type="button" className="expandable-picker-done" onClick={event => { restorePickerFocus(event.currentTarget); setOpen(false); }}>Done</button></div>
+      <div className="drum-actions"><button type="button" className="expandable-picker-done" onClick={event => { restorePickerFocus(event.currentTarget); setOpen(false); }}>Done</button></div>
     </ExpandablePicker>
   </div>;
 }
