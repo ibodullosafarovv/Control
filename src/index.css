@@ -157,21 +157,22 @@
   -webkit-app-region: no-drag;
 }
 
-.control-header-action-group { display: flex; align-items: center; gap: 2px; }
+.control-header-action-group {
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--control-surface) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
+}
 
 .control-header-actions button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: var(--control-control-height);
+  width: calc(var(--control-control-height) + 6px);
+  height: calc(var(--control-control-height) + 6px);
   border-radius: 999px;
   color: var(--control-secondary);
   cursor: pointer;
-}
-
-.control-header-actions button.control-header-action-circle {
-  width: calc(var(--control-control-height) + 6px);
-  height: calc(var(--control-control-height) + 6px);
 }
 
 .control-header-actions button.control-glass-action {
@@ -192,6 +193,16 @@
   background: color-mix(in srgb, var(--control-surface) 78%, transparent);
   backdrop-filter: blur(18px) saturate(145%);
   pointer-events: none;
+}
+
+.control-header-action-group .control-glass-action__surface {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.control-header-action-group .control-glass-action:active .control-glass-action__surface {
+  background: color-mix(in srgb, var(--control-surface) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
 }
 
 .control-header-actions [data-navigation] .liquid-segmented__surface { padding: 3px; }
