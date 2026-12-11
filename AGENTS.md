@@ -16,4 +16,4 @@ Before reporting completion for any repository change, build `release/mac-arm64/
 
 Verify the app with `codesign --verify --deep --strict` and confirm the Electron executable is arm64. If the icon or widget tooling is unavailable and those inputs are unchanged, package Electron with the existing generated assets and widget after running `npm run build`.
 
-After verification, commit the changes for the task and push the current branch to `origin` on GitHub (`ibodullosafarovv/Control`). Confirm that the push succeeded before reporting completion. The app bundle is a local build output.
+After verification, commit the changes for the task and push them to the `main` branch of `origin` on GitHub (`ibodullosafarovv/Control`). Confirm that the push to `main` succeeded before reporting completion. Do not force-push. The app bundle is a local build output.
