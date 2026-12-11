@@ -1,3 +1,4 @@
+import { GoalPicker } from './TimePicker';
 import React, { useState } from 'react';
 import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
@@ -179,16 +180,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
             {todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes}m to daily goal`}
           </span>
-          <label className="flex flex-wrap items-center gap-1.5 pt-2 text-[11px]" style={{ color: currentTheme.textSecondary }}>
-            Daily goal
-            <input type="number" min="15" max="720" step="15" key={goalMinutes} defaultValue={goalMinutes} onBlur={(e) => {
-              const value = Number.parseInt(e.target.value, 10);
-              const next = Number.isFinite(value) ? Math.min(720, Math.max(15, value)) : goalMinutes;
-              e.target.value = String(next);
-              if (next !== goalMinutes) onChangeDailyGoal(next);
-            }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-16 px-2 py-1 ui-radius-control liquid-glass-input text-xs" style={{ color: currentTheme.textPrimary }} />
-            min
-          </label>
+          <div className="pt-2"><GoalPicker value={goalMinutes} onChange={onChangeDailyGoal} /></div>
         </div>
       </div>
 

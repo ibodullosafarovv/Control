@@ -1,3 +1,4 @@
+import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -264,8 +265,8 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                     </span>
                   </span>
                   <span className="flex items-center space-x-1 shrink-0" title="Fix the event time without editing the file">
-                    <input
-                      type="time"
+                    <TimePicker
+                      label="Start time" allowClear
                       value={timeOverrides[t.order]?.start ?? t.start ?? ''}
                       onChange={(e) =>
                         setTimeOverrides((prev) => ({
@@ -277,8 +278,8 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
                       style={{ color: currentTheme.textPrimary }}
                     />
                     <span className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>–</span>
-                    <input
-                      type="time"
+                    <TimePicker
+                      label="End time" allowClear
                       value={timeOverrides[t.order]?.end ?? t.end ?? ''}
                       onChange={(e) =>
                         setTimeOverrides((prev) => ({

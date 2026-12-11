@@ -58,6 +58,7 @@ const installationIdReply = (v: unknown): v is string => v === '' ||
 
 /** Wire inventory. Every registration and every preload invoke must use a key here. */
 export const contracts = {
+  'control:timePickerHaptic': flag(),
   'control:getData': endpoint([], nullable(m.controlAppData), () => null),
   'control:saveData': flag(m.controlAppData, optional(bool)),
   'control:spazioSave': flag(spazioDataChange),

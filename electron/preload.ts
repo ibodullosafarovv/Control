@@ -20,6 +20,7 @@ function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<
 
 contextBridge.exposeInMainWorld('controlAPI', {
   platform: process.platform,
+  timePickerHaptic: () => { void invoke('control:timePickerHaptic'); },
   getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
   saveData: (data: ControlAppData, durable?: boolean): Promise<boolean> => invoke('control:saveData', data, durable),
   saveSpazioData: (change: SpazioDataChange): boolean => ipcRenderer.sendSync('control:spazioSave', change) === true,

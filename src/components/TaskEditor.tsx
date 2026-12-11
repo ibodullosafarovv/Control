@@ -1,3 +1,4 @@
+import { TimePicker } from './TimePicker';
 import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
@@ -91,10 +92,10 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
               Scheduled date
               <input className={input} type="date" value={scheduledDate} onChange={event => setScheduledDate(event.target.value)} />
             </label>
-            <label>
+            <div>
               Time in Control
-              <input className={input} type="time" value={scheduledTime} onChange={event => setScheduledTime(event.target.value)} />
-            </label>
+              <TimePicker label="Time in Control" allowClear value={scheduledTime} onChange={event => setScheduledTime(event.target.value)} />
+            </div>
             <label>
               Estimated minutes
               <input className={input} type="number" min="1" max="1440" value={estimate} onChange={event => setEstimate(event.target.value)} />

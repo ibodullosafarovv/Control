@@ -1,3 +1,4 @@
+import { TimePicker } from './TimePicker';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -1866,8 +1867,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
                     {noMode ? 'Start' : 'First Cycle'}
                   </label>
-                  <input
-                    type="time"
+                  <TimePicker
+                    label={noMode ? "Start" : "First cycle"}
                     value={cycleModalStart}
                     onChange={(e) => setCycleModalStart(e.target.value)}
                     className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
@@ -2197,8 +2198,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
                       Start Time
                     </label>
-                    <input
-                      type="time"
+                    <TimePicker
+                      label="Start time"
                       value={blockStartTime}
                       onChange={(e) => handleEditorStartChange(e.target.value)}
                       className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
@@ -2210,8 +2211,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
                       End Time
                     </label>
-                    <input
-                      type="time"
+                    <TimePicker
+                      label="End time"
                       value={blockEndTime}
                       onChange={(e) => handleEditorEndChange(e.target.value)}
                       className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
