@@ -1,3 +1,7 @@
+.choice-select { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 10px; background-color: var(--control-surface); color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.choice-select:disabled { opacity: .5; cursor: default; }
+.choice-select:focus-visible { outline: 2px solid var(--section-accent, #8b80ff); outline-offset: 2px; }
+.focus-task-picker .choice-select { appearance: auto; }
 .choice-picker, .expandable-picker { min-width: 0; width: 100%; }
 .expandable-picker { position: relative; }
 .expandable-picker[data-open="true"] { z-index: 80; }

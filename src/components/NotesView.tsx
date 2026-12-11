@@ -538,7 +538,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     <span className="flex-1" />
                     {group.folder && (
                       linkingFolderId === group.folder.id ? (
-                        <ChoicePicker commitOnDone aria-label="Link a mode for auto-filing"
+                        <ChoicePicker aria-label="Link a mode for auto-filing"
                           autoFocus
                           value={group.folder.modeId || ''}
                           onChange={(e) => handleLinkMode(group.folder!.id, e.target.value)}

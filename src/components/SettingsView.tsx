@@ -875,7 +875,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     Calendar for new events
                   </label>
-                  <ChoicePicker commitOnDone aria-label="Calendar for new events"
+                  <ChoicePicker aria-label="Calendar for new events"
                     value={googleStatus.calendarId || 'primary'}
                     onChange={(e) => handleSelectGcalCalendar(e.target.value)}
                     disabled={gcalBusy === 'list' || googleStatus.syncing || googleStatus.calendarEnabled === false}
