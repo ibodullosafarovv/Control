@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Plus, Trash2, ArrowLeft, X, FolderPlus, Folder, ChevronDown, Pencil,
+  Plus, Trash2, X, FolderPlus, Folder, ChevronDown, Pencil,
   StickyNote, Link2, Zap, Check, FolderSync, Palette,
 } from 'lucide-react';
 import { Note, NoteFolder, ObsidianConfig, StudyMode, ThemeId } from '../types';
@@ -34,7 +34,6 @@ interface NotesViewProps {
   onSaveNotes: (notes: Note[]) => void;
   onSaveFolders: (folders: NoteFolder[]) => void;
   onSaveNotesAndFolders: (notes: Note[], folders: NoteFolder[]) => void;
-  onBackToTasks: () => void;
   onOpenAll?: () => void;
   theme: ThemeId;
 }
@@ -64,7 +63,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
   onSaveNotes,
   onSaveFolders,
   onSaveNotesAndFolders,
-  onBackToTasks,
   onOpenAll,
   theme,
 }) => {
@@ -373,14 +371,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
       >
         <div className="flex items-center space-x-3">
-          <button
-            onClick={onBackToTasks}
-            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
-            style={{ color: currentTheme.textSecondary }}
-            title="Back to Tasks"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
           <div>
             <h1 className="control-page-title" style={{ color: currentTheme.textPrimary }}>
               Notes
