@@ -185,9 +185,10 @@
   outline-offset: 2px;
 }
 
-.control-header .control-header-actions .liquid-segmented__surface { background: transparent; box-shadow: none; backdrop-filter: none; }
 .control-header .control-header-actions :is(.control-header-action-group, .control-header-action-circle) { box-shadow: none; }
-.control-header .control-header-actions .liquid-segmented__option { background: transparent; }
+.control-header .control-header-actions .liquid-segmented__surface { box-shadow: none; }
+.control-header .control-header-actions [data-navigation] .liquid-segmented__option,
+.control-header .control-header-actions [data-navigation] .liquid-segmented__option:hover:not([aria-current]) { background: transparent; }
 .control-header .control-header-actions .liquid-segmented__blob { border: 0; box-shadow: none; }
 
 @media (max-width: 879px) {
