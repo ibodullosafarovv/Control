@@ -1,11 +1,23 @@
-.choice-picker { position: relative; min-width: 0; width: 100%; max-width: 100%; }
-.choice-picker .time-wheel-wrap, .mode-drum .time-wheel-wrap { width: 100%; }
-.choice-picker .time-wheel-row, .mode-drum .time-wheel-row { display: block; overflow: hidden; padding: 8px 12px; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.choice-picker-empty { display: block; padding: 12px; color: var(--control-secondary); font-size: 12px; }
-.choice-picker-apply, .time-picker-action { display: block; margin: 4px auto 0; color: var(--section-accent, #8b80ff); font-size: 11px; font-weight: 700; cursor: pointer; }
-.mode-drum { width: min(100%, 190px); flex: none; }
-.mode-drum-label { display: block; text-align: center; color: var(--control-secondary); font-size: 10px; font-weight: 600; }
-@media (max-width: 640px) { .task-composer { flex-wrap: wrap; } .task-composer-input { flex-basis: 55%; } .mode-drum { order: 3; width: 100%; } }
+.choice-picker, .expandable-picker { min-width: 0; width: 100%; }
+.expandable-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 38px; padding: 8px 11px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--control-surface); color: inherit; text-align: left; font-size: 12px; font-weight: 650; cursor: pointer; }
+.expandable-picker-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expandable-picker-chevron { flex: none; transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+.expandable-picker-trigger[aria-expanded="true"] .expandable-picker-chevron { transform: rotate(180deg); }
+.expandable-picker-trigger:disabled { opacity: .5; cursor: default; }
+.expandable-picker-trigger:focus-visible, .expandable-option:focus-visible, .expandable-picker-done:focus-visible { outline: 2px solid var(--section-accent, #8b80ff); outline-offset: 2px; }
+.expandable-picker-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+.expandable-picker-panel[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.expandable-picker-clip { min-height: 0; overflow: hidden; }
+.expandable-picker-content { padding-top: 6px; }
+.expandable-options { max-height: 220px; overflow-y: auto; display: grid; gap: 3px; padding: 5px; border-radius: 10px; background: color-mix(in srgb, var(--control-secondary) 7%, var(--control-surface)); }
+.expandable-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 7px 9px; border-radius: 7px; text-align: left; font-size: 12px; cursor: pointer; }
+.expandable-option span { min-width: 0; overflow-wrap: anywhere; }
+.expandable-option[aria-pressed="true"] { background: color-mix(in srgb, var(--section-accent, #8b80ff) 16%, transparent); font-weight: 700; }
+@media (hover: hover) and (pointer: fine) { .expandable-option:hover { background: color-mix(in srgb, var(--section-accent, #8b80ff) 12%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .expandable-picker-panel, .expandable-picker-chevron { transition: none; } }
+.mode-selector { width: min(100%, 240px); flex: none; }
+.mode-selector-tools { display: flex; justify-content: flex-end; padding-top: 4px; }
+.mode-selector-details { color: var(--control-secondary); font-size: 11px; font-weight: 600; cursor: pointer; }
 .task-mode-details { padding: 14px; border: 1px solid; border-radius: 12px; font-size: 12px; }
 .task-mode-details-title { display: flex; align-items: center; gap: 10px; }
 .task-mode-details-title strong, .task-mode-details-title span { display: block; }
@@ -13,3 +25,9 @@
 .task-mode-details p { margin-top: 8px; }
 .task-mode-details-icon { padding: 7px; border-radius: 8px; }
 .focus-task-picker { width: min(100%, 20rem); }
+.focus-task-picker .expandable-option svg { position: static; inset: auto; transform: none; }
+.focus-task-picker .expandable-picker-chevron { position: static; inset: auto; top: auto; transform: none; }
+.focus-task-picker .expandable-picker-trigger[aria-expanded="true"] .expandable-picker-chevron { transform: rotate(180deg); }
+@media (max-width: 640px) { .task-composer { flex-wrap: wrap; } .task-composer-input { flex-basis: 55%; } .mode-selector { order: 3; width: 100%; } }
+.expandable-picker-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 4px 2px; }
+.expandable-picker-done, .time-picker-action { color: var(--section-accent, #8b80ff); font-size: 11px; font-weight: 700; cursor: pointer; }

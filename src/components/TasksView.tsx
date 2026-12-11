@@ -1,4 +1,4 @@
-import { Wheel } from './TimePicker';
+import { ChoicePicker } from './ChoicePicker';
 import './ChoicePicker.css';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import { useModalFocus } from '../hooks/useModalFocus';
@@ -446,9 +446,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 aria-label="New task"
                 className="task-composer-input"
               />
-              <div className="mode-drum" aria-label="Task mode chooser">
-                <span className="mode-drum-label">Task mode · click for details</span>
-                {modes.length > 0 ? <Wheel label="Task mode" value={Math.max(0, modes.findIndex(mode => mode.id === selectedMode?.id))} max={modes.length - 1} format={index => modes[index]?.name || ''} onChange={index => setComposerMode(previous => ({ ...previous, modeId: modes[index].id }))} onActivate={index => { setComposerMode(previous => ({ ...previous, modeId: modes[index].id })); openTaskModes(modes[index].id); }} /> : <span className="choice-picker-empty">No modes</span>}
+              <div className="mode-selector">
+                <ChoicePicker aria-label="Task mode" value={selectedMode?.id || ''} onChange={event => setComposerMode(previous => ({ ...previous, modeId: event.target.value }))}>
+                  {modes.map(mode => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
+                </ChoicePicker>
+                {selectedMode && <div className="mode-selector-tools"><button type="button" className="mode-selector-details" onClick={() => openTaskModes()}>Mode details and timing</button></div>}
               </div>
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
                 <Plus size={15} aria-hidden="true" />

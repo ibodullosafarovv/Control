@@ -1,10 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ExpandablePicker } from './ExpandablePicker';
 import './TimePicker.css';
 
 const ROW = 36;
 const pad = (value: number) => String(value).padStart(2, '0');
 
 type ChangeEvent = { target: { value: string } };
+
+function restorePickerFocus(button: HTMLButtonElement) {
+  button.closest('.expandable-picker')?.querySelector<HTMLButtonElement>('.expandable-picker-trigger')?.focus();
+}
 
 export function Wheel({ label, value, max, onChange, format = pad, disabled = false, autoFocus = false, onActivate }: { label: string; value: number; max: number; onChange(value: number): void; format?(value: number): string; disabled?: boolean; autoFocus?: boolean; onActivate?(value: number): void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -47,20 +52,27 @@ export function Wheel({ label, value, max, onChange, format = pad, disabled = fa
 }
 
 export function TimePicker({ value, onChange, label = 'Time', allowClear = false }: { value: string; onChange(event: ChangeEvent): void; label?: string; allowClear?: boolean; className?: string; style?: React.CSSProperties }) {
+  const [open, setOpen] = useState(false);
   const [hour, minute] = /^\d{2}:\d{2}$/.test(value) ? value.split(':').map(Number) : [9, 0];
   const set = (h: number, m: number) => onChange({ target: { value: `${pad(h)}:${pad(m)}` } });
-  return <div className="time-picker inline-time-picker" role="group" aria-label={label}>
-    {!value && <button type="button" className="time-picker-action" onClick={() => set(hour, minute)}>Set time</button>}
-    <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
-    {allowClear && value && <button type="button" className="time-picker-action" onClick={() => onChange({ target: { value: '' } })}>Clear time</button>}
+  return <div className="time-picker" role="group" aria-label={label}>
+    <ExpandablePicker label={label} value={value || 'Set time'} open={open} onOpenChange={setOpen}>
+      {!value && <button type="button" className="time-picker-action" onClick={() => set(hour, minute)}>Set to {pad(hour)}:{pad(minute)}</button>}
+      <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
+      <div className="expandable-picker-actions">{allowClear && value && <button type="button" className="time-picker-action" onClick={event => { restorePickerFocus(event.currentTarget); onChange({ target: { value: '' } }); setOpen(false); }}>Clear time</button>}<button type="button" className="expandable-picker-done" onClick={event => { restorePickerFocus(event.currentTarget); setOpen(false); }}>Done</button></div>
+    </ExpandablePicker>
   </div>;
 }
 
 export function GoalPicker({ value, onChange }: { value: number; onChange(value: number): void }) {
+  const [open, setOpen] = useState(false);
   const format = (minutes: number) => `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 ? `${minutes % 60}m` : ''}`.trim();
   return <div className="time-picker goal-picker" role="group" aria-label="Daily goal">
     <div className="goal-picker-label">Daily goal</div>
-    <div className="goal-picker-presets">{[30, 60, 120, 180, 240].map(n => <button type="button" key={n} className={n === value ? 'selected' : ''} onClick={() => { if (n !== value) { onChange(n); window.controlAPI?.timePickerHaptic?.(); } }}>{format(n)}</button>)}</div>
-    <div className="time-picker-wheels"><Wheel label="Daily goal, 15 minute increments" value={Math.max(0, Math.min(47, Math.round(value / 15) - 1))} max={47} format={n => format((n + 1) * 15)} onChange={n => onChange((n + 1) * 15)} /></div>
+    <ExpandablePicker label="Daily goal" value={format(value)} open={open} onOpenChange={setOpen}>
+      <div className="goal-picker-presets">{[30, 60, 120, 180, 240].map(n => <button type="button" key={n} className={n === value ? 'selected' : ''} onClick={() => { if (n !== value) { onChange(n); window.controlAPI?.timePickerHaptic?.(); } }}>{format(n)}</button>)}</div>
+      <div className="time-picker-wheels"><Wheel label="Daily goal, 15 minute increments" value={Math.max(0, Math.min(47, Math.round(value / 15) - 1))} max={47} format={n => format((n + 1) * 15)} onChange={n => onChange((n + 1) * 15)} /></div>
+      <div className="expandable-picker-actions"><button type="button" className="expandable-picker-done" onClick={event => { restorePickerFocus(event.currentTarget); setOpen(false); }}>Done</button></div>
+    </ExpandablePicker>
   </div>;
 }
