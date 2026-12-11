@@ -3,6 +3,7 @@ import { Settings, Search, Moon, Sun, MessageSquare } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
+import { HeaderAction } from './HeaderAction';
 
 import { navigation, type NavTab } from './navigation';
 
@@ -61,19 +62,19 @@ export function Header({
 
       <div className="control-header-actions">
         <div className="control-header-action-group">
-          <button type="button" onClick={onOpenCommandPalette} aria-label="Search" title={`Search (${shortcutLabel('K')})`}>
+          <HeaderAction onClick={onOpenCommandPalette} label="Search" title={`Search (${shortcutLabel('K')})`} reducedMotion={reducedMotion}>
             <Search size={16} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => onOpenPreferences('settings')} aria-label="Open settings" title={`Settings (${shortcutLabel(',')})`}>
+          </HeaderAction>
+          <HeaderAction onClick={() => onOpenPreferences('settings')} label="Open settings" title={`Settings (${shortcutLabel(',')})`} reducedMotion={reducedMotion}>
             <Settings size={16} aria-hidden="true" />
-          </button>
+          </HeaderAction>
         </div>
-        <button type="button" className="control-header-action-circle" onClick={onToggleColorMode} aria-label={colorModeLabel} title={colorModeLabel}>
+        <HeaderAction className="control-header-action-circle" onClick={onToggleColorMode} label={colorModeLabel} title={colorModeLabel} reducedMotion={reducedMotion}>
           {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-        </button>
-        <button type="button" className="control-header-action-circle" onClick={onOpenReport} aria-label="Open report form" title="Report">
+        </HeaderAction>
+        <HeaderAction className="control-header-action-circle" onClick={onOpenReport} label="Open report form" title="Report" reducedMotion={reducedMotion}>
           <MessageSquare size={16} aria-hidden="true" />
-        </button>
+        </HeaderAction>
       </div>
     </header>
   );
