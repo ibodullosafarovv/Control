@@ -370,12 +370,23 @@ export const TasksView: React.FC<TasksViewProps> = ({
     const pointerId = event.pointerId;
     let preview: HTMLElement | null = null;
     let destination: { priority: 'high' | 'medium' | 'low'; id?: string; after?: boolean } | null = null;
+    let pointerX = startX;
+    let pointerY = startY;
+    let scrollFrame = 0;
+    let scrollContainer: HTMLElement | null = row.parentElement;
+    while (scrollContainer && !/(auto|scroll)/.test(getComputedStyle(scrollContainer).overflowY)) {
+      scrollContainer = scrollContainer.parentElement;
+    }
 
     const cleanup = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('keydown', keydown);
+      window.removeEventListener('blur', cancel);
+      row.removeEventListener('lostpointercapture', cancel);
+      cancelAnimationFrame(scrollFrame);
+      if (row.hasPointerCapture(pointerId)) row.releasePointerCapture(pointerId);
       preview?.remove();
       cancelTaskDrag.current = null;
       setDraggedTaskId(null);
@@ -384,22 +395,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     };
     const cancel = () => cleanup();
     const keydown = (e: KeyboardEvent) => { if (e.key === 'Escape') cleanup(); };
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      if (!preview) {
-        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return;
-        row.getAnimations().forEach(animation => animation.cancel());
-        const rect = row.getBoundingClientRect();
-        preview = row.cloneNode(true) as HTMLElement;
-        preview.removeAttribute('id');
-        preview.setAttribute('aria-hidden', 'true');
-        Object.assign(preview.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, margin: '0', pointerEvents: 'none', zIndex: '9999', transition: 'none', opacity: '0.9' });
-        document.body.appendChild(preview);
-        setDraggedTaskId(task.id);
-      }
-      e.preventDefault();
-      preview.style.transform = `translate(${e.clientX - startX}px, ${e.clientY - startY}px)`;
-      const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const updateDestination = () => {
+      const hit = document.elementFromPoint(pointerX, pointerY);
       const group = hit?.closest<HTMLElement>('[data-task-priority]');
       const priority = group?.dataset.taskPriority as 'high' | 'medium' | 'low' | undefined;
       const hoveredRow = hit?.closest<HTMLElement>('[data-queue-task-id]');
@@ -407,13 +404,54 @@ export const TasksView: React.FC<TasksViewProps> = ({
       if (!priority || id === task.id) destination = null;
       else if (hoveredRow && id) {
         const rect = hoveredRow.getBoundingClientRect();
-        destination = { priority, id, after: e.clientY >= rect.top + rect.height / 2 };
+        destination = { priority, id, after: pointerY >= rect.top + rect.height / 2 };
       } else destination = { priority };
       setDropGroup(destination && !destination.id ? destination.priority : null);
-      setDropTarget(destination?.id ? { id: destination.id, after: !!destination.after } : null);
+      const next = destination?.id ? { id: destination.id, after: !!destination.after } : null;
+      setDropTarget(previous => previous?.id === next?.id && previous?.after === next?.after ? previous : next);
+    };
+    const scroll = () => {
+      if (scrollContainer && preview) {
+        const bounds = scrollContainer.getBoundingClientRect();
+        const edge = 48;
+        const speed = pointerX >= bounds.left && pointerX <= bounds.right
+          ? pointerY < bounds.top + edge ? -Math.min(18, (bounds.top + edge - pointerY) / 3)
+            : pointerY > bounds.bottom - edge ? Math.min(18, (pointerY - bounds.bottom + edge) / 3) : 0
+          : 0;
+        if (speed) {
+          const before = scrollContainer.scrollTop;
+          scrollContainer.scrollTop += speed;
+          if (scrollContainer.scrollTop !== before) updateDestination();
+        }
+      }
+      scrollFrame = requestAnimationFrame(scroll);
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      if (!preview) {
+        if (Math.hypot(pointerX - startX, pointerY - startY) < 5) return;
+        row.getAnimations().forEach(animation => animation.cancel());
+        const rect = row.getBoundingClientRect();
+        preview = row.cloneNode(true) as HTMLElement;
+        preview.removeAttribute('id');
+        preview.setAttribute('aria-hidden', 'true');
+        Object.assign(preview.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, margin: '0', pointerEvents: 'none', zIndex: '9999', transition: 'none', opacity: '0.9' });
+        document.body.appendChild(preview);
+        row.setPointerCapture(pointerId);
+        setDraggedTaskId(task.id);
+        scrollFrame = requestAnimationFrame(scroll);
+      }
+      e.preventDefault();
+      preview.style.transform = `translate(${pointerX - startX}px, ${pointerY - startY}px)`;
+      updateDestination();
     };
     const end = (e: PointerEvent) => {
       if (e.pointerId !== pointerId) return;
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      if (preview) updateDestination();
       if (preview && destination) reorderTask(task.id, destination.priority, destination.id, destination.after);
       cleanup();
     };
@@ -423,6 +461,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('keydown', keydown);
+    window.addEventListener('blur', cancel);
+    row.addEventListener('lostpointercapture', cancel);
   };
 
   const dragHandle = (task: TaskItem) => (
