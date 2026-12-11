@@ -1,3 +1,5 @@
+import { Wheel } from './TimePicker';
+import './ChoicePicker.css';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import { useModalFocus } from '../hooks/useModalFocus';
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
@@ -361,6 +363,24 @@ export const TasksView: React.FC<TasksViewProps> = ({
     draggable: editingTaskId !== task.id,
     onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
       event.currentTarget.getAnimations().forEach(animation => animation.cancel());
+      const rect = event.currentTarget.getBoundingClientRect();
+      const preview = document.createElement('canvas');
+      preview.width = 320;
+      preview.height = 52;
+      const context = preview.getContext('2d');
+      if (context) {
+        context.fillStyle = isDark ? '#282a30' : '#ffffff';
+        context.strokeStyle = isDark ? '#555861' : '#d7dce2';
+        context.beginPath();
+        context.roundRect(1, 1, 318, 50, 10);
+        context.fill();
+        context.stroke();
+        context.fillStyle = currentTheme.textPrimary;
+        context.font = '500 14px system-ui';
+        context.textBaseline = 'middle';
+        context.fillText(stripDateSuffix(task.title) || 'Untitled task', 16, 26, 288);
+        event.dataTransfer.setDragImage(preview, Math.max(0, Math.min(320, (event.clientX - rect.left) / rect.width * 320)), Math.max(0, Math.min(52, (event.clientY - rect.top) / rect.height * 52)));
+      }
       setDraggedTaskId(task.id);
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', task.id);
@@ -720,7 +740,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Task settings"
-            className="relative w-full max-w-xl p-6 sm:p-7 ui-radius-panel border shadow-2xl z-10 space-y-5 animate-modal-in"
+            className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 sm:p-7 ui-radius-panel border shadow-2xl z-10 space-y-5 animate-modal-in"
             style={{
               backgroundColor: isDark ? '#0f111c' : '#ffffff',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
@@ -775,6 +795,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   <ModeViewToggle view={modePickerView} onChange={setModePickerView} theme={theme} />
                 </span>
               </div>
+
+              {modes.length > 0 && <div className="mode-drum" aria-label="Choose task mode">
+                <Wheel label="Task mode" value={Math.max(0, modes.findIndex(mode => mode.id === modalSelectedModeId))} max={modes.length - 1} format={index => modes[index]?.name || ''} onChange={index => setModalSelectedModeId(modes[index].id)} />
+              </div>}
 
               <div className={modePickerView === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto pr-1' : 'space-y-1.5 max-h-[300px] overflow-y-auto pr-1'}>
                 {modePickerEntries.map(({ label, m, idx }) => {

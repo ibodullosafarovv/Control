@@ -1,3 +1,4 @@
+import { ChoicePicker } from './ChoicePicker';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import type { ModeFolder, StudyMode, ThemeId } from '../types';
@@ -133,7 +134,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
             >
               Folder
             </label>
-            <select
+            <ChoicePicker
               aria-label="Folder"
               value={editingMode.folderId || ''}
               onChange={(e) =>
@@ -148,7 +149,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                   {f.name}
                 </option>
               ))}
-            </select>
+            </ChoicePicker>
           </div>}
 
           {/* Unified Blocklist & Blocked Apps Editor */}
@@ -177,7 +178,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
               ] as const).map(([field, label]) => (
                 <label key={field} className="flex items-center justify-between gap-2 ui-radius-control liquid-glass border px-3 py-2 text-xs" style={{ color: currentTheme.textPrimary }}>
                   <span>{label}</span>
-                  <select
+                  <ChoicePicker aria-label="Restriction mode"
                     value={editingMode[field] || 'blocklist'}
                     onChange={(e) => setEditingMode({ ...editingMode, [field]: e.target.value as 'blocklist' | 'allowlist' })}
                     className="bg-transparent outline-none text-xs font-semibold cursor-pointer"
@@ -185,7 +186,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                   >
                     <option value="blocklist">Block selected</option>
                     <option value="allowlist">Allow only selected</option>
-                  </select>
+                  </ChoicePicker>
                 </label>
               ))}
             </div>

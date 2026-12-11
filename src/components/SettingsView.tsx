@@ -1,3 +1,4 @@
+import { ChoicePicker } from './ChoicePicker';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
@@ -874,7 +875,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     Calendar for new events
                   </label>
-                  <select
+                  <ChoicePicker commitOnDone aria-label="Calendar for new events"
                     value={googleStatus.calendarId || 'primary'}
                     onChange={(e) => handleSelectGcalCalendar(e.target.value)}
                     disabled={gcalBusy === 'list' || googleStatus.syncing || googleStatus.calendarEnabled === false}
@@ -893,7 +894,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {c.accessRole === 'reader' || c.accessRole === 'freeBusyReader' ? ' — read only' : ''}
                       </option>
                     ))}
-                  </select>
+                  </ChoicePicker>
                 </div>
 
                 <div className="flex items-end">

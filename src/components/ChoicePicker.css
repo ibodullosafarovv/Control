@@ -1,0 +1,8 @@
+.choice-picker { min-width: 0; max-width: 100%; }
+.choice-picker-trigger { width: 100%; justify-content: space-between; min-width: 112px; text-align: left; }
+.choice-picker-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-picker-trigger svg { flex: none; }
+.choice-picker-trigger:disabled { opacity: .5; cursor: default; }
+.choice-picker-popover { width: min(280px, 80vw); }
+.choice-picker .time-wheel-wrap, .mode-drum .time-wheel-wrap { width: 100%; }
+.choice-picker .time-wheel-row, .mode-drum .time-wheel-row { display: block; overflow: hidden; padding: 8px 12px; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
