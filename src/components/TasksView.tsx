@@ -116,6 +116,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [dropGroup, setDropGroup] = useState<string | null>(null);
   const [queueAnnouncement, setQueueAnnouncement] = useState('');
   const previousPositions = useRef(new Map<string, number>());
+  const cancelTaskDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelTaskDrag.current?.(), []);
   const [modePickerView, setModePickerView] = useModeViewPref();
 
   // Mode Selection Modal state for adding task
@@ -357,34 +359,71 @@ export const TasksView: React.FC<TasksViewProps> = ({
     if (sourceId !== targetId) onReorderTasks(sourceId, priority, targetId, after);
   };
 
-  const dragProps = (task: TaskItem) => ({
-    draggable: editingTaskId !== task.id,
-    onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
-      event.currentTarget.getAnimations().forEach(animation => animation.cancel());
-      setDraggedTaskId(task.id);
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', task.id);
-    },
-    onDragOver: (event: React.DragEvent<HTMLDivElement>) => {
-      if (!draggedTaskId || draggedTaskId === task.id) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setDropGroup(null);
-      event.dataTransfer.dropEffect = 'move';
-      const rect = event.currentTarget.getBoundingClientRect();
-      const after = event.clientY >= rect.top + rect.height / 2;
-      setDropTarget(prev => prev?.id === task.id && prev.after === after ? prev : { id: task.id, after });
-    },
-    onDrop: (event: React.DragEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (draggedTaskId) reorderTask(draggedTaskId, groupOf(task), task.id, event.clientY >= rect.top + rect.height / 2);
+  const startTaskDrag = (event: React.PointerEvent<HTMLDivElement>, task: TaskItem) => {
+    if (event.button !== 0 || editingTaskId === task.id) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button, summary, input, textarea, a') && !target.closest('[data-task-drag-handle]')) return;
+
+    const row = event.currentTarget;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    let preview: HTMLElement | null = null;
+    let destination: { priority: 'high' | 'medium' | 'low'; id?: string; after?: boolean } | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', keydown);
+      preview?.remove();
+      cancelTaskDrag.current = null;
       setDraggedTaskId(null);
       setDropTarget(null);
-    },
-    onDragEnd: () => { setDraggedTaskId(null); setDropTarget(null); setDropGroup(null); },
-  });
+      setDropGroup(null);
+    };
+    const cancel = () => cleanup();
+    const keydown = (e: KeyboardEvent) => { if (e.key === 'Escape') cleanup(); };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (!preview) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return;
+        row.getAnimations().forEach(animation => animation.cancel());
+        const rect = row.getBoundingClientRect();
+        preview = row.cloneNode(true) as HTMLElement;
+        preview.removeAttribute('id');
+        preview.setAttribute('aria-hidden', 'true');
+        Object.assign(preview.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, margin: '0', pointerEvents: 'none', zIndex: '9999', transition: 'none', opacity: '0.9' });
+        document.body.appendChild(preview);
+        setDraggedTaskId(task.id);
+      }
+      e.preventDefault();
+      preview.style.transform = `translate(${e.clientX - startX}px, ${e.clientY - startY}px)`;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      const group = hit?.closest<HTMLElement>('[data-task-priority]');
+      const priority = group?.dataset.taskPriority as 'high' | 'medium' | 'low' | undefined;
+      const hoveredRow = hit?.closest<HTMLElement>('[data-queue-task-id]');
+      const id = hoveredRow?.dataset.queueTaskId;
+      if (!priority || id === task.id) destination = null;
+      else if (hoveredRow && id) {
+        const rect = hoveredRow.getBoundingClientRect();
+        destination = { priority, id, after: e.clientY >= rect.top + rect.height / 2 };
+      } else destination = { priority };
+      setDropGroup(destination && !destination.id ? destination.priority : null);
+      setDropTarget(destination?.id ? { id: destination.id, after: !!destination.after } : null);
+    };
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (preview && destination) reorderTask(task.id, destination.priority, destination.id, destination.after);
+      cleanup();
+    };
+    cancelTaskDrag.current?.();
+    cancelTaskDrag.current = cleanup;
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', keydown);
+  };
 
   const dragHandle = (task: TaskItem) => (
     <button type="button" data-task-drag-handle className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
@@ -537,9 +576,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 {priorities.map(priority => {
                   const group = upNextTasks.filter(task => groupOf(task) === priority);
                   if (!group.length && !draggedTaskId) return null;
-                  return <details key={priority} open className={`task-priority-group task-priority-${priority} ${dropGroup === priority ? 'task-priority-drop' : ''}`}
-                    onDragOver={event => { if (draggedTaskId) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropTarget(null); setDropGroup(priority); } }}
-                    onDrop={event => { event.preventDefault(); if (draggedTaskId) reorderTask(draggedTaskId, priority); setDraggedTaskId(null); setDropTarget(null); setDropGroup(null); }}>
+                  return <details key={priority} open data-task-priority={priority} className={`task-priority-group task-priority-${priority} ${dropGroup === priority ? 'task-priority-drop' : ''}`}>
                     <summary className="control-task-disclosure"><Flag className="task-priority-flag" size={15} fill="currentColor" aria-hidden="true" />{priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
                     <div className="task-queue-list task-priority-list">
                   {group.map((task) => (
@@ -547,7 +584,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       key={task.id}
                       id={`control-task-${task.id}`}
                       tabIndex={-1}
-                      {...dragProps(task)}
+                      data-queue-task-id={task.id}
+                      onPointerDown={event => startTaskDrag(event, task)}
                       className={`task-queue-row liquid-glass-card group cursor-grab active:cursor-grabbing ${mainTask?.id === task.id ? 'task-main-priority' : ''}`}
                       style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
                     >
