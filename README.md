@@ -40,9 +40,9 @@ Control's core tools work offline.
 
 ### macOS
 
-The latest macOS release is [Control 1.0.1 (dev signed)](https://github.com/ibodullosafarovv/Control-Releases/releases/tag/v1.0.1) for Apple silicon. The app inside the disk image is signed with Apple Developer ID and notarized. Install this release manually.
+The latest macOS release is [Control 1.0.1 (dev signed)](https://github.com/ibodullosafarovv/Control/releases/tag/v1.0.1) for Apple silicon. The app inside the disk image is signed with Apple Developer ID and notarized. Install this release manually.
 
-1. Download [Control-arm64.dmg](https://github.com/ibodullosafarovv/Control-Releases/releases/download/v1.0.1/Control-arm64.dmg).
+1. Download [Control-arm64.dmg](https://github.com/ibodullosafarovv/Control/releases/download/v1.0.1/Control-arm64.dmg).
 2. Open the DMG and drag **Control** into `/Applications`.
 3. Launch Control and follow the introduction to Focus.
 
