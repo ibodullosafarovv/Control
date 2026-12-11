@@ -17,7 +17,7 @@
 
 .liquid-segmented[data-dragging] { cursor: grabbing; }
 
-.liquid-segmented:not([data-selected], [data-dragging]) .liquid-segmented__blob {
+.liquid-segmented:not([data-selected], [data-dragging], [data-settling]) .liquid-segmented__blob {
   visibility: hidden;
 }
 

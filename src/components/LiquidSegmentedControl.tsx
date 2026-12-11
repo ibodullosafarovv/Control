@@ -6,6 +6,7 @@ import './LiquidSegmentedControl.css';
 export interface LiquidSegment<Value extends string | number> {
   readonly value: Value;
   readonly label: string;
+  readonly title?: string;
   /** A CSS color, including custom properties. */
   readonly color: string;
   readonly icon?: ReactNode;
@@ -214,6 +215,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
       pressedIndex,
     };
     releaseHop.current?.cancel();
+    delete event.currentTarget.dataset.settling;
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
@@ -261,12 +263,17 @@ export function LiquidSegmentedControl<Value extends string | number>({
     if (!reduceMotion) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const element = vertical ? surface.current : blob.current;
+      if (value === null) event.currentTarget.dataset.settling = 'true';
       releaseHop.current = element?.animate([
         { translate: '0 0', offset: 0 },
         { translate: '0 -9px', offset: 0.32 },
         { translate: '0 2px', offset: 0.71 },
         { translate: '0 0', offset: 1 },
       ], { duration: 370, easing: 'ease-in-out' }) ?? null;
+      if (value === null && releaseHop.current) {
+        const container = event.currentTarget;
+        releaseHop.current.onfinish = () => { delete container.dataset.settling; };
+      }
     }
   }
 
@@ -328,7 +335,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
               aria-checked={navigation ? undefined : index === selected}
               aria-current={navigation && index === selected ? 'page' : undefined}
               aria-label={segment.label}
-              title={navigation ? segment.label : undefined}
+              title={navigation ? segment.title ?? segment.label : undefined}
               aria-description={segment.description}
               tabIndex={navigation || index === Math.max(0, selected) ? 0 : -1}
               style={{ '--liquid-tint': segment.color } as CSSProperties}

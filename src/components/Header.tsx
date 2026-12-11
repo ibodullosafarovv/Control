@@ -3,7 +3,6 @@ import { Settings, Search, Moon, Sun, MessageSquare } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
-import { HeaderAction } from './HeaderAction';
 
 import { navigation, type NavTab } from './navigation';
 
@@ -61,20 +60,21 @@ export function Header({
       </div>
 
       <div className="control-header-actions">
-        <div className="control-header-action-group">
-          <HeaderAction onClick={onOpenCommandPalette} label="Search" title={`Search (${shortcutLabel('K')})`} reducedMotion={reducedMotion}>
-            <Search size={16} aria-hidden="true" />
-          </HeaderAction>
-          <HeaderAction onClick={() => onOpenPreferences('settings')} label="Open settings" title={`Settings (${shortcutLabel(',')})`} reducedMotion={reducedMotion}>
-            <Settings size={16} aria-hidden="true" />
-          </HeaderAction>
-        </div>
-        <HeaderAction className="control-header-action-circle" onClick={onToggleColorMode} label={colorModeLabel} title={colorModeLabel} reducedMotion={reducedMotion}>
-          {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-        </HeaderAction>
-        <HeaderAction className="control-header-action-circle" onClick={onOpenReport} label="Open report form" title="Report" reducedMotion={reducedMotion}>
-          <MessageSquare size={16} aria-hidden="true" />
-        </HeaderAction>
+        <LiquidSegmentedControl navigation className="control-header-action-group" aria-label="Search and settings"
+          value={null} reducedMotion={reducedMotion}
+          segments={[
+            { value: 'search', label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', icon: <Search size={16} /> },
+            { value: 'settings', label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', icon: <Settings size={16} /> },
+          ]}
+          onChange={action => action === 'search' ? onOpenCommandPalette() : onOpenPreferences('settings')} />
+        <LiquidSegmentedControl navigation className="control-header-action-circle" aria-label="Appearance"
+          value={null} reducedMotion={reducedMotion}
+          segments={[{ value: 'theme', label: colorModeLabel, color: '#e5a83d', icon: isDark ? <Sun size={16} /> : <Moon size={16} /> }]}
+          onChange={onToggleColorMode} />
+        <LiquidSegmentedControl navigation className="control-header-action-circle" aria-label="Feedback"
+          value={null} reducedMotion={reducedMotion}
+          segments={[{ value: 'report', label: 'Open report form', title: 'Report', color: '#e77d83', icon: <MessageSquare size={16} /> }]}
+          onChange={onOpenReport} />
       </div>
     </header>
   );

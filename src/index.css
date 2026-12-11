@@ -157,21 +157,6 @@
   -webkit-app-region: no-drag;
 }
 
-.control-header-action-group,
-.control-header-actions .control-header-action-circle {
-  border-radius: 50%;
-  background: var(--liquid-toolbar-surface);
-  box-shadow: var(--liquid-toolbar-edge);
-  backdrop-filter: blur(18px) saturate(145%);
-}
-
-.control-header-action-group {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-}
-
 .control-header-actions button {
   display: grid;
   place-items: center;
@@ -182,10 +167,16 @@
   cursor: pointer;
 }
 
-.control-header-actions .control-header-action-circle {
+.control-header-actions .control-header-action-circle button {
   width: calc(var(--control-control-height) + 6px);
   height: calc(var(--control-control-height) + 6px);
 }
+
+.control-header-actions [data-navigation] .liquid-segmented__surface { padding: 3px; }
+.control-header-actions .control-header-action-circle .liquid-segmented__surface { padding: 0; }
+.control-header-actions .liquid-segmented__option { padding: 0; }
+.control-header-actions .liquid-segmented__label { display: none; }
+.control-header-actions .liquid-segmented__option:hover { color: var(--liquid-tint); }
 
 .control-header-actions button:hover,
 .control-header-actions button:focus-visible {
