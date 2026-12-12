@@ -6,7 +6,8 @@ import * as os from 'os';
 import { exec, execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 import { lookup as dnsLookup } from 'dns/promises';
-import { domainToASCII } from 'url';
+import { COMMON_SUBDOMAINS, expandDomainVariants, normalizeBlockDomain } from '../src/services/domains';
+export { expandDomainVariants, normalizeBlockDomain } from '../src/services/domains';
 import {
   BlockingStrategy,
   BlockerStatus,
@@ -140,9 +141,6 @@ export const LEGACY_BLOCK_START_MARKER = '# --- BEGIN FOCUS MANAGED BLOCKLIST --
 export const LEGACY_BLOCK_END_MARKER = '# --- END FOCUS MANAGED BLOCKLIST ---';
 const SELFCONTROL_CLI_PATH = '/Applications/SelfControl.app/Contents/MacOS/selfcontrol-cli';
 
-/** Common subdomains that silently bypassed an apex-only hosts block. */
-const COMMON_SUBDOMAINS = ['www', 'm', 'mobile'];
-
 /** Bundle executables that are shared by many unrelated apps and are never
  *  safe to match/kill by process name alone. */
 const GENERIC_EXECUTABLES = new Set([
@@ -254,26 +252,6 @@ export async function runPrivilegedShell(
   await execFn(command);
 }
 
-/** Normalize one URL/domain to a bare lowercase hostname. */
-export function normalizeBlockDomain(raw: string): string {
-  if (typeof raw !== 'string') return '';
-  let value = raw.trim().toLowerCase();
-  if (!value) return '';
-  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^\/\//, '');
-  value = value.split(/[/?#]/, 1)[0];
-  value = value.replace(/:\d+$/, '').replace(/^\.+|\.+$/g, '');
-  const ascii = domainToASCII(value);
-  if (!ascii || ascii.length > 253) return '';
-  const labels = ascii.split('.');
-  if (labels.length < 2) return '';
-  for (const label of labels) {
-    if (!label || label.length > 63) return '';
-    if (!/^[a-z0-9-]+$/.test(label)) return '';
-    if (label.startsWith('-') || label.endsWith('-')) return '';
-  }
-  return ascii;
-}
-
 /** Normalize, dedupe and cap a user-provided blocklist. */
 export function normalizeDomainList(domains: string[]): string[] {
   if (!Array.isArray(domains)) return [];
@@ -287,28 +265,6 @@ export function normalizeDomainList(domains: string[]): string[] {
     if (out.length >= 500) break;
   }
   return out;
-}
-
-/**
- * `/etc/hosts` has no wildcard syntax. Expand the common subdomains that
- * otherwise bypass an apex-only block (notably m.youtube.com).
- */
-export function expandDomainVariants(raw: string): string[] {
-  const clean = normalizeBlockDomain(raw);
-  if (!clean) return [];
-  const variants: string[] = [clean];
-  const labels = clean.split('.');
-  if (labels.length > 2 && COMMON_SUBDOMAINS.includes(labels[0])) {
-    const apex = labels.slice(1).join('.');
-    if (normalizeBlockDomain(apex)) variants.push(apex);
-    return Array.from(new Set(variants));
-  }
-  if (labels.length === 2) {
-    for (const prefix of COMMON_SUBDOMAINS) {
-      variants.push(`${prefix}.${clean}`);
-    }
-  }
-  return Array.from(new Set(variants));
 }
 
 /** Managed block section for exactly these domains (normalized/expanded). */
@@ -1078,6 +1034,7 @@ export class AppBlocker {
     const installed = await this.listInstalledApps();
     const lookup = new Map<string, InstalledAppInfo>();
     for (const app of installed) {
+      if (IS_MAC && !isMacAllowlistEligible(app.path)) continue;
       lookup.set(app.name.toLowerCase(), app);
       lookup.set(path.basename(app.path).replace(/\.(app|exe)$/i, '').toLowerCase(), app);
       if (IS_WINDOWS) {
@@ -1091,7 +1048,6 @@ export class AppBlocker {
     for (const name of requested) {
       const info = lookup.get(name.toLowerCase());
       if (!info) continue; // An uninstalled app may be a saved preference, never a process selector.
-      if (IS_MAC && !isMacAllowlistEligible(info.path)) continue;
       const target = this.targetFromInstalled(info);
       if (IS_MAC) target.exactNames = []; // Bundle metadata cannot authorize killing unrelated processes by name.
       const key = target.displayName.toLowerCase();
@@ -1371,7 +1327,7 @@ end tell`],
 
   private async pgrep(args: string[]): Promise<boolean> {
     try {
-      const { stdout } = await execFileAsync('/usr/bin/pgrep', args, { timeout: 4000 });
+      const { stdout } = await execFileAsync('/usr/bin/pgrep', ['-u', String(os.userInfo().uid), ...args], { timeout: 4000 });
       return stdout.trim().length > 0;
     } catch {
       return false;
@@ -1407,17 +1363,17 @@ end tell`],
       return;
     }
 
-    const argsBase = signal === 'TERM' ? '-TERM' : '-KILL';
+    const argsBase = [`-${signal}`, '-u', String(os.userInfo().uid)];
     const signals: Promise<unknown>[] = [];
     for (const name of target.exactNames) {
       signals.push(
-        execFileAsync('/usr/bin/pkill', [argsBase, '-x', escapeRegex(name)], { timeout: 4000 }).catch(() => undefined)
+        execFileAsync('/usr/bin/pkill', [...argsBase, '-x', escapeRegex(name)], { timeout: 4000 }).catch(() => undefined)
       );
     }
     if (target.bundlePath) {
       const pattern = escapeRegex(`${target.bundlePath}/Contents/MacOS/`);
       signals.push(
-        execFileAsync('/usr/bin/pkill', [argsBase, '-f', pattern], { timeout: 4000 }).catch(
+        execFileAsync('/usr/bin/pkill', [...argsBase, '-f', pattern], { timeout: 4000 }).catch(
           () => undefined
         )
       );
@@ -1610,9 +1566,17 @@ end tell`],
 
   async searchInstalledApps(query: string): Promise<InstalledAppInfo[]> {
     if (typeof query !== 'string') query = '';
-    const apps = await this.listInstalledApps();
+    const apps = (await this.listInstalledApps()).filter((app) => !IS_MAC || isMacAllowlistEligible(app.path));
     const q = query.trim().toLowerCase();
-    const results = q ? apps.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 10) : apps.slice(0, 10);
+    const results = q ? apps
+      .map(app => ({
+        app,
+        names: [app.name, path.basename(app.path).replace(/\.(app|exe)$/i, '')].map(name => name.toLowerCase()),
+      }))
+      .filter(({ names }) => names.some(name => name.includes(q)))
+      .sort((a, b) => Number(b.names.includes(q)) - Number(a.names.includes(q)))
+      .slice(0, 10)
+      .map(({ app }) => app) : apps.slice(0, 10);
 
     // Attach real app icons (data URLs): on macOS from the bundle's .icns,
     // on Windows via the native icon reader supplied by the main process.

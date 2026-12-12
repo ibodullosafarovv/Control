@@ -69,3 +69,54 @@ export function repairBlocklist(raw: unknown): BlocklistRepair {
   }
   return { list, fixed };
 }
+
+/** Common subdomains that silently bypassed an apex-only hosts block. */
+export const COMMON_SUBDOMAINS = ['www', 'm', 'mobile'];
+
+/** Normalize one URL/domain to a bare lowercase hostname. */
+export function normalizeBlockDomain(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  let value = raw.trim().toLowerCase();
+  if (!value) return '';
+  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^\/\//, '');
+  value = value.split(/[/?#]/, 1)[0];
+  value = value.replace(/:\d+$/, '').replace(/^\.+|\.+$/g, '');
+  if (!value || /[\s@:\\]/.test(value)) return '';
+  let ascii: string;
+  try {
+    ascii = new URL(`http://${value}`).hostname;
+  } catch {
+    return '';
+  }
+  if (!ascii || ascii.length > 253) return '';
+  const labels = ascii.split('.');
+  if (labels.length < 2) return '';
+  for (const label of labels) {
+    if (!label || label.length > 63) return '';
+    if (!/^[a-z0-9-]+$/.test(label)) return '';
+    if (label.startsWith('-') || label.endsWith('-')) return '';
+  }
+  return ascii;
+}
+
+/**
+ * `/etc/hosts` has no wildcard syntax. Expand the common subdomains that
+ * otherwise bypass an apex-only block (notably m.youtube.com).
+ */
+export function expandDomainVariants(raw: string): string[] {
+  const clean = normalizeBlockDomain(raw);
+  if (!clean) return [];
+  const variants: string[] = [clean];
+  const labels = clean.split('.');
+  if (labels.length > 2 && COMMON_SUBDOMAINS.includes(labels[0])) {
+    const apex = labels.slice(1).join('.');
+    if (normalizeBlockDomain(apex)) variants.push(apex);
+    return Array.from(new Set(variants));
+  }
+  if (labels.length === 2) {
+    for (const prefix of COMMON_SUBDOMAINS) {
+      variants.push(`${prefix}.${clean}`);
+    }
+  }
+  return Array.from(new Set(variants));
+}
