@@ -28,6 +28,7 @@
     "release:unsigned:prepare": "bash scripts/release/unsigned.sh prepare",
     "release:unsigned:publish": "bash scripts/release/unsigned.sh publish",
     "release:signed:prepare": "bash release.sh --workspace-output",
+    "release:rehearsal": "node scripts/release/rehearsal.cjs",
     "release:status": "bash scripts/release/status.sh",
     "icons:compile": "bash scripts/build-icons.sh --compile-only"
   },
