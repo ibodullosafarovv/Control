@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AppWindow, FolderOpen, Search } from 'lucide-react';
 import { ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
-import { searchBlocks, BlockSearchResult } from '../services/appSearch';
+import { findBlockingService, newBlockRules, searchBlocks, serviceRules } from '../services/appSearch';
+import type { BlockRules, BlockSearchResult } from '../services/appSearch';
+import { normalizeBlockDomain } from '../services/domains';
 import { BrandIcon } from './BrandIcon';
 
 interface AppSearchInputProps {
@@ -10,7 +12,9 @@ interface AppSearchInputProps {
   placeholder?: string;
   disableApps?: boolean;
   disableDomains?: boolean;
-  onSelectApp: (appName: string, appPath?: string) => void;
+  existingRules?: BlockRules;
+  onSelectRules?: (rules: BlockSearchResult) => void;
+  onSelectApp?: (appName: string, appPath?: string) => void;
   onSelectDomain?: (domain: string) => void;
 }
 
@@ -19,15 +23,16 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
   placeholder = 'Search apps & websites to block...',
   disableApps = false,
   disableDomains = false,
+  existingRules,
+  onSelectRules,
   onSelectApp,
   onSelectDomain,
 }) => {
   const currentTheme = THEMES[theme];
 
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<BlockSearchResult>({ apps: [], domains: [] });
+  const [search, setSearch] = useState<{ query: string; results: BlockSearchResult } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,18 +45,12 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
 
-  // Debounced search as the user types
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setIsLoading(true);
-      try {
-        const res = await searchBlocks(query);
-        if (!cancelled) setResults(res);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
+      const results = await searchBlocks(query);
+      if (!cancelled) setSearch({ query, results });
     }, 200);
     return () => {
       cancelled = true;
@@ -59,28 +58,39 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
     };
   }, [query, isOpen]);
 
-  const handleFocus = async () => {
-    setIsOpen(true);
-    setIsLoading(true);
-    try {
-      setResults(await searchBlocks(query));
-    } finally {
-      setIsLoading(false);
-    }
+  const results = search?.query === query ? search.results : null;
+  const service = onSelectRules && findBlockingService(query);
+  const preview = service && results ? serviceRules(service, results.apps) : null;
+  const existing = existingRules || { blocklist: [] };
+  const newRules = preview && newBlockRules(existing, preview);
+  const newCount = newRules ? newRules.blocklist.length + newRules.blockedApps.length : 0;
+  const alreadySaved = (rules: BlockSearchResult) => {
+    if (!existingRules) return false;
+    const added = newBlockRules(existingRules, rules);
+    return added.blocklist.length === 0 && added.blockedApps.length === 0;
   };
 
-  const handlePick = (kind: 'app' | 'domain', value: string, appPath?: string) => {
-    if (kind === 'app') {
-      onSelectApp(value, appPath);
-    } else {
-      onSelectDomain?.(value);
-    }
+  const finishSelection = () => {
     setQuery('');
+    setSearch(null);
     setIsOpen(false);
   };
 
-  const hasAny =
-    (!disableApps && results.apps.length > 0) || (!disableDomains && results.domains.length > 0);
+  const handlePick = (rules: BlockSearchResult) => {
+    if (alreadySaved(rules)) return;
+    if (onSelectRules) {
+      onSelectRules(rules);
+    } else {
+      const app = rules.apps[0];
+      const domain = rules.domains[0];
+      if (app) onSelectApp?.(app.name, app.path);
+      if (domain) onSelectDomain?.(domain);
+    }
+    finishSelection();
+  };
+
+  const hasAny = results &&
+    ((!disableApps && results.apps.length > 0) || (!disableDomains && results.domains.length > 0));
 
   return (
     <div ref={wrapperRef} className="relative flex-1">
@@ -94,16 +104,18 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
+            setSearch(null);
             setIsOpen(true);
           }}
-          onFocus={handleFocus}
+          aria-label="Search apps and websites"
+          onFocus={() => setIsOpen(true)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setIsOpen(false);
             if (e.key === 'Enter' && query.trim()) {
               e.preventDefault();
-              // Keep the hostname the person entered. In particular, don't
-              // turn `prac.fsat.io` into `prac.fsat.io.com`.
-              if (!disableDomains) handlePick('domain', query.trim().replace(/^https?:\/\//, '').split('/')[0]);
+              setIsOpen(true);
+              const domain = normalizeBlockDomain(query);
+              if (!service && !disableDomains && domain) handlePick({ apps: [], domains: [domain] });
             }
           }}
           placeholder={placeholder}
@@ -114,7 +126,70 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
         />
       </div>
 
-      {isOpen && hasAny && (
+      {isOpen && service && (
+        <section
+          aria-label={`${service.name} rule preview`}
+          className="mt-2 space-y-3 ui-radius-panel liquid-glass border p-3"
+          style={{ color: currentTheme.textPrimary }}
+        >
+          {!preview ? (
+            <p role="status" className="text-xs">Finding {service.name} rules…</p>
+          ) : (
+            <>
+              <h3 className="text-sm font-semibold">{service.name} rules</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="min-w-0">
+                  <h4 className="font-semibold mb-1" style={{ color: currentTheme.textSecondary }}>Websites</h4>
+                  <ul className="space-y-1">
+                    {preview.domains.map(domain => (
+                      <li key={domain} className="break-words">
+                        {domain}
+                        {alreadySaved({ apps: [], domains: [domain] }) && (
+                          <span className="ml-2" style={{ color: currentTheme.textMuted }}>Already added</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-semibold mb-1" style={{ color: currentTheme.textSecondary }}>Installed apps</h4>
+                  {preview.apps.length === 0 ? (
+                    <p style={{ color: currentTheme.textMuted }}>No matching app installed</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {preview.apps.map(app => (
+                        <li key={app.path} className="break-words" title={app.path}>
+                          {app.name}
+                          {alreadySaved({ apps: [app], domains: [] }) && (
+                            <span className="ml-2" style={{ color: currentTheme.textMuted }}>Already added</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={newCount === 0}
+                onClick={() => handlePick(preview)}
+                className="px-3 py-2 ui-radius-control text-xs font-semibold cursor-pointer disabled:cursor-default disabled:opacity-60"
+                style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
+              >
+                {newCount === 0 ? 'All rules already added' : `Add ${newCount} ${newCount === 1 ? 'rule' : 'rules'}`}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+
+      {isOpen && !service && query.trim() && results && !hasAny && (
+        <p role="status" className="mt-2 text-xs" style={{ color: currentTheme.textSecondary }}>
+          No matching app or website. Enter a full website domain to add it.
+        </p>
+      )}
+
+      {isOpen && !service && results && hasAny && (
         <div
           className="absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden ui-radius-panel liquid-glass-elevated border shadow-2xl motion-blur-in"
           style={{
@@ -140,11 +215,10 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
               results.apps.map((app) => (
                 <button
                   key={app.path}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handlePick('app', app.name, app.path);
-                  }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-sky-500/10"
+                  type="button"
+                  disabled={alreadySaved({ apps: [app], domains: [] })}
+                  onClick={() => handlePick({ apps: [app], domains: [] })}
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50 hover:bg-sky-500/10"
                   style={{ color: currentTheme.textPrimary }}
                 >
                   {/* Real app icon, then brand logo, then generic placeholder */}
@@ -167,6 +241,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                     </span>
                   )}
                   <span className="text-xs font-semibold truncate whitespace-nowrap">{app.name}</span>
+                  {alreadySaved({ apps: [app], domains: [] }) && <span className="text-[10px]">Already added</span>}
                   <span
                     className="text-[10px] font-mono ml-auto flex items-center space-x-1 shrink-0"
                     style={{ color: currentTheme.textMuted }}
@@ -194,11 +269,10 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
               results.domains.map((domain) => (
                 <button
                   key={domain}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handlePick('domain', domain);
-                  }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-emerald-500/10"
+                  type="button"
+                  disabled={alreadySaved({ apps: [], domains: [domain] })}
+                  onClick={() => handlePick({ apps: [], domains: [domain] })}
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50 hover:bg-emerald-500/10"
                   style={{ color: currentTheme.textPrimary }}
                 >
                   <span
@@ -208,14 +282,9 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                     <BrandIcon name={domain} size={15} fallback="globe" fallbackColor="#10b981" />
                   </span>
                   <span className="text-xs font-mono truncate whitespace-nowrap">{domain}</span>
+                  {alreadySaved({ apps: [], domains: [domain] }) && <span className="text-[10px]">Already added</span>}
                 </button>
               ))}
-
-            {isLoading && (
-              <div className="px-3 py-2.5 text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
-                Searching installed applications...
-              </div>
-            )}
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@ import { ShieldCheck, X } from 'lucide-react';
 import type { ModeFolder, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { isValidDomain } from '../services/domains';
+import { appendBlockRules } from '../services/appSearch';
 import { AppSearchInput } from './AppSearchInput';
 import { BrandIcon } from './BrandIcon';
 
@@ -27,25 +28,8 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
     return () => element?.close();
   }, []);
 
-  const handleAddDomain = (domain: string) => {
-    const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    if (d && !editingMode.blocklist.includes(d)) {
-      setEditingMode({
-        ...editingMode,
-        blocklist: [...editingMode.blocklist, d],
-      });
-    }
-  };
-
-  const handleAddApp = (app: string) => {
-    const a = app.trim().replace(/\.app$/i, '');
-    if (a && !editingMode.blockedApps.includes(a)) {
-      setEditingMode({
-        ...editingMode,
-        blockedApps: [...(editingMode.blockedApps || []), a],
-      });
-    }
-  };
+  const usesBlocklists = editingMode.websiteRestrictionMode !== 'allowlist' &&
+    editingMode.appRestrictionMode !== 'allowlist';
 
   const handleAddAllowedDomain = (domain: string) => {
     const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
@@ -192,9 +176,23 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
 
             <AppSearchInput
               theme={theme}
-              placeholder="Search apps & websites — e.g. 'collegeboard'"
-              onSelectApp={editingMode.appRestrictionMode === 'allowlist' ? handleAddAllowedApp : handleAddApp}
-              onSelectDomain={editingMode.websiteRestrictionMode === 'allowlist' ? handleAddAllowedDomain : handleAddDomain}
+              placeholder="Search apps & websites — e.g. Discord"
+              existingRules={usesBlocklists ? editingMode : undefined}
+              onSelectRules={usesBlocklists
+                ? (rules) => setEditingMode(current => ({ ...current, ...appendBlockRules(current, rules) }))
+                : undefined}
+              onSelectApp={editingMode.appRestrictionMode === 'allowlist' ? handleAddAllowedApp : (name, path) => {
+                setEditingMode(current => ({
+                  ...current,
+                  ...appendBlockRules(current, { apps: [{ name, path: path || name }], domains: [] }),
+                }));
+              }}
+              onSelectDomain={editingMode.websiteRestrictionMode === 'allowlist' ? handleAddAllowedDomain : (domain) => {
+                setEditingMode(current => ({
+                  ...current,
+                  ...appendBlockRules(current, { apps: [], domains: [domain] }),
+                }));
+              }}
             />
             {/* B-15: a mistyped domain looks blocked but matches nothing
             (e.g. chatgpt.com.com vs chatgpt.com). Flag rather than guess. */}
