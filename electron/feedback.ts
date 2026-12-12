@@ -133,12 +133,19 @@ export class FeedbackService {
     }
   }
 
-  /** A downloaded update belongs in download traffic, before installation is confirmed. */
   trackUpdateDownload(version: string): void {
+    this.trackUpdate('request', version);
+  }
+
+  trackUpdateInstall(version: string): void {
+    this.trackUpdate('install', version);
+  }
+
+  private trackUpdate(eventType: 'request' | 'install', version: string): void {
     const id = consentingInstallationId();
     if (!id) return;
     void this.post(feedbackEndpoint('/v1/downloads'), JSON.stringify({
-      eventType: 'request',
+      eventType,
       installationId: id,
       appVersion: version,
       platform: process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'unknown',

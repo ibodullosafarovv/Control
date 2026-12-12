@@ -1464,6 +1464,7 @@ export const App: React.FC = () => {
             onBackToTasks={() => setActiveTab('tasks')}
             onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
+            focusSessionActive={activeSession !== null}
             blockingLocked={!!activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false}
           />
         )}
@@ -1482,6 +1483,7 @@ export const App: React.FC = () => {
                 onBackToTasks={() => setPreferencesSection(null)}
                 onEnableTelemetry={handleEnableTelemetry}
                 theme={theme} section={preferencesSection}
+                focusSessionActive={activeSession !== null}
                 blockingLocked={!!activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false} />
             </Suspense>
           </div>

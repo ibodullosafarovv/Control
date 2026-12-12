@@ -1,3 +1,4 @@
+import SoftwareUpdates from './SoftwareUpdates';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
 import './SettingsView.css';
@@ -34,6 +35,7 @@ interface SettingsViewProps {
   onEnableTelemetry: (enabled: boolean) => void;
   theme: ThemeId;
   section?: 'settings' | 'obsidian' | 'calendar';
+  focusSessionActive?: boolean;
   blockingLocked?: boolean;
 }
 
@@ -49,6 +51,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   section = 'settings',
   blockingLocked = false,
+  focusSessionActive = false,
 }) => {
   const [settingsTab, setSettingsTab] = useState<'general' | 'accessibility' | 'integrations' | 'automation'>(section === 'obsidian' || section === 'calendar' ? 'integrations' : 'general');
   const [integrationTab, setIntegrationTab] = useState<'calendar' | 'obsidian'>(section === 'obsidian' ? 'obsidian' : 'calendar');
@@ -1034,6 +1037,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         </>}
         {settingsTab === 'general' && <>
+        <SoftwareUpdates focusSessionActive={focusSessionActive} />
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Blocking</h3>
           <label className="settings-row">
