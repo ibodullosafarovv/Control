@@ -203,6 +203,18 @@ describe('FeedbackService payloads', () => {
     expect(body.appVersion).toBe('1.0.2');
     expect(body.installationId).toBe(UUID);
   });
+
+  it('records a confirmed running version as an installation event', async () => {
+    setEndpoint('https://unit.test');
+    const h = fakeFetch();
+    state.settings.feedbackTelemetryConsent = true;
+    new FeedbackService(h.fetch).trackUpdateInstall('1.0.2');
+    await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+    expect(JSON.parse(String(h.calls[0].init.body))).toMatchObject({
+      eventType: 'install', appVersion: '1.0.2', channel: 'electron-updater',
+    });
+  });
+
 });
 
 /** Opt-in smoke test: run with CONTROL_FEEDBACK_ENDPOINT=http://127.0.0.1:8787 npm test. */

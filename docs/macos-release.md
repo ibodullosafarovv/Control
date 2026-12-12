@@ -87,6 +87,31 @@ rehearsal with invented tasks and notes and a test cipher. The candidate also
 migrated a v1.0.1 fixture through the actual macOS app. Production Keychain
 continuity and the automatic update still require the signed build.
 
+## Automatic update verification
+
+The installed 1.0.1 app was verified as Developer ID team `4BV47RN242`. Its
+embedded feed is `ibodullosafarovv/Control-Releases`. On December 12, 2026 the
+feed's only stable release was `v1.0.1`, containing `Control-arm64.dmg` alone.
+The signed app's real update check returned HTTP 404 for `latest-mac.yml`.
+There was no higher-version signed ZIP to install.
+
+Before publishing, rehearse using a controlled feed and a 1.0.1 baseline signed
+with the same team and configured for that feed **before signing**. The current
+production 1.0.1 bundle is sealed and points at the production feed. Do not edit
+its embedded feed and treat it as an intact signed baseline. Confirm that the
+published stable tag and the manifest version agree, the version is higher than
+the installed one, and the manifest names the final signed ZIP with its exact
+size and SHA-512. Windows installers need their own metadata and payload in the
+feed if automatic updates are offered on Windows.
+
+Exercise normal quit, tray quit, and Restart to Install on independent copies.
+Repeat startup offline, reconnect, and check missing and corrupted assets on the
+controlled feed. Verify that checks converge on a single download and that a
+focus session blocks Restart to Install. Record the newly launched version and
+verify settings, tasks, notes and Keychain continuity. Use the
+[Control verification skill](../.cursor/skills/verify-control/SKILL.md) for
+the UI and evidence steps.
+
 ## WidgetKit release check
 
 On the same signed test install, use Notification Center or the desktop widget

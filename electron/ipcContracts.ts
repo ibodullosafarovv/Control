@@ -1,11 +1,21 @@
 import * as m from './ipcModels';
-import { apps, bool, bounded, calendarId, date, dictionary, domains, id, integer, leaf, line,
+import { apps, bool, bounded, calendarId, date, dictionary, domains, id, integer, leaf, line, literal, num,
   list, nullable, optional, shape, str, stringOf, type Guard } from './validation';
 import { canUseVault, localPath } from './safeFiles';
 import type { SpazioDataChange } from '../src/types/spazio';
 import { isSpazioReply, spazioDispatchId } from './spazioBridge';
 import { isValidCompanionCommand } from './companion';
 import type { IpcActionResult, ObsidianConfig, GoogleSyncStatus, BlockerStatus } from '../src/types';
+
+import type { SoftwareUpdateStatus } from '../src/types/softwareUpdates';
+
+const updateStatus: Guard<SoftwareUpdateStatus> = (value): value is SoftwareUpdateStatus => {
+  const base = { version: str, lastCheck: nullable(num) };
+  return shape({ ...base, phase: literal('unavailable', 'idle', 'checking', 'current') })(value)
+    || shape({ ...base, phase: literal('downloading'), target: str, percent: num })(value)
+    || shape({ ...base, phase: literal('ready', 'installing'), target: str })(value)
+    || shape({ ...base, phase: literal('error'), message: str })(value);
+};
 
 function endpoint<A extends unknown[], R>(
   inputs: { [K in keyof A]: Guard<A[K]> }, output: Guard<R>, failure: (reason: string) => NoInfer<R>
@@ -94,6 +104,9 @@ export const contracts = {
   'control:acknowledgeCompanionCommand': flag(id),
   'control:getPurposeSessionRequest': endpoint([], nullable(m.purposeSessionRequest), () => null),
   'control:acknowledgePurposeSessionRequest': flag(id),
+  'control:updates:status': endpoint([], updateStatus, error => ({ phase: 'error' as const, version: '', lastCheck: null, message: error })),
+  'control:updates:check': action(),
+  'control:updates:restart': action(),
   'control:requestQuit': action(),
   'control:confirmQuit': action(),
   'control:minimizeToTray': action(),

@@ -9,7 +9,7 @@ import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme,
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { autoUpdater } from 'electron-updater';
+import { createSoftwareUpdates, supportsSoftwareUpdates } from './softwareUpdates';
 import { localStore } from './store';
 import { blocker, appBlocker } from './blocker';
 import { sessionBlocking } from './sessionBlocking';
@@ -47,6 +47,7 @@ const spazioBridge = new SpazioBridge(() => mainWindow, () => mainWindowState?.s
 let tray: Tray | null = null;
 let isQuitting = false;
 let quitCleanupComplete = false;
+let softwareUpdates: ReturnType<typeof createSoftwareUpdates> | undefined;
 let stopPurposeRequestWatcher: (() => void) | null = null;
 let stopCompanionRequestWatcher: (() => void) | null = null;
 let widgetStatePoller: ReturnType<typeof setInterval> | null = null;
@@ -67,9 +68,41 @@ const autoExec = new AutoExecService({
   showWindow: () => mainWindowState?.show(),
 });
 
-function exitControl(): void {
+function focusSessionActive(): boolean {
+  return !!(currentTrayInfo?.isActive || localStore.get().activeSession);
+}
+
+async function prepareToQuit(): Promise<void> {
+  await sessionBlocking.stopAll();
   mainWindowState?.save();
-  app.exit(0);
+  localStore.flushSync();
+}
+
+function requestQuit(confirmed = false): void {
+  if (isQuitting) return;
+  if (!confirmed && focusSessionActive() && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindowState?.show();
+    mainWindow.webContents.send('control:triggerLeaveModal');
+    return;
+  }
+  isQuitting = true;
+  void prepareToQuit().catch(error => console.warn('Quit cleanup failed:', error)).finally(() => {
+    softwareUpdates?.installOnQuit();
+    quitCleanupComplete = true;
+    app.quit();
+  });
+}
+
+function restartForUpdate(): boolean {
+  if (isQuitting || !softwareUpdates?.beginInstall(focusSessionActive())) return false;
+  const updates = softwareUpdates;
+  isQuitting = true;
+  void prepareToQuit().then(() => {
+    quitCleanupComplete = true;
+    updates.installOnQuit();
+    updates.restart();
+  }).catch(error => updates.installFailed(error));
+  return true;
 }
 
 const devUrl = (() => {
@@ -353,6 +386,7 @@ function createMainWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     console.log('Control renderer loaded successfully.');
     notifyPurposeSessionIfPresent();
+    softwareUpdates?.confirmRunningVersion();
   });
 
   if (devUrl) {
@@ -439,13 +473,13 @@ function createApplicationMenu(): void {
             { role: 'hideOthers' as const },
             { role: 'unhide' as const },
             { type: 'separator' as const },
-            { role: 'quit' as const },
+            { label: 'Quit Control', accelerator: 'CommandOrControl+Q', click: () => requestQuit() },
           ],
         }]
       : []),
     {
       label: 'File',
-      submenu: [IS_MAC ? { role: 'close' } : { role: 'quit' }],
+      submenu: [IS_MAC ? { role: 'close' } : { label: 'Quit Control', click: () => requestQuit() }],
     },
     {
       label: 'Edit',
@@ -607,10 +641,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
         { type: 'separator' },
         {
           label: 'Quit Control',
-          click: async () => {
-            await sessionBlocking.stopAll();
-            exitControl();
-          },
+          click: () => requestQuit(),
         }
       );
 
@@ -667,10 +698,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
         { type: 'separator' },
         {
           label: 'Quit Control',
-          click: async () => {
-            await sessionBlocking.stopAll();
-            exitControl();
-          },
+          click: () => requestQuit(),
         },
       ]);
       tray.setContextMenu(contextMenu);
@@ -982,23 +1010,13 @@ function setupIpc() {
     return acknowledgeCompanionCommand(id);
   });
 
-  validatedHandle('control:requestQuit', async () => {
-    const isActive = currentTrayInfo && currentTrayInfo.isActive;
-    if (isActive && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindowState?.show();
-      mainWindow.webContents.send('control:triggerLeaveModal');
-    } else {
-      isQuitting = true;
-      await sessionBlocking.stopAll();
-      exitControl();
-    }
+  validatedHandle('control:requestQuit', () => {
+    requestQuit();
     return { success: true } as const;
   });
 
-  validatedHandle('control:confirmQuit', async () => {
-    isQuitting = true;
-    await sessionBlocking.stopAll();
-    exitControl();
+  validatedHandle('control:confirmQuit', () => {
+    requestQuit(true);
     return { success: true } as const;
   });
 
@@ -1011,32 +1029,6 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Windows notifications/grouping and taskbar identity.
 if (IS_WINDOWS) {
   app.setAppUserModelId('com.control.studyapp');
-}
-
-// Auto-updates: the packaged app checks the GitHub Releases feed for a newer
-// build. Runs only in the packaged app (dev builds should never self-update).
-function setupAutoUpdater() {
-  if (!app.isPackaged) return;
-  // Portable builds are not installed, so NSIS-style updates do not apply.
-  if (IS_WINDOWS && process.env.PORTABLE_EXECUTABLE_DIR) return;
-  try {
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on('update-downloaded', (update) => {
-      feedbackService.trackUpdateDownload(update.version);
-      if (Notification.isSupported()) {
-        new Notification({
-          title: 'Control update ready',
-          body: 'A new version has downloaded and will be installed when you quit Control.',
-        }).show();
-      }
-    });
-    autoUpdater.checkForUpdatesAndNotify().catch((err: unknown) => {
-      console.warn('Auto-update check failed:', err);
-    });
-  } catch (err) {
-    console.warn('Auto-updater setup failed:', err);
-  }
 }
 
 // System-wide control API: control://control?mode=<mode id or name>&task=<text>
@@ -1132,6 +1124,12 @@ app.whenReady().then(() => {
   }
 
   const refreshVaultWatchers = setupIpc();
+  softwareUpdates = createSoftwareUpdates(
+    supportsSoftwareUpdates(isolatedUiTest),
+    status => sendToRenderer('control:updates:changed', status),
+    restartForUpdate,
+    () => { isQuitting = false; quitCleanupComplete = false; },
+  );
   createMainWindow();
   if (!isolatedUiTest) spazioBridge.start();
   createApplicationMenu();
@@ -1146,7 +1144,6 @@ app.whenReady().then(() => {
   if (!isolatedUiTest) {
     startPurposeRequestWatcher();
     startCompanionRequestWatcher();
-    setupAutoUpdater();
     googleSync.start();
     autoExec.start();
   }
@@ -1217,14 +1214,7 @@ app.on('before-quit', (e) => {
   // Electron fires before-quit again when we resume after asynchronous
   // blocker teardown. Keep duplicate quit requests from bypassing it.
   e.preventDefault();
-  if (isQuitting) return;
-  isQuitting = true;
-  void (async () => {
-    try { await sessionBlocking.stopAll(); } catch { /* ignore */ }
-    try { localStore.flushSync(); } catch { /* ignore */ }
-    quitCleanupComplete = true;
-    app.quit();
-  })();
+  requestQuit();
 });
 
 app.on('will-quit', () => {

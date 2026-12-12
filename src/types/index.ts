@@ -1,3 +1,4 @@
+import type { SoftwareUpdateStatus } from './softwareUpdates';
 export type IpcActionResult = { success: true } | { success: false; error: string };
 
 export type ThemeId = 'light' | 'dark';
@@ -1016,6 +1017,10 @@ declare global {
       setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
       openSelfControl: (blocklist: string[], minutes: number) => Promise<{ success: boolean; error?: string }>;
       confirmQuit: () => Promise<IpcActionResult>;
+      getSoftwareUpdateStatus: () => Promise<SoftwareUpdateStatus>;
+      checkForSoftwareUpdates: () => Promise<IpcActionResult>;
+      restartForSoftwareUpdate: () => Promise<IpcActionResult>;
+      onSoftwareUpdateStatus: (callback: (status: SoftwareUpdateStatus) => void) => () => void;
       requestQuit: () => Promise<IpcActionResult>;
       minimizeToTray: () => Promise<IpcActionResult>;
       setActivityTrackingEnabled: (enabled: boolean) => Promise<{ success: boolean; running?: boolean; error?: string }>;

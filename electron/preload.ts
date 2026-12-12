@@ -13,6 +13,7 @@ import type {
 } from '../src/types';
 
 import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../src/types/spazio';
+import type { SoftwareUpdateStatus } from '../src/types/softwareUpdates';
 import type { Args, Channel, Reply } from './ipcContracts';
 function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<C>> {
   return ipcRenderer.invoke(channel, ...args);
@@ -20,6 +21,14 @@ function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<
 
 contextBridge.exposeInMainWorld('controlAPI', {
   platform: process.platform,
+  getSoftwareUpdateStatus: () => invoke('control:updates:status'),
+  checkForSoftwareUpdates: () => invoke('control:updates:check'),
+  restartForSoftwareUpdate: () => invoke('control:updates:restart'),
+  onSoftwareUpdateStatus: (callback: (status: SoftwareUpdateStatus) => void) => {
+    const handler = (_: unknown, status: SoftwareUpdateStatus) => callback(status);
+    ipcRenderer.on('control:updates:changed', handler);
+    return () => ipcRenderer.removeListener('control:updates:changed', handler);
+  },
   timePickerHaptic: () => { void invoke('control:timePickerHaptic'); },
   getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
   saveData: (data: ControlAppData, durable?: boolean): Promise<boolean> => invoke('control:saveData', data, durable),
