@@ -54,7 +54,7 @@ npm run release:signed:prepare -- /absolute/path/Control.app CERTIFICATE_SHA1 co
 
 Use the 40-character SHA-1 of the intended Developer ID Application identity. Follow Apple's prompts for the credentials; never include secrets in command history. The fourth argument may be omitted only if no profile is required; test that assumption with Apple and WidgetKit. The script makes a copy, signs nested code and the app, submits the app to Apple, staples it, creates a ZIP, then signs, notarizes, and staples a DMG. It checks signatures and Gatekeeper, and writes `Control-1.0.1-arm64.dmg`, `Control-1.0.1-arm64-mac.zip`, and `latest-mac.yml` in a fresh directory under `../Control-Workspace/packages/`. For stand-alone signing on a machine without the repository, `bash release.sh` still writes alongside the input and refuses existing output names. Keep the full notary logs, review warnings, and stop on any failure. Signing and notarization have not yet been exercised with a Developer ID identity; this workflow requires end-to-end validation. The manually generated metadata provides a full-download update; no differential blockmap is generated.
 
-On a clean Mac, download the DMG, confirm Gatekeeper accepts it without overrides, install and launch the app, and verify widget registration and state, key functions, and persistence. Extract the ZIP and independently verify the signed/stapled app. Verify the metadata's ZIP name, size and SHA-512 against the final ZIP. Exercise upgrade from a genuinely installed older **same-team Developer ID-signed** version using a controlled GitHub release/feed and confirm download, quit, replacement, relaunch and data preservation. A first release signed by a different identity cannot be assumed to update an existing installation. The legacy v1.0.0 release in the source repository contains a DMG and metadata but no update ZIP. Its signing identity and migration path must be established. Do not publish a test release without approval.
+On a clean Mac, download the DMG, confirm Gatekeeper accepts it without overrides, install and launch the app, and verify widget registration and state, key functions, and persistence. Extract the ZIP and independently verify the signed/stapled app. Verify the metadata's ZIP name, size and SHA-512 against the final ZIP. Exercise upgrade from a genuinely installed older **same-team Developer ID-signed** version using the local rehearsal feed and confirm download, quit, replacement, relaunch and data preservation. A first release signed by a different identity cannot be assumed to update an existing installation. The legacy v1.0.0 release in the source repository contains a DMG and metadata but no update ZIP. Its signing identity and migration path must be established. Do not publish a test release without approval.
 
 ## Upgrade and rollback rehearsal
 
@@ -95,22 +95,11 @@ feed's only stable release was `v1.0.1`, containing `Control-arm64.dmg` alone.
 The signed app's real update check returned HTTP 404 for `latest-mac.yml`.
 There was no higher-version signed ZIP to install.
 
-Before publishing, rehearse using a controlled feed and a 1.0.1 baseline signed
-with the same team and configured for that feed **before signing**. The current
-production 1.0.1 bundle is sealed and points at the production feed. Do not edit
-its embedded feed and treat it as an intact signed baseline. Confirm that the
-published stable tag and the manifest version agree, the version is higher than
-the installed one, and the manifest names the final signed ZIP with its exact
-size and SHA-512. Windows installers need their own metadata and payload in the
-feed if automatic updates are offered on Windows.
-
-Exercise normal quit, tray quit, and Restart to Install on independent copies.
-Repeat startup offline, reconnect, and check missing and corrupted assets on the
-controlled feed. Verify that checks converge on a single download and that a
-focus session blocks Restart to Install. Record the newly launched version and
-verify settings, tasks, notes and Keychain continuity. Use the
-[Control verification skill](../.cursor/skills/verify-control/SKILL.md) for
-the UI and evidence steps.
+Follow the [local signed update rehearsal](signed-update-rehearsal.md) to stage
+the distributed baseline, sign two higher-version test builds, and serve their
+update ZIPs and manifests on loopback. The procedure includes the fault cases and
+evidence needed before publication. The production 1.0.1 bundle is sealed and
+continues to point at GitHub.
 
 ## WidgetKit release check
 
