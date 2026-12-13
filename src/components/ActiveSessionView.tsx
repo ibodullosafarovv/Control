@@ -1,17 +1,15 @@
 import { FocusTimerDisplay } from './FocusTimerDisplay';
-import './FocusSession.css';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
-  Check, ChevronDown, ChevronUp
+  ArrowLeft, Maximize2, Minimize2, Check, Sparkles, ChevronDown, ChevronUp
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
 import { THEMES } from '../styles/themes';
 import { FocusBlockingRules } from './FocusBlockingRules';
-import { BrandIcon } from './BrandIcon';
 import { sound } from '../services/sound';
-import { resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes, sessionWallMinutesFull } from '../services/sessionFlow';
+import { resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
 
 interface ActiveSessionViewProps {
   sessionState: ActiveSessionState;
@@ -76,6 +74,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   const isDark = currentTheme.isDark;
 
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
   const [showTaskList, setShowTaskList] = useState<boolean>(false);
   const [showExistingSelector, setShowExistingSelector] = useState<boolean>(false);
   const [quickTaskInput, setQuickTaskInput] = useState<string>('');
@@ -679,19 +678,22 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     sessionState.phaseDurationSeconds > 0
       ? (sessionState.phaseDurationSeconds - secondsLeft) / sessionState.phaseDurationSeconds
       : 0;
-  const plannedMinutes = scheduledEndAt
-    ? Math.max(0, Math.round((scheduledEndAt - Date.parse(sessionState.startedAt)) / 60000))
-    : sessionWallMinutesFull(sessionState.workDurationMins, sessionState.breakDurationMins, sessionState.totalCycles,
-      sessionState.longBreakDurationMins, sessionState.longBreakInterval);
-  const elapsedUntil = sessionState.isPaused && sessionState.pauseStartedAt && !scheduledEndAt
-    ? sessionState.pauseStartedAt : Date.now();
-  const elapsedMinutes = Math.max(0, Math.floor((elapsedUntil - Date.parse(sessionState.startedAt)) / 60000));
 
   const phaseColor = sessionState.phase === 'work'
-    ? 'var(--session-accent)'
+    ? currentTheme.accent
     : sessionState.phase === 'chill'
     ? currentTheme.danger
     : currentTheme.success;
+
+  const toggleFullScreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullScreen(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsFullScreen(false);
+    }
+  };
 
   const blockingRequested = settings.blockingEnabled && sessionState.blockingOverride !== false &&
     !sessionState.isChillMode && sessionState.blockingStrategy !== 'none';
@@ -707,12 +709,22 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   };
 
   return (
-    <div className="session-workspace relative flex-1 flex flex-col items-center mx-auto w-full overflow-y-auto" data-strictness={strictness || 'open'} data-paused={sessionState.isPaused || undefined}>
-      <div className="session-ambient" aria-hidden="true" />
-      {leaveBlockedFlash && (
+    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center max-w-5xl mx-auto w-full select-none overflow-y-auto">
+      {/* 1. Top Bar Controls */}
+      <div className="window-drag-region w-full flex items-center justify-between z-10">
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={attemptLeave}
+            title={cycleLockReason}
+            className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold transition-all active:scale-95 ${cycleInFlight ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+            style={{ color: cycleInFlight ? currentTheme.textMuted : currentTheme.textSecondary }}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Exit</span>
+          </button>
+          {leaveBlockedFlash && (
             <span
               className="px-3 py-1.5 rounded-full text-[11px] font-bold border animate-pulse"
-              role="status"
               style={{
                 backgroundColor: 'rgba(244, 63, 94, 0.15)',
                 borderColor: 'rgba(244, 63, 94, 0.45)',
@@ -721,21 +733,55 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             >
               {cycleLockReason}
             </span>
-      )}
+          )}
+        </div>
 
-      <div className="session-hero">
-      <div className="session-stage">
-        {(sessionState.isPaused || sessionState.phase !== 'work') && <div
+        {/* Center Mode Name & Cycle Counter */}
+        <div className="flex items-center space-x-2.5 px-4 py-1.5 rounded-full liquid-glass-dock">
+          <span className="w-2 h-2 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
+          <span
+            className="font-bold text-xs tracking-wider uppercase"
+            style={{ color: currentTheme.textPrimary }}
+          >
+            {sessionState.modeName}
+          </span>
+          {!sessionState.isChillMode && (
+            <span className="flex items-center gap-2" title={`Cycle ${overallCurrent} of ${overallTotal}`}>
+              <progress className="control-progress w-12 h-1.5" max={overallTotal} value={overallCurrent} aria-label="Current cycle" />
+              <span className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
+                {overallCurrent}/{overallTotal}
+              </span>
+            </span>
+          )}
+        </div>
+
+        {/* Right Aux Controls */}
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={toggleFullScreen}
+            className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
+            style={{ color: currentTheme.textSecondary }}
+            title="Toggle Fullscreen"
+          >
+            {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
+      <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center z-10">
+        <div
           className="control-eyebrow inline-flex items-center gap-2"
           style={{ color: sessionState.isPaused ? currentTheme.textSecondary : phaseColor }}
         >
           <span className="control-session-dot" data-paused={sessionState.isPaused} aria-hidden="true" />
           {sessionState.isPaused
             ? 'Paused'
+            : sessionState.phase === 'work'
+            ? 'Focusing'
             : sessionState.phase === 'chill' || sessionState.isChillMode
             ? 'Chill mode'
             : 'Rest break'}
-        </div>}
+        </div>
 
         <div className="control-dial flex w-full flex-col items-center">
           <FocusTimerDisplay
@@ -755,74 +801,16 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           </button>
         </div>
 
-        {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
-
-      <div className="session-controls w-full flex flex-col items-center">
-        <div className="session-main-controls flex items-center">
-          <button
-            onClick={togglePause}
-            className="flex items-center space-x-2 px-8 py-3 ui-radius-control font-bold text-sm transition-all active:scale-95 shadow-xl cursor-pointer"
-            style={{
-              backgroundColor: currentTheme.accent,
-              color: currentTheme.accentText,
-            }}
-          >
-            {sessionState.isPaused ? (
-              <>
-                <Play className="w-4 h-4 fill-current" />
-                <span>Resume</span>
-              </>
-            ) : (
-              <>
-                <Pause className="w-4 h-4 fill-current" />
-                <span>Pause</span>
-              </>
-            )}
-          </button>
-
-          {!sessionState.isChillMode && (
-            <button
-              onClick={handleSkipPhase}
-              disabled={noEarlyEnd}
-              className="p-3 ui-radius-control liquid-glass transition-colors cursor-pointer"
-              style={{ color: currentTheme.textSecondary }}
-              title="Next Phase [N]"
-              aria-label="Next phase"
-            >
-              <SkipForward className="w-4 h-4" />
-            </button>
-          )}
-
-          <button
-            onClick={attemptFinish}
-            disabled={noEarlyEnd}
-            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${cycleInFlight ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-            title={cycleLockReason || 'Finish Session Early [F]'}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Finish</span>
-          </button>
-        <div className="focus-options control-metrics" title={scheduledEndAt ? "This session follows the planner’s end time" : undefined}>
-          <button type="button" aria-label="Remove 5 minutes from this phase"
-            disabled={!canAdjustDuration || secondsLeft <= 300}
-            onClick={() => adjustPhase(-300)}>−5 min</button>
-          <button type="button" aria-label="Add 5 minutes to this phase"
-            disabled={!canAdjustDuration || sessionState.phaseDurationSeconds + 300 > 1440 * 60}
-            onClick={() => adjustPhase(300)}>+5 min</button>
-
-        </div>
-        </div>
-
-
-
-      </div>
-      </div>
-      <aside className="session-context" aria-label="Session details">
         <div className={sessionTasks.length === 0 && !showTaskList ? 'w-full max-w-sm' : 'task-target w-full p-5 space-y-3'}>
           {sessionTasks.length > 0 && <>
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
-              {sessionState.isChillMode || overallTotal <= 1 ? 'Current task' : `Cycle ${Math.min(overallCurrent, overallTotal)} of ${overallTotal}`}
+            <span className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-bold flex items-center space-x-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+              <span>
+                {sessionState.isChillMode
+                  ? 'CURRENT TASK'
+                  : `CYCLE ${overallCurrent} OF ${overallTotal}`}
+              </span>
             </span>
             <span 
               className="text-[11px] font-mono"
@@ -1020,26 +1008,76 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        <div className="session-meta">
-          <p className="session-identity" role="status">{strictness ? strictness[0].toUpperCase() + strictness.slice(1) : 'Open'} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>
-          <p>Planned <strong>{plannedMinutes} min</strong> · Elapsed <strong>{elapsedMinutes} min</strong></p>
+        {strictness && <p role="status">{strictness[0].toUpperCase() + strictness.slice(1)} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
+        {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
+
+      </div>
+
+      {/* 3. Bottom Controls */}
+      <div className="session-controls w-full flex flex-col items-center z-10">
+        <div className="session-main-controls flex items-center">
+          <button
+            onClick={togglePause}
+            className="flex items-center space-x-2 px-8 py-3 ui-radius-control font-bold text-sm transition-all active:scale-95 shadow-xl cursor-pointer"
+            style={{
+              backgroundColor: currentTheme.accent,
+              color: currentTheme.accentText,
+            }}
+          >
+            {sessionState.isPaused ? (
+              <>
+                <Play className="w-4 h-4 fill-current" />
+                <span>Resume</span>
+              </>
+            ) : (
+              <>
+                <Pause className="w-4 h-4 fill-current" />
+                <span>Pause</span>
+              </>
+            )}
+          </button>
+
+          {!sessionState.isChillMode && (
+            <button
+              onClick={handleSkipPhase}
+              disabled={noEarlyEnd}
+              className="p-3 ui-radius-control liquid-glass transition-colors cursor-pointer"
+              style={{ color: currentTheme.textSecondary }}
+              title="Next Phase [N]"
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+          )}
+
+          <button
+            onClick={attemptFinish}
+            disabled={noEarlyEnd}
+            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${cycleInFlight ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            title={cycleLockReason || 'Finish Session Early [F]'}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Finish</span>
+          </button>
         </div>
-        <div className="session-blocking-toggle"><button type="button" disabled={!canAdjustBlocking} aria-pressed={blockingRequested}
+
+        <div className="focus-options control-metrics" title={scheduledEndAt ? "This session follows the planner’s end time" : undefined}>
+          <button type="button" aria-label="Remove 5 minutes from this phase"
+            disabled={!canAdjustDuration || secondsLeft <= 300}
+            onClick={() => adjustPhase(-300)}>−5 min</button>
+          <button type="button" aria-label="Add 5 minutes to this phase"
+            disabled={!canAdjustDuration || sessionState.phaseDurationSeconds + 300 > 1440 * 60}
+            onClick={() => adjustPhase(300)}>+5 min</button>
+          <button type="button" disabled={!canAdjustBlocking} aria-pressed={blockingRequested}
             title={selfControl ? 'SelfControl restrictions run until expiry' : undefined}
             onClick={() => onUpdateSessionState({ ...sessionState, blockingOverride: !blockingRequested })}>
             {blockingActive ? <Shield size={15} /> : <ShieldOff size={15} />}
             {blockingActive ? 'Blocking active' : blockingRequested ? 'Blocking inactive' : 'Blocking off'}
-          </button></div>
-        <div className="session-rule-preview" aria-label="Configured blocking rules">
-          {sessionState.appRestrictionMode !== 'allowlist' && (sessionState.blockedApps || []).slice(0, 5).map(app => <span key={app} title={app}><BrandIcon name={app.split(/[\\/]/).pop()?.replace(/\.app$/i, '') || app} size={18} fallback="initials" /></span>)}
-          <span>{(sessionState.blocklist || []).length} configured websites</span>
+          </button>
         </div>
-        <details className="session-rule-details">
-          <summary>Blocking rules</summary>
-        <FocusBlockingRules rules={sessionState} active={blockingActive}
+
+        <FocusBlockingRules mode={sessionState.modeName} rules={sessionState} active={blockingActive}
           status={blockingError ? 'Needs attention' : blockingActive ? 'Active' : blockingRequested ? 'Inactive' : 'Off'} />
-        </details>
-      </aside>
+
       </div>
     </div>
   );
