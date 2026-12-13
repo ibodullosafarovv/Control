@@ -1,0 +1,42 @@
+name: Documentation checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.md'
+      - 'assets/**'
+      - 'scripts/docs/**'
+      - '.github/workflows/docs.yml'
+      - 'package.json'
+      - 'LICENSE'
+  pull_request:
+    paths:
+      - '**/*.md'
+      - 'assets/**'
+      - 'scripts/docs/**'
+      - '.github/workflows/docs.yml'
+      - 'package.json'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/docs/*.test.cjs
+      - run: node scripts/docs/check.cjs
