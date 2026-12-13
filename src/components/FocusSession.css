@@ -1,0 +1,85 @@
+@font-face {
+  font-family: 'Focus Clash';
+  src: url('../assets/fonts/ClashDisplay-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+.session-workspace.session-workspace { --session-accent: #8b929b; --session-ambient-duration: 32s; }
+.session-workspace.session-workspace[data-strictness="guarded"] { --session-accent: #5685bb; --session-ambient-duration: 28s; }
+.session-workspace.session-workspace[data-strictness="strict"] { --session-accent: #a8753c; --session-ambient-duration: 36s; }
+.session-workspace.session-workspace[data-strictness="locked"] { --session-accent: #953e50; --session-ambient-duration: 38s; }
+.session-workspace .session-ambient::before {
+  background: radial-gradient(ellipse at 22% 42%, color-mix(in srgb, var(--session-accent) 20%, transparent), transparent 48%),
+    radial-gradient(ellipse at 85% 25%, color-mix(in srgb, var(--session-accent) 12%, transparent), transparent 43%);
+}
+.session-workspace .session-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 310px);
+  align-items: center;
+  gap: clamp(24px, 4vw, 56px);
+  width: min(100%, 1020px);
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+}
+.session-stage { display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 18px; }
+.session-workspace .session-hero .control-dial { gap: 12px; padding: 0; }
+.focus-orbit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 430px, 48vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, color-mix(in srgb, var(--control-surface) 88%, var(--session-accent)), var(--control-surface) 64%);
+  box-shadow: inset 0 1px 2px #ffffff55, inset 0 0 0 1px var(--control-border), 0 20px 55px #0002;
+}
+.focus-orbit::before, .focus-orbit::after {
+  content: '';
+  position: absolute;
+  inset: 9%;
+  border: 1px solid color-mix(in srgb, var(--session-accent) 28%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.focus-orbit::after { inset: 15%; border-color: var(--control-border); }
+.focus-orbit__scale { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.focus-orbit__track, .focus-orbit__progress { fill: none; stroke-width: 3; }
+.focus-orbit__track { stroke: color-mix(in srgb, var(--session-accent) 20%, transparent); }
+.focus-orbit__progress { stroke: var(--orbit-accent); stroke-linecap: round; stroke-dasharray: .009 .0077; }
+.focus-orbit__progress-mask { fill: none; stroke: white; stroke-width: 7; stroke-dasharray: 1; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 900ms linear; }
+.focus-orbit__major, .focus-orbit__minor { stroke: var(--session-accent); stroke-width: 2; opacity: .7; }
+.focus-orbit__minor { stroke-width: 1; opacity: .35; }
+.focus-orbit__time { position: relative; z-index: 1; display: flex; font-family: 'Focus Clash', var(--font-sans); font-size: clamp(48px, 8vw, 100px); font-weight: 500; font-variant-numeric: tabular-nums; }
+.focus-orbit__digit { display: inline-block; width: .72em; text-align: center; }
+.focus-orbit__colon { display: inline-block; width: .3em; text-align: center; }
+.session-controls { gap: 10px; }
+.session-main-controls { gap: 6px; padding: 6px; border: 1px solid var(--control-border); border-radius: 999px; background: color-mix(in srgb, var(--control-surface) 85%, transparent); box-shadow: 0 10px 30px #0002; }
+.session-main-controls button { transition: transform 140ms ease-out, background-color 180ms ease-out, opacity 300ms ease-out; }
+.session-main-controls button:not(:disabled):hover { transform: translateY(-1px); }
+.session-main-controls button:not(:disabled):active { transform: scale(.96); }
+.session-context { min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 24px; border-inline-start: 1px solid var(--control-border); color: var(--control-primary); }
+.session-context .task-target { border: 0; padding: 0; background: transparent; }
+.session-context .task-target > div:nth-child(2) { align-items: flex-start; flex-direction: column; }
+.session-context .task-target .text-xl { overflow-wrap: anywhere; }
+.session-meta { display: grid; gap: 6px; color: var(--control-secondary); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.session-meta strong { color: var(--control-primary); font-weight: 600; }
+.session-blocking-toggle button { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.session-rule-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--control-secondary); }
+.session-rule-preview > span:not(:last-child) { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--session-accent) 12%, var(--control-surface)); }
+.session-rule-details summary { cursor: pointer; font-size: 13px; color: var(--control-secondary); }
+.session-rule-details .focus-blocking-rules { margin-top: 12px; text-align: start; }
+.session-workspace[data-paused] .focus-orbit { opacity: .8; }
+.focus-orbit { transition: opacity 350ms ease-out; }
+@media (max-width: 800px) {
+  .session-workspace .session-hero { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .session-context { border-inline-start: 0; border-block-start: 1px solid var(--control-border); padding: 20px 0; }
+  .focus-orbit { width: min(80vw, 370px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-orbit, .focus-orbit__progress-mask, .session-main-controls button { transition: none; }
+}
