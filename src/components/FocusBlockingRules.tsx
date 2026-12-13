@@ -8,7 +8,7 @@ type BlockingRules = Pick<StudyMode, 'blockingStrategy' | 'blocklist'> &
     'websiteRestrictionMode' | 'appRestrictionMode' | 'isChillMode'>>;
 
 interface FocusBlockingRulesProps {
-  mode?: string;
+  mode: string;
   rules: BlockingRules;
   active: boolean;
   status?: string;
@@ -83,7 +83,7 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
         <div className="focus-blocking-title">
           <h2 className="control-section-title">Blocking</h2>
           <div className="focus-blocking-mode">
-            {mode && <span>{mode}</span>}
+            <span>{mode}</span>
             <span className="focus-blocking-status" data-active={active}>
               {status ?? (active ? 'ON' : 'OFF')}
             </span>
