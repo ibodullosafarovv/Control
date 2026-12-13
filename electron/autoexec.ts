@@ -329,7 +329,10 @@ export class AutoExecService {
       for (const occ of occs) {
         const rec = records[occ.key];
         if (!dueActions(occ, rec, now).includes('notify')) continue;
-        this.sendNotification(occ, notifyLeadMinutes);
+        const activeTaskId = data.activeSession?.activeTaskId;
+        if (!occ.taskId || !activeTaskId || occ.taskId !== activeTaskId) {
+          this.sendNotification(occ, notifyLeadMinutes);
+        }
         records[occ.key] = { ...(rec || {}), notifiedAt: new Date(now).toISOString() };
         dirty = true;
       }

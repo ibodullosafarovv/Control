@@ -186,6 +186,30 @@ afterEach(() => {
 });
 
 describe('AutoExecService scheduling', () => {
+  it('suppresses reminders for the active task, including an early session, while notifying other tasks', async () => {
+    vi.setSystemTime(atToday(13, 50));
+    const h = setup([
+      { ...makeBlock('linked', '14:00', '15:00'), taskId: 'task-a' },
+      { ...makeBlock('mirror', '14:00', '15:00') },
+      { ...makeBlock('other', '14:00', '15:00'), taskId: 'task-b' },
+      { ...makeBlock('unlinked', '14:00', '15:00') },
+    ]);
+    h.data.current.tasks = [{ id: 'task-a', source: 'calendar', sourceId: 'mirror' } as ControlAppData['tasks'][number]];
+    h.data.current.activeSession = { activeTaskId: 'task-a', taskIds: ['task-a', 'task-b'] } as ControlAppData['activeSession'];
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(notifications.map(note => note.opts.body)).toEqual([
+      expect.stringContaining('Block other'),
+      expect.stringContaining('Block unlinked'),
+    ]);
+    expect(h.records()[`linked|${localToday()}|14:00`].notifiedAt).toBeDefined();
+    expect(h.records()[`mirror|${localToday()}|14:00`].notifiedAt).toBeDefined();
+
+    h.data.current.activeSession = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(notifications).toHaveLength(2);
+    h.service.stop();
+  });
+
   it('ends a scheduled block before starting the next one at the same boundary', async () => {
     vi.setSystemTime(atToday(13, 59));
     const h = setup([makeBlock('first', '14:00', '14:10'), makeBlock('second', '14:10', '14:20')]);
