@@ -16,6 +16,10 @@ npm run check
 
 The full check includes the application build, backend typecheck and analytics build. It does not replace the repository's native package requirement.
 
+## Documentation-only verification
+
+Run `npm run docs:test` and `npm run docs:check`. These verify the checker and its maintained link scope, not application runtime behavior. See [documentation checks](documentation-checks.md). The native package gate still applies before merging.
+
 ## Native macOS package
 
 On a trusted Apple Silicon Mac with the required build tools, follow the [development guide](development.md) and [macOS release runbook](macos-release.md). Verify the resulting application signature and executable architecture.
