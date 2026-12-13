@@ -1,6 +1,6 @@
 # Electron macOS release candidate
 
-Status: **not approved for publication**. Run `npm run release:status` before preparing a handoff and again before publication. Do not create a tag or release without the owner's approval. The frozen ControlSwift app is outside this process.
+Status: **this runbook does not authorize publication**. The dependency review below is a historical snapshot, not a current audit. Run `npm run release:status` before preparing a handoff and again before publication. Do not create a tag or release without the owner's approval. The frozen ControlSwift app is outside this process.
 
 ## Dependency review (2026-11-25)
 
@@ -19,7 +19,7 @@ The build should only process trusted repository content and configuration. This
 
 ## Distribution repositories
 
-- `ibodullosafarovv/Control` is the private source repository. It holds a legacy v1.0.0 release.
+- `ibodullosafarovv/Control` is the source repository. Historical releases there are not the authoritative signed update feed.
 - `ibodullosafarovv/Control-Unsigned` is the public handoff for unsigned packages. Use `npm run release:unsigned:publish` only after explicit approval.
 - `ibodullosafarovv/Control-Releases` is the public destination for signed packages and the feed embedded in the app. Confirm its release list with `npm run release:status`.
 
