@@ -8,7 +8,6 @@ export function useCalendarViewport(view: 'day' | 'week') {
   const [hourHeight, setHourHeight] = useState<number>(GRID_PX_PER_HOUR);
   const hourHeightRef = useRef<number>(GRID_PX_PER_HOUR);
   const pendingScrollTopRef = useRef<number | null>(null);
-  const [isZooming, setIsZooming] = useState(false);
   // Open near the current hour while keeping the full day scrollable.
   const gridScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -40,15 +39,11 @@ export function useCalendarViewport(view: 'day' | 'week') {
       );
       if (nextHeight === oldHeight) return;
 
-      // Disable smooth scrolling while zooming so the anchor stays exact, and
-      // silence geometry transitions so nothing eases behind the cursor. Both
-      // are restored shortly after the gesture stops.
-      setIsZooming(true);
+      // Disable smooth scrolling during zoom so the anchor stays under the pointer.
       el.style.scrollBehavior = 'auto';
       window.clearTimeout(restoreTimer);
       restoreTimer = window.setTimeout(() => {
         el.style.scrollBehavior = '';
-        setIsZooming(false);
       }, 200);
       // Keep the same time under the pointer as the ruler scales.
       pendingScrollTopRef.current = (el.scrollTop + pointerY) * nextHeight / oldHeight - pointerY;
@@ -74,5 +69,5 @@ export function useCalendarViewport(view: 'day' | 'week') {
     }
   }, [hourHeight]);
 
-  return { gridScrollRef, hourHeight, hourHeightRef, isZooming };
+  return { gridScrollRef, hourHeight, hourHeightRef };
 }

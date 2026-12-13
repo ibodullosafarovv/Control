@@ -21,6 +21,11 @@ function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<
 
 contextBridge.exposeInMainWorld('controlAPI', {
   platform: process.platform,
+  onSystemResume: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('control:systemResume', handler);
+    return () => ipcRenderer.removeListener('control:systemResume', handler);
+  },
   getSoftwareUpdateStatus: () => invoke('control:updates:status'),
   checkForSoftwareUpdates: () => invoke('control:updates:check'),
   restartForSoftwareUpdate: () => invoke('control:updates:restart'),

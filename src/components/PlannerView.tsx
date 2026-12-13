@@ -30,6 +30,7 @@ import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/sch
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
 import { useCalendarDrag } from '../features/planner/useCalendarDrag';
 import { useCalendarViewport } from '../features/planner/useCalendarViewport';
+import { usePlannerClock } from '../features/planner/usePlannerClock';
 import { getTaskCyclePlan } from '../features/planner/taskCyclePlan';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
@@ -143,14 +144,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const DAY_MIN_EVENT_HEIGHT = 24;
   const WEEK_MIN_EVENT_HEIGHT = 20;
 
-  // Live clock. It drives the red current-time line AND the definition of
-  // "today", so an app left open across midnight (or woken from sleep) shows
-  // the real date instead of the day it happened to be opened.
-  const [now, setNow] = useState<Date>(new Date());
-
-  // "Today" is always re-derived from the live clock — never frozen at mount.
-  const todayStr = toLocalDateStr(now);
-  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateStr(new Date()));
+  const { date: todayStr, minutes: currentAbsMinutes } = usePlannerClock();
+  const [selectedDate, setSelectedDate] = useState(todayStr);
 
   // When the calendar day rolls over, follow it forward if the user was still
   // parked on the previous "today" (never yank them off a day they navigated to).
@@ -184,22 +179,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     // Give the pointer time to cross the gap between the button and panel.
     sidebarCloseTimeout.current = window.setTimeout(() => setIsSidebarOpen(false), 150);
   };
-
-  // Tick the clock for the Apple red current-time marker. Also refresh
-  // immediately on focus/wake so the marker and "today" snap back to reality
-  // without waiting for the next interval.
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    const timer = setInterval(tick, 30000);
-    const refresh = () => setNow(new Date());
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, []);
 
   const { blocks, persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate, onSavePlan });
   const [syncFeedback, setSyncFeedback] = useTemporaryMessage();
@@ -260,7 +239,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Free duration used when the task is scheduled with no mode.
   const [cycleModalDuration, setCycleModalDuration] = useState<number>(60);
 
-  const { gridScrollRef, hourHeight, hourHeightRef, isZooming } = useCalendarViewport(calendarView);
+  const { gridScrollRef, hourHeight, hourHeightRef } = useCalendarViewport(calendarView);
 
   // Keep the mini month following date navigation.
   useEffect(() => {
@@ -331,8 +310,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Calculate position of the live current-time indicator line (Apple Red).
   // Uses minutesToY — the exact same coordinate system as event cards and the
   // drag ghost — so the line always agrees with event edges.
-  const currentAbsMinutes = now.getHours() * 60 + now.getMinutes();
-  const showCurrentTimeLine = now.getHours() >= START_HOUR && now.getHours() < END_HOUR;
   const currentTimeLineTop = minutesToY(currentAbsMinutes, START_HOUR, hourHeight);
 
   // Open Add Block pre-filled with clicked hour & date
@@ -1218,9 +1195,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               })}
 
               {/* Apple Red Current-Time Indicator Line */}
-              {isSelectedToday && showCurrentTimeLine && (
+              {isSelectedToday && (
                 <div
-                  className={`absolute w-full flex items-center z-30 pointer-events-none ${isZooming ? '' : 'transition-all duration-1000 ease-linear'}`}
+                  data-current-time={todayStr}
+                  className="absolute w-full flex items-center z-30 pointer-events-none -translate-y-1/2"
                   style={{ top: `${currentTimeLineTop}px` }}
                 >
                   {/* Apple Red Bead Dot */}
@@ -1574,9 +1552,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 })}
 
                 {/* Apple Red Line on Today's column in Week View */}
-                {showCurrentTimeLine && (
+                {weekDaysInfo.some(col => col.isToday) && (
                   <div
-                    className="absolute w-full flex items-center z-30 pointer-events-none"
+                    data-current-time={todayStr}
+                    className="absolute w-full flex items-center z-30 pointer-events-none -translate-y-1/2"
                     style={{ top: `${currentTimeLineTop}px` }}
                   >
                     <div className="w-16 pr-2 flex justify-end items-center">
