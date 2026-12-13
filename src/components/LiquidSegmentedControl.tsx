@@ -193,10 +193,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
   function finishDrag(element: HTMLElement, pointerId: number) {
     drag.current = null;
     delete element.dataset.dragging;
-    if (navigation && surface.current) {
-      surface.current.style.transition = reduceMotion ? '' : 'transform 320ms cubic-bezier(.2, .8, .3, 1.12)';
-      surface.current.style.transform = '';
-    }
     element.style.removeProperty('--liquid-travel');
     element.style.removeProperty('--liquid-lift');
     if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
@@ -210,7 +206,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
     const option = (event.target as Element).closest('button');
     const pressedIndex = option ? buttons.current.indexOf(option) : -1;
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (navigation && surface.current) surface.current.style.transition = 'none';
     drag.current = {
       id: event.pointerId,
       startX: event.clientX,
@@ -236,12 +231,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
       event.currentTarget.dataset.dragging = 'true';
     }
 
-    if (navigation && surface.current && !reduceMotion) {
-      const x = 12 * dx / (48 + Math.abs(dx));
-      const y = 12 * dy / (24 + Math.abs(dy));
-      surface.current.style.transform = `translate(${x}px, ${y}px)`;
-    }
-    const lift = reduceMotion || navigation ? 0 : 12 * dy / (24 + Math.abs(dy));
+    const lift = reduceMotion ? 0 : 12 * dy / (24 + Math.abs(dy));
     event.currentTarget.style.setProperty('--liquid-lift', `${lift}px`);
     event.currentTarget.style.setProperty('--liquid-travel', String(Math.abs(lift) / 12));
     motion.current.position = reduceMotion ? dropIndexAtX(event.clientX) ?? selected : position;
@@ -272,7 +262,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
     commit(dropIndex, true);
     if (!reduceMotion) {
       const vertical = Math.abs(dy) > Math.abs(dx);
-      const element = vertical && !navigation ? surface.current : blob.current;
+      const element = vertical ? surface.current : blob.current;
       if (value === null) event.currentTarget.dataset.settling = 'true';
       releaseHop.current = element?.animate([
         { translate: '0 0', offset: 0 },
