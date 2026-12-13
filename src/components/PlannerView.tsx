@@ -10,7 +10,6 @@ import {
 import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem } from '../types';
 import { THEMES } from '../styles/themes';
 import { DEFAULT_MODE_ID } from '../services/defaultData';
-import { PlannerExecutionStatus } from './PlannerExecutionStatus';
 import { PlannerAllDay } from './PlannerAllDay';
 import { DynamicIcon } from './DynamicIcon';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -846,7 +845,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
       <TemporaryNotification feedback={syncFeedback} onDismiss={() => setSyncFeedback(null)} isDark={isDark} />
 
-      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div className="relative isolate flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
           className="absolute left-0 top-0 bottom-0 w-3 z-30"
           onMouseEnter={openSidebar}
@@ -969,9 +968,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setIsSidebarOpen(false);
               }
             }}
-            className="absolute z-30 left-0 top-12 ml-3 w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto ui-radius-control border p-3 space-y-4 shadow-xl backdrop-blur-xl"
+            className="absolute z-50 left-0 top-12 ml-3 w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto ui-radius-control border p-3 space-y-4 shadow-xl"
             style={{
-              backgroundColor: `color-mix(in srgb, ${currentTheme.bgCard} 48%, transparent)`,
+              backgroundColor: currentTheme.bgCard,
               borderColor: currentTheme.border,
             }}
           >
@@ -1057,8 +1056,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 })}
               </div>
             </div>
-
-            {autoStartEnabled && <PlannerExecutionStatus />}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
