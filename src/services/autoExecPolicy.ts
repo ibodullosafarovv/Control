@@ -45,6 +45,7 @@ export interface PolicyOccurrence {
   startTime: string;
   endTime: string;
   modeId: string;
+  taskId?: string;
   /** Task entries start sessions; reminders only send a notification. */
   kind: ScheduleBlockKind;
   startAtMs: number;
@@ -144,6 +145,9 @@ export function computeOccurrences(
         startTime: block.startTime,
         endTime: block.endTime,
         modeId: block.modeId,
+        taskId: block.taskId || (blockKindOf(block) === 'task'
+          ? data.tasks?.find(task => task.source === 'calendar' && task.sourceId === block.id)?.id
+          : undefined),
         kind: blockKindOf(block),
         startAtMs,
         endAtMs,
