@@ -907,7 +907,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
         {calendarView === 'week' && (
               <div
-                className="absolute bottom-9 left-0 right-0 z-30 flex pointer-events-none"
+                className="absolute bottom-13 left-0 right-0 z-30 flex pointer-events-none"
               >
                 {/* Gutter spacer */}
                 <div className="w-16 shrink-0" />
