@@ -2,7 +2,7 @@ import { FocusTimerDisplay } from './FocusTimerDisplay';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
-  Maximize2, Minimize2, Check, ChevronDown, ChevronUp
+  Check, ChevronDown, ChevronUp
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
@@ -74,7 +74,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   const isDark = currentTheme.isDark;
 
   const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
   const [showTaskList, setShowTaskList] = useState<boolean>(false);
   const [showExistingSelector, setShowExistingSelector] = useState<boolean>(false);
   const [quickTaskInput, setQuickTaskInput] = useState<string>('');
@@ -685,16 +684,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     ? currentTheme.danger
     : currentTheme.success;
 
-  const toggleFullScreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-      setIsFullScreen(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setIsFullScreen(false);
-    }
-  };
-
   const blockingRequested = settings.blockingEnabled && sessionState.blockingOverride !== false &&
     !sessionState.isChillMode && sessionState.blockingStrategy !== 'none';
   const selfControl = sessionState.blockingStrategy === 'selfcontrol';
@@ -710,9 +699,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
   return (
     <div className="session-workspace relative flex-1 flex flex-col justify-between items-center max-w-5xl mx-auto w-full select-none overflow-y-auto">
-      <div className="window-drag-region w-full flex items-center justify-between z-10">
-        <div>
-          {leaveBlockedFlash && (
+      {leaveBlockedFlash && (
             <span
               className="px-3 py-1.5 rounded-full text-[11px] font-bold border animate-pulse"
               role="status"
@@ -724,21 +711,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             >
               {cycleLockReason}
             </span>
-          )}
-        </div>
-
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={toggleFullScreen}
-            className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
-            style={{ color: currentTheme.textSecondary }}
-            title="Toggle Fullscreen"
-            aria-label={isFullScreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          >
-            {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
+      )}
 
       <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center z-10">
         {(sessionState.isPaused || sessionState.phase !== 'work') && <div
