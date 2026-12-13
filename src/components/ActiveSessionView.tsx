@@ -2,7 +2,7 @@ import { FocusTimerDisplay } from './FocusTimerDisplay';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
-  ArrowLeft, Maximize2, Minimize2, Check, Sparkles, ChevronDown, ChevronUp
+  Maximize2, Minimize2, Check, ChevronDown, ChevronUp
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
@@ -710,21 +710,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
   return (
     <div className="session-workspace relative flex-1 flex flex-col justify-between items-center max-w-5xl mx-auto w-full select-none overflow-y-auto">
-      {/* 1. Top Bar Controls */}
       <div className="window-drag-region w-full flex items-center justify-between z-10">
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={attemptLeave}
-            title={cycleLockReason}
-            className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold transition-all active:scale-95 ${cycleInFlight ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
-            style={{ color: cycleInFlight ? currentTheme.textMuted : currentTheme.textSecondary }}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Exit</span>
-          </button>
+        <div>
           {leaveBlockedFlash && (
             <span
               className="px-3 py-1.5 rounded-full text-[11px] font-bold border animate-pulse"
+              role="status"
               style={{
                 backgroundColor: 'rgba(244, 63, 94, 0.15)',
                 borderColor: 'rgba(244, 63, 94, 0.45)',
@@ -736,32 +727,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {/* Center Mode Name & Cycle Counter */}
-        <div className="flex items-center space-x-2.5 px-4 py-1.5 rounded-full liquid-glass-dock">
-          <span className="w-2 h-2 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
-          <span 
-            className="font-bold text-xs tracking-wider uppercase"
-            style={{ color: currentTheme.textPrimary }}
-          >
-            {sessionState.modeName}
-          </span>
-          {!sessionState.isChillMode && (
-            <span className="flex items-center gap-2" title={`Cycle ${overallCurrent} of ${overallTotal}`}>
-              <progress className="control-progress w-12 h-1.5" max={overallTotal} value={overallCurrent} aria-label="Current cycle" />
-              <span className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
-                {overallCurrent}/{overallTotal}
-              </span>
-            </span>
-          )}
-        </div>
-
-        {/* Right Aux Controls */}
         <div className="flex items-center space-x-2">
           <button
             onClick={toggleFullScreen}
             className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Toggle Fullscreen"
+            aria-label={isFullScreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           >
             {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -769,19 +741,17 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       </div>
 
       <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center z-10">
-        <div
+        {(sessionState.isPaused || sessionState.phase !== 'work') && <div
           className="control-eyebrow inline-flex items-center gap-2"
           style={{ color: sessionState.isPaused ? currentTheme.textSecondary : phaseColor }}
         >
           <span className="control-session-dot" data-paused={sessionState.isPaused} aria-hidden="true" />
           {sessionState.isPaused
             ? 'Paused'
-            : sessionState.phase === 'work'
-            ? 'Focusing'
             : sessionState.phase === 'chill' || sessionState.isChillMode
             ? 'Chill mode'
             : 'Rest break'}
-        </div>
+        </div>}
 
         <div className="control-dial flex w-full flex-col items-center">
           <FocusTimerDisplay
@@ -804,13 +774,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         <div className={sessionTasks.length === 0 && !showTaskList ? 'w-full max-w-sm' : 'task-target w-full p-5 space-y-3'}>
           {sessionTasks.length > 0 && <>
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-bold flex items-center space-x-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-sky-500" />
-              <span>
-                {sessionState.isChillMode
-                  ? 'CURRENT TASK'
-                  : `CYCLE ${overallCurrent} OF ${overallTotal}`}
-              </span>
+            <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
+              {sessionState.isChillMode || overallTotal <= 1 ? 'Current task' : `Cycle ${Math.min(overallCurrent, overallTotal)} of ${overallTotal}`}
             </span>
             <span 
               className="text-[11px] font-mono"
@@ -1075,7 +1040,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           </button>
         </div>
 
-        <FocusBlockingRules mode={sessionState.modeName} rules={sessionState} active={blockingActive}
+        <FocusBlockingRules rules={sessionState} active={blockingActive}
           status={blockingError ? 'Needs attention' : blockingActive ? 'Active' : blockingRequested ? 'Inactive' : 'Off'} />
 
       </div>
