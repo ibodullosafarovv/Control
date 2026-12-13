@@ -200,11 +200,6 @@
   backdrop-filter: none;
 }
 
-.control-header-action-group .control-glass-action:active .control-glass-action__surface {
-  background: color-mix(in srgb, var(--control-surface) 78%, transparent);
-  backdrop-filter: blur(18px) saturate(145%);
-}
-
 .control-header-actions [data-navigation] .liquid-segmented__surface { padding: 3px; }
 .control-header-actions .control-header-action-circle .liquid-segmented__surface { padding: 0; }
 .control-header-actions .liquid-segmented__option { padding: 0; }
