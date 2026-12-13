@@ -679,7 +679,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       : 0;
 
   const phaseColor = sessionState.phase === 'work'
-    ? currentTheme.accent
+    ? 'var(--session-accent)'
     : sessionState.phase === 'chill'
     ? currentTheme.danger
     : currentTheme.success;
@@ -698,7 +698,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   };
 
   return (
-    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center max-w-5xl mx-auto w-full select-none overflow-y-auto">
+    <div className="session-workspace relative flex-1 flex flex-col items-center mx-auto w-full select-none overflow-y-auto" data-strictness={strictness || 'open'} data-paused={sessionState.isPaused || undefined}>
+      <div className="session-ambient" aria-hidden="true" />
       {leaveBlockedFlash && (
             <span
               className="px-3 py-1.5 rounded-full text-[11px] font-bold border animate-pulse"
@@ -713,7 +714,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             </span>
       )}
 
-      <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center z-10">
+      <div className="session-hero flex flex-col items-center w-full max-w-2xl text-center z-10">
+        {strictness && <p className="session-identity" role="status">{strictness[0].toUpperCase() + strictness.slice(1)} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
         {(sessionState.isPaused || sessionState.phase !== 'work') && <div
           className="control-eyebrow inline-flex items-center gap-2"
           style={{ color: sessionState.isPaused ? currentTheme.textSecondary : phaseColor }}
@@ -946,13 +948,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {strictness && <p role="status">{strictness[0].toUpperCase() + strictness.slice(1)} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
 
-      </div>
-
-      {/* 3. Bottom Controls */}
-      <div className="session-controls w-full flex flex-col items-center z-10">
+      <div className="session-controls w-full flex flex-col items-center">
         <div className="session-main-controls flex items-center">
           <button
             onClick={togglePause}
@@ -982,6 +980,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               className="p-3 ui-radius-control liquid-glass transition-colors cursor-pointer"
               style={{ color: currentTheme.textSecondary }}
               title="Next Phase [N]"
+              aria-label="Next phase"
             >
               <SkipForward className="w-4 h-4" />
             </button>
@@ -1016,6 +1015,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         <FocusBlockingRules rules={sessionState} active={blockingActive}
           status={blockingError ? 'Needs attention' : blockingActive ? 'Active' : blockingRequested ? 'Inactive' : 'Off'} />
 
+      </div>
       </div>
     </div>
   );
