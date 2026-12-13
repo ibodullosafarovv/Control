@@ -160,6 +160,8 @@
 }
 
 [data-navigation] .liquid-segmented__surface {
+  box-sizing: border-box;
+  min-block-size: calc(var(--control-control-height) + 6px);
   padding: 3px 10px;
 }
 
