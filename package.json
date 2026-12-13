@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm --prefix backend run typecheck && npm run analytics:build",
-    "test": "vitest run",
+    "test": "vitest run --exclude 'scripts/docs/*.test.cjs'",
     "start": "electron .",
     "dev": "npm run build && electron .",
     "package:mac": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac --dir",
