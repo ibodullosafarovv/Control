@@ -35,8 +35,8 @@ export function PlannerAllDay({ items, modes, theme, onAdd, onEdit }: PlannerAll
     <div className="pointer-events-none absolute inset-x-0 bottom-2 z-[35] flex justify-center">
       <div
         ref={controlRef}
-        className="pointer-events-auto relative flex items-center rounded-full border pl-1 pr-0.5"
-        style={{ backgroundColor: theme.bgSecondary, borderColor: theme.border, color: theme.textSecondary }}
+        className="pointer-events-auto relative flex items-center gap-0.5 rounded-full border p-0.5 shadow-sm"
+        style={{ backgroundColor: theme.bgCard, borderColor: theme.border, color: theme.textPrimary }}
         onPointerEnter={event => { if (event.pointerType === 'mouse') setShowItems(true); }}
         onPointerLeave={event => {
           if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setShowItems(false);
@@ -48,12 +48,13 @@ export function PlannerAllDay({ items, modes, theme, onAdd, onEdit }: PlannerAll
         <button
           ref={triggerRef}
           type="button"
-          className="flex h-6 items-center gap-1.5 rounded-full px-1.5 text-[11px] enabled:cursor-pointer enabled:hover:bg-black/5 dark:enabled:hover:bg-white/10"
+          className="flex min-h-8 items-center gap-2 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap enabled:cursor-pointer enabled:hover:bg-black/5 dark:enabled:hover:bg-white/10"
           disabled={items.length === 0}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setShowItems(visible => !visible)}
         >
+          <Calendar aria-hidden="true" className="size-3.5 shrink-0" style={{ color: theme.textSecondary }} />
           All day
           {items.length > 0 && (
             <>
@@ -97,10 +98,11 @@ export function PlannerAllDay({ items, modes, theme, onAdd, onEdit }: PlannerAll
           type="button"
           aria-label="Add all-day item"
           title="Add all-day item"
-          className="grid h-6 w-6 cursor-pointer place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/10"
+          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full hover:brightness-110"
+          style={{ backgroundColor: `color-mix(in srgb, ${theme.accent} 12%, ${theme.bgCard})`, color: theme.accent }}
           onClick={() => { setShowItems(false); onAdd(); }}
         >
-          <Plus aria-hidden="true" className="h-3 w-3" />
+          <Plus aria-hidden="true" className="size-4" />
         </button>
       </div>
     </div>
