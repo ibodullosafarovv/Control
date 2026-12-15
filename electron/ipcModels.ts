@@ -219,6 +219,7 @@ export const activeSessionState = shape<T.ActiveSessionState>({
   taskCycleOffsets: optional(dictionary(num)),
   sourceBlockId: optional(str),
   sourceBlockDate: optional(str),
+  scheduledEndAt: optional(num),
 });
 
 export const themeId = literal('light', 'dark');

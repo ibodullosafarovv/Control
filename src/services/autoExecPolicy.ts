@@ -16,8 +16,7 @@ import { blockKindOf } from './scheduleBlockKind';
  *   or deleting an event orphans the old key (pruned) and creates a fresh
  *   pending one. Stale occurrences can never fire.
  * - Notifications fire at most once and never for already-started windows.
- * - Starts happen only inside a short grace window after the start time;
- *   at most one start per reconcile (several missed → all skipped).
+ * - Starts happen only inside a short grace window after the start time.
  * - The renderer re-validates at start time (active session wins); the
  *   scheduler never forces a session.
  */
@@ -54,6 +53,7 @@ export interface PolicyOccurrence {
 }
 
 export interface StoredOccurrence {
+  scheduledEnd?: { blockId: string; date: string; endAtMs: number };
   notifiedAt?: string;
   startedAt?: string;
   endedAt?: string;
@@ -221,6 +221,7 @@ export function pruneKeys(
 ): string[] {
   const out: string[] = [];
   for (const key of Object.keys(records)) {
+    if (records[key].scheduledEnd && records[key].startedAt && !records[key].endedAt) continue;
     if (!liveKeys.has(key)) {
       out.push(key);
       continue;

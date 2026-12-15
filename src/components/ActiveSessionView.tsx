@@ -9,7 +9,7 @@ import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSe
 import { THEMES } from '../styles/themes';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { sound } from '../services/sound';
-import { resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
+import { scheduledCyclesAtEnd, resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
 
 interface ActiveSessionViewProps {
   sessionState: ActiveSessionState;
@@ -45,7 +45,6 @@ interface ActiveSessionViewProps {
    */
   externalFinishSignal?: number;
   externalFinishSessionId?: string | null;
-  scheduledEndAt?: number;
 }
 
 export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
@@ -70,8 +69,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   settings,
   externalFinishSignal,
   externalFinishSessionId,
-  scheduledEndAt,
 }) => {
+  const { scheduledEndAt } = sessionState;
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
@@ -83,20 +82,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
   // Derive current seconds left accurately from timestamps
   const calculateSecondsLeft = useCallback(() => {
-    if (scheduledEndAt && Number.isFinite(scheduledEndAt)) {
-      return Math.max(0, Math.ceil((scheduledEndAt - Date.now()) / 1000));
-    }
-    if (sessionState.isPaused && sessionState.pauseStartedAt) {
-      const elapsedBeforePause = Math.floor(
-        (sessionState.pauseStartedAt - sessionState.phaseStartTime - sessionState.totalPauseSecondsThisPhase * 1000) / 1000
-      );
-      return Math.max(0, sessionState.phaseDurationSeconds - Math.max(0, elapsedBeforePause));
-    }
-
+    const now = Date.now();
+    const effectiveNow = sessionState.isPaused && sessionState.pauseStartedAt ? sessionState.pauseStartedAt : now;
     const elapsed = Math.floor(
-      (Date.now() - sessionState.phaseStartTime - sessionState.totalPauseSecondsThisPhase * 1000) / 1000
+      (effectiveNow - sessionState.phaseStartTime - sessionState.totalPauseSecondsThisPhase * 1000) / 1000
     );
-    return Math.max(0, sessionState.phaseDurationSeconds - Math.max(0, elapsed));
+    const phaseRemaining = Math.max(0, sessionState.phaseDurationSeconds - Math.max(0, elapsed));
+    return scheduledEndAt
+      ? Math.min(phaseRemaining, Math.max(0, Math.ceil((scheduledEndAt - now) / 1000)))
+      : phaseRemaining;
   }, [sessionState, scheduledEndAt]);
 
   const [secondsLeft, setSecondsLeft] = useState<number>(calculateSecondsLeft());
@@ -311,16 +305,23 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     else void completeSession('completed');
   }, [strictness, allowEarlyAction, cycleInFlight, completeSession, onRetryCompletion, showLeaveBlocked]);
 
-  // External completion (auto-execution scheduler reached the block's end).
-  // Guarded by a monotonic counter so StrictMode double-effects and unrelated
-  // re-renders can never complete the session twice.
+  const finishScheduledSession = useCallback(() => {
+    if (onRetryCompletion) {
+      onRetryCompletion();
+      return;
+    }
+    const cycles = scheduledCyclesAtEnd(sessionState);
+    void completeSession('completed', cycles);
+  }, [completeSession, onRetryCompletion, sessionState]);
+
+  // The scheduler finishes the old block before attempting the next one.
   const finishSignalSeen = React.useRef(0);
   useEffect(() => {
     if (externalFinishSessionId === sessionState.id && (externalFinishSignal || 0) > finishSignalSeen.current) {
       finishSignalSeen.current = externalFinishSignal || 0;
-      void completeSession('completed');
+      finishScheduledSession();
     }
-  }, [externalFinishSignal, externalFinishSessionId, sessionState.id, completeSession]);
+  }, [externalFinishSignal, externalFinishSessionId, sessionState.id, finishScheduledSession]);
 
   // Complete current task without stopping the timer!
   // S-02: when a target count exists and progress is partial, confirm.
@@ -505,7 +506,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
     const interval = setInterval(() => {
       const now = Date.now();
-      const delta = Math.max(0, Math.floor((now - lastTickRef.current) / 1000));
+      const tickEnd = scheduledEndAt ? Math.min(now, scheduledEndAt) : now;
+      const delta = Math.max(0, Math.floor((tickEnd - lastTickRef.current) / 1000));
       lastTickRef.current = now;
       const remaining = calculateSecondsLeft();
       setSecondsLeft(remaining);
@@ -535,14 +537,20 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         }
       }
 
-      if (remaining <= 0 && !scheduledEndAt) {
+      if (scheduledEndAt && now >= scheduledEndAt) {
         clearInterval(interval);
-        handlePhaseComplete();
+        if (!onRetryCompletion) finishScheduledSession();
+      } else if (remaining <= 0 && !sessionState.isPaused) {
+        const finalWorkPhase = sessionState.phase === 'work' && sessionState.completedCyclesCount + 1 >= sessionState.totalCycles;
+        if (!scheduledEndAt || !finalWorkPhase) {
+          clearInterval(interval);
+          handlePhaseComplete();
+        }
       }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask]);
+  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask, finishScheduledSession, onRetryCompletion, sessionState.completedCyclesCount, sessionState.totalCycles]);
 
   // Dwell is merged atomically in the main tick above (no second timer).
 

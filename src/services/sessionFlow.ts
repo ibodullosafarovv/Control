@@ -1,3 +1,5 @@
+import type { ActiveSessionState } from '../types';
+
 /**
  * Control-session phase-transition rules (pure, no React/Electron).
  *
@@ -217,4 +219,15 @@ export function fitCyclesToDuration(
   const b = Math.max(0, breakMins);
   const dur = Math.max(0, durationMins);
   return clampCycles(Math.round((dur + b) / (w + b)), 1);
+}
+
+
+/** Credit work that reached its phase boundary by the Planner deadline. */
+export function scheduledCyclesAtEnd(session: ActiveSessionState): number {
+  const done = session.completedCyclesCount;
+  if (!session.scheduledEndAt || session.phase !== 'work' || done >= session.totalCycles) return done;
+  const end = session.isPaused && session.pauseStartedAt ? session.pauseStartedAt : session.scheduledEndAt;
+  const elapsedMs = end - session.phaseStartTime - session.totalPauseSecondsThisPhase * 1000;
+  // The phase is stored in whole seconds. A scheduled start may land between ticks.
+  return elapsedMs >= session.phaseDurationSeconds * 1000 - 500 ? done + 1 : done;
 }

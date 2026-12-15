@@ -210,6 +210,50 @@ describe('AutoExecService scheduling', () => {
     h.service.stop();
   });
 
+  it('starts the first due task and marks the competing start as a schedule conflict', async () => {
+    vi.setSystemTime(atToday(13, 59));
+    const h = setup([makeBlock('first', '14:00', '14:30'), makeBlock('second', '14:00', '14:45')]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sentMessages.filter(message => message.channel === 'control:autoExec:start')).toMatchObject([
+      { payload: { blockId: 'first', startAtMs: atToday(14, 0), endAtMs: atToday(14, 30) } },
+    ]);
+    await h.ackStart();
+    expect(h.records()[`second|${localToday()}|14:00`].skipReason).toBe('schedule-conflict');
+    h.service.stop();
+  });
+
+  it('tries the other due task when the first changed before it could start', async () => {
+    vi.setSystemTime(atToday(13, 59));
+    const h = setup([makeBlock('first', '14:00', '14:30'), makeBlock('second', '14:00', '14:45')]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await h.ackStart(false, 'schedule-changed');
+    expect(sentMessages.filter(message => message.channel === 'control:autoExec:start')).toMatchObject([
+      { payload: { blockId: 'first' } }, { payload: { blockId: 'second' } },
+    ]);
+    await h.ackStart();
+    h.service.stop();
+  });
+
+  it('uses the original deadline after a block is removed and the system wakes the next day', async () => {
+    vi.setSystemTime(atToday(23, 39));
+    const h = setup([makeBlock('late', '23:40', '23:55')]);
+    const date = localToday();
+    const endAtMs = atToday(23, 55);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await h.ackStart();
+    h.data.current = makeData([], false);
+    h.service.onLocalDataSaved();
+    await vi.advanceTimersByTimeAsync(2000);
+    vi.setSystemTime(endAtMs + 10 * 60_000);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(sentMessages.filter(message => message.channel === 'control:autoExec:end')).toMatchObject([
+      { payload: { blockId: 'late', date, endAtMs } },
+    ]);
+    await h.ackEnd();
+    expect(h.records()[`late|${date}|23:40`].endedAt).toBeDefined();
+    h.service.stop();
+  });
+
   it('ends a scheduled block before starting the next one at the same boundary', async () => {
     vi.setSystemTime(atToday(13, 59));
     const h = setup([makeBlock('first', '14:00', '14:10'), makeBlock('second', '14:10', '14:20')]);

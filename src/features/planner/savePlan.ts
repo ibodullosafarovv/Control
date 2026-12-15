@@ -1,4 +1,4 @@
-import type { ControlAppData, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
+import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
 import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, taskDestinationForList } from '../../services/googleTaskData';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
 import { buildPlanWithBlocks } from './planBlocks';
@@ -47,6 +47,8 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
   const mirrors = new Map(prev.tasks.flatMap(task => task.source === 'calendar' && task.sourceId
     ? [[task.sourceId, task] as const] : []));
   const blocks: ScheduleBlock[] = [];
+  const placedTaskIds = new Set(Object.values(prev.plans).flatMap(plan =>
+    plan.blocks.flatMap(block => block.taskId && blockMirrorsTask(block) ? [block.taskId] : [])));
   const occupiedCycles = new Map<string, Set<number>>();
   for (const plan of options?.placingCycles ? Object.values(prev.plans) : []) {
     for (const block of plan.blocks) {
@@ -142,8 +144,8 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
       const followsBlock = mirror
         ? !task.scheduledDate || (task.scheduledDate === before?.date && task.scheduledTime === (before && blockTime(before)))
         : before && task.scheduledDate === before.date && task.scheduledTime === blockTime(before);
-      const firstPlacement = !mirror && addedByTask.get(task.id) === after && !task.scheduledTime &&
-        (!task.scheduledDate || task.scheduledDate === date);
+      const firstPlacement = !mirror && addedByTask.get(task.id) === after &&
+        !placedTaskIds.has(task.id);
       if (((movedSchedule && followsBlock) || firstPlacement) && allow('scheduledDate') && allow('scheduledTime')) {
         patch.scheduledDate = after.date;
         patch.scheduledTime = blockTime(after);
@@ -160,7 +162,7 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
       completed: after.status === 'completed', order: tasks.size,
       modeId: after.modeId || undefined, createdAt: after.createdAt ?? draft.updatedAt,
       source: 'calendar', sourceId: after.id,
-      ...(after.allDay ? { scheduledDate: date } : {}),
+      scheduledDate: date, scheduledTime: blockTime(after),
     });
   }
 
@@ -210,4 +212,28 @@ export function completePlannerBlock(data: ControlAppData, blockId: string, pref
       ...plan, blocks: plan.blocks.map(item => item.id === blockId ? { ...item, status: 'completed' } : item),
     } },
   };
+}
+
+
+export function creditTaskCycle(data: ControlAppData, taskId: string | null): ControlAppData {
+  if (!taskId) return data;
+  const tasks = data.tasks.map(task => {
+    if (task.id !== taskId) return task;
+    const done = (task.cyclesCompleted || 0) + 1;
+    const total = Number.isFinite(task.cycles) ? task.cycles ?? 0 : 0;
+    return { ...task, cyclesCompleted: total > 0 ? Math.min(total, done) : done };
+  });
+  return { ...data, tasks };
+}
+
+export function finishScheduledPlannerSession(
+  data: ControlAppData, active: ActiveSessionState, summary: ControlSession,
+): ControlAppData {
+  if (!active.scheduledEndAt || Date.parse(summary.endTime) < active.scheduledEndAt || summary.status !== 'completed' ||
+      !active.sourceBlockId || !active.sourceBlockDate) return data;
+  const taskId = active.taskIds[active.currentCycle - 1] || active.activeTaskId;
+  const next = summary.completedCycles > active.completedCyclesCount ? creditTaskCycle(data, taskId) : data;
+  return summary.completedCycles >= active.totalCycles
+    ? completePlannerBlock(next, active.sourceBlockId, active.sourceBlockDate)
+    : next;
 }

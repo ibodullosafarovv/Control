@@ -2,7 +2,7 @@ import type { ControlAppData, ControlSession } from '../../types';
 
 export function recoverWorkspace(data: ControlAppData, now: number): ControlAppData {
   const active = data.activeSession;
-  if (!active) return data;
+  if (!active || active.scheduledEndAt) return data;
   const effectiveNow = active.isPaused && active.pauseStartedAt ? active.pauseStartedAt : now;
   const elapsed = active.phaseStartTime <= 0
     ? 0

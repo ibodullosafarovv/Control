@@ -36,13 +36,13 @@ import { useObsidianTasks } from './features/obsidian/useObsidianTasks';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { plannerMd } from './services/plannerMarkdown';
 import { allocateSessionMinutes } from './services/progress';
-import { completePlannerBlock, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
+import { completePlannerBlock, creditTaskCycle, finishScheduledPlannerSession, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
 import { googleSync } from './services/googleSync';
 import { googleTaskFilter } from './services/googleDataScope';
-import { defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList } from './services/googleTaskData';
+import { defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList, taskPlannerScheduleError } from './services/googleTaskData';
 import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
@@ -405,6 +405,11 @@ export const App: React.FC = () => {
       window.alert('This task changed. Review its current values before editing it again.');
       return false;
     }
+    const scheduleError = taskPlannerScheduleError(dataRef.current, expected, task);
+    if (scheduleError) {
+      window.alert(scheduleError);
+      return false;
+    }
     updateAndPersistData(prev => saveTaskWithPlannerLink(prev, task));
     syncToObsidianIfEnabled();
     return true;
@@ -458,6 +463,8 @@ export const App: React.FC = () => {
       silent?: boolean;
       /** Planner block that launched this run; marked done when its cycle ends. */
       sourceBlock?: { id: string; date: string };
+      scheduledEndAt?: number;
+      validateScheduledStart?: () => boolean;
     }
   ): Promise<boolean> => {
     // Lock before the first await (admin auth, confirm, blocking). Without
@@ -576,6 +583,7 @@ export const App: React.FC = () => {
       taskCycleOffsets,
       sourceBlockId: overrides?.sourceBlock?.id,
       sourceBlockDate: overrides?.sourceBlock?.date,
+      scheduledEndAt: overrides?.scheduledEndAt,
     };
 
     const preflightError = spazio?.validate();
@@ -631,7 +639,18 @@ export const App: React.FC = () => {
         `${blocking.error} ${coverage}`
       );
     }
-    const startedSession = { ...newSessionState, phaseStartTime: Date.now() };
+    if (overrides?.validateScheduledStart && !overrides.validateScheduledStart()) {
+      const stopped = await blockerClient.stopSessionBlocking();
+      setSessionBlockingActive(stopped.active);
+      setSessionBlockingError(stopped.error || null);
+      return false;
+    }
+    const phaseStartTime = Date.now();
+    const scheduledEndAt = newSessionState.scheduledEndAt;
+    const phaseDurationSeconds = scheduledEndAt && totalCycles === 1
+      ? Math.min(initialSecs, Math.max(1, Math.round((scheduledEndAt - phaseStartTime) / 1000)))
+      : initialSecs;
+    const startedSession = { ...newSessionState, phaseStartTime, phaseDurationSeconds, startedAt: new Date(phaseStartTime).toISOString() };
     if (spazio) {
       const error = await storage.afterPendingSaves(() => {
         const validation = spazio.validate();
@@ -784,7 +803,6 @@ export const App: React.FC = () => {
   // The main process owns timers/notifications and asks us to start/end
   // sessions. We stay authoritative: an active manual session always wins,
   // and the existing session engine does the actual work (no second engine).
-  const autoExecRef = useRef<{ blockId: string; date: string } | null>(null);
   const [autoExecFinishSignal, setAutoExecFinishSignal] = useState(0);
   const [autoExecFinishSessionId, setAutoExecFinishSessionId] = useState<string | null>(null);
   const autoExecEndWaiterRef = useRef<(() => void) | null>(null);
@@ -794,15 +812,28 @@ export const App: React.FC = () => {
   const lastBlockingOutcome = useRef<{ enforced: boolean; error?: string } | null>(null);
   useEffect(() => {
     const api = window.controlAPI;
-    if (!api?.onAutoExecStart || !api?.onAutoExecEnd) return;
+    if (!isLoaded || !api?.onAutoExecStart || !api?.onAutoExecEnd) return;
 
     const stopStart = api.onAutoExecStart(async (req) => {
       try {
         const data = dataRef.current;
         const block = data.plans[req.date]?.blocks.find((b) => b.id === req.blockId);
-        if (!block) return { success: true, started: false, reason: 'event-deleted' };
-        if (block.status === 'completed') return { success: true, started: false, reason: 'event-completed' };
-        if (blockKindOf(block) !== 'task') return { success: true, started: false, reason: 'not-a-session' };
+        const validateScheduledStart = () => {
+          const current = dataRef.current;
+          const latest = current.plans[req.date]?.blocks.find(item => item.id === req.blockId);
+          if (!block || !latest || !getAutoExecSettings(current).enabled ||
+              block.modeId !== latest.modeId || block.controlMode !== latest.controlMode ||
+              block.workDuration !== latest.workDuration || block.breakDuration !== latest.breakDuration ||
+              block.cycles !== latest.cycles || block.cycleIndex !== latest.cycleIndex) return false;
+          const pendingTask = taskForPlannerBlock(current.tasks, latest);
+          if (pendingTask?.completed || (latest.taskId && !pendingTask) ||
+              pendingTask?.id !== taskForPlannerBlock(data.tasks, block)?.id) return false;
+          const now = Date.now();
+          return computeOccurrences(current, now).some(occ =>
+            occ.blockId === req.blockId && occ.date === req.date && occ.kind === 'task' &&
+            occ.startAtMs === req.startAtMs && occ.endAtMs === req.endAtMs && dueActions(occ, undefined, now).includes('start'));
+        };
+        if (!block || !validateScheduledStart()) return { success: true, started: false, reason: 'schedule-changed' };
         if (activeSessionRef.current) return { success: true, started: false, reason: 'session-active' };
         const mode = data.modes.find((m) => m.id === block.modeId);
         if (!mode) return { success: true, started: false, reason: 'mode-missing' };
@@ -810,12 +841,10 @@ export const App: React.FC = () => {
         // linked to the block's task so cycles credit it and "cycle x of z"
         // keeps counting across sittings. Blocking arms via the normal path.
         const task = taskForPlannerBlock(data.tasks, block);
-        if (task?.completed || (block.taskId && !task)) return { success: true, started: false, reason: 'task-unavailable' };
         const started = await startSessionRef.current(mode, task ? [task.id] : [], {
-          ...scheduleOverrides(block), silent: true,
+          ...scheduleOverrides(block), silent: true, scheduledEndAt: req.endAtMs, validateScheduledStart,
         });
-        if (!started) return { success: true, started: false, reason: 'session-active' };
-        autoExecRef.current = { blockId: block.id, date: block.date };
+        if (!started) return { success: true, started: false, reason: validateScheduledStart() ? 'session-active' : 'schedule-changed' };
         const blocking = lastBlockingOutcome.current;
         lastBlockingOutcome.current = null;
         return {
@@ -832,13 +861,12 @@ export const App: React.FC = () => {
     const stopEnd = api.onAutoExecEnd(async (req) => {
       try {
         const active = activeSessionRef.current;
-        if (!active || active.sourceBlockId !== req.blockId || active.sourceBlockDate !== req.date) {
+        if (!active || active.sourceBlockId !== req.blockId || active.sourceBlockDate !== req.date ||
+            (req.endAtMs !== undefined && active.scheduledEndAt !== req.endAtMs)) {
           // Session already ended, differs, or was never auto-started:
           // never touch another session's blockers.
           return { success: true, ended: false, reason: 'session-differs' };
         }
-        updateAndPersistData(prev => completePlannerBlock(prev, req.blockId, req.date));
-        autoExecRef.current = null;
         const finished = new Promise<void>((resolve) => { autoExecEndWaiterRef.current = resolve; });
         setAutoExecFinishSessionId(active.id);
         setAutoExecFinishSignal((n) => n + 1);
@@ -853,7 +881,7 @@ export const App: React.FC = () => {
       stopStart();
       stopEnd();
     };
-  }, [dataRef, updateAndPersistData]);
+  }, [dataRef, isLoaded]);
 
   // ── Renderer-side scheduler fallback (browser/dev without the main-process
   // scheduler) ─────────────────────────────────────────────────────────────
@@ -875,22 +903,7 @@ export const App: React.FC = () => {
       } catch {
         return;
       }
-      // End: the auto-started block reached its scheduled end.
-      const active = activeSessionRef.current;
-      const auto = active?.sourceBlockId && active.sourceBlockDate
-        ? { blockId: active.sourceBlockId, date: active.sourceBlockDate }
-        : autoExecRef.current;
-      if (auto) {
-        const occ = occs.find((o) => o.blockId === auto.blockId && o.date === auto.date);
-        if (occ && now >= occ.endAtMs) {
-          updateAndPersistData(prev => completePlannerBlock(prev, auto.blockId, auto.date));
-          autoExecRef.current = null;
-          if (active) setAutoExecFinishSessionId(active.id);
-          setAutoExecFinishSignal((n) => n + 1);
-          return;
-        }
-      }
-      if (activeSessionRef.current || autoExecRef.current) return;
+      if (activeSessionRef.current) return;
       for (const occ of occs) {
         if (fallbackStartedRef.current.has(occ.key)) continue;
         if (!dueActions(occ, undefined, now).includes('start')) continue;
@@ -901,17 +914,16 @@ export const App: React.FC = () => {
         if (!mode) continue;
         const task = taskForPlannerBlock(data.tasks, block);
         if (task?.completed || (block.taskId && !task)) continue;
-        const started = await startSessionRef.current(mode, task ? [task.id] : [], {
-          ...scheduleOverrides(block), silent: true,
+        await startSessionRef.current(mode, task ? [task.id] : [], {
+          ...scheduleOverrides(block), silent: true, scheduledEndAt: occ.endAtMs,
         });
-        if (started) autoExecRef.current = { blockId: block.id, date: block.date };
         break; // one start per tick, same as the main-process policy
       }
     };
     void tick();
     const id = window.setInterval(() => void tick(), 30 * 1000);
     return () => window.clearInterval(id);
-  }, [dataRef, updateAndPersistData]);
+  }, [dataRef]);
 
   // Update live active session state
   const handleUpdateSessionState = useCallback((updated: ActiveSessionState) => {
@@ -942,16 +954,7 @@ export const App: React.FC = () => {
     const coversWholeBlock =
       !!active && active.completedCyclesCount + 1 >= active.totalCycles;
     updateAndPersistData((prev) => {
-      let tasks = prev.tasks;
-      if (taskId) {
-        tasks = tasks.map((t) => {
-          if (t.id !== taskId) return t;
-          const total = typeof t.cycles === 'number' && Number.isFinite(t.cycles) ? t.cycles : 0;
-          const done = (t.cyclesCompleted || 0) + 1;
-          return { ...t, cyclesCompleted: total > 0 ? Math.min(total, done) : done };
-        });
-      }
-      const next = tasks === prev.tasks ? prev : { ...prev, tasks };
+      const next = creditTaskCycle(prev, taskId);
       return coversWholeBlock && active?.sourceBlockId && active.sourceBlockDate
         ? completePlannerBlock(next, active.sourceBlockId, active.sourceBlockDate)
         : next;
@@ -967,14 +970,17 @@ export const App: React.FC = () => {
       return await storage.afterPendingSaves(() => {
         const active = activeSessionRef.current;
         if (active?.id !== sessionSummary.id) return false;
-        const saved = commitWorkspaceUpdate(prev => ({
-          ...prev,
-          sessions: [sessionSummary, ...prev.sessions],
-          tasks: sessionSummary.countTowardStats
-            ? allocateSessionMinutes(sessionSummary, prev.tasks, active.taskDwellSeconds)
-            : prev.tasks,
-          activeSession: null,
-        }));
+        const saved = commitWorkspaceUpdate(prev => {
+          const completed = finishScheduledPlannerSession(prev, active, sessionSummary);
+          return {
+            ...completed,
+            sessions: [sessionSummary, ...completed.sessions],
+            tasks: sessionSummary.countTowardStats
+              ? allocateSessionMinutes(sessionSummary, completed.tasks, active.taskDwellSeconds)
+              : completed.tasks,
+            activeSession: null,
+          };
+        });
         if (!saved) {
           setFailedSessionCompletion(sessionSummary);
           return false;
@@ -1353,15 +1359,6 @@ export const App: React.FC = () => {
               settings={data.settings}
               externalFinishSignal={autoExecFinishSignal}
               externalFinishSessionId={autoExecFinishSessionId}
-              scheduledEndAt={(() => {
-                if (!activeSession.sourceBlockId || !activeSession.sourceBlockDate) return undefined;
-                const block = data.plans[activeSession.sourceBlockDate]?.blocks.find((b) => b.id === activeSession.sourceBlockId);
-                if (!block) return undefined;
-                const auto = autoExecRef.current;
-                if (auto?.blockId !== block.id || auto.date !== block.date) return undefined;
-                const end = new Date(`${block.date}T${block.endTime}:00`).getTime();
-                return Number.isFinite(end) ? end : undefined;
-              })()}
             />
           </div>
         )}
