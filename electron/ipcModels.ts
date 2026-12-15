@@ -193,6 +193,7 @@ export const activeSessionState = shape<T.ActiveSessionState>({
   phaseDurationSeconds: integer(0, 86400),
   accumulatedWorkSeconds: num,
   completedCyclesCount: num,
+  skippedPhases: optional(integer(0, Number.MAX_SAFE_INTEGER)),
   isPaused: bool,
   pauseStartedAt: nullable(num),
   totalPauseSecondsThisPhase: num,

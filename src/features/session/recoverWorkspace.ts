@@ -29,6 +29,7 @@ export function recoverWorkspace(data: ControlAppData, now: number): ControlAppD
     tasksCompleted: (active.completedTaskIds || []).length,
     taskIds: [...active.taskIds],
     finishedEarly: true,
+    skippedPhases: active.skippedPhases ?? 0,
     skipReason: 'app-restarted',
   };
   return { ...data, activeSession: null, sessions: [cancelled, ...data.sessions] };

@@ -241,6 +241,7 @@ export interface ActiveSessionState {
   phaseDurationSeconds: number; // Total seconds for this phase
   accumulatedWorkSeconds: number;
   completedCyclesCount: number;
+  skippedPhases?: number;
 
   isPaused: boolean;
   pauseStartedAt: number | null; // Date.now() timestamp when paused
