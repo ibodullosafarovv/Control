@@ -12,7 +12,7 @@ describe('load migrations (user-testing round)', () => {
     const fresh = normalizeData(structuredClone(INITIAL_APP_DATA));
     expect(fresh.modes.find((mode) => mode.id === fresh.settings.defaultModeId)?.name).toBe('Default');
     expect(fresh.tasks).toEqual([]);
-    expect(fresh.settings.setupCompleted).toBe(false);
+    expect(fresh.settings.setupCompleted).toBe(true);
   });
 
   it('keeps the selected mode from existing profiles', () => {

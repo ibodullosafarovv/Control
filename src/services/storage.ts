@@ -260,13 +260,14 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
   if (Array.isArray(raw.sessions)) {
     normalized.sessions = migrateSessions(raw.sessions as ControlSession[]);
   }
-  // Legacy snapshots with a name or session history have already been used.
-  // Tasks alone are inconclusive because earlier versions shipped sample tasks.
+  // Open unfinished setups with the same defaults as skipping the old introduction.
+  // Keep existing defaults for profiles with a name or session history.
   if (normalized.settings.setupCompleted === false) {
     const hasHistory =
       (raw.sessions && raw.sessions.length > 0) ||
       Boolean((raw.settings || {}).userName);
-    if (hasHistory) normalized.settings.setupCompleted = true;
+    if (!hasHistory) normalized.settings.quickFocusBlocking ??= false;
+    normalized.settings.setupCompleted = true;
   }
   return normalized;
 }
@@ -322,7 +323,7 @@ export class StorageService {
       chosen = lsData;
     }
 
-    const normalized = chosen ? normalizeData(chosen) : INITIAL_APP_DATA;
+    const normalized = normalizeData(chosen ?? INITIAL_APP_DATA);
     // Persist the normalized (not raw) form so disk and memory converge.
     if (chosen === lsData && window.controlAPI) {
       try {

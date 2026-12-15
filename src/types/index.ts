@@ -1044,7 +1044,6 @@ declare global {
       acknowledgePurposeSessionRequest: (id: string) => Promise<boolean>;
       onPurposeSessionRequested: (callback: () => void) => () => void;
       onTriggerLeaveModal: (callback: () => void) => () => void;
-      onViewIntroduction: (callback: () => void) => () => void;
       onOpenFeedback: (callback: () => void) => () => void;
       /** Generates a random v4 install ID in the main process, once per consenting install. */
       getInstallationId: () => Promise<string>;

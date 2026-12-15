@@ -28,8 +28,6 @@ import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
 import { LeaveLockModal } from './components/LeaveLockModal';
 import { CommandPalette } from './components/CommandPalette';
-import { Onboarding } from './components/Onboarding';
-import { completeOnboardingSettings } from './features/onboarding/completion';
 import { useSessionBlocking } from './features/session/useSessionBlocking';
 import { buildSessionBlockingRequest } from './features/session/sessionBlocking';
 import { blockerClient } from './services/blockerClient';
@@ -81,7 +79,6 @@ function scheduleOverrides(block: ScheduleBlock) {
 }
 
 export const App: React.FC = () => {
-  const [isIntroductionOpen, setIsIntroductionOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
   const telemetrySentRef = useRef(false);
@@ -114,8 +111,6 @@ export const App: React.FC = () => {
   const workspace = useWorkspaceData(restoreSession);
   const { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, commitSpazioData, googleStatus } = workspace;
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace);
-  const needsOnboarding = data.settings.setupCompleted === false;
-  const showOnboarding = needsOnboarding || isIntroductionOpen;
   const theme = data.settings.theme;
   const startInFlightRef = useRef(false);
   const purposeRequestInFlightRef = useRef<string | null>(null);
@@ -154,7 +149,6 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => window.controlAPI?.onViewIntroduction?.(() => setIsIntroductionOpen(true)), []);
   useEffect(() => window.controlAPI?.onOpenFeedback?.(() => setFeedbackOpen(true)), []);
 
   const {
@@ -1511,19 +1505,6 @@ export const App: React.FC = () => {
             </Suspense>
           </div>
         </div>
-      )}
-
-      {showOnboarding && (
-        <Onboarding
-          theme={theme}
-          onComplete={() => {
-            updateAndPersistData((current) => {
-              const settings = completeOnboardingSettings(current.settings, false);
-              return settings === current.settings ? current : { ...current, settings };
-            });
-            setIsIntroductionOpen(false);
-          }}
-        />
       )}
 
       {/* Omni Spotlight Command Palette (Cmd+K) */}
