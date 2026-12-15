@@ -185,7 +185,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   // D1 fix: caller passes the final completed-cycle count so a full run
   // records totalCycles (not totalCycles-1) and finishedEarly=false.
   const completeSession = useCallback(
-    (status: 'completed' | 'cancelled', completedCyclesOverride?: number) => {
+    (
+      status: 'completed' | 'cancelled',
+      completedCyclesOverride?: number,
+      skippedPhases = sessionState.skippedPhases ?? 0
+    ) => {
       // App owns the single declarative stop path.
 
       // B-05: honest yearbook — sub-minute work records 0, never a free minute.
@@ -195,7 +199,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         ? sessionState.workDurationMins
         : sessionState.totalCycles * sessionState.workDurationMins;
       const wallSecs = sessionState.startedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(sessionState.startedAt)) / 1000)) : accumulatedWorkSecondsRef.current;
-      const skipped = (sessionState as unknown as { skippedPhases?: number }).skippedPhases || 0;
       // D1: use override when completing the final work phase; D3: cumulative pause.
       const finalCompletedCycles = completedCyclesOverride ?? sessionState.completedCyclesCount;
       const livePause = sessionState.isPaused && sessionState.pauseStartedAt
@@ -225,7 +228,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         taskIds: sessionTasks.map((t) => t.id),
         wallMinutes: Math.round(wallSecs / 60),
         pauseMinutes: Math.round(totalPauseAll / 60),
-        skippedPhases: skipped,
+        skippedPhases,
         finishedEarly: finalCompletedCycles < sessionState.totalCycles,
       };
 
@@ -358,43 +361,22 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     playSound('tick');
   }, [currentTask, sessionState, sessionTasks, onUpdateTask, onUpdateSessionState, playSound]);
 
-  // Phase transition
-  // D4 fix: pending skip count consumed atomically inside the transition so
-  // the spread can never clobber it; transitioning guard stops double-fires.
-  const pendingSkipsRef = React.useRef(0);
+  // Persist the phase and skip count together.
   const transitioningRef = React.useRef(false);
-  const skipTimerRef = React.useRef<number | null>(null);
-  React.useEffect(() => () => {
-    if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
-  }, []);
-  const handleSkipPhase = useCallback(() => {
-    if (strictness && !allowEarlyAction()) return;
-    if (transitioningRef.current) return;
-    pendingSkipsRef.current += 1;
-    // Apply optimistically so UI reflects it even if transition is delayed.
-    const prev = (sessionStateRef.current as unknown as { skippedPhases?: number }).skippedPhases || 0;
-    onUpdateSessionState({ ...sessionStateRef.current, ...( { skippedPhases: prev + 1 } as object), accumulatedWorkSeconds: accumulatedWorkSecondsRef.current });
-    if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
-      skipTimerRef.current = window.setTimeout(() => handlePhaseCompleteRef.current(), 0);
-  }, [onUpdateSessionState, strictness, allowEarlyAction]);
-  const handlePhaseCompleteRef = React.useRef(() => {});
-  const handlePhaseComplete = useCallback(() => {
+  const handlePhaseComplete = useCallback((skipped = false) => {
     if (transitioningRef.current) return;
     transitioningRef.current = true;
+    const skippedPhases = (sessionState.skippedPhases ?? 0) + Number(skipped);
     try {
     if (sessionState.isChillMode) {
       playSound('complete');
       confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
-      void completeSession('completed', sessionState.totalCycles);
+      void completeSession('completed', sessionState.totalCycles, skippedPhases);
       return;
     }
 
     if (sessionState.phase === 'work') {
       const nextCompletedCycles = sessionState.completedCyclesCount + 1;
-      // Consume pending manual skips exactly once.
-      const pending = pendingSkipsRef.current;
-      pendingSkipsRef.current = 0;
-      const baseSkipped = (sessionState as unknown as { skippedPhases?: number }).skippedPhases || 0;
 
       // Credit the finished cycle NOW, not at session end: tasks resume
       // across sittings, so a cycle done must survive a later cancel/quit.
@@ -403,7 +385,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       onCycleCompleted?.(cycleTaskId);
 
       if (resolveWorkCompletion(sessionState.completedCyclesCount, sessionState.totalCycles) === 'complete') {
-        void completeSession('completed', nextCompletedCycles).then(saved => {
+        void completeSession('completed', nextCompletedCycles, skippedPhases).then(saved => {
           if (!saved) return;
           playSound('complete');
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
@@ -444,7 +426,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
       onUpdateSessionState({
         ...sessionState,
-        ...({ skippedPhases: baseSkipped + pending } as object),
+        skippedPhases,
         phase: isLong ? 'long_break' : 'short_break',
         completedCyclesCount: nextCompletedCycles,
         accumulatedWorkSeconds: accumulatedWorkSecondsRef.current,
@@ -486,12 +468,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         );
       }
 
-      const pending = pendingSkipsRef.current;
-      pendingSkipsRef.current = 0;
-      const baseSkipped = (sessionState as unknown as { skippedPhases?: number }).skippedPhases || 0;
       onUpdateSessionState({
         ...sessionState,
-        ...({ skippedPhases: baseSkipped + pending } as object),
+        skippedPhases,
         phase: 'work',
         currentCycle: nextCycle,
         activeTaskId: nextActiveId,
@@ -510,7 +489,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       transitioningRef.current = false;
     }
   }, [sessionState, allTasks, remainingSessionTasks, settings.autoStartBreaks, settings.autoStartWork, playSound, completeSession, onUpdateSessionState, onCycleCompleted]);
-  useEffect(() => { handlePhaseCompleteRef.current = handlePhaseComplete; }, [handlePhaseComplete]);
+  const handleSkipPhase = useCallback(() => {
+    if (strictness && !allowEarlyAction()) return;
+    handlePhaseComplete(true);
+  }, [strictness, allowEarlyAction, handlePhaseComplete]);
 
   // D5 fix: wall-clock accrual (no tick-count drift) + single atomic persist
   // covering both work counter and dwell. D2: chill accrues like work.

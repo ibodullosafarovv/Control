@@ -1031,7 +1031,7 @@ export const App: React.FC = () => {
           // B-19: carry attached task ids for minute attribution.
           taskIds: [...active.taskIds],
           finishedEarly: (active.completedCyclesCount || 0) < active.totalCycles,
-          skippedPhases: (active as unknown as { skippedPhases?: number }).skippedPhases || 0,
+          skippedPhases: active.skippedPhases ?? 0,
         };
         return { ...prev, activeSession: null, sessions: [...prev.sessions, cancelled] };
       }

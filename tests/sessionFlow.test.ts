@@ -1,6 +1,8 @@
 import type { ActiveSessionState } from '../src/types';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
 import { recoverWorkspace } from '../src/features/session/recoverWorkspace';
+import { contracts } from '../electron/ipcContracts';
+import { decodeStore } from '../electron/decodeStore';
 import { describe, expect, it } from 'vitest';
 import { clampCycles, fitCyclesToDuration, isSingleBlockMode, remainingTaskCycles, resolveSessionCycles, resolveWorkCompletion, sessionWallMinutes } from '../src/services/sessionFlow';
 
@@ -124,6 +126,16 @@ describe('workspace recovery', () => {
     startedAt: new Date(1_000).toISOString(),
   };
   const stored = { ...INITIAL_APP_DATA, activeSession: active };
+
+  it.each([0, 1])('saves and reloads a phase transition with %i skipped phases', skippedPhases => {
+    const transitioned = {
+      ...stored,
+      activeSession: { ...active, phase: 'short_break', skippedPhases },
+    };
+
+    expect(contracts['control:saveData'].accepts([transitioned])).toBe(true);
+    expect(decodeStore(transitioned)?.activeSession).toMatchObject(transitioned.activeSession);
+  });
 
   it('restores a paused phase after the original deadline has passed', () => {
     const paused = { ...stored, activeSession: { ...active, isPaused: true, pauseStartedAt: 120_000 } };
