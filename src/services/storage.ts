@@ -1,3 +1,4 @@
+import { blockMirrorsTask } from './scheduleBlockKind';
 import type { SpazioDataChange } from '../types/spazio';
 import { ControlAppData, StudyMode, ActiveSessionState } from '../types';
 import { DEFAULT_MODE_ID, INITIAL_APP_DATA } from './defaultData';
@@ -257,6 +258,15 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
     (raw.plans || {}) as ControlAppData['plans'],
     normalized.modes
   );
+  const taskBlocks = new Map(Object.values(normalized.plans).flatMap(plan =>
+    plan.blocks.filter(blockMirrorsTask).map(block => [block.id, block] as const)));
+  normalized.tasks = normalized.tasks.map(task => {
+    if (task.completed || task.source !== 'calendar' || !task.sourceId || task.scheduledDate) return task;
+    const block = taskBlocks.get(task.sourceId);
+    return block && block.status !== 'completed'
+      ? { ...task, scheduledDate: block.date, scheduledTime: block.allDay ? undefined : block.startTime }
+      : task;
+  });
   if (Array.isArray(raw.sessions)) {
     normalized.sessions = migrateSessions(raw.sessions as ControlSession[]);
   }

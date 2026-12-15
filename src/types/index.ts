@@ -293,6 +293,8 @@ export interface ActiveSessionState {
   sourceBlockId?: string;
   /** Day (YYYY-MM-DD) the sourceBlockId lives on. */
   sourceBlockDate?: string;
+  /** Absolute end of an automatically started Planner session. */
+  scheduledEndAt?: number;
 }
 
 export interface TraySessionInfo {
@@ -758,6 +760,8 @@ export interface AutoExecStartRequest {
   requestId: string;
   blockId: string;
   date: string;
+  startAtMs: number;
+  endAtMs: number;
 }
 
 export interface AutoExecStartResult {
@@ -775,6 +779,7 @@ export interface AutoExecEndRequest {
   requestId: string;
   blockId: string;
   date: string;
+  endAtMs?: number;
 }
 
 export interface AutoExecEndResult {

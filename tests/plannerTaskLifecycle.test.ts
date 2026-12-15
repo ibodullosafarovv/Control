@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { getTaskCyclePlan } from '../src/features/planner/taskCyclePlan';
-import { completePlannerBlock, savePlan } from '../src/features/planner/savePlan';
+import { completePlannerBlock, finishScheduledPlannerSession, savePlan } from '../src/features/planner/savePlan';
 import { controlAppData } from '../electron/ipcModels';
 import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { deleteTasksFromData } from '../src/services/googleTaskData';
-import type { ControlAppData, DayPlan, ScheduleBlock, TaskItem } from '../src/types';
+import { applyGoogleTaskChanges, deleteTasksFromData, saveTaskWithPlannerLink, taskPlannerScheduleError } from '../src/services/googleTaskData';
+import { scheduledCyclesAtEnd } from '../src/services/sessionFlow';
+import { priorityQueue } from '../src/services/taskPriorityQueue';
+import { normalizeData } from '../src/services/storage';
+import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, ScheduleBlock, TaskItem } from '../src/types';
 
 const date = '2026-11-29';
 const now = '2026-11-29T12:00:00Z';
@@ -37,6 +40,64 @@ describe('task and Planner lifecycle', () => {
     expect(result.tasks).toEqual([
       first, second, expect.objectContaining({ id: 'task-cal-planner-1', sourceId: 'planner-1' }),
     ]);
+  });
+
+  it('gives a timed Planner task its schedule and keeps it out of Main before its start', () => {
+    const planned = block({ startTime: '14:00', endTime: '15:00' });
+    const result = savePlan(data([]), date, plan([planned]), undefined, {});
+    expect(result.tasks[0]).toMatchObject({ scheduledDate: date, scheduledTime: '14:00' });
+    expect(priorityQueue(result.tasks, date, '10:00').main).toBeUndefined();
+    const legacy = { ...result.tasks[0], scheduledDate: undefined, scheduledTime: undefined };
+    expect(normalizeData({ ...result, tasks: [legacy] }).tasks[0]).toEqual(result.tasks[0]);
+  });
+
+  it('moves the matching placement with a task edit and leaves its other cycles in place', () => {
+    const original = task({ scheduledDate: date, scheduledTime: '09:00', cycles: 2 });
+    const first = block({ taskId: original.id, cycleIndex: 1 });
+    const second = block({ id: 'second', taskId: original.id, cycleIndex: 2, startTime: '10:30', endTime: '11:30' });
+    const nextDay = '2026-11-30';
+    const old = data([original], [first, second]);
+    const edited = saveTaskWithPlannerLink(old, { ...original, scheduledDate: nextDay, scheduledTime: '15:00' });
+    expect(edited.plans[date].blocks).toEqual([second]);
+    expect(edited.plans[nextDay].blocks[0]).toMatchObject({ id: first.id, date: nextDay, startTime: '15:00', endTime: '16:00' });
+    expect(taskPlannerScheduleError(old, original, { ...original, scheduledTime: '23:30' })).toContain('midnight');
+    const dateOnly = saveTaskWithPlannerLink(old, { ...original, scheduledTime: undefined });
+    expect(dateOnly.plans[date].blocks[0].allDay).toBe(true);
+  });
+
+  it('moves a linked local placement when the Google due date changes', () => {
+    const original = task({ scheduledDate: date, scheduledTime: '09:00',
+      googleTask: { accountId: 'account', listId: 'list', remoteId: 'remote' } });
+    const placement = block({ taskId: original.id });
+    const nextDay = '2026-11-30';
+    const result = applyGoogleTaskChanges(data([original], [placement]), {
+      requestId: 'test-sync', upserts: [], removals: [],
+      taskChanges: [{ localId: original.id, expected: original, task: { ...original, scheduledDate: nextDay } }],
+    });
+    expect(result?.plans[date].blocks).toEqual([]);
+    expect(result?.plans[nextDay].blocks[0]).toMatchObject({ id: placement.id, startTime: '09:00' });
+  });
+
+  it('credits a completed scheduled cycle at its original deadline, including after a move', () => {
+    const original = task({ cycles: 2 });
+    const nextDay = '2026-11-30';
+    const placement = block({ date: nextDay, taskId: original.id, cycleIndex: 1 });
+    const initial = { ...data([original]), plans: { [nextDay]: plan([placement], nextDay) } };
+    const scheduledEndAt = Date.parse(now);
+    const active = {
+      scheduledEndAt, phase: 'work', phaseStartTime: scheduledEndAt - 60_000, phaseDurationSeconds: 60,
+      totalPauseSecondsThisPhase: 0, completedCyclesCount: 0, totalCycles: 1, currentCycle: 1,
+      taskIds: [original.id], sourceBlockId: placement.id, sourceBlockDate: date,
+    } as ActiveSessionState;
+    const summary = { endTime: now, status: 'completed', completedCycles: scheduledCyclesAtEnd(active) } as ControlSession;
+    expect(summary.completedCycles).toBe(1);
+    const finished = finishScheduledPlannerSession(initial, active, summary);
+    expect(finished.tasks[0].cyclesCompleted).toBe(1);
+    expect(finished.plans[nextDay].blocks[0].status).toBe('completed');
+
+    const paused = { ...active, totalPauseSecondsThisPhase: 30 };
+    const partial = { ...summary, completedCycles: scheduledCyclesAtEnd(paused) };
+    expect(finishScheduledPlannerSession(initial, paused, partial)).toEqual(initial);
   });
 
   it('preserves a mirror’s newer title, mode, and completion when an unrelated block is saved', () => {

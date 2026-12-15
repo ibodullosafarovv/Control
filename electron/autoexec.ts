@@ -1,5 +1,5 @@
 import { atomicText, readText } from './safeFiles';
-import { bool, dictionary, literal, optional, shape, str } from './validation';
+import { bool, dictionary, literal, num, optional, shape, str } from './validation';
 import { validatedHandle } from './validatedIpc';
 import { BrowserWindow, Notification, powerMonitor } from 'electron';
 import * as fs from 'fs';
@@ -107,6 +107,7 @@ export class AutoExecService {
       if (!fs.existsSync(file)) return {};
       const parsed: unknown = JSON.parse(readText(file, 8 * 1024 * 1024));
       const record = shape<StoredOccurrence>({
+        scheduledEnd: optional(shape({ blockId: str, date: str, endAtMs: num })),
         notifiedAt: optional(str), startedAt: optional(str), endedAt: optional(str), skippedAt: optional(str),
         skipReason: optional(str), error: optional(str), blockingEnforced: optional(bool), blockingError: optional(str),
       });
@@ -281,77 +282,75 @@ export class AutoExecService {
       const data = this.safeGetData();
       const { enabled, notifyLeadMinutes } = getAutoExecSettings(data);
       const now = Date.now();
-      const records = this.loadRecords();
+      const running = this.loadRecords();
+
+      // Finish runs against the deadline recorded at start, even if the plan moved or automation was disabled.
+      for (const [key, record] of Object.entries(running)) {
+        if (record.startedAt && !record.endedAt && record.scheduledEnd && record.scheduledEnd.endAtMs <= now) {
+          await this.executeEnd(key, record.scheduledEnd);
+        }
+      }
 
       if (!enabled) {
-        if (this.wakeupTimer) clearTimeout(this.wakeupTimer);
-        this.wakeupTimer = null;
+        this.armWakeup();
         return;
       }
 
-      const occs = computeOccurrences(data, now);
+      const currentData = this.safeGetData();
+      const reconciledAt = Date.now();
+      const occs = computeOccurrences(currentData, reconciledAt);
       const liveKeys = new Set(occs.map((o) => o.key));
-
-      // Drop records for deleted/rescheduled events + ancient history.
-      for (const key of pruneKeys(records, liveKeys, now)) delete records[key];
+      const records = this.loadRecords();
+      const pruned = pruneKeys(records, liveKeys, reconciledAt);
+      for (const key of pruned) delete records[key];
 
       // Terminal-skips for occurrences that can never run (sleep/off/quit gaps).
-      let dirty = false;
+      let dirty = pruned.length > 0;
       for (const occ of occs) {
         const rec = records[occ.key];
         if (rec?.skippedAt || rec?.startedAt || rec?.error) continue;
-        const reason = missedSkipReason(occ, rec, now);
+        const reason = missedSkipReason(occ, rec, reconciledAt);
         if (reason) {
-          records[occ.key] = { ...(rec || {}), skippedAt: new Date(now).toISOString(), skipReason: reason };
+          records[occ.key] = { ...(rec || {}), skippedAt: new Date(reconciledAt).toISOString(), skipReason: reason };
           dirty = true;
         }
-      }
-
-      // Starts: at most one per reconcile — several missed together are all
-      // skipped instead of launched in sequence.
-      const startable = occs.filter(
-        (o) => dueActions(o, records[o.key], now).includes('start') && !this.inflight.has(`start:${o.key}`)
-      );
-      if (startable.length > 1) {
-        const ids = startable.map((o) => o.title).join(', ');
-        log.info(`Skipping ${startable.length} simultaneously-due starts (${ids})`);
-        for (const occ of startable) {
-          records[occ.key] = {
-            ...(records[occ.key] || {}),
-            skippedAt: new Date(now).toISOString(),
-            skipReason: 'multiple-missed',
-          };
-        }
-        dirty = true;
       }
 
       // Notifications (at most once, never stale).
       for (const occ of occs) {
         const rec = records[occ.key];
-        if (!dueActions(occ, rec, now).includes('notify')) continue;
-        const activeTaskId = data.activeSession?.activeTaskId;
+        if (!dueActions(occ, rec, reconciledAt).includes('notify')) continue;
+        const activeTaskId = currentData.activeSession?.activeTaskId;
         if (!occ.taskId || !activeTaskId || occ.taskId !== activeTaskId) {
           this.sendNotification(occ, notifyLeadMinutes);
         }
-        records[occ.key] = { ...(rec || {}), notifiedAt: new Date(now).toISOString() };
+        records[occ.key] = { ...(rec || {}), notifiedAt: new Date(reconciledAt).toISOString() };
         dirty = true;
       }
 
       if (dirty) this.saveRecords(records);
 
-      // Finish the previous scheduled session before starting the next block.
+      // Older execution records derive their deadline from the original block.
       const afterStart = this.loadRecords();
       for (const occ of occs) {
-        if (!dueActions(occ, afterStart[occ.key], Date.now()).includes('end')) continue;
-        if (this.inflight.has(`end:${occ.key}`)) continue;
-        await this.executeEnd(occ);
+        if (afterStart[occ.key]?.scheduledEnd || !dueActions(occ, afterStart[occ.key], Date.now()).includes('end')) continue;
+        await this.executeEnd(occ.key, { blockId: occ.blockId, date: occ.date });
       }
 
       const current = this.loadRecords();
-      const due = occs.filter(
-        (o) => dueActions(o, current[o.key], Date.now()).includes('start') && !this.inflight.has(`start:${o.key}`)
-      );
-      if (due.length === 1) await this.executeStart(due[0]);
+      const due = occs.filter(occ => dueActions(occ, current[occ.key], Date.now()).includes('start'));
+      for (const [index, occ] of due.entries()) {
+        const result = await this.executeStart(occ);
+        if (result.success && !result.started && result.reason !== 'session-active') continue;
+        const latest = this.loadRecords();
+        for (const skipped of due.slice(index + 1)) {
+          latest[skipped.key] = {
+            ...latest[skipped.key], skippedAt: new Date().toISOString(), skipReason: 'schedule-conflict',
+          };
+        }
+        if (index + 1 < due.length) this.saveRecords(latest);
+        break;
+      }
 
       this.armWakeup();
     } finally {
@@ -364,11 +363,16 @@ export class AutoExecService {
     this.wakeupTimer = null;
     const data = this.safeGetData();
     const { enabled } = getAutoExecSettings(data);
-    if (!enabled) return;
     const now = Date.now();
     const records = this.loadRecords();
     let next: number | null = null;
-    for (const occ of computeOccurrences(data, now)) {
+    for (const record of Object.values(records)) {
+      const end = record.scheduledEnd?.endAtMs;
+      if (record.startedAt && !record.endedAt && end !== undefined && end > now) {
+        next = next === null ? end : Math.min(next, end);
+      }
+    }
+    for (const occ of enabled ? computeOccurrences(data, now) : []) {
       const rec = records[occ.key];
       if (!rec?.notifiedAt && occ.notifyAtMs > now) {
         next = next === null ? occ.notifyAtMs : Math.min(next, occ.notifyAtMs);
@@ -376,7 +380,7 @@ export class AutoExecService {
       if (!rec?.startedAt && !rec?.skippedAt && occ.startAtMs > now) {
         next = next === null ? occ.startAtMs : Math.min(next, occ.startAtMs);
       }
-      if (rec?.startedAt && !rec?.endedAt && occ.endAtMs > now) {
+      if (rec?.startedAt && !rec.endedAt && !rec.scheduledEnd && occ.endAtMs > now) {
         next = next === null ? occ.endAtMs : Math.min(next, occ.endAtMs);
       }
     }
@@ -462,7 +466,7 @@ export class AutoExecService {
     });
   }
 
-  private async executeStart(occ: PolicyOccurrence): Promise<void> {
+  private async executeStart(occ: PolicyOccurrence): Promise<AutoExecStartResult> {
     const key = `start:${occ.key}`;
     this.inflight.add(key);
     try {
@@ -471,6 +475,8 @@ export class AutoExecService {
         requestId: this.newRequestId('start'),
         blockId: occ.blockId,
         date: occ.date,
+        startAtMs: occ.startAtMs,
+        endAtMs: occ.endAtMs,
       };
       const result = await this.roundTrip(
         AUTOEXEC_CHANNELS.startPush,
@@ -482,6 +488,7 @@ export class AutoExecService {
         records[occ.key] = {
           ...(records[occ.key] || {}),
           startedAt: now,
+          scheduledEnd: { blockId: occ.blockId, date: occ.date, endAtMs: occ.endAtMs },
           blockingEnforced: result.blockingEnforced,
           blockingError: result.blockingError,
         };
@@ -500,20 +507,20 @@ export class AutoExecService {
         log.info('Auto-start declined by app window', { key: occ.key, reason: result.reason });
       }
       this.saveRecords(records);
+      return result;
     } finally {
       this.inflight.delete(key);
     }
   }
 
-  private async executeEnd(occ: PolicyOccurrence): Promise<void> {
-    const key = `end:${occ.key}`;
+  private async executeEnd(occurrenceKey: string, target: Omit<AutoExecEndRequest, 'requestId'>): Promise<void> {
+    const key = `end:${occurrenceKey}`;
     this.inflight.add(key);
     try {
       const records = this.loadRecords();
       const payload: AutoExecEndRequest = {
         requestId: this.newRequestId('end'),
-        blockId: occ.blockId,
-        date: occ.date,
+        ...target,
       };
       const result = await this.roundTrip(
         AUTOEXEC_CHANNELS.endPush,
@@ -521,17 +528,17 @@ export class AutoExecService {
         ROUND_TRIP_TIMEOUT_MS
       );
       const now = new Date().toISOString();
-      records[occ.key] = {
-        ...(records[occ.key] || {}),
+      records[occurrenceKey] = {
+        ...(records[occurrenceKey] || {}),
         ...(result.success ? { endedAt: now } : {}),
         ...(result.success && result.ended === false && result.reason
           ? { skipReason: result.reason }
           : {}),
       };
       if (!result.success) {
-        log.warn('Auto-end unacknowledged (will retry)', { key: occ.key, error: result.error });
+        log.warn('Auto-end unacknowledged (will retry)', { key: occurrenceKey, error: result.error });
         // Retry on the next reconcile: drop the marker so dueActions fires again.
-        const rec = records[occ.key];
+        const rec = records[occurrenceKey];
         if (rec) delete rec.endedAt;
       }
       this.saveRecords(records);

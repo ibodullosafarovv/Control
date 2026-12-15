@@ -1,5 +1,6 @@
 import type { ControlAppData, GoogleApplyMutations, GoogleTaskLink, GoogleTaskSyncStatus, ScheduleBlock, TaskItem } from '../types';
 import { blockMirrorsTask } from './scheduleBlockKind';
+import { hhmmToMinutes, minutesToHHMM } from './calendarGrid';
 
 export type TaskDestination = Pick<GoogleTaskLink, 'accountId' | 'listId'>;
 
@@ -20,20 +21,76 @@ export function taskDestinationForList(status: GoogleTaskSyncStatus | undefined,
   return selectedGoogleTaskLists(status).some(list => list.id === destination.listId) ? destination : undefined;
 }
 
+function plannerPlacement(data: ControlAppData, task: TaskItem): ScheduleBlock | undefined {
+  return Object.values(data.plans).flatMap(plan => plan.blocks).find(block => {
+    if (!blockMirrorsTask(block) || block.status === 'completed') return false;
+    if (task.source === 'calendar') return block.id === task.sourceId;
+    return block.taskId === task.id && task.scheduledDate === block.date &&
+      task.scheduledTime === (block.allDay ? undefined : block.startTime);
+  });
+}
+
+function placementDuration(block: ScheduleBlock): number {
+  const length = hhmmToMinutes(block.endTime) - hhmmToMinutes(block.startTime);
+  return length > 0 && length < 1439 ? length : block.workDuration || 25;
+}
+
+export function taskPlannerScheduleError(data: ControlAppData, before: TaskItem, after: TaskItem): string | undefined {
+  if (!after.scheduledDate || !after.scheduledTime || before.scheduledTime === after.scheduledTime) return;
+  const block = plannerPlacement(data, before);
+  if (block && hhmmToMinutes(after.scheduledTime) + placementDuration(block) > 1439) {
+    return 'That Planner block would extend past midnight. Choose an earlier time.';
+  }
+}
+
+function updatePlannerSchedule(data: ControlAppData, before: TaskItem, after: TaskItem): ControlAppData {
+  if (before.scheduledDate === after.scheduledDate && before.scheduledTime === after.scheduledTime) return data;
+  const block = plannerPlacement(data, before);
+  if (!block) return data;
+
+  const date = after.scheduledDate;
+  const time = after.scheduledTime;
+  const now = new Date().toISOString();
+  const source = data.plans[block.date];
+  const plans = { ...data.plans };
+  if (date !== block.date) {
+    plans[block.date] = { ...source, blocks: source.blocks.filter(item => item.id !== block.id), updatedAt: now };
+  }
+  if (!date) {
+    const tasks = after.source === 'calendar'
+      ? data.tasks.map(task => task.id === after.id ? { ...task, source: 'manual' as const, sourceId: undefined } : task)
+      : data.tasks;
+    return { ...data, tasks, plans };
+  }
+
+  const moved: ScheduleBlock = {
+    ...block, date, allDay: !time || undefined,
+    startTime: time || block.startTime,
+    endTime: time ? minutesToHHMM(hhmmToMinutes(time) + placementDuration(block)) : block.endTime,
+    googleStart: undefined, googleEnd: undefined, updatedAt: now,
+  };
+  const target = plans[date] ?? { date, blocks: [], goals: [], timeWindows: [], isApproved: true, updatedAt: now };
+  const blocks = date === block.date
+    ? target.blocks.map(item => item.id === block.id ? moved : item)
+    : [...target.blocks, moved];
+  return { ...data, plans: { ...plans, [date]: { ...target, blocks, updatedAt: now } } };
+}
+
 export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): ControlAppData {
   const previous = data.tasks.find(item => item.id === task.id);
-  if (!previous) return data;
+  if (!previous || taskPlannerScheduleError(data, previous, task)) return data;
   const tasks = data.tasks.map(item => item.id === task.id ? task : item);
+  const updated = updatePlannerSchedule({ ...data, tasks }, previous, task);
   const blockId = task.source === 'calendar' ? task.sourceId : undefined;
-  if (!blockId) return { ...data, tasks };
-  for (const [date, plan] of Object.entries(data.plans)) {
+  if (!blockId) return updated;
+  for (const [date, plan] of Object.entries(updated.plans)) {
     const block = plan.blocks.find(item => item.id === blockId && blockMirrorsTask(item));
     if (!block) continue;
     if (!task.googleTask) {
       if (previous.completed === task.completed) break;
       const status = task.completed ? 'completed' : block.status === 'completed' ? 'approved' : block.status;
       if (status === block.status) break;
-      return { ...data, tasks, plans: { ...data.plans, [date]: {
+      return { ...updated, plans: { ...updated.plans, [date]: {
         ...plan, blocks: plan.blocks.map(item => item.id === blockId ? { ...item, status } : item),
       } } };
     }
@@ -43,14 +100,14 @@ export function saveTaskWithPlannerLink(data: ControlAppData, task: TaskItem): C
       scheduledTime: block.allDay ? undefined : task.scheduledTime ?? block.startTime,
     };
     return {
-      ...data,
-      tasks: data.tasks.map(item => item.id === task.id ? native : item),
-      plans: { ...data.plans, [date]: {
+      ...updated,
+      tasks: updated.tasks.map(item => item.id === task.id ? native : item),
+      plans: { ...updated.plans, [date]: {
         ...plan, blocks: plan.blocks.map(item => item.id === blockId ? { ...item, taskId: task.id } : item),
       } },
     };
   }
-  return { ...data, tasks };
+  return updated;
 }
 
 export function queueTaskCalendarDeletions(data: ControlAppData, blocks: ScheduleBlock[], accountId?: string): ControlAppData {
@@ -141,10 +198,17 @@ export function applyGoogleTaskChanges(data: ControlAppData, mutations: GoogleAp
     });
   }
   const acknowledged = new Set(acknowledgements.map(deletion => JSON.stringify(deletion)));
-  return {
+  let updated: ControlAppData = {
     ...data,
     tasks: [...tasks.values()],
     googleTaskCalendarDeletions: data.googleTaskCalendarDeletions?.filter(entry => !acknowledgedCalendar.has(JSON.stringify(entry))),
     googleTaskDeletions: data.googleTaskDeletions?.filter(deletion => !acknowledged.has(JSON.stringify(deletion))),
   };
+  const previousTasks = new Map(data.tasks.map(task => [task.id, task]));
+  for (const { localId } of changes) {
+    const before = previousTasks.get(localId);
+    const after = tasks.get(localId);
+    if (before && after) updated = updatePlannerSchedule(updated, before, after);
+  }
+  return updated;
 }

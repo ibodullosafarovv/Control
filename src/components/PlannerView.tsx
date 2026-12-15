@@ -1933,7 +1933,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   ? "Doesn't fit before midnight — start earlier, place fewer cycles, or shrink the gap."
                   : noMode
                     ? `Free block from ${formatTime12h(cycleModalStart)} to ${minutesToHHMM(lastEnd)}. No timer, no blocking — it just marks the time.`
-                    : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${minutesToHHMM(lastEnd)}. Blocking starts automatically when each cycle's time arrives.`}
+                    : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${minutesToHHMM(lastEnd)}. ${autoStartEnabled ? 'Control can start these sessions automatically while the app is open.' : 'Start each session from Planner.'}`}
               </div>
 
               <div className="pt-2 flex items-center justify-end space-x-2">
