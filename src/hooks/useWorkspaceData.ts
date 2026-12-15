@@ -46,6 +46,13 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     [publishData]
   );
 
+  const commitWorkspaceUpdate = useCallback((update: (previous: ControlAppData) => ControlAppData) => {
+    const next = update(dataRef.current);
+    if (!storage.commitWorkspace(next)) return false;
+    publishData(next);
+    return true;
+  }, [publishData]);
+
   const commitSpazioData = useCallback((change: SpazioDataChange) => {
     const next = { ...dataRef.current, ...change };
     if (!storage.saveSpazioData(change)) return false;
@@ -99,5 +106,5 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     });
   }, [connected, isLoaded, updateAndPersistData]);
 
-  return { data, dataRef, isLoaded, updateAndPersistData, commitSpazioData, googleStatus };
+  return { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, commitSpazioData, googleStatus };
 }

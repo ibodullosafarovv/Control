@@ -868,6 +868,7 @@ function setupIpc() {
     });
     return true;
   };
+  validatedSyncHandle('control:commitWorkspace', data => localStore.commit(data) && publishCommittedData());
   validatedSyncHandle('control:google:saveApplied', (data, requestId) => {
     return googleSync.canSaveApplied(requestId) && localStore.commitGoogleChanges(data) && publishCommittedData();
   });

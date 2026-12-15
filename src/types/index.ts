@@ -994,6 +994,7 @@ declare global {
       timePickerHaptic: () => void;
       getData: () => Promise<ControlAppData | null>;
       saveData: (data: ControlAppData, durable?: boolean) => Promise<boolean>;
+      commitWorkspace: (data: ControlAppData) => boolean;
       startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
       stopBlocking: () => Promise<{ success: boolean; error?: string }>;
       getBlockerStatus: () => Promise<BlockerStatus>;

@@ -33,7 +33,8 @@ interface ActiveSessionViewProps {
   blockingError?: string | null;
   /** False while another tab is showing; global shortcuts must not fire. */
   isVisible?: boolean;
-  onFinishSession: (sessionSummary: ControlSession) => void;
+  onFinishSession: (sessionSummary: ControlSession) => Promise<boolean>;
+  onRetryCompletion?: () => void;
   onCancelSession: () => void;
   onRequestLeave: () => void;
   theme: ThemeId;
@@ -62,6 +63,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   blockingError,
   isVisible = true,
   onFinishSession,
+  onRetryCompletion,
   onCancelSession,
   onRequestLeave,
   theme,
@@ -227,7 +229,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         finishedEarly: finalCompletedCycles < sessionState.totalCycles,
       };
 
-      onFinishSession(summary);
+      return onFinishSession(summary);
     },
     [sessionState, sessionTasks, completedSessionTasks, onFinishSession]
   );
@@ -302,8 +304,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       showLeaveBlocked();
       return;
     }
-    completeSession('completed');
-  }, [strictness, allowEarlyAction, cycleInFlight, completeSession, showLeaveBlocked]);
+    if (onRetryCompletion) onRetryCompletion();
+    else void completeSession('completed');
+  }, [strictness, allowEarlyAction, cycleInFlight, completeSession, onRetryCompletion, showLeaveBlocked]);
 
   // External completion (auto-execution scheduler reached the block's end).
   // Guarded by a monotonic counter so StrictMode double-effects and unrelated
@@ -312,7 +315,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   useEffect(() => {
     if (externalFinishSessionId === sessionState.id && (externalFinishSignal || 0) > finishSignalSeen.current) {
       finishSignalSeen.current = externalFinishSignal || 0;
-      completeSession('completed');
+      void completeSession('completed');
     }
   }, [externalFinishSignal, externalFinishSessionId, sessionState.id, completeSession]);
 
@@ -382,7 +385,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     if (sessionState.isChillMode) {
       playSound('complete');
       confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
-      completeSession('completed', sessionState.totalCycles);
+      void completeSession('completed', sessionState.totalCycles);
       return;
     }
 
@@ -400,15 +403,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       onCycleCompleted?.(cycleTaskId);
 
       if (resolveWorkCompletion(sessionState.completedCyclesCount, sessionState.totalCycles) === 'complete') {
-        playSound('complete');
-        confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
-        if (window.controlAPI?.sendNotification) {
-          window.controlAPI.sendNotification(
+        void completeSession('completed', nextCompletedCycles).then(saved => {
+          if (!saved) return;
+          playSound('complete');
+          confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
+          void window.controlAPI?.sendNotification(
             '🎯 Control Session Completed!',
             `Great job! You completed all ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
           );
-        }
-        completeSession('completed', nextCompletedCycles);
+        });
         return;
       }
 
@@ -981,6 +984,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
         {strictness && <p role="status">{strictness[0].toUpperCase() + strictness.slice(1)} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
+        {onRetryCompletion && (
+          <div role="alert" className="focus-blocking-error">
+            Control couldn’t save this session.{' '}
+            <button type="button" className="control-quiet-button" onClick={onRetryCompletion}>Retry save</button>
+          </div>
+        )}
 
       </div>
 

@@ -350,13 +350,24 @@ export class StorageService {
 
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
-      } catch (e) {
-        console.warn('Failed to save to localStorage', e);
+      } catch (error) {
+        console.warn('Failed to save to localStorage', error);
       }
       return true;
     });
     this.saveQueue = task.then(() => true, () => true);
     return task;
+  }
+
+  commitWorkspace(data: ControlAppData): boolean {
+    try {
+      if (window.controlAPI) return window.controlAPI.commitWorkspace(data);
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch (error) {
+      console.warn('Could not commit the workspace:', error);
+      return false;
+    }
   }
 
   saveSpazioData(change: SpazioDataChange): boolean {
