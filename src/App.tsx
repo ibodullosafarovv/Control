@@ -102,6 +102,8 @@ export const App: React.FC = () => {
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
   const [completedSessionSummary, setCompletedSessionSummary] = useState<ControlSession | null>(null);
+  const [failedSessionCompletion, setFailedSessionCompletion] = useState<ControlSession | null>(null);
+  const finishingSessionRef = useRef(false);
   const [isStartingSession, setIsStartingSession] = useState<boolean>(false);
   const activeSessionRef = useRef<ActiveSessionState | null>(null);
   const restoreSession = useCallback((session: ActiveSessionState) => {
@@ -110,7 +112,7 @@ export const App: React.FC = () => {
     setActiveTab('timer');
   }, []);
   const workspace = useWorkspaceData(restoreSession);
-  const { data, dataRef, isLoaded, updateAndPersistData, commitSpazioData, googleStatus } = workspace;
+  const { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, commitSpazioData, googleStatus } = workspace;
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace);
   const needsOnboarding = data.settings.setupCompleted === false;
   const showOnboarding = needsOnboarding || isIntroductionOpen;
@@ -920,7 +922,8 @@ export const App: React.FC = () => {
   // Update live active session state
   const handleUpdateSessionState = useCallback((updated: ActiveSessionState) => {
     const current = activeSessionRef.current;
-    if (current?.strictness && current.blockingOverride !== false) {
+    if (current?.id !== updated.id) return;
+    if (current.strictness && current.blockingOverride !== false) {
       updated = { ...updated, strictness: current.strictness, blockingOverride: true,
         blockingStrategy: current.blockingStrategy, blocklist: current.blocklist, blockedApps: current.blockedApps,
         allowlist: current.allowlist, allowedApps: current.allowedApps,
@@ -962,22 +965,38 @@ export const App: React.FC = () => {
   }, [updateAndPersistData]);
 
   // Finish session normally
-  const handleFinishSession = useCallback((sessionSummary: ControlSession) => {
-    const dwell = activeSessionRef.current?.taskDwellSeconds;
-    updateAndPersistData((prev) => ({
-      ...prev,
-      sessions: [sessionSummary, ...prev.sessions],
-      tasks: sessionSummary.countTowardStats
-        ? allocateSessionMinutes(sessionSummary, prev.tasks, dwell)
-        : prev.tasks,
-      activeSession: null,
-    }));
-    setActiveSession(null);
-    activeSessionRef.current = null;
-    autoExecEndWaiterRef.current?.();
-    autoExecEndWaiterRef.current = null;
-    setCompletedSessionSummary(sessionSummary);
-  }, [updateAndPersistData]);
+  const handleFinishSession = useCallback(async (sessionSummary: ControlSession) => {
+    if (finishingSessionRef.current || activeSessionRef.current?.id !== sessionSummary.id) return false;
+    finishingSessionRef.current = true;
+    try {
+      // Drain timer and task writes before committing history and clearing the active session together.
+      return await storage.afterPendingSaves(() => {
+        const active = activeSessionRef.current;
+        if (active?.id !== sessionSummary.id) return false;
+        const saved = commitWorkspaceUpdate(prev => ({
+          ...prev,
+          sessions: [sessionSummary, ...prev.sessions],
+          tasks: sessionSummary.countTowardStats
+            ? allocateSessionMinutes(sessionSummary, prev.tasks, active.taskDwellSeconds)
+            : prev.tasks,
+          activeSession: null,
+        }));
+        if (!saved) {
+          setFailedSessionCompletion(sessionSummary);
+          return false;
+        }
+        activeSessionRef.current = null;
+        setActiveSession(null);
+        setFailedSessionCompletion(null);
+        setCompletedSessionSummary(sessionSummary);
+        autoExecEndWaiterRef.current?.();
+        autoExecEndWaiterRef.current = null;
+        return true;
+      });
+    } finally {
+      finishingSessionRef.current = false;
+    }
+  }, [commitWorkspaceUpdate]);
 
   // Cancel session — B-05: never silently drop real work. Sessions with
   // ≥60s of accumulated control are recorded as cancelled so History/Stats
@@ -986,6 +1005,7 @@ export const App: React.FC = () => {
     // Clearing activeSession drives the single declarative stop path.
     const active = activeSessionRef.current;
     setActiveSession(null);
+    setFailedSessionCompletion(null);
     activeSessionRef.current = null;
     updateAndPersistData((prev) => {
       if (!active) return { ...prev, activeSession: null };
@@ -1330,6 +1350,9 @@ export const App: React.FC = () => {
               onAddQueueTask={handleAddQueueTask}
               onAddExistingTaskToQueue={handleAddExistingTaskToQueue}
               onFinishSession={handleFinishSession}
+              onRetryCompletion={failedSessionCompletion?.id === activeSession.id
+                ? () => { void handleFinishSession(failedSessionCompletion); }
+                : undefined}
               onCancelSession={handleCancelSession}
               onRequestLeave={() => setIsLeaveModalOpen(true)}
               theme={theme}

@@ -71,6 +71,7 @@ export const contracts = {
   'control:timePickerHaptic': flag(),
   'control:getData': endpoint([], nullable(m.controlAppData), () => null),
   'control:saveData': flag(m.controlAppData, optional(bool)),
+  'control:commitWorkspace': flag(m.controlAppData),
   'control:spazioSave': flag(spazioDataChange),
   'control:spazioReady': flag(),
   'control:spazioReply': flag(spazioDispatchId, isSpazioReply),

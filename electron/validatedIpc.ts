@@ -21,7 +21,7 @@ function authorized(event: IpcMainEvent | IpcMainInvokeEvent, channel: Channel):
   return url.protocol + '//' + url.host + url.pathname === renderer.document;
 }
 
-export function validatedSyncHandle<C extends 'control:spazioSave' | 'control:google:saveApplied'>(channel: C, handler: (...args: Args<C>) => boolean): void {
+export function validatedSyncHandle<C extends 'control:commitWorkspace' | 'control:spazioSave' | 'control:google:saveApplied'>(channel: C, handler: (...args: Args<C>) => boolean): void {
   const accepts = (args: unknown[]): args is Args<C> => contracts[channel].accepts(args);
   ipcMain.on(channel, (event, ...args: unknown[]) => {
     try {
