@@ -159,13 +159,6 @@ contextBridge.exposeInMainWorld('controlAPI', {
       ipcRenderer.removeListener('control:triggerLeaveModal', handler);
     };
   },
-  onViewIntroduction: (callback: () => void) => {
-    const handler = () => callback();
-    ipcRenderer.on('control:viewIntroduction', handler);
-    return () => {
-      ipcRenderer.removeListener('control:viewIntroduction', handler);
-    };
-  },
   onOpenFeedback: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('control:openFeedback', handler);

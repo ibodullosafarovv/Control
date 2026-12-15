@@ -435,18 +435,6 @@ function createMainWindow() {
   });
 }
 
-function showIntroduction(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    createMainWindow();
-  }
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindowState?.show();
-  const contents = mainWindow.webContents;
-  const show = () => contents.send('control:viewIntroduction');
-  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
-  else show();
-}
-
 function showFeedback(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow();
@@ -516,10 +504,6 @@ function createApplicationMenu(): void {
     {
       role: 'help',
       submenu: [
-        {
-          label: 'View Introduction',
-          click: showIntroduction,
-        },
         {
           label: 'Send Feedback…',
           click: showFeedback,

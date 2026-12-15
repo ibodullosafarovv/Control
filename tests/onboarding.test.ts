@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { completeOnboardingSettings } from '../src/features/onboarding/completion';
 import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../src/services/defaultData';
 import { normalizeData } from '../src/services/storage';
 
-describe('Electron onboarding completion', () => {
-  it('keeps setup pending for a fresh profile until completion', () => {
+describe('Desktop profile defaults', () => {
+  it('opens a fresh profile with the same settings as skipping the old introduction', () => {
     const { settings } = normalizeData(INITIAL_APP_DATA);
-    expect(settings.setupCompleted).toBe(false);
-    expect(completeOnboardingSettings(settings, false)).toEqual({
-      ...settings,
-      setupCompleted: true,
-      quickFocusBlocking: false,
-    });
+    expect(settings.setupCompleted).toBe(true);
+    expect(settings.quickFocusBlocking).toBe(false);
   });
 
   it('starts fresh profiles in light mode while keeping a saved dark theme', () => {
@@ -20,19 +15,12 @@ describe('Electron onboarding completion', () => {
     expect(normalizeData(existing).settings.theme).toBe('dark');
   });
 
-  it('enables quick-focus blocking only when selected and globally allowed', () => {
-    expect(completeOnboardingSettings(INITIAL_SETTINGS, true).quickFocusBlocking).toBe(true);
-    const disabled = { ...INITIAL_SETTINGS, blockingEnabled: false };
-    expect(completeOnboardingSettings(disabled, true).quickFocusBlocking).toBe(false);
+  it.each([true, false])('preserves the explicit quick-focus blocking setting %s', quickFocusBlocking => {
+    const settings = { ...INITIAL_SETTINGS, quickFocusBlocking };
+    expect(normalizeData({ ...INITIAL_APP_DATA, settings }).settings).toEqual({ ...settings, setupCompleted: true });
   });
 
-  it('preserves explicit settings in an incomplete profile', () => {
-    const settings = { ...INITIAL_SETTINGS, theme: 'light' as const, quickFocusBlocking: true };
-    expect(completeOnboardingSettings(settings, false)).toEqual({ ...settings, setupCompleted: true });
-    expect(completeOnboardingSettings({ ...settings, quickFocusBlocking: false }, true).quickFocusBlocking).toBe(false);
-  });
-
-  it('keeps completed and migrated legacy profiles untouched when replayed', () => {
+  it('keeps quick-focus settings for completed and migrated legacy profiles', () => {
     const completed = { ...INITIAL_SETTINGS, setupCompleted: true };
     const legacy = normalizeData({
       ...INITIAL_APP_DATA,
@@ -40,8 +28,8 @@ describe('Electron onboarding completion', () => {
     }).settings;
 
     expect(legacy.setupCompleted).toBe(true);
-    expect(completeOnboardingSettings(completed, true)).toBe(completed);
-    expect(completeOnboardingSettings(legacy, false)).toBe(legacy);
+    expect(normalizeData({ ...INITIAL_APP_DATA, settings: completed }).settings).toEqual(completed);
+    expect(legacy.quickFocusBlocking).toBeUndefined();
   });
 });
 
