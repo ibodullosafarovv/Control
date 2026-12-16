@@ -3,21 +3,23 @@ import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
-import type { GoogleTaskSyncStatus, TaskItem, TaskPriority, ThemeId } from '../types';
+import type { GoogleTaskSyncStatus, StudyMode, TaskItem, TaskPriority, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 
 interface TaskEditorProps {
   task: TaskItem;
   tasks: TaskItem[];
+  modes: StudyMode[];
   googleTasks?: GoogleTaskSyncStatus;
   theme: ThemeId;
   onSave(task: TaskItem, expected: TaskItem): boolean;
   onClose(): void;
 }
 
-export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }: TaskEditorProps) {
+export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onClose }: TaskEditorProps) {
   const [title, setTitle] = useState(stripDateSuffix(task.title));
   const [priority, setPriority] = useState<TaskPriority>(task.priority ?? 'none');
+  const [modeId, setModeId] = useState(task.modeId ?? '');
   const [description, setDescription] = useState(task.description ?? '');
   const [scheduledDate, setScheduledDate] = useState(task.scheduledDate ?? '');
   const [scheduledTime, setScheduledTime] = useState(task.scheduledTime ?? '');
@@ -48,6 +50,7 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
       title: preserveDateSuffix(task.title, title.trim()),
       description: description || undefined,
       priority,
+      modeId: modeId || undefined,
       scheduledDate: scheduledDate || undefined,
       scheduledTime: scheduledTime || undefined,
       estimateMinutes: estimate ? Number(estimate) : undefined,
@@ -81,6 +84,14 @@ export function TaskEditor({ task, tasks, googleTasks, theme, onSave, onClose }:
               <option value="high">High — Important work that needs attention</option>
               <option value="medium">Medium — Important, but not urgent</option>
               <option value="low">Low — Work that can wait</option>
+            </select>
+          </label>
+          <label className="block">
+            Mode
+            <select className={input} value={modeId} onChange={event => setModeId(event.target.value)}>
+              <option value="">No Mode</option>
+              {modeId && !modes.some(mode => mode.id === modeId) && <option value={modeId}>Unavailable mode</option>}
+              {modes.map(mode => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
             </select>
           </label>
           <label className="block">
