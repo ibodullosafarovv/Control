@@ -101,6 +101,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     workMinutes?: number;
     breakMinutes?: number;
   }>({});
+  const previousComposerModeId = useRef<string | undefined>(undefined);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const editingTaskId = editingTask?.id;
   useEffect(() => {
@@ -534,12 +535,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 onClick={openTaskModes}
                 onContextMenu={(event) => {
                   event.preventDefault();
-                  setComposerMode((current) => ({ ...current, modeId: null }));
+                  if (selectedMode) {
+                    previousComposerModeId.current = selectedMode.id;
+                    setComposerMode((current) => ({ ...current, modeId: null }));
+                  } else {
+                    const previousMode = modes.find((mode) => mode.id === previousComposerModeId.current) ?? modes[0];
+                    if (previousMode) setComposerMode((current) => ({ ...current, modeId: previousMode.id }));
+                  }
                 }}
                 aria-label={`Choose task mode (current: ${selectedModeName})`}
                 aria-haspopup="dialog"
                 aria-expanded={isModeModalOpen}
-                title={`${selectedModeName} · Right-click to clear mode`}
+                title={`${selectedModeName} · Right-click to ${selectedMode ? 'clear' : 'restore'} mode`}
               >
                 <DynamicIcon name={selectedMode?.icon || 'Shield'} className="w-4 h-4 shrink-0" />
                 <span className="truncate">{selectedModeName}</span>
