@@ -3,7 +3,7 @@ import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../src/services/defaultData'
 import { normalizeData } from '../src/services/storage';
 
 describe('Desktop profile defaults', () => {
-  it('opens a fresh profile with the same settings as skipping the old introduction', () => {
+  it('defaults to quick focus without blocking for a fresh profile', () => {
     const { settings } = normalizeData(INITIAL_APP_DATA);
     expect(settings.setupCompleted).toBe(true);
     expect(settings.quickFocusBlocking).toBe(false);

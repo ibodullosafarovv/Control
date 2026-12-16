@@ -518,7 +518,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </header>
 
         <div className="task-queue">
-            <form onSubmit={handleCreate} className="task-composer" data-tour-target="task">
+            <form onSubmit={handleCreate} className="task-composer">
               <input
                 type="text"
                 value={newTitle}
@@ -532,10 +532,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 className="task-mode-picker"
                 style={{ '--task-mode-color': selectedMode?.color || currentTheme.textSecondary } as React.CSSProperties}
                 onClick={openTaskModes}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setComposerMode((current) => ({ ...current, modeId: null }));
+                }}
                 aria-label={`Choose task mode (current: ${selectedModeName})`}
                 aria-haspopup="dialog"
                 aria-expanded={isModeModalOpen}
-                title={selectedModeName}
+                title={`${selectedModeName} · Right-click to clear mode`}
               >
                 <DynamicIcon name={selectedMode?.icon || 'Shield'} className="w-4 h-4 shrink-0" />
                 <span className="truncate">{selectedModeName}</span>
