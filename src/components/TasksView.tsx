@@ -95,7 +95,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const googleDestination = defaultGoogleTaskDestination(googleTasks);
   const [composerMode, setComposerMode] = useState<{
-    modeId?: string;
+    // Undefined follows the default selection. Null is an explicit No Mode choice.
+    modeId?: string | null;
     cycles?: number;
     workMinutes?: number;
     breakMinutes?: number;
@@ -129,7 +130,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [pendingTaskWorkMinutes, setPendingTaskWorkMinutes] = useState<number>(DEFAULT_WORK_MINUTES);
   const [pendingTaskBreakMinutes, setPendingTaskBreakMinutes] = useState<number>(DEFAULT_BREAK_MINUTES);
 
-  const selectedMode = modes.find((m) => m.id === composerMode.modeId) || modes[0];
+  const selectedMode = composerMode.modeId === null
+    ? undefined
+    : modes.find((m) => m.id === composerMode.modeId) ?? modes[0];
+  const selectedModeName = selectedMode?.name ?? 'No Mode';
 
   // Folder-grouped mode ordering for the pickers (flat key order untouched).
   const folderNameById = new Map((modeFolders || []).map((f) => [f.id, f.name]));
@@ -155,7 +159,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     if (!newTitle.trim()) return;
     onAddTask(newTitle.trim(), selectedMode?.id, composerMode.cycles, composerMode.workMinutes, composerMode.breakMinutes, googleDestination);
     setNewTitle('');
-    setComposerMode({ modeId: selectedMode?.id });
+    setComposerMode({ modeId: selectedMode?.id ?? composerMode.modeId });
   };
 
   const openTaskModes = () => {
@@ -168,7 +172,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const applyTaskMode = () => {
     setComposerMode({
-      modeId: modalSelectedModeId,
+      modeId: modalSelectedModeId ?? null,
       cycles: pendingTaskCycles,
       workMinutes: pendingTaskWorkMinutes,
       breakMinutes: pendingTaskBreakMinutes,
@@ -179,7 +183,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const handleConfirmAdd = useCallback((action: 'start' | 'queue') => {
     const title = newTitle.trim();
     if (!title) return;
-    const chosenMode = modes.find((m) => m.id === modalSelectedModeId) || selectedMode;
+    const chosenMode = modes.find((m) => m.id === modalSelectedModeId);
     const newTask = onAddTask(
       title,
       chosenMode?.id,
@@ -189,13 +193,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
       googleDestination,
     );
     setNewTitle('');
-    setComposerMode({ modeId: chosenMode?.id });
+    setComposerMode({ modeId: chosenMode?.id ?? null });
     setIsModeModalOpen(false);
 
     if (action === 'start') {
       onStartControlWithTask(newTask, chosenMode);
     }
-  }, [googleDestination, modalSelectedModeId, modes, newTitle, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskWorkMinutes, selectedMode]);
+  }, [googleDestination, modalSelectedModeId, modes, newTitle, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskWorkMinutes]);
 
   // Keyboard navigation inside the Mode Selection Modal
   useEffect(() => {
@@ -221,16 +225,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
         if (modes[idx]) {
           setModalSelectedModeId(modes[idx].id);
         }
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      } else if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) {
         e.preventDefault();
-        const curIdx = modes.findIndex((m) => m.id === modalSelectedModeId);
-        const nextIdx = (curIdx + 1) % modes.length;
-        if (modes[nextIdx]) setModalSelectedModeId(modes[nextIdx].id);
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        const curIdx = modes.findIndex((m) => m.id === modalSelectedModeId);
-        const prevIdx = (curIdx - 1 + modes.length) % modes.length;
-        if (modes[prevIdx]) setModalSelectedModeId(modes[prevIdx].id);
+        // No Mode is the first option. Number shortcuts still refer to saved modes.
+        const currentIndex = modes.findIndex((m) => m.id === modalSelectedModeId) + 1;
+        const optionCount = modes.length + 1;
+        const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+        const nextIndex = (currentIndex + step + optionCount) % optionCount;
+        setModalSelectedModeId(modes[nextIndex - 1]?.id);
       }
     };
 
@@ -528,16 +530,15 @@ export const TasksView: React.FC<TasksViewProps> = ({
               <button
                 type="button"
                 className="task-mode-picker"
-                style={{ '--task-mode-color': selectedMode?.color || currentTheme.accent } as React.CSSProperties}
+                style={{ '--task-mode-color': selectedMode?.color || currentTheme.textSecondary } as React.CSSProperties}
                 onClick={openTaskModes}
-                disabled={!selectedMode}
-                aria-label={selectedMode ? `Choose task mode (current: ${selectedMode.name})` : 'No task modes available'}
+                aria-label={`Choose task mode (current: ${selectedModeName})`}
                 aria-haspopup="dialog"
                 aria-expanded={isModeModalOpen}
-                title={selectedMode?.name}
+                title={selectedModeName}
               >
                 <DynamicIcon name={selectedMode?.icon || 'Shield'} className="w-4 h-4 shrink-0" />
-                <span className="truncate">{selectedMode?.name || 'No mode'}</span>
+                <span className="truncate">{selectedModeName}</span>
                 <ChevronDown size={13} className="shrink-0" aria-hidden="true" />
               </button>
               <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
@@ -780,7 +781,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       {/* =========================================================================
           OPTIONAL TASK SETTINGS
           ========================================================================= */}
-      {editingTask && <TaskEditor key={editingTask.id} task={editingTask} tasks={tasks} googleTasks={googleTasks}
+      {editingTask && <TaskEditor key={editingTask.id} task={editingTask} tasks={tasks} modes={modes} googleTasks={googleTasks}
         theme={theme} onSave={onUpdateTask} onClose={() => setEditingTask(null)} />}
 
       {isModeModalOpen && (
@@ -849,12 +850,21 @@ export const TasksView: React.FC<TasksViewProps> = ({
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
                 <span>AVAILABLE MODES</span>
                 <span className="flex items-center gap-2">
-                  <span className="hidden sm:inline">Press keys [1 - {Math.min(9, modes.length)}] or arrows</span>
+                  {modes.length > 0 && <span className="hidden sm:inline">Press keys [1 - {Math.min(9, modes.length)}] or arrows</span>}
                   <ModeViewToggle view={modePickerView} onChange={setModePickerView} theme={theme} />
                 </span>
               </div>
 
               <div className={modePickerView === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto pr-1' : 'space-y-1.5 max-h-[300px] overflow-y-auto pr-1'}>
+                <button
+                  type="button"
+                  aria-pressed={modalSelectedModeId === undefined}
+                  onClick={() => setModalSelectedModeId(undefined)}
+                  className="task-mode-option flex w-full items-center justify-between gap-2.5 text-xs font-bold sm:col-span-2"
+                >
+                  No Mode
+                  {modalSelectedModeId === undefined && <Check size={14} aria-hidden="true" />}
+                </button>
                 {modePickerEntries.map(({ label, m, idx }) => {
                   const isSelected = m.id === modalSelectedModeId;
                   return (
@@ -1058,7 +1068,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             >
               <button type="button" className="control-quiet-button" onClick={applyTaskMode}>
                 <Check size={15} aria-hidden="true" />
-                Use mode
+                Apply settings
               </button>
 
               <div className="flex items-center space-x-2 w-full sm:w-auto">
@@ -1068,7 +1078,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   disabled={!newTitle.trim()}
                   className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold hover:opacity-85 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
                   style={{ color: currentTheme.textPrimary }}
-                  title="Add to queue with this mode (Shift+Enter)"
+                  title="Add to queue (Shift+Enter)"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add to Queue</span>
