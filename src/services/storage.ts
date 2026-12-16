@@ -270,8 +270,8 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
   if (Array.isArray(raw.sessions)) {
     normalized.sessions = migrateSessions(raw.sessions as ControlSession[]);
   }
-  // Open unfinished setups with the same defaults as skipping the old introduction.
-  // Keep existing defaults for profiles with a name or session history.
+  // Finish migrating legacy profile defaults while preserving preferences
+  // for profiles with a name or session history.
   if (normalized.settings.setupCompleted === false) {
     const hasHistory =
       (raw.sessions && raw.sessions.length > 0) ||
