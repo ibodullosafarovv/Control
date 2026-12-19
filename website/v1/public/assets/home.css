@@ -1,0 +1,156 @@
+:root {
+  --ink: #101e30;
+  --paper: #fff3db;
+  --gutter: clamp(24px, 6vw, 140px);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--ink);
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  transition: color 150ms ease, background-color 150ms ease, transform 150ms ease-out;
+}
+a:focus-visible { outline: 3px solid currentColor; outline-offset: 4px }
+.skip { position: absolute; top: -100px; left: 1em; padding: 12px; background: white; z-index: 1 }
+.skip:focus { top: 1em }
+.poster {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--gutter);
+  min-height: max(100svh, 54vw, 690px);
+  background: #ffe6bc url(summit.webp) left top / auto 200% no-repeat;
+}
+.landscape, .poster::after {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  pointer-events: none;
+  user-select: none;
+  z-index: -1;
+}
+.landscape {
+  height: min(100%, max(56.3vw, 620px));
+  object-fit: cover;
+  object-position: 54% bottom;
+  mask-image: linear-gradient(transparent, black 7%);
+}
+.poster::after {
+  content: "";
+  height: 28%;
+  background: linear-gradient(transparent, #08162520 18%, #08162590 54%, #101e30ef 93%, var(--ink));
+}
+header, header nav, footer { display: flex; align-items: center }
+header { justify-content: space-between; padding-top: clamp(18px, 2vw, 42px) }
+.logo, h1, .chapters { font-family: "Clash Display", sans-serif }
+.logo { gap: 8px; font-size: 30px; font-weight: 600; letter-spacing: -.045em }
+.logo svg { width: 34px }
+header nav { gap: clamp(22px, 2.6vw, 56px); font-weight: 500 }
+.availability {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.availability::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: #c7380b;
+  border-radius: 50%;
+}
+main { margin-block: auto; padding-block: 2vw max(14vw, 16svh) }
+h1 {
+  margin: 0 0 .21em -.045em;
+  font-size: clamp(78px, 8.45vw, 220px);
+  word-spacing: .055em;
+  line-height: .93;
+  letter-spacing: -.03em;
+  font-weight: 600;
+}
+em { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: -.058em }
+p {
+  font-size: clamp(17px, 1.45vw, 26px);
+  max-width: min(22em, 43vw);
+  margin: 0 0 1.4em;
+  letter-spacing: -.018em;
+  text-wrap: balance;
+}
+.play {
+  gap: 12px;
+  font-weight: 550;
+  padding: 0 26px;
+  min-height: 56px;
+  border-radius: 40px;
+  color: var(--paper);
+  background: var(--ink);
+}
+.play svg { width: 16px }
+.play:focus-visible { outline-color: var(--ink) }
+.chapters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3.5vw;
+  color: var(--paper);
+  padding-bottom: clamp(18px, 2.5vw, 54px);
+}
+.chapters a {
+  gap: 14px;
+  font-size: clamp(22px, 2vw, 44px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.02em;
+  border-top: 1px solid #fff3dba6;
+  padding-block: .7em .3em;
+}
+.chapters span { font: 13px ui-monospace, monospace; letter-spacing: 0 }
+.chapters a::after {
+  content: "";
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 17 17 3M4 3h13v13' fill='none' stroke='black' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+footer { padding: 20px var(--gutter); gap: 0 24px; flex-wrap: wrap; color: var(--paper); font-size: 14px }
+footer span { margin-right: auto }
+@media (hover:hover) and (pointer:fine) {
+  header a:hover { color: #903410 }
+  .play:hover { background-color: #294360 }
+  .chapters a:hover, footer a:hover { color: #ffb47c }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .play:active, header a:active { transform: scale(.97) }
+}
+@media (max-width: 900px), (max-aspect-ratio: 4/5) {
+  .poster { min-height: 100svh }
+  .poster::after { height: 205px }
+  .landscape { height: min(55%, 106vw); object-position: 85% bottom }
+  header { flex-wrap: wrap }
+  header nav { width: 100%; order: 3; justify-content: space-between; font-size: 15px }
+  .logo { font-size: 24px; gap: 5px }
+  .logo svg { width: 27px }
+  .availability { font-size: 13px; gap: 6px }
+  main { padding-block: clamp(22px, 5svh, 70px) min(80vw, 51svh) }
+  h1 { font-size: min(15.9vw, 112px); margin-bottom: .32em }
+  p { max-width: 23em; text-wrap: pretty }
+  .play { min-height: 50px; padding-inline: 22px; font-size: 15px }
+  .chapters { grid-template-columns: repeat(2, 1fr); gap: 8px 7vw }
+  .chapters a { font-size: 20px; gap: 10px; padding-block: 12px }
+  .chapters a::after { width: 14px; height: 14px }
+  footer { gap: 0 16px; justify-content: center; font-size: 13px }
+  footer span { display: none }
+}
+@media (max-width: 360px) {
+  :root { --gutter: 16px }
+  header nav { gap: 12px }
+  .availability { font-size: 12px }
+}
