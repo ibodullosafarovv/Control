@@ -19,19 +19,25 @@ assert.match(read('src/demo.tsx'),/cycleIndex:1/);
 assert.match(read('src/demo.tsx'),/import '\.\/components\/TemporaryNotification\.css'/);
 assert.equal((['TasksView','TaskEditor','PlannerView','NotesView'].map(x=>read(`src/components/${x}.tsx`).match(/<DemoDialog\b/g)?.length||0).reduce((a,b)=>a+b,0)),6);
 for(const file of ['src/demo.css','src/compiled.css']){assert.match(read(file),/\.demo-top-dialog::backdrop/);assert.doesNotMatch(read(file),/details:has\(>summary\.control-task-disclosure\)[^{}]*\{display:none/);}
-assert.doesNotMatch(read('index.html'),/depth-entry|id="particle-stage"/);
+assert.doesNotMatch(read('tour.html'),/depth-entry|id="particle-stage"/);
 assert.ok(JSON.parse(read('package.json')).dependencies.three);
 assert.match(read('src/hero-depth.js'),/new THREE.Points/);
-assert.match(read('index.html'),/mode-card-grid/);
-assert.doesNotMatch(read('index.html'),/id="roller-prev"/);
+assert.match(read('tour.html'),/mode-card-grid/);
+assert.doesNotMatch(read('tour.html'),/id="roller-prev"/);
 assert.match(read('src/components/PlannerView.tsx'),/const START_HOUR = 0;[\s\S]*const END_HOUR = 24;/);
 assert.doesNotMatch(read('public/sitemap.xml'),/\/(workspace|download)\//);
 assert.match(read('public/_headers'),/frame-ancestors 'none'/);
-for(const file of ['index.html','workspace/index.html','about/index.html','changelog/index.html','download/index.html','features/index.html','guide/index.html','integrations/index.html','privacy/index.html','support/index.html','terms/index.html','public/404.html'])assert.doesNotMatch(read(file),/fontshare/,file+' must not load fonts from a third party');
+assert.match(read('index.html'), /No download available/);
+assert.match(read('download/index.html'), /No download available/);
+assert.equal(JSON.parse(read('public/assets/release.json')).downloadUrl, null);
+for(const file of ['index.html','tour.html','workspace/index.html','about/index.html','changelog/index.html','download/index.html','features/index.html','guide/index.html','integrations/index.html','privacy/index.html','support/index.html','terms/index.html','public/404.html']){
+  assert.doesNotMatch(read(file), /\.dmg|data-download-link|releases\/download/i, file);
+  assert.doesNotMatch(read(file),/fontshare/,file+' must not load fonts from a third party');
+}
 {const sz=require('fs').readFileSync('public/assets/og-image.png');assert.equal(sz.readUInt32BE(16)+'x'+sz.readUInt32BE(20),'1200x630','og-image must be 1200x630');}
 for(const weight of ['Regular','Medium','Semibold','Bold'])assert.ok(require('fs').existsSync(`public/assets/fonts/ClashDisplay-${weight}.woff2`),'missing self-hosted Clash Display '+weight);
 for(const file of ['index.html','workspace/index.html','guide/index.html','features/index.html'])assert.doesNotMatch(read(file),/href="(?:\.\.\/)?#notes"|id="actual-notes"|data-scene="notes"/);
-assert.match(read('index.html'),/continuous-story\.js/);
+assert.match(read('tour.html'),/continuous-story\.js/);
 assert.match(read('src/demo.tsx'),/useState\(guided\?\[\]:tasks0\)/);
 assert.match(read('src/demo.tsx'),/tour-showcase-session/);
 assert.match(read('src/components/FocusHeatmap.tsx'),/data-story-secret/);
@@ -45,8 +51,8 @@ assert.match(demo,/slot\(9,STORY_MINUTES\)/);
 assert.match(demo,/workDuration:storyTasks\[i\]\.workMinutes/);
 assert.match(demo,/makeSession\(STORY_MINUTES,modes0\[0\],storyTasks\[0\],end\)/);
 assert.match(demo,/controlMinutes:STORY_MINUTES/);
-assert.match(read('index.html'),/class="bigtime">15:00</);
-assert.doesNotMatch(read('index.html'),/>50:00<|>50 min<|<small>50m<\/small>/);
+assert.match(read('tour.html'),/class="bigtime">15:00</);
+assert.doesNotMatch(read('tour.html'),/>50:00<|>50 min<|<small>50m<\/small>/);
 const calc=new Function('elapsed','done','STORY_TIMER_MS','STORY_MINUTES',demo.match(/const duration=STORY_TIMER_MS[^\n]+/)[0]+';return seconds;');
 const samples=Array.from({length:77},(_,i)=>calc(i*100,false,7600,15));
 assert.equal(samples[0],0);assert.equal(samples.at(-1),900);assert.ok(samples.every((v,i)=>i===0||v>=samples[i-1]));assert.equal(calc(0,true,7600,15),900);

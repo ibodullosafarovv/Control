@@ -198,7 +198,15 @@ const launchers=[...document.querySelectorAll('[data-walkthrough-start]')];
 const hud=document.createElement('aside');hud.className='walkthrough-hud';hud.hidden=true;hud.setAttribute('aria-label','Walkthrough controls');hud.innerHTML='<div class="walkthrough-status"><span class="walkthrough-kicker">Playing walkthrough</span><strong role="status" aria-live="polite">Getting ready</strong><div class="walkthrough-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div><button type="button" class="walkthrough-stop"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Stop</button>';document.body.append(hud);
 const stopButton=hud.querySelector('button');
 const cameraScroll=y=>{if(window.ControlTourScroll?.driveFrame)window.ControlTourScroll.driveFrame(y);else window.scrollTo({top:y,behavior:'instant'});};
-function syncLaunchers(){launchers.forEach(b=>{b.disabled=autoActive||document.documentElement.dataset.storyReady!=='true';b.querySelector('span').textContent=b.classList.contains('watch-primary')?'Watch':phase||disabled?'Replay walkthrough':'Watch walkthrough';});}
+// Only a deliberate Watch link should start playback, and only once.
+let requestedPlayback = location.hash === '#watch';
+function syncLaunchers(){
+ if(requestedPlayback && document.documentElement.dataset.storyReady === 'true'){
+  requestedPlayback = false;
+  history.replaceState(null, '', location.pathname + location.search);
+  startWalkthrough();
+ }
+ launchers.forEach(b=>{b.disabled=autoActive||document.documentElement.dataset.storyReady!=='true';b.querySelector('span').textContent=b.classList.contains('watch-primary')?'Watch':phase||disabled?'Replay walkthrough':'Watch walkthrough';});}
 function labelStage(i){hud.querySelector('strong').textContent=['Creating tasks','Arranging the day','Running a 15-minute session','Recording progress','Walkthrough complete'][i];hud.querySelectorAll('.walkthrough-steps i').forEach((n,j)=>{n.classList.toggle('done',j<i);n.classList.toggle('active',j===i)});}
 function stopWalkthrough(){if(!autoActive)return;autoActive=false;stopLocal();hidePayloads();cursor.hidden=true;if(phase!==8)send('cancel');autoMoving=false;autoToken++;cameraJob=null;if(flight?.auto){flight.handoff={point:position||flight.pose||flight.auto.origin,y:scrollY};flight.auto=null;}cancelAnimationFrame(autoFrame);autoFrame=0;autoResolve?.(false);autoResolve=null;window.ControlTourScroll?.restore(scrollY);document.documentElement.removeAttribute('data-walkthrough');hud.hidden=true;document.querySelectorAll('[data-walkthrough-inert]').forEach(el=>{el.inert=false;el.removeAttribute('data-walkthrough-inert')});syncLaunchers();schedule();}
 function resetStory(){stopLocal();hidePayloads();disabled=false;instantMode=reduced.matches;position=null;cursorAnchor=null;localScene=-1;tilt=tiltGoal=0;moveCount=0;lastPaint=0;cursor.hidden=true;send('reset');setPhase(0);}
