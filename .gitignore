@@ -52,3 +52,6 @@ npm-debug.log*
 /SHA256SUMS
 /manifest.json
 *.app.unsigned-provenance.json
+
+# Local Cloudflare deployment state
+.wrangler/
