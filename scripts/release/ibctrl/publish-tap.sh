@@ -42,7 +42,7 @@ class Ibctrl < Formula
   url "$URL"
   sha256 "$SHA256"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   def install
     bin.install "ibctrl"
@@ -75,9 +75,10 @@ if [ ! -d "$TAP_DIR/.git" ]; then
   if gh repo view ibodullosafarovv/homebrew-tap >/dev/null 2>&1; then
     gh repo clone ibodullosafarovv/homebrew-tap "$TAP_DIR" >/dev/null
   else
+    # gh repo create takes no clone destination; create, then clone.
     gh repo create ibodullosafarovv/homebrew-tap --public \
-      --description "Homebrew tap for ibodullo.dev tools (ibctrl)" \
-      --clone "$TAP_DIR" >/dev/null
+      --description "Homebrew tap for ibodullo.dev tools (ibctrl)" >/dev/null
+    gh repo clone ibodullosafarovv/homebrew-tap "$TAP_DIR" >/dev/null
   fi
 fi
 
