@@ -41,6 +41,12 @@ trap cleanup_work EXIT
 
 mkdir -p "$WORK/tmp" "$WORK/fakebin"
 
+# The installer must never read the developer's real session state in tests:
+# point CONTROL_DATA_DIR at a fixture with no active session by default.
+mkdir -p "$WORK/data-none"
+printf '{"activeSession":null}\n' >"$WORK/data-none/data.json"
+export CONTROL_DATA_DIR="$WORK/data-none"
+
 # --- Fake app ---------------------------------------------------------------
 make_fake_app() {
   # $1 = version label, $2 = bundle id
@@ -191,6 +197,11 @@ if grep -Eq 'xattr[[:space:]]+(-d|--delete)|spctl[[:space:]]+--master-disable|sp
 else
   pass "installer contains no Gatekeeper/quarantine bypass"
 fi
+if grep -q "pkill" "$INSTALLER"; then
+  fail "installer never force-kills Control"
+else
+  pass "installer never force-kills Control"
+fi
 case "$(cat "$INSTALLER")" in
   *"https://api.github.com/repos/"*"ibodullosafarovv/Control"*) pass "installer targets ibodullosafarovv/Control latest release" ;;
   *) fail "installer targets ibodullosafarovv/Control latest release" ;;
@@ -336,6 +347,50 @@ chmod 755 "$WORK/sysapps"
 # installer must update/install the user copy instead of failing or sudo-ing.
 [ $rc -eq 0 ] && [ -d "$WORK/userapps/Control.app" ]
 check "unwritable /Applications falls back to ~/Applications without sudo" $?
+
+# Active focus session: refuse before installing anything.
+mkdir -p "$WORK/data-active"
+printf '{"activeSession":{"id":"fixture-session"}}\n' >"$WORK/data-active/data.json"
+printf 'y\n' | env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" \
+  CONTROL_DATA_DIR="$WORK/data-active" \
+  CONTROL_INSTALL_API_URL="file://$WORK/release.json" \
+  CONTROL_INSTALL_DMG_FILE="$WORK/Control-arm64.dmg" \
+  bash "$INSTALLER" --dest-dir "$WORK/dest-focus" >"$WORK/focus.log" 2>&1
+rc=$?
+[ $rc -ne 0 ] && [ ! -e "$WORK/dest-focus/Control.app" ] && grep -q "focus session is active" "$WORK/focus.log"
+check "active focus session blocks installation untouched" $?
+no_leftovers; check "focus refusal cleans up temp files and lock" $?
+
+# Concurrent installer: a live lock owner blocks a second run.
+sleep 60 &
+LOCK_OWNER=$!
+mkdir -p "$WORK/tmp/ibctrl-install.lockdir"
+printf '%s\n' "$LOCK_OWNER" >"$WORK/tmp/ibctrl-install.lockdir/pid"
+printf 'y\n' | env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" \
+  CONTROL_INSTALL_API_URL="file://$WORK/release.json" \
+  CONTROL_INSTALL_DMG_FILE="$WORK/Control-arm64.dmg" \
+  bash "$INSTALLER" --dest-dir "$WORK/dest-lock" >"$WORK/lock.log" 2>&1
+rc=$?
+kill "$LOCK_OWNER" 2>/dev/null; wait "$LOCK_OWNER" 2>/dev/null
+rm -rf "$WORK/tmp/ibctrl-install.lockdir"
+[ $rc -ne 0 ] && [ ! -e "$WORK/dest-lock/Control.app" ] && grep -q "already in progress" "$WORK/lock.log"
+check "concurrent installer is refused by the lock" $?
+
+# Stale lock from a dead owner is broken and installation proceeds.
+sh -c 'exit 0' &
+DEAD_OWNER=$!
+wait "$DEAD_OWNER" 2>/dev/null
+mkdir -p "$WORK/tmp/ibctrl-install.lockdir"
+printf '%s\n' "$DEAD_OWNER" >"$WORK/tmp/ibctrl-install.lockdir/pid"
+run_installer "$WORK/stale-lock.log" "y
+n
+" -- --dest-dir "$WORK/dest-stale-lock"
+rc=$?
+[ $rc -eq 0 ] && [ -d "$WORK/dest-stale-lock/Control.app" ]
+check "stale installation lock is recovered" $?
+no_leftovers; check "stale-lock recovery cleans up temp files and lock" $?
+[ ! -e "$WORK/tmp/ibctrl-install.lockdir" ]
+check "successful install releases the lock" $?
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 if [ "$FAIL" -gt 0 ]; then

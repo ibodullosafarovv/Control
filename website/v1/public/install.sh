@@ -55,10 +55,33 @@ Environment overrides (advanced/testing):
   CONTROL_INSTALL_YES=1             Same as --yes
   CONTROL_INSTALL_LAUNCH=1          Same as --launch
   CONTROL_INSTALL_JSON_PARSER       perl|python3|grep (default: first available)
+  CONTROL_DATA_DIR                  Control data directory (default: ~/.control-app);
+                                    used only to detect an active focus session
+  CONTROL_INSTALL_LOCK_HELD=1       A parent process (ibctrl) already holds the
+                                    install lock; do not acquire it again
+
+Safety: installs are serialized with an atomic lock directory in $TMPDIR
+(ibctrl-install.lockdir, shared with the native `ibctrl` CLI). An active
+focus session in ~/.control-app/data.json is never interrupted: the
+installer refuses to proceed while one is active or unreadable.
 EOF
 }
 
+LOCK_DIR=""
+LOCK_ACQUIRED=0
+
+release_install_lock() {
+  [ "$LOCK_ACQUIRED" = 1 ] || return 0
+  [ -n "$LOCK_DIR" ] || return 0
+  # Remove the lock only if it is still ours (pid file matches this process).
+  if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ]; then
+    rm -rf -- "$LOCK_DIR"
+  fi
+  LOCK_ACQUIRED=0
+}
+
 cleanup() {
+  release_install_lock
   if [ "$MOUNTED" = 1 ] && [ -n "$MOUNT_POINT" ]; then
     hdiutil detach "$MOUNT_POINT" >/dev/null 2>&1 || \
       hdiutil detach -force "$MOUNT_POINT" >/dev/null 2>&1 || true
@@ -112,6 +135,114 @@ file_size() {
 
 human_size() {
   awk -v n="$1" 'BEGIN { if (n >= 1048576) printf "%.1f MB", n/1048576; else if (n >= 1024) printf "%.1f KB", n/1024; else printf "%d B", n }'
+}
+
+# --- Install lock -------------------------------------------------------------
+# Canonical lock shared with the native `ibctrl` CLI: an atomic mkdir in
+# $TMPDIR. The owner pid is recorded so a lock orphaned by SIGKILL/power loss
+# can be recognised as stale and broken by the next run. A parent process
+# (ibctrl) that already holds the lock passes CONTROL_INSTALL_LOCK_HELD=1.
+
+acquire_install_lock() {
+  if [ "${CONTROL_INSTALL_LOCK_HELD:-0}" = "1" ]; then
+    LOCK_ACQUIRED=0
+    return 0
+  fi
+  LOCK_DIR="${TMPDIR:-/tmp}/ibctrl-install.lockdir"
+  local attempt=0 owner=""
+  while [ "$attempt" -lt 3 ]; do
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+      printf '%s\n' "$$" >"$LOCK_DIR/pid" || true
+      LOCK_ACQUIRED=1
+      return 0
+    fi
+    owner=$(cat "$LOCK_DIR/pid" 2>/dev/null || printf '')
+    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+      die "Another Control installation is already in progress (pid $owner). Wait for it to finish, then try again."
+    fi
+    # Stale lock (owner gone or pid unreadable): break it and retry.
+    rm -rf -- "$LOCK_DIR"
+    attempt=$((attempt + 1))
+  done
+  die "Could not acquire the installation lock at $LOCK_DIR. Another installer may be running."
+}
+
+# --- Focus-session guard ------------------------------------------------------
+# Control persists its workspace (including any active focus session) as
+# compact JSON in $CONTROL_DATA_DIR/data.json (default ~/.control-app).
+# An update/install must never interrupt a focus session: if `activeSession`
+# is present — including a session left in progress by a crash, which Control
+# recovers on next launch — refuse. If the saved state cannot be read,
+# refuse too: unknown is not safe to interrupt.
+
+control_data_file() {
+  if [ -n "${CONTROL_DATA_DIR:-}" ]; then
+    printf '%s/data.json' "$CONTROL_DATA_DIR"
+  else
+    printf '%s/.control-app/data.json' "$HOME"
+  fi
+}
+
+# Prints one of: active | none | unknown
+focus_session_state() {
+  local file out
+  file=$(control_data_file)
+  [ -f "$file" ] || { printf 'none\n'; return 0; }
+  if command -v perl >/dev/null 2>&1; then
+    out=$(perl -MJSON::PP -e '
+      local $/; open(my $fh, "<", $ARGV[0]) or exit 2;
+      my $data = <$fh>; close($fh);
+      my $d = eval { JSON::PP->new->decode($data) };
+      exit 2 if $@ || ref $d ne "HASH" || !exists $d->{activeSession};
+      print($d->{activeSession} ? "active\n" : "none\n");
+    ' "$file" 2>/dev/null) && { printf '%s\n' "$out"; return 0; }
+    case $? in 2) printf 'unknown\n'; return 0 ;; esac
+    out=$(python3 -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print("active" if d.get("activeSession") else "none")
+except Exception:
+    sys.exit(2)
+' "$file" 2>/dev/null) && { printf '%s\n' "$out"; return 0; }
+    printf 'unknown\n'; return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    out=$(python3 -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print("active" if d.get("activeSession") else "none")
+except Exception:
+    sys.exit(2)
+' "$file" 2>/dev/null) && { printf '%s\n' "$out"; return 0; }
+    printf 'unknown\n'; return 0
+  fi
+  # Last resort (compact JSON as written by Control): an object value means
+  # active, an explicit null means none, anything else is unknown.
+  if grep -Eq '"activeSession"[[:space:]]*:[[:space:]]*\{[[:space:]]*"' "$file" 2>/dev/null \
+     || grep -Eq '"activeSession"[[:space:]]*:[[:space:]]*\{[[:space:]]*[A-Za-z0-9]' "$file" 2>/dev/null; then
+    printf 'active\n'
+  elif grep -Eq '"activeSession"[[:space:]]*:[[:space:]]*null' "$file" 2>/dev/null; then
+    printf 'none\n'
+  else
+    printf 'unknown\n'
+  fi
+}
+
+require_no_active_focus_session() {
+  # A dry run never touches the installed app, so it never needs consent
+  # from a running focus session.
+  [ "$DRY_RUN" = "1" ] && return 0
+  local state file
+  state=$(focus_session_state)
+  file=$(control_data_file)
+  case "$state" in
+    active)
+      die "A Control focus session is active (or was left in progress in $file). Finish or cancel it in Control, quit Control, then try again. Nothing was changed." ;;
+    unknown)
+      die "Could not read Control's saved session state ($file), so an active focus session cannot be ruled out. Close Control and try again. Nothing was changed." ;;
+  esac
 }
 
 # --- Release metadata -------------------------------------------------------
@@ -289,20 +420,66 @@ choose_targets() {
   fi
 }
 
+# True when a Control main executable at one of the target paths is running.
+# Only the exact install copies being replaced are considered: a Control dev
+# build or a copy in another location is never quit by this installer.
+target_control_running() {
+  # $1 = newline-separated target .app paths.
+  local targets="$1" pattern="Control.app/Contents/MacOS/Control$"
+  local pid cmd target exe
+  for pid in $(pgrep -f "$pattern" 2>/dev/null || true); do
+    cmd=$(ps -p "$pid" -o command= 2>/dev/null || true)
+    [ -n "$cmd" ] || continue
+    while IFS= read -r target; do
+      [ -n "$target" ] || continue
+      exe="$target/Contents/MacOS/Control"
+      case "$cmd" in
+        "$exe"|"$exe "*) return 0 ;;
+      esac
+    done <<EOF
+$targets
+EOF
+  done
+  return 1
+}
+
+# Report leftovers from a previously interrupted install (SIGKILL can bypass
+# the cleanup trap). Detection only: the lock guarantees no installer is
+# running now, but deleting a previous backup could destroy the only intact
+# copy of an app whose swap was interrupted, so a human decides.
+warn_stale_install_artifacts() {
+  local targets="$1" target parent leftover
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    parent=$(dirname "$target")
+    for leftover in "$parent"/.Control.app.installing.* "$parent"/.Control.app.backup.*; do
+      [ -e "$leftover" ] || continue
+      warn "Leftover from an interrupted install: $leftover"
+      warn "  If Control at $target opens normally, this leftover can be deleted manually."
+      warn "  If it does not, keep it until your previous app has been restored."
+    done
+  done <<EOF
+$targets
+EOF
+}
+
 quit_running_control() {
-  local pattern="Control.app/Contents/MacOS/Control$" i
-  pgrep -f "$pattern" >/dev/null 2>&1 || return 0
+  # $1 = newline-separated target .app paths.
+  local targets="${1:-}" i
+  target_control_running "$targets" || return 0
+  # The caller has already verified (require_no_active_focus_session) that
+  # no focus session is active. Ask Control to quit gracefully so it can
+  # flush its saved state; never force-kill it.
   info "==> Quitting the running Control app so it can be replaced safely"
   osascript -e 'tell application id "com.control.studyapp" to quit' >/dev/null 2>&1 || true
   i=0
   while [ "$i" -lt 20 ]; do
-    pgrep -f "$pattern" >/dev/null 2>&1 || break
+    target_control_running "$targets" || break
     sleep 0.25
     i=$((i + 1))
   done
-  if pgrep -f "$pattern" >/dev/null 2>&1; then
-    pkill -f "$pattern" >/dev/null 2>&1 || true
-    sleep 0.5
+  if target_control_running "$targets"; then
+    die "Control did not quit when asked. Quit Control manually, then run the installer again. Nothing was replaced."
   fi
 }
 
@@ -411,6 +588,9 @@ main() {
   done
   command -v perl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v grep >/dev/null 2>&1
 
+  acquire_install_lock
+  require_no_active_focus_session
+
   WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/control-install.XXXXXX") || die "Could not create a temporary directory."
   MOUNT_POINT="$WORKDIR/mount"
   local dmg_path="$WORKDIR/$ASSET_NAME"
@@ -447,6 +627,7 @@ main() {
   printf '%s\n' "$targets" | while IFS= read -r line; do info "    $line"; done
   info "  Your existing Control data will not be modified."
   info ""
+  warn_stale_install_artifacts "$targets"
 
   if [ "$ASSUME_YES" != 1 ]; then
     prompt_yes_no "Install Control $RELEASE_TAG now?" || die "Installation cancelled. Nothing was installed."
@@ -457,7 +638,10 @@ main() {
     cp "$CONTROL_INSTALL_DMG_FILE" "$dmg_path" || die "Could not read $CONTROL_INSTALL_DMG_FILE."
   else
     info "==> Downloading $ASSET_NAME $( [ -n "$ASSET_SIZE" ] && printf '(%s)' "$(human_size "$ASSET_SIZE")" )"
-    curl -fSL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+    # -C - resumes a retry from the partial file instead of restarting a
+    # large download; integrity is still enforced afterwards by the exact
+    # size and SHA-256 checks, so a resumed corrupt prefix cannot install.
+    curl -fSL -C - --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
       -H 'User-Agent: Control-Installer' -o "$dmg_path" "$ASSET_URL" || die "Download failed. Nothing was installed."
   fi
 
@@ -502,7 +686,10 @@ main() {
     return 0
   fi
 
-  quit_running_control
+  # Re-check immediately before replacing anything: a focus session may
+  # have started in Control while the download and verification ran.
+  require_no_active_focus_session
+  quit_running_control "$targets"
 
   local primary_target="" target_line
   primary_target=$(printf '%s\n' "$targets" | head -n 1)
