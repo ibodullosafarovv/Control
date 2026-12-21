@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 dist-electron/
+cli/.build/
 # Local builder staging. Store standalone handoffs and packages outside the repo.
 /release/
 /Control-arm64.dmg

@@ -1,0 +1,124 @@
+name: ibctrl
+
+# CI for the native Control CLI (cli/) plus a publishing job on
+# ibctrl-v* tags. CLI releases are published as *prereleases* in this
+# repository on purpose: the website installer and `ibctrl install`
+# resolve "latest stable" via /releases/latest, and a normal ibctrl
+# release would steal that slot. The Homebrew formula in
+# ibodullosafarovv/homebrew-tap points at the prerelease download URL.
+# Update that formula after a release with:
+#   scripts/release/ibctrl/publish-tap.sh --version X.Y.Z --sha256 <hex>
+# (In CI this step runs only when the TAP_PUSH_TOKEN secret is present.)
+
+on:
+  push:
+    branches: [main]
+    tags: ["ibctrl-v*"]
+    paths:
+      - "cli/**"
+      - "website/v1/public/install.sh"
+      - "scripts/installer/test-install.sh"
+      - "scripts/release/ibctrl/**"
+      - ".github/workflows/ibctrl.yml"
+  pull_request:
+    paths:
+      - "cli/**"
+      - "website/v1/public/install.sh"
+      - "scripts/installer/test-install.sh"
+      - "scripts/release/ibctrl/**"
+      - ".github/workflows/ibctrl.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Embedded installer is in sync with the canonical engine
+        run: |
+          bash scripts/release/ibctrl/sync-installer.sh
+          git diff --exit-code -- cli/Sources/IBCtrlCore/EmbeddedInstallScript.swift
+
+      - name: Swift tests
+        run: swift test --package-path cli
+
+      - name: Release build and smoke checks
+        run: bash scripts/release/ibctrl/build-release.sh
+
+      - name: Installer engine tests
+        run: bash scripts/installer/test-install.sh
+
+      - name: Smoke-test the built binary offline
+        run: |
+          BIN=cli/.build/release/ibctrl
+          "$BIN" --help >/dev/null
+          "$BIN" help install >/dev/null
+          "$BIN" version --offline
+          "$BIN" status --offline
+          "$BIN" doctor --offline || test $? -eq 1
+          printf 'q\n' | "$BIN" >/dev/null
+          (cd /tmp && "$OLDPWD/$BIN" version --offline >/dev/null)
+
+  publish:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/ibctrl-v')
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAP_PUSH_TOKEN: ${{ secrets.TAP_PUSH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build release artifacts
+        run: bash scripts/release/ibctrl/build-release.sh
+
+      - name: Verify tag matches the CLI version
+        run: |
+          VERSION="$(sed -n 's/.*static let value = "\([^"]*\)".*/\1/p' cli/Sources/IBCtrlCore/Version.swift | head -1)"
+          TAG_VERSION="${GITHUB_REF_NAME#ibctrl-v}"
+          if [ "$VERSION" != "$TAG_VERSION" ]; then
+            echo "tag $GITHUB_REF_NAME does not match CLI version $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Create the ibctrl prerelease (never Latest)
+        run: |
+          VERSION="${GITHUB_REF_NAME#ibctrl-v}"
+          DIST=release/cli
+          gh release create "$GITHUB_REF_NAME" \
+            "$DIST/ibctrl-$VERSION-arm64.tar.gz" \
+            "$DIST/ibctrl-$VERSION.tar.gz" \
+            "$DIST/SHA256SUMS" \
+            "$DIST/manifest.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --title "ibctrl $VERSION" \
+            --notes "Native CLI for Control $VERSION (Apple silicon).
+
+          Install with Homebrew:
+
+          \`\`\`bash
+          brew install ibodullosafarovv/tap/ibctrl
+          ibctrl install
+          \`\`\`
+
+          This release is a prerelease so it never replaces Control's
+          latest stable app release. Checksums are in SHA256SUMS."
+
+      - name: Update the Homebrew tap (when TAP_PUSH_TOKEN is configured)
+        if: env.TAP_PUSH_TOKEN != ''
+        run: |
+          VERSION="${GITHUB_REF_NAME#ibctrl-v}"
+          SHA="$(shasum -a 256 "release/cli/ibctrl-$VERSION-arm64.tar.gz" | awk '{print $1}')"
+          git config --global credential.helper \
+            "!gh auth git-credential"
+          GH_TOKEN="$TAP_PUSH_TOKEN" \
+            bash scripts/release/ibctrl/publish-tap.sh \
+              --version "$VERSION" --sha256 "$SHA"
