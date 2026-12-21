@@ -5,3 +5,7 @@
 @media (max-width:720px) {
   .site-nav { gap: 0 18px }
 }
+.install-command { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px }
+.install-command code { flex: 1 1 420px; min-width: 0; overflow-wrap: anywhere; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--ink); color: var(--paper); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left }
+.install-command .button { align-self: flex-start }
+[data-install-status] { min-height: 1.5em; margin-top: 10px }

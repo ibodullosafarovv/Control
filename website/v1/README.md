@@ -6,6 +6,14 @@ Node 22+; `npm install`, then `npm run dev`. The landing tour uses the original 
 ## Routes
 `/`, `/workspace/`, `/features/`, `/integrations/`, `/guide/`, `/support/`, `/about/`, `/download/`, `/changelog/`, `/privacy/`, `/terms/`. Privacy and terms are served through directory routes with extensionless aliases. The existing live site's visible navigation was inspected; no sitemap was accessible, so unlinked routes could not be inventoried. Changelog and support content are adapted from the published pages. The portfolio remains an external link.
 
+## Terminal installer
+
+`https://control.ibodullo.dev/install.sh` is served from `public/install.sh` (Vite copies `public/` to the `dist/` root; `_headers` sets `text/x-shellscript` and `must-revalidate`). It fetches the latest stable release from `ibodullosafarovv/Control`, verifies the `Control-arm64.dmg` SHA-256 digest from the release asset metadata, mounts the image read-only, verifies the bundle ID, signature and Gatekeeper assessment, asks for explicit consent, installs into `/Applications` or `~/Applications` without sudo, cleans up on success and failure, and offers to launch Control. The download page's Terminal Install tile (with its Copy button) carries the one-command install.
+
+Tests: from the repository root run `bash scripts/installer/test-install.sh` (also `npm run test:installer`); website invariants run through `npm run test:static`. Deploy with `npm run build` then `wrangler pages deploy dist --project-name control-site --branch control-site` (the production branch of the `control-site` Pages project).
+
+Deployment note (Dec 2026): production was updated from commit `9973b73` (the then-live build) plus this installer and Terminal Install tile, so the live homepage did not change. This tree contains the identical `install.sh`, headers, styles and copy script, so deploying this tree later keeps `/install.sh` intact.
+
 ## Required before production
 Privacy and terms contain explicit migration placeholders, not new legal policies. The privacy page was retrievable as indexed text, but original HTML was not accessible from the build container. The indexed terms page shows MIT, potentially stale and inconsistent with the intended proprietary license. Obtain the currently approved HTML documents from your original website source. `node import-legal.mjs /path/to/privacy.html /path/to/terms.html` copies them verbatim; check their relative styles, scripts, image links, and navigation and copy any necessary assets. A prebuild guard prevents publishing the placeholders with `npm run build`. Confirm the approved license and policy rather than generating replacements. Keep the existing live legal routes functional throughout deployment.
 

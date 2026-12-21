@@ -28,7 +28,24 @@ assert.match(read('src/components/PlannerView.tsx'),/const START_HOUR = 0;[\s\S]
 assert.doesNotMatch(read('public/sitemap.xml'),/\/(workspace|download)\//);
 assert.match(read('public/_headers'),/frame-ancestors 'none'/);
 assert.match(read('index.html'), /No download available/);
-assert.match(read('download/index.html'), /No download available/);
+assert.doesNotMatch(read('download/index.html'), /No download available/);
+assert.match(read('download/index.html'), /Terminal Install/);
+assert.match(read('download/index.html'), /curl -fsSL https:\/\/control\.ibodullo\.dev\/install\.sh -o \/tmp\/control-install\.sh/);
+assert.match(read('download/index.html'), /bash \/tmp\/control-install\.sh/);
+assert.match(read('download/index.html'), /data-copy-install/);
+assert.match(read('public/assets/terminal-install.js'), /clipboard\.writeText/);
+assert.match(read('public/_headers'), /\/install\.sh[\s\S]*Content-Type: text\/x-shellscript/);
+// The served installer must stay valid bash and keep its security checks.
+execFileSync('bash', ['-n', 'public/install.sh']);
+{const installer=read('public/install.sh');
+assert.match(installer,/api\.github\.com\/repos\/\$\{CONTROL_REPO\}\/releases\/latest/);
+assert.match(installer,/ibodullosafarovv\/Control/);
+assert.match(installer,/Control-arm64\.dmg/);
+assert.match(installer,/SHA-256/);
+assert.match(installer,/codesign --verify --deep --strict/);
+assert.match(installer,/spctl --assess --type execute/);
+assert.doesNotMatch(installer,/^[ \t]*sudo[ \t]/m);
+assert.doesNotMatch(installer,/xattr[ \t]+(--delete|-d)|spctl[ \t]+--master-disable/);}
 assert.equal(JSON.parse(read('public/assets/release.json')).downloadUrl, null);
 for(const file of ['index.html','tour.html','workspace/index.html','about/index.html','changelog/index.html','download/index.html','features/index.html','guide/index.html','integrations/index.html','privacy/index.html','support/index.html','terms/index.html','public/404.html']){
   assert.doesNotMatch(read(file), /\.dmg|data-download-link|releases\/download/i, file);

@@ -45,6 +45,14 @@ Use the [official website](https://control.ibodullo.dev) and the [signed release
 
 On macOS, open the verified disk image and drag Control into Applications. On Windows, use the available installer or portable build. Verify the distribution source and publisher before running any package; unsigned builds have additional trust limitations.
 
+macOS (Apple silicon) terminal install:
+
+```bash
+curl -fsSL https://control.ibodullo.dev/install.sh -o /tmp/control-install.sh && bash /tmp/control-install.sh
+```
+
+The installer downloads the latest stable release, verifies its SHA-256 digest against the GitHub release metadata, checks the app signature and Gatekeeper assessment, asks for your confirmation, and installs into Applications without an administrator password. It never bypasses Gatekeeper.
+
 Website blocking is optional and may require administrator approval. For release preparation and signing details, consult the [macOS release runbook](docs/macos-release.md).
 
 ## Getting started
