@@ -130,7 +130,6 @@
 }
 
 .control-metric-value.control-overall-focus-value {
-  font-size: clamp(2.25rem, 5vw, 4.5rem);
   overflow-wrap: anywhere;
 }
 

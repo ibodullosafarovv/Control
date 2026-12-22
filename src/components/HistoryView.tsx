@@ -1,6 +1,6 @@
 import { GoalPicker } from './TimePicker';
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert, Clock3, TrendingUp, Target } from 'lucide-react';
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
@@ -42,6 +42,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const validSessions = sessions.filter((s) => s.countTowardStats && (s.status === 'completed' || s.status === 'cancelled'));
 
   const totalMinutesAllTime = validSessions.reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
+
+  const last30Start = new Date();
+  last30Start.setHours(0, 0, 0, 0);
+  last30Start.setDate(last30Start.getDate() - 29);
+  const recentMinutes = validSessions.filter((s) => new Date(s.startTime) >= last30Start && new Date(s.startTime) <= new Date())
+    .reduce((sum, s) => sum + (s.actualWorkMinutes || 0), 0);
+  const activeDays = new Set(validSessions.filter((s) => (s.actualWorkMinutes || 0) > 0).map((s) => localDayKey(new Date(s.startTime)))).size;
 
   const todayDateStr = localDayKey(new Date());
   const todayMinutes = validSessions
@@ -141,48 +148,49 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         )}
       </div>
 
-      <div className="p-5 ui-radius-panel liquid-glass-card border grid grid-cols-2 gap-5">
-        <div className="flex min-w-0 flex-col justify-center gap-1 text-center">
-          <span
-            className="text-xs uppercase tracking-wider font-semibold block"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            Overall Hours Focused
-          </span>
-          <div className="control-metric-value control-overall-focus-value text-[var(--section-accent)]">
-            {formatHoursMins(totalMinutesAllTime)}
+      <section className="p-5 ui-radius-panel liquid-glass-card border" aria-label="Focus overview">
+        <h2 className="control-section-title mb-5">Overview</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+          <div className="flex gap-3 min-w-0">
+            <Clock3 className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
+            <div className="min-w-0">
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Total focus time</div>
+              <div className="control-metric-value control-overall-focus-value">{formatHoursMins(totalMinutesAllTime)}</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Lifetime</div>
+            </div>
+          </div>
+          <div className="flex gap-3 min-w-0 sm:border-l sm:pl-5" style={{ borderColor: currentTheme.border }}>
+            <TrendingUp className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
+            <div className="min-w-0">
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Daily average</div>
+              <div className="control-metric-value">{formatHoursMins(Math.round(recentMinutes / 30))}</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Last 30 days</div>
+            </div>
+          </div>
+          <div className="flex gap-3 min-w-0 sm:border-l sm:pl-5" style={{ borderColor: currentTheme.border }}>
+            <Calendar className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
+            <div className="min-w-0">
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Active days</div>
+              <div className="control-metric-value">{activeDays}</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Lifetime</div>
+            </div>
           </div>
         </div>
-
-        <div className="space-y-1">
-          <span
-            className="text-xs uppercase tracking-wider font-semibold block"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            Today's Control
-          </span>
-          <div className="control-metric-value text-[var(--section-accent)]">
-            {formatHoursMins(todayMinutes)}
+        <div className="mt-5 pt-4 border-t space-y-2" style={{ borderColor: currentTheme.border }}>
+          <div className="flex items-center justify-between gap-3 text-xs font-semibold">
+            <span className="flex items-center gap-2"><Target className="w-4 h-4" />Daily goal</span>
+            <span>{todayMinutes} / {goalMinutes} min</span>
           </div>
-          <div
-            className="h-1.5 rounded-full overflow-hidden"
-            style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-            title={`${todayMinutes} of ${goalMinutes}m daily goal`}
-          >
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${Math.min(100, Math.round((todayMinutes / goalMinutes) * 100))}%`,
-                backgroundColor: 'var(--section-accent)',
-              }}
-            />
+          <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }} role="progressbar" aria-label="Daily focus goal" aria-valuemin={0} aria-valuemax={goalMinutes} aria-valuenow={Math.min(todayMinutes, goalMinutes)}>
+            <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round((todayMinutes / goalMinutes) * 100))}%`, backgroundColor: 'var(--section-accent)' }} />
           </div>
-          <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
-            {todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes}m to daily goal`}
-          </span>
-          <div className="pt-2"><GoalPicker value={goalMinutes} onChange={onChangeDailyGoal} /></div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: currentTheme.textMuted }}>
+            <span>{todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes} minutes remaining`}</span>
+            <span>{Math.round((todayMinutes / goalMinutes) * 100)}%</span>
+          </div>
+          <GoalPicker value={goalMinutes} onChange={onChangeDailyGoal} />
         </div>
-      </div>
+      </section>
 
       <FocusHeatmap sessions={sessions} goalMinutes={goalMinutes} />
 
