@@ -1,7 +1,7 @@
 # Google OAuth compliance audit (re-audit)
 
-Date: December 3, 2026 · Branch: `compliance/google-oauth` · Scope: `electron/`, `src/`, `website/v1`, Privacy Policy, Terms, Guide, Support.
-Not in scope: `ControlSwift/` (frozen archive, not shipped), `backend/` (reviewed only for telemetry and feedback), and the Google Cloud Console (not accessible to the auditor).
+Date: December 3, 2026 · Branch: `compliance/google-oauth` · Scope: `services/electron/`, `ui/src/`, `ui/website/v1`, Privacy Policy, Terms, Guide, Support.
+Not in scope: `ControlSwift/` (frozen archive, not shipped), `services/backend/` (reviewed only for telemetry and feedback), and the Google Cloud Console (not accessible to the auditor).
 
 Legend: **PASS** verified in code and covered by a test or direct file evidence · **PARTIAL** implemented with a stated gap · **FAIL** requirement not met · **UNVERIFIED** cannot be confirmed from the repository.
 "Fixed" means changed on this branch. Users receive the change only after a release is published.
@@ -15,30 +15,30 @@ Legend: **PASS** verified in code and covered by a test or direct file evidence 
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| Google sign-in (Control account) | PASS | Identity scopes only `openid email` (`electron/google/oauth.ts:226`); verified email required (`oauth.ts:295`); tokens discarded after sign-in (`electron/account.ts`). Identity stored encrypted (`account.ts:68-71`); sign-in is refused when the OS cannot encrypt (`account.ts:69`). Legacy plaintext identity migrated on read (`account.ts:30-38`). |
+| Google sign-in (Control account) | PASS | Identity scopes only `openid email` (`services/electron/google/oauth.ts:226`); verified email required (`oauth.ts:295`); tokens discarded after sign-in (`services/electron/account.ts`). Identity stored encrypted (`account.ts:68-71`); sign-in is refused when the OS cannot encrypt (`account.ts:69`). Legacy plaintext identity migrated on read (`account.ts:30-38`). |
 | OAuth flow | PASS | System browser, loopback `127.0.0.1`, PKCE S256, random state validated (`oauth.ts:209-247`). |
-| Calendar / Tasks scopes | PASS | `calendar.events`, `calendar.calendarlist.readonly`, `tasks` (`electron/google/credentials.ts`), asserted in `tests/googleCompliance.test.ts`. |
+| Calendar / Tasks scopes | PASS | `calendar.events`, `calendar.calendarlist.readonly`, `tasks` (`services/electron/google/credentials.ts`), asserted in `tests/googleCompliance.test.ts`. |
 | Token storage | PASS (fixed) | Tokens are stored only when encryption is available. `unavailableCipher` sets `refusePlain: true` (`credentials.ts:96-100`); a legacy plaintext token file is deleted and reported for revocation (`credentials.ts:133-138`). Tests: `googleCompliance.test.ts`, `googleSyncService.test.ts`. |
 | Token refresh | PASS | `refreshTokens` (`oauth.ts:337`); permanent errors force reconnection. |
 | Encryption in transit | PASS | All Google and Control endpoints are `https://`. The only HTTP is the loopback OAuth callback. |
-| Encryption at rest, Google-derived events and tasks | PASS (fixed) | Written only to `google-data.json` as an encrypted envelope (`electron/store.ts:183-206`, `electron/secureJson.ts`). Plaintext Google records found in `data.json` are migrated on unlock (`store.ts:162`). Without encryption nothing Google-derived is written (`store.ts:205`). Unreadable files are never overwritten (`store.ts:150`, `store.ts:159`). Tests: `tests/googleLocalData.test.ts` (26 cases). |
-| Encryption at rest, sync state | PASS (fixed) | `SyncStateStore` seals state with the cipher and re-saves legacy plaintext encrypted (`electron/google/state.ts:195-222`); refuses plaintext commits when a cipher is set. |
+| Encryption at rest, Google-derived events and tasks | PASS (fixed) | Written only to `google-data.json` as an encrypted envelope (`services/electron/store.ts:183-206`, `services/electron/secureJson.ts`). Plaintext Google records found in `data.json` are migrated on unlock (`store.ts:162`). Without encryption nothing Google-derived is written (`store.ts:205`). Unreadable files are never overwritten (`store.ts:150`, `store.ts:159`). Tests: `tests/googleLocalData.test.ts` (26 cases). |
+| Encryption at rest, sync state | PASS (fixed) | `SyncStateStore` seals state with the cipher and re-saves legacy plaintext encrypted (`services/electron/google/state.ts:195-222`); refuses plaintext commits when a cipher is set. |
 | Encryption at rest, other user data | **FAIL (disclosed)** | Control's own records in `data.json`, exports and backups are plaintext JSON, owner-only (0600). The policy and Settings warn about this. Not Google user data under the policy, but backups include Google-synced items (`SettingsView.tsx:1087` warns). |
-| Data minimization | PASS (fixed) | Only `kind`, `eventType` and `taskId` of a Google event are kept (`electron/googleLocalData.ts:162-168`, applied at `mapping.ts:356` and on load in `store.ts`). Attendees, organizer, links and attachments are not stored. Google titles copied into notes, blocks and sessions are kept only in the encrypted sidecar. |
-| Google-derived data in exports | PASS | Obsidian task export excludes Google tasks (`src/services/obsidian.ts:148`). Widget snapshot uses generic labels for Google items (`electron/widgetBridge.ts:12-13, 184, 267`). Companion and storage export paths reviewed (`electron/companion.ts`, `src/services/storage.ts`): no Google-only fields added. **UNVERIFIED:** full Settings backup contents beyond the warning. |
-| Spazio | PASS (fixed) | Google tasks are excluded from lists and candidates and cannot be changed through Spazio, including tasks linked earlier (`src/services/spazioTasks.ts:28,69`, `src/App.tsx:941`). Covered by `tests/googleLocalData.test.ts:335-344`. Rule relies on the Google ID prefixes and Google-linked blocks (`src/services/googleDataScope.ts`). |
+| Data minimization | PASS (fixed) | Only `kind`, `eventType` and `taskId` of a Google event are kept (`services/electron/googleLocalData.ts:162-168`, applied at `mapping.ts:356` and on load in `store.ts`). Attendees, organizer, links and attachments are not stored. Google titles copied into notes, blocks and sessions are kept only in the encrypted sidecar. |
+| Google-derived data in exports | PASS | Obsidian task export excludes Google tasks (`ui/src/services/obsidian.ts:148`). Widget snapshot uses generic labels for Google items (`services/electron/widgetBridge.ts:12-13, 184, 267`). Companion and storage export paths reviewed (`services/electron/companion.ts`, `ui/src/services/storage.ts`): no Google-only fields added. **UNVERIFIED:** full Settings backup contents beyond the warning. |
+| Spazio | PASS (fixed) | Google tasks are excluded from lists and candidates and cannot be changed through Spazio, including tasks linked earlier (`ui/src/services/spazioTasks.ts:28,69`, `ui/src/App.tsx:941`). Covered by `tests/googleLocalData.test.ts:335-344`. Rule relies on the Google ID prefixes and Google-linked blocks (`ui/src/services/googleDataScope.ts`). |
 | macOS widgets | PASS (fixed) | Google items show "Calendar event" or "Google task" and no mode name (`widgetBridge.ts`). |
-| Telemetry | PASS | Opt-in, fixed field whitelist, no Google data (`electron/feedback.ts:32-36`). |
-| Feedback and diagnostics | PASS (fixed) | Account email removed from copied diagnostics (`electron/google/service.ts:354`). Feedback sends only what the user submits. |
+| Telemetry | PASS | Opt-in, fixed field whitelist, no Google data (`services/electron/feedback.ts:32-36`). |
+| Feedback and diagnostics | PASS (fixed) | Account email removed from copied diagnostics (`services/electron/google/service.ts:354`). Feedback sends only what the user submits. |
 | Logging | PARTIAL | Diagnostics log is redacted (`diagnostics.ts:22`) and local. Sync logger writes to console; Google error text could in principle contain event content. **UNVERIFIED** (low risk). |
 | Disconnect | PASS (fixed) | Two actions: "Disconnect" (`service.ts:509`, keeps local copies) and "Disconnect and remove local data" (`service.ts:335, 536-549`; also `control:google:removeLocalData`). Both revoke the token at Google (`service.ts:528`) and clear local tokens. Neither deletes anything in Google. Tests: `tests/googleSyncService.test.ts`. |
 | Local data removal | PASS (fixed) | Removes Google events and tasks in batches of at most 100, tasks first (`googleLocalData.ts` `localGoogleRemoval`), then sync state and mappings (`state.ts:251`, `service.ts:549`). A standalone "Remove Google data from this device" action is shown when local Google data exists (`SettingsView.tsx:703-736`). |
 | Revocation failure handling | PARTIAL | Revocation runs before local tokens are cleared. If Google is offline the token may remain valid at Google until it expires or is revoked from the Google Account page. The UI reports the local result. **UNVERIFIED:** exact error path for a failed revocation request. |
 | Locked and unreadable states | PASS | Sync and connect pause with a message when local Google data is locked or unreadable (`service.ts:201, 298, 445, 645`); fields `GoogleSyncStatus.localData` and IPC model `localData` (`ipcModels.ts`). |
-| In-app policy links | PASS (fixed) | `GoogleDisclosure.tsx` (`LegalLinks`), Settings → Privacy, fixed-URL IPC `control:legal:open` (`electron/legal.ts`). |
+| In-app policy links | PASS (fixed) | `GoogleDisclosure.tsx` (`LegalLinks`), Settings → Privacy, fixed-URL IPC `control:legal:open` (`services/electron/legal.ts`). |
 | In-app disclosure before consent | PASS (fixed) | Notice beside Connect, Authorize Google Tasks and Continue with Google (`GoogleDisclosure.tsx`), including the Limited Use statement and the encrypted-storage statement. |
 | Third-party data access | PASS | Network hosts: Google endpoints and `api.control.ibodullo.dev` only. No analytics, crash reporting or AI SDKs. |
-| Backend retention | PASS | Daily cron in `backend/wrangler.toml`: feedback 365 days, telemetry 180, downloads 365. **UNVERIFIED:** Cloudflare encryption at rest; the policy makes no claim. |
+| Backend retention | PASS | Daily cron in `services/backend/wrangler.toml`: feedback 365 days, telemetry 180, downloads 365. **UNVERIFIED:** Cloudflare encryption at rest; the policy makes no claim. |
 
 ## Requirement checklist
 

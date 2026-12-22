@@ -9,7 +9,7 @@ From the repo root run `npm run build` after installing locked dependencies. Use
 
 ## Doctor
 
-Run `node -p "require.resolve('playwright')"` and `test -s dist-electron/electron/main.js && test -s dist/index.html`. Use a fresh build. Never attach to an existing Control window.
+Run `node -p "require.resolve('playwright')"` and `test -s dist-electron/services/electron/main.js && test -s dist/index.html`. Use a fresh build. Never attach to an existing Control window.
 
 ## Drive
 

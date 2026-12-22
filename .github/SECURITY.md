@@ -6,4 +6,4 @@ Include the affected version, operating system, component, impact, and a minimal
 
 Control includes native operating-system access, local persistence, optional Google OAuth and an analytics backend. Security reviews should preserve narrow IPC boundaries and avoid exposing private workspace data.
 
-See [architecture](../docs/architecture.md), [Google sync](../docs/google-calendar-setup.md) and [analytics backend documentation](../backend/README.md). This policy does not promise a response deadline or a bug bounty.
+See [architecture](../docs/architecture.md), [Google sync](../docs/google-calendar-setup.md) and [analytics backend documentation](../services/backend/README.md). This policy does not promise a response deadline or a bug bounty.

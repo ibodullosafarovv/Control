@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SyncEngine } from '../electron/google/syncEngine';
-import { GoogleApiError } from '../electron/google/api';
-import { todayLocal, addDays, calendarSyncWindow, localDateTime, contentHash } from '../electron/google/mapping';
+import { SyncEngine } from '../services/electron/google/syncEngine';
+import { GoogleApiError } from '../services/electron/google/api';
+import { todayLocal, addDays, calendarSyncWindow, localDateTime, contentHash } from '../services/electron/google/mapping';
 import {
   CalendarApiPort,
   EnginePorts,
   GoogleEventResource,
   SyncOp,
   SyncState,
-} from '../electron/google/types';
-import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, ScheduleBlock } from '../src/types';
+} from '../services/electron/google/types';
+import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, ScheduleBlock } from '../ui/src/types';
 
 const NOW = localDateTime('2026-10-09', '12:00').getTime();
 const TODAY = todayLocal(NOW);

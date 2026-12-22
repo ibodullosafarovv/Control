@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { UpdateController } from '../electron/updateController';
-import type { SoftwareUpdateStatus } from '../src/types/softwareUpdates';
+import { UpdateController } from '../services/electron/updateController';
+import type { SoftwareUpdateStatus } from '../ui/src/types/softwareUpdates';
 
 function harness(enabled = true) {
   const dependencies = {

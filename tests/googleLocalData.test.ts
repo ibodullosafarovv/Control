@@ -8,8 +8,8 @@ const { send, failedWrite } = vi.hoisted(() => ({
   send: { fn: (_c: string, _m: unknown) => undefined as void },
   failedWrite: { file: '' },
 }));
-vi.mock('../electron/safeFiles', async importOriginal => {
-  const actual = await importOriginal<typeof import('../electron/safeFiles')>();
+vi.mock('../services/electron/safeFiles', async importOriginal => {
+  const actual = await importOriginal<typeof import('../services/electron/safeFiles')>();
   return {
     ...actual,
     atomicText: (file: string, content: string) => {
@@ -28,20 +28,20 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
 }));
 
-import { unavailableCipher, type Cipher } from '../electron/google/credentials';
-import { OAuthFlow } from '../electron/google/oauth';
-import { GoogleSyncService } from '../electron/google/service';
-import { SyncStateStore } from '../electron/google/state';
-import { hasSyncedGoogleData, localGoogleRemoval, mergeGoogleData, minimizeGoogleRaw, splitGoogleData } from '../electron/googleLocalData';
-import { controlAppData } from '../electron/ipcModels';
-import { open, seal } from '../electron/secureJson';
-import { LocalStore } from '../electron/store';
-import { buildWidgetState } from '../electron/widgetBridge';
-import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { applyGoogleTaskChanges } from '../src/services/googleTaskData';
-import { applyMutationsToData } from '../src/services/googleSync';
-import { mutateSpazioTasks, spazioRevision, spazioTaskList } from '../src/services/spazioTasks';
-import type { ControlAppData, GoogleApplyMutations, ScheduleBlock, TaskItem } from '../src/types';
+import { unavailableCipher, type Cipher } from '../services/electron/google/credentials';
+import { OAuthFlow } from '../services/electron/google/oauth';
+import { GoogleSyncService } from '../services/electron/google/service';
+import { SyncStateStore } from '../services/electron/google/state';
+import { hasSyncedGoogleData, localGoogleRemoval, mergeGoogleData, minimizeGoogleRaw, splitGoogleData } from '../services/electron/googleLocalData';
+import { controlAppData } from '../services/electron/ipcModels';
+import { open, seal } from '../services/electron/secureJson';
+import { LocalStore } from '../services/electron/store';
+import { buildWidgetState } from '../services/electron/widgetBridge';
+import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import { applyGoogleTaskChanges } from '../ui/src/services/googleTaskData';
+import { applyMutationsToData } from '../ui/src/services/googleSync';
+import { mutateSpazioTasks, spazioRevision, spazioTaskList } from '../ui/src/services/spazioTasks';
+import type { ControlAppData, GoogleApplyMutations, ScheduleBlock, TaskItem } from '../ui/src/types';
 
 const cipher: Cipher = { secure: true, encrypt: b => Buffer.from(b).reverse(), decrypt: b => Buffer.from(b).reverse() };
 const otherKey: Cipher = { secure: true, encrypt: b => Buffer.from(b), decrypt: () => null };

@@ -10,9 +10,9 @@ import {
   managedFields,
   remoteDiffers,
   todayLocal,
-} from '../electron/google/mapping';
-import { ScheduleBlock } from '../src/types';
-import { GoogleEventResource } from '../electron/google/types';
+} from '../services/electron/google/mapping';
+import { ScheduleBlock } from '../ui/src/types';
+import { GoogleEventResource } from '../services/electron/google/types';
 
 function makeBlock(id: string, date: string, overrides: Partial<ScheduleBlock> = {}): ScheduleBlock {
   return {

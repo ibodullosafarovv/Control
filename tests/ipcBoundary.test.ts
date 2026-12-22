@@ -2,13 +2,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
-import { contracts } from '../electron/ipcContracts';
-import { bindRenderer, validatedHandle, validatedSyncHandle } from '../electron/validatedIpc';
-import { parseCompanionUrl, parseControlLink, isValidCompanionCommand } from '../electron/companion';
-import { decodeStore } from '../electron/decodeStore';
-import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { canUseVault, localPath, openableVaultPath, readText, selectVault, vaultChild } from '../electron/safeFiles';
-import { sessionBlockingRequest } from '../electron/ipcModels';
+import { contracts } from '../services/electron/ipcContracts';
+import { bindRenderer, validatedHandle, validatedSyncHandle } from '../services/electron/validatedIpc';
+import { parseCompanionUrl, parseControlLink, isValidCompanionCommand } from '../services/electron/companion';
+import { decodeStore } from '../services/electron/decodeStore';
+import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import { canUseVault, localPath, openableVaultPath, readText, selectVault, vaultChild } from '../services/electron/safeFiles';
+import { sessionBlockingRequest } from '../services/electron/ipcModels';
 
 const { handlers, syncHandlers } = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
@@ -22,12 +22,12 @@ vi.mock('electron', () => ({ ipcMain: {
 describe('IPC inventory', () => {
   it('requires exactly one validated registration per preload request', () => {
     const channels = Object.keys(contracts).sort();
-    const preload = fs.readFileSync('electron/preload.ts', 'utf8');
+    const preload = fs.readFileSync('services/electron/preload.ts', 'utf8');
     expect([...new Set([...preload.matchAll(/\b(?:invoke|sendSync)\('(control:[^']+)'/g)].map(m => m[1]))].sort()).toEqual(channels);
-    const files = fs.readdirSync('electron', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'));
+    const files = fs.readdirSync('services/electron', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'));
     const registrations: string[] = [];
     for (const f of files) {
-      const source = fs.readFileSync(path.join('electron', f), 'utf8');
+      const source = fs.readFileSync(path.join('services/electron', f), 'utf8');
       if (f !== 'validatedIpc.ts') expect(source, f).not.toMatch(/\bipcMain\s*\.\s*handle(?:Once)?\s*\(/);
       const refs = [...source.matchAll(/\bvalidated(?:Sync)?Handle\(\s*(?:'([^']+)'|\w+_CHANNELS\.(\w+)),/g)];
       for (const [, channel, alias] of refs) {

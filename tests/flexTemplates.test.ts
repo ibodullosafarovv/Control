@@ -5,9 +5,9 @@ import {
   parseFlexTemplate,
   partitionForReplace,
   resolveFlexTaskModes,
-} from '../src/services/flexTemplates';
-import { isBreakTitle } from '../src/services/scheduleTemplates';
-import { ScheduleBlock, StudyMode } from '../src/types';
+} from '../ui/src/services/flexTemplates';
+import { isBreakTitle } from '../ui/src/services/scheduleTemplates';
+import { ScheduleBlock, StudyMode } from '../ui/src/types';
 
 function makeMode(overrides: Partial<StudyMode> = {}): StudyMode {
   return {

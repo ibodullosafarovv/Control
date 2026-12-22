@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { attributeApp, timelineByDay, usageByApp } from '../src/services/activity';
-import type { ActivitySample, StudyMode, TaskItem } from '../src/types';
+import { attributeApp, timelineByDay, usageByApp } from '../ui/src/services/activity';
+import type { ActivitySample, StudyMode, TaskItem } from '../ui/src/types';
 
 function task(id: string, extra: Partial<TaskItem> = {}): TaskItem {
   return {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DistractionBlocker, HOSTS_HELPER_PATH } from '../electron/blocker';
+import { DistractionBlocker, HOSTS_HELPER_PATH } from '../services/electron/blocker';
 
 const mocks = vi.hoisted(() => ({
   helperInstalled: false,
@@ -7,8 +7,8 @@ const mocks = vi.hoisted(() => ({
   execFile: vi.fn(),
 }));
 
-vi.mock('../electron/platform', () => ({ IS_MAC: true, IS_WINDOWS: false, HOSTS_FILE: '/etc/hosts' }));
-vi.mock('../electron/safeFiles', () => ({ readText: () => '127.0.0.1 localhost\n' }));
+vi.mock('../services/electron/platform', () => ({ IS_MAC: true, IS_WINDOWS: false, HOSTS_FILE: '/etc/hosts' }));
+vi.mock('../services/electron/safeFiles', () => ({ readText: () => '127.0.0.1 localhost\n' }));
 vi.mock('child_process', async (importOriginal) => ({
   ...await importOriginal<typeof import('child_process')>(),
   exec: mocks.exec,

@@ -37,7 +37,7 @@ The WidgetKit widget is **embedded inside `Control.app`** — there is **NO sepa
 - `macos/ControlWidgets/bundle.sh` builds **only** the `.appex` (no host app) and stages it at `build/widgets/ControlWidgetsExtension.appex`.
 - `scripts/embed-widget.js` is the electron-builder `afterPack` hook. It copies the staged `.appex` into `Control.app/Contents/PlugIns/` and signs **only the appex**.
 - `package.json` `build.extraResources` stages `build/widgets/**` into the app's `Contents/Resources/widgets/`; the hook relocates it to `Contents/PlugIns/`.
-- The appex keeps its own sandbox entitlements (`macos/ControlWidgets/ControlWidgets.entitlements`): `com.apple.security.app-sandbox` + a read-only home-relative exception for `~/.control-app/` (the widget-state.json snapshot the app publishes via `electron/widgetBridge.ts`). Control.app itself stays unsandboxed (needs `/etc/hosts` + `osascript` admin); host and extension sandbox settings may differ.
+- The appex keeps its own sandbox entitlements (`macos/ControlWidgets/ControlWidgets.entitlements`): `com.apple.security.app-sandbox` + a read-only home-relative exception for `~/.control-app/` (the widget-state.json snapshot the app publishes via `services/electron/widgetBridge.ts`). Control.app itself stays unsandboxed (needs `/etc/hosts` + `osascript` admin); host and extension sandbox settings may differ.
 
 **Never re-sign the outer `Control.app` or its `Frameworks/`** from the hook. Electron already ad-hoc signs those; blanket `codesign --force` on the outer bundle invalidates the Helper app signatures. Sign the appex only.
 

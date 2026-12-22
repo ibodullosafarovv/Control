@@ -3,8 +3,8 @@ import {
   dropOrphanFolderIds,
   groupModesByFolder,
   sanitizeModeFolders,
-} from '../src/services/modeFolders';
-import type { ModeFolder, StudyMode } from '../src/types';
+} from '../ui/src/services/modeFolders';
+import type { ModeFolder, StudyMode } from '../ui/src/types';
 
 function mode(id: string, folderId?: string): StudyMode {
   return {

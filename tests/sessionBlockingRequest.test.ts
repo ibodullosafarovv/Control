@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ActiveSessionState } from '../src/types';
-import { buildSessionBlockingRequest, sessionBlockingKey } from '../src/features/session/sessionBlocking';
+import type { ActiveSessionState } from '../ui/src/types';
+import { buildSessionBlockingRequest, sessionBlockingKey } from '../ui/src/features/session/sessionBlocking';
 
 const session = {
   id: 'session-1', phase: 'work', isChillMode: false, blockingStrategy: 'dynamic_hosts',

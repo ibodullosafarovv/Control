@@ -4,10 +4,10 @@ import * as path from 'path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, TokenStore, unavailableCipher } from '../electron/google/credentials';
-import { revokeToken } from '../electron/google/oauth';
-import { contracts } from '../electron/ipcContracts';
-import { GoogleSignInDisclosure, GoogleSyncDisclosure, LIMITED_USE_STATEMENT } from '../src/components/GoogleDisclosure';
+import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, TokenStore, unavailableCipher } from '../services/electron/google/credentials';
+import { revokeToken } from '../services/electron/google/oauth';
+import { contracts } from '../services/electron/ipcContracts';
+import { GoogleSignInDisclosure, GoogleSyncDisclosure, LIMITED_USE_STATEMENT } from '../ui/src/components/GoogleDisclosure';
 
 const { openExternal } = vi.hoisted(() => ({ openExternal: vi.fn(async () => undefined) }));
 vi.mock('electron', () => ({ shell: { openExternal }, ipcMain: { handle: vi.fn(), on: vi.fn() } }));
@@ -74,7 +74,7 @@ describe('Google scopes and revocation', () => {
 
 describe('legal pages', () => {
   it('opens only the two fixed https pages', async () => {
-    const { openLegalDocument, LEGAL_URLS } = await import('../electron/legal');
+    const { openLegalDocument, LEGAL_URLS } = await import('../services/electron/legal');
     expect(LEGAL_URLS).toEqual({ privacy: 'https://control.ibodullo.dev/privacy/', terms: 'https://control.ibodullo.dev/terms/' });
     await expect(openLegalDocument('privacy')).resolves.toBe(true);
     expect(openExternal).toHaveBeenCalledWith('https://control.ibodullo.dev/privacy/');

@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { safeStorage } from 'electron';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../electron/google/credentials';
-import { OAuthFlow } from '../electron/google/oauth';
-import { GoogleSyncService } from '../electron/google/service';
-import { SyncStateStore } from '../electron/google/state';
-import type { ControlAppData } from '../src/types';
-import { INITIAL_APP_DATA } from '../src/services/defaultData';
+import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../services/electron/google/credentials';
+import { OAuthFlow } from '../services/electron/google/oauth';
+import { GoogleSyncService } from '../services/electron/google/service';
+import { SyncStateStore } from '../services/electron/google/state';
+import type { ControlAppData } from '../ui/src/types';
+import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
 
 vi.mock('electron', () => ({
   // A reversible stand-in for the OS credential service; production uses Electron's safeStorage.

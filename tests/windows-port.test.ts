@@ -8,8 +8,8 @@ import {
   encodePowerShellCommand,
   isAllowedHostsHelperSource,
   psSingleQuote,
-} from '../electron/windowsHosts';
-import { windowsImageName } from '../electron/windowsApps';
+} from '../services/electron/windowsHosts';
+import { windowsImageName } from '../services/electron/windowsApps';
 
 describe('Windows hosts helper', () => {
   it('escapes single quotes for PowerShell literals', () => {

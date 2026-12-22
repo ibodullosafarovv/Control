@@ -6,9 +6,9 @@ import {
   splitDateSuffix,
   stripDateSuffix,
   withDateSuffix,
-} from '../src/services/taskTitles';
-import { mergeImportedTasks } from '../src/services/obsidian';
-import { ObsidianTaskFile } from '../src/types';
+} from '../ui/src/services/taskTitles';
+import { mergeImportedTasks } from '../ui/src/services/obsidian';
+import { ObsidianTaskFile } from '../ui/src/types';
 
 describe('splitDateSuffix / stripDateSuffix', () => {
   it('strips a valid trailing DD.MM.YYYY suffix', () => {

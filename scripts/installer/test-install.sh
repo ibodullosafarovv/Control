@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automated tests for website/v1/public/install.sh (served as /install.sh).
+# Automated tests for ui/website/v1/public/install.sh (served as /install.sh).
 #
 # Builds a small fake Control.app + DMG, serves release metadata from a
 # local fixture, stubs spctl/open/process tools via PATH, and exercises:
@@ -10,7 +10,7 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-INSTALLER="$ROOT/website/v1/public/install.sh"
+INSTALLER="$ROOT/ui/website/v1/public/install.sh"
 PASS=0
 FAIL=0
 FAILED=""

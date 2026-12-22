@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../electron/google/credentials';
-import { OAuthCallback, OAuthError, OAuthFlow, OAuthFlowOptions, refreshTokens, revokeToken } from '../electron/google/oauth';
+import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../services/electron/google/credentials';
+import { OAuthCallback, OAuthError, OAuthFlow, OAuthFlowOptions, refreshTokens, revokeToken } from '../services/electron/google/oauth';
 
 function inMemoryCallback() {
   let resolve: (callback: OAuthCallback) => void = () => undefined;

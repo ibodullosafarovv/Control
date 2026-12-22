@@ -4,7 +4,7 @@ import PackageDescription
 // ibctrl — the official native CLI for Control.
 //
 // One canonical installation engine: the website installer
-// (website/v1/public/install.sh) is embedded into the binary at build time
+// (ui/website/v1/public/install.sh) is embedded into the binary at build time
 // (see scripts/release/ibctrl/sync-installer.sh) and executed locally by
 // IBCtrlCore's BundledInstallerEngine. No remote script is ever executed.
 let package = Package(

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppBlocker, DistractionBlocker } from '../electron/blocker';
-import { appendBlockRules, findBlockingService, newBlockRules, serviceRules, suggestDomains } from '../src/services/appSearch';
+import { AppBlocker, DistractionBlocker } from '../services/electron/blocker';
+import { appendBlockRules, findBlockingService, newBlockRules, serviceRules, suggestDomains } from '../ui/src/services/appSearch';
 
 const fake = vi.hoisted(() => ({
   hosts: '',
@@ -9,8 +9,8 @@ const fake = vi.hoisted(() => ({
   lookup: vi.fn(),
 }));
 
-vi.mock('../electron/platform', () => ({ IS_MAC: true, IS_WINDOWS: false, HOSTS_FILE: '/etc/hosts' }));
-vi.mock('../electron/safeFiles', () => ({ readText: () => fake.hosts }));
+vi.mock('../services/electron/platform', () => ({ IS_MAC: true, IS_WINDOWS: false, HOSTS_FILE: '/etc/hosts' }));
+vi.mock('../services/electron/safeFiles', () => ({ readText: () => fake.hosts }));
 vi.mock('dns/promises', () => ({ lookup: fake.lookup }));
 vi.mock('child_process', async importOriginal => ({
   ...await importOriginal<typeof import('child_process')>(),

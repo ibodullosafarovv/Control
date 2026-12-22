@@ -14,7 +14,7 @@ export default tseslint.config(
     ],
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'electron/**/*.ts', 'tests/**/*.ts', 'vite.config.ts'],
+    files: ['ui/src/**/*.{ts,tsx}', 'services/electron/**/*.ts', 'tests/**/*.ts', 'vite.config.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },

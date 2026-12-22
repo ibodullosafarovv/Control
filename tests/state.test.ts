@@ -6,8 +6,8 @@ import {
   SyncStateStore,
   migrateState,
   pruneTombstones,
-} from '../electron/google/state';
-import { emptySyncState, SyncState } from '../electron/google/types';
+} from '../services/electron/google/state';
+import { emptySyncState, SyncState } from '../services/electron/google/types';
 
 const tmpDirs: string[] = [];
 

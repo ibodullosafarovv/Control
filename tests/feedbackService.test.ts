@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FeedbackFetch } from '../electron/feedback';
+import type { FeedbackFetch } from '../services/electron/feedback';
 
 const UUID = '11111111-1111-4111-8111-111111111111';
 const originalEndpoint = process.env.CONTROL_FEEDBACK_ENDPOINT;
@@ -18,15 +18,15 @@ vi.mock('electron', () => ({
     getLocale: () => 'en-US',
   },
 }));
-vi.mock('../electron/store', () => ({
+vi.mock('../services/electron/store', () => ({
   localStore: {
     get: () => ({ settings: state.settings }),
     save: (data: { settings: typeof state.settings }) => { state.settings = data.settings; },
   },
 }));
-vi.mock('../electron/validatedIpc', () => ({ validatedHandle: vi.fn() }));
+vi.mock('../services/electron/validatedIpc', () => ({ validatedHandle: vi.fn() }));
 
-import { FeedbackService, feedbackEndpoint } from '../electron/feedback';
+import { FeedbackService, feedbackEndpoint } from '../services/electron/feedback';
 
 function setEndpoint(url?: string): void {
   if (url === undefined) delete process.env.CONTROL_FEEDBACK_ENDPOINT;

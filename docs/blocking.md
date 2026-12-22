@@ -19,17 +19,17 @@ process:
 | Browsing while Safari/Chrome is explicitly allowed in an app allowlist | macOS AppleScript inspects tabs/windows and closes the browser/window or browser when it leaves the permitted-domain list | macOS only | Per app-poll cycle. |
 
 The renderer never directly edits a hosts file or kills a process. It sends a
-typed IPC request through `electron/preload.ts`; the Electron main process
+typed IPC request through `services/electron/preload.ts`; the Electron main process
 validates it and owns the authoritative session reconciliation.
 
 Relevant implementation files:
 
-- `electron/sessionBlocking.ts` — session policy, reconciliation, batching.
-- `electron/blocker.ts` — hosts/SelfControl implementation and `AppBlocker`.
-- `electron/windowsHosts.ts` — constrained elevated hosts writer.
-- `electron/windowsApps.ts` — Windows app discovery and process termination.
-- `electron/appMain.ts` — IPC wiring, startup recovery, helper offer.
-- `src/features/session/useSessionBlocking.ts` — renderer requests declarative reconciliation.
+- `services/electron/sessionBlocking.ts` — session policy, reconciliation, batching.
+- `services/electron/blocker.ts` — hosts/SelfControl implementation and `AppBlocker`.
+- `services/electron/windowsHosts.ts` — constrained elevated hosts writer.
+- `services/electron/windowsApps.ts` — Windows app discovery and process termination.
+- `services/electron/appMain.ts` — IPC wiring, startup recovery, helper offer.
+- `ui/src/features/session/useSessionBlocking.ts` — renderer requests declarative reconciliation.
 
 ## 1. Session policy: when is the shield armed?
 
@@ -37,7 +37,7 @@ A session carries its copied blocking configuration: `blocklist`, `blockedApps`,
 `allowlist`, `allowedApps`, restriction modes, strategy, phase, and the
 session-specific blocking override. The renderer creates a
 `SessionBlockingRequest`, but `resolveSessionBlocking()` in
-`electron/sessionBlocking.ts` makes the final decision.
+`services/electron/sessionBlocking.ts` makes the final decision.
 
 Blocking is inactive, and both layers are asked to tear down, if any of these
 are true:

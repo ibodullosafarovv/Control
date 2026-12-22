@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from '../src/components/liquidSegmentedMotion';
+import { positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from '../ui/src/components/liquidSegmentedMotion';
 
 describe('liquid segmented motion', () => {
   it('tracks unequal tab widths, including right-to-left layouts', () => {

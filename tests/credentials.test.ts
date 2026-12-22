@@ -9,7 +9,7 @@ import {
   resolveClientConfig,
   saveClientConfig,
   TokenStore,
-} from '../electron/google/credentials';
+} from '../services/electron/google/credentials';
 
 const tmpDirs: string[] = [];
 

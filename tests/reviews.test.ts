@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dueReviews, gradeReview, startReviewing } from '../src/services/reviews';
-import type { TaskItem } from '../src/types';
+import { dueReviews, gradeReview, startReviewing } from '../ui/src/services/reviews';
+import type { TaskItem } from '../ui/src/types';
 
 function task(id: string, extra: Partial<TaskItem> = {}): TaskItem {
   return {

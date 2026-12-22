@@ -16,7 +16,7 @@ import {
   parseManagedDomains,
   runPrivilegedShell,
   stripManagedSection,
-} from '../electron/blocker';
+} from '../services/electron/blocker';
 
 const BASE_HOSTS = '##\n# Host Database\n127.0.0.1 localhost\n255.255.255.255 broadcasthost\n';
 

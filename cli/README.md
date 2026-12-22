@@ -41,7 +41,7 @@ still run, and the plan warns before consent. In the engine directly:
 - `Sources/IBCtrlCore` — testable core: version/release validation,
   app discovery, focus guard, install lock, doctor evaluation, services.
 - `Sources/ibctrl` — thin ArgumentParser executable + interactive menu.
-- **One canonical engine.** `website/v1/public/install.sh` is the only
+- **One canonical engine.** `ui/website/v1/public/install.sh` is the only
   download/verify/swap implementation. At build time
   `scripts/release/ibctrl/sync-installer.sh` embeds it (base64 + SHA-256)
   into the binary; `ibctrl` executes that embedded copy after verifying

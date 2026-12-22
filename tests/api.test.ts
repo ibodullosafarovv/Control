@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GoogleCalendarApi, GoogleApiError } from '../electron/google/api';
-import { CalendarApiPort, GoogleEventResource } from '../electron/google/types';
-import { AuthTokens, OAuthClientConfig } from '../electron/google/credentials';
+import { GoogleCalendarApi, GoogleApiError } from '../services/electron/google/api';
+import { CalendarApiPort, GoogleEventResource } from '../services/electron/google/types';
+import { AuthTokens, OAuthClientConfig } from '../services/electron/google/credentials';
 
 const FIXED_NOW = 1_000_000_000;
 

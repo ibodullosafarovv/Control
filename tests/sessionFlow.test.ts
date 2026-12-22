@@ -1,10 +1,10 @@
-import type { ActiveSessionState } from '../src/types';
-import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { recoverWorkspace } from '../src/features/session/recoverWorkspace';
-import { contracts } from '../electron/ipcContracts';
-import { decodeStore } from '../electron/decodeStore';
+import type { ActiveSessionState } from '../ui/src/types';
+import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import { recoverWorkspace } from '../ui/src/features/session/recoverWorkspace';
+import { contracts } from '../services/electron/ipcContracts';
+import { decodeStore } from '../services/electron/decodeStore';
 import { describe, expect, it } from 'vitest';
-import { clampCycles, fitCyclesToDuration, isSingleBlockMode, remainingTaskCycles, resolveSessionCycles, resolveWorkCompletion, sessionWallMinutes } from '../src/services/sessionFlow';
+import { clampCycles, fitCyclesToDuration, isSingleBlockMode, remainingTaskCycles, resolveSessionCycles, resolveWorkCompletion, sessionWallMinutes } from '../ui/src/services/sessionFlow';
 
 describe('resolveWorkCompletion', () => {
   it('completes a single-cycle mode right after its one work phase (no trailing break)', () => {

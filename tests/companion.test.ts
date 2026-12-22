@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidCompanionCommand, parseCompanionUrl } from '../electron/companion';
+import { isValidCompanionCommand, parseCompanionUrl } from '../services/electron/companion';
 
 describe('companion URL command', () => {
   it('parses a note upsert with encoded content', () => {

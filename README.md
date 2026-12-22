@@ -106,7 +106,7 @@ Control stores its main workspace data locally.
 
 Use `CONTROL_DATA_DIR` to override the default directory. Optional Google integration has separate device-local sync state; the Obsidian vault also remains separate. Read the [backup guide](docs/backup-and-recovery.md) before resetting or reinstalling.
 
-Telemetry is opt-in according to the [analytics backend documentation](backend/README.md). See the [privacy policy](https://control.ibodullo.dev/privacy) for public data disclosures.
+Telemetry is opt-in according to the [analytics backend documentation](services/backend/README.md). See the [privacy policy](https://control.ibodullo.dev/privacy) for public data disclosures.
 
 ## Documentation
 
@@ -123,6 +123,8 @@ Telemetry is opt-in according to the [analytics backend documentation](backend/R
 ## Build from source
 
 The active implementation uses Electron, React, TypeScript, Vite, Tailwind CSS and electron-builder. The native macOS widget remains part of the Electron application. The standalone SwiftUI implementation is frozen and preserved locally, outside active builds.
+
+The desktop renderer, analytics dashboard, and website live in `ui/`. Electron's main process and the analytics Worker live in `services/`. The native widget is in `macos/`, with build and release tooling in `scripts/` and project guides in `docs/`.
 
 ```bash
 npm ci

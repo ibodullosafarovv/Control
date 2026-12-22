@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { getTaskCyclePlan } from '../src/features/planner/taskCyclePlan';
-import { completePlannerBlock, finishScheduledPlannerSession, savePlan } from '../src/features/planner/savePlan';
-import { controlAppData } from '../electron/ipcModels';
-import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { applyGoogleTaskChanges, deleteTasksFromData, saveTaskWithPlannerLink, taskPlannerScheduleError } from '../src/services/googleTaskData';
-import { scheduledCyclesAtEnd } from '../src/services/sessionFlow';
-import { priorityQueue } from '../src/services/taskPriorityQueue';
-import { normalizeData } from '../src/services/storage';
-import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, ScheduleBlock, TaskItem } from '../src/types';
+import { getTaskCyclePlan } from '../ui/src/features/planner/taskCyclePlan';
+import { completePlannerBlock, finishScheduledPlannerSession, savePlan } from '../ui/src/features/planner/savePlan';
+import { controlAppData } from '../services/electron/ipcModels';
+import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import { applyGoogleTaskChanges, deleteTasksFromData, saveTaskWithPlannerLink, taskPlannerScheduleError } from '../ui/src/services/googleTaskData';
+import { scheduledCyclesAtEnd } from '../ui/src/services/sessionFlow';
+import { priorityQueue } from '../ui/src/services/taskPriorityQueue';
+import { normalizeData } from '../ui/src/services/storage';
+import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, ScheduleBlock, TaskItem } from '../ui/src/types';
 
 const date = '2026-11-29';
 const now = '2026-11-29T12:00:00Z';

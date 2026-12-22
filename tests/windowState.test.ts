@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserWindow, Rectangle, Screen } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { manageWindowState, readWindowState } from '../electron/windowState';
+import { manageWindowState, readWindowState } from '../services/electron/windowState';
 
 const primary = { workArea: { x: 0, y: 30, width: 1440, height: 850 } };
 const external = { workArea: { x: -1600, y: -90, width: 1600, height: 950 } };

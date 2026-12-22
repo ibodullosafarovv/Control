@@ -1,0 +1,43 @@
+name = "control-analytics"
+workers_dev = false
+preview_urls = false
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[routes]]
+pattern = "api.control.ibodullo.dev"
+custom_domain = true
+
+# D1 stores reports, telemetry, downloads, and rate-limit counters.
+[[d1_databases]]
+binding = "DB"
+database_name = "control-analytics"
+database_id = "68294435-cca3-4b0c-bf6b-01b193683eb4"
+
+# Screenshots are stored privately in D1 unless an ATTACHMENTS R2 binding is configured.
+
+# Daily cleanup of data past its retention window.
+[triggers]
+crons = ["0 3 * * *"]
+
+[vars]
+DATA_RETENTION_DAYS = "365"
+TELEMETRY_RETENTION_DAYS = "180"
+DOWNLOAD_RETENTION_DAYS = "365"
+RATE_LIMIT_WINDOW_SECONDS = "3600"
+FEEDBACK_RATE_LIMIT = "8"
+TELEMETRY_RATE_LIMIT = "120"
+DOWNLOAD_RATE_LIMIT = "60"
+MAX_ATTACHMENT_BYTES = "5242880"
+ALLOWED_ORIGINS = "https://controlapp.dev"
+
+# ADMIN_TOKEN_HASH is the hex SHA-256 of a high-entropy admin token.
+# IP_SALT is a high-entropy string used before hashing client IPs.
+[secrets]
+required = ["ADMIN_TOKEN_HASH", "IP_SALT"]
+
+# Serve the dashboard and authenticated API from the same origin.
+[assets]
+directory = "../../ui/analytics/dist"
+run_worker_first = ["/v1/*"]

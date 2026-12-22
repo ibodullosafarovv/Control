@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidDomain, repairBlocklist, repairDomain } from '../src/services/domains';
+import { isValidDomain, repairBlocklist, repairDomain } from '../ui/src/services/domains';
 
 describe('isValidDomain', () => {
   it('accepts ordinary domains', () => {

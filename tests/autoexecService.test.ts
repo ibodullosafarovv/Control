@@ -1,4 +1,4 @@
-import { bindRenderer } from '../electron/validatedIpc';
+import { bindRenderer } from '../services/electron/validatedIpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -49,8 +49,8 @@ vi.mock('electron', () => {
   };
 });
 
-import { AutoExecService } from '../electron/autoexec';
-import { ControlAppData, ScheduleBlock, StudyMode } from '../src/types';
+import { AutoExecService } from '../services/electron/autoexec';
+import { ControlAppData, ScheduleBlock, StudyMode } from '../ui/src/types';
 
 const tmpDirs: string[] = [];
 function tmpDir(): string {

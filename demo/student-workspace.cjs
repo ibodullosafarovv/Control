@@ -2,8 +2,8 @@
 // Generate a repeatable, self-contained workspace for manually captured screenshots.
 const fs = require('node:fs');
 const path = require('node:path');
-const { INITIAL_APP_DATA } = require('../dist-electron/src/services/defaultData.js');
-const { controlAppData } = require('../dist-electron/electron/ipcModels.js');
+const { INITIAL_APP_DATA } = require('../dist-electron/ui/src/services/defaultData.js');
+const { controlAppData } = require('../dist-electron/services/electron/ipcModels.js');
 const output = process.argv[2];
 if (!output || process.argv.length !== 3) throw Error('Usage: node demo/student-workspace.cjs OUTPUT_DATA_JSON');
 if (fs.existsSync(output)) throw Error('Output already exists; choose a new path.');

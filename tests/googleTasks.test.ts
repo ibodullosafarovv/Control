@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GoogleApiError } from '../electron/google/api';
-import { GOOGLE_TASKS_SCOPE, type AuthTokens } from '../electron/google/credentials';
-import { TaskSyncEngine } from '../electron/google/taskSync';
-import { GoogleTasksApi, type GoogleTaskResource } from '../electron/google/tasksApi';
-import { controlAppData, googleApplyMutations } from '../electron/ipcModels';
-import { INITIAL_APP_DATA } from '../src/services/defaultData';
-import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink } from '../src/services/googleTaskData';
-import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../src/types';
+import { GoogleApiError } from '../services/electron/google/api';
+import { GOOGLE_TASKS_SCOPE, type AuthTokens } from '../services/electron/google/credentials';
+import { TaskSyncEngine } from '../services/electron/google/taskSync';
+import { GoogleTasksApi, type GoogleTaskResource } from '../services/electron/google/tasksApi';
+import { controlAppData, googleApplyMutations } from '../services/electron/ipcModels';
+import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink } from '../ui/src/services/googleTaskData';
+import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../ui/src/types';
 
 const account = '1234';
 const listId = 'list-a';

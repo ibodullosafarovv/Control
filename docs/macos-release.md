@@ -26,7 +26,7 @@ The build should only process trusted repository content and configuration. This
 
 ## ibctrl CLI channel
 
-`ibctrl` (in `../cli/`) embeds `website/v1/public/install.sh` at build
+`ibctrl` (in `../cli`) embeds `ui/website/v1/public/install.sh` at build
 time — the one canonical install engine — and executes that embedded,
 checksum-verified copy. It installs the latest stable `Control-arm64.dmg`
 from this repository, exactly like the website terminal installer, so it

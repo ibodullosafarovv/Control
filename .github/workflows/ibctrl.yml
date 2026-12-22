@@ -16,14 +16,14 @@ on:
     tags: ["ibctrl-v*"]
     paths:
       - "cli/**"
-      - "website/v1/public/install.sh"
+      - "ui/website/v1/public/install.sh"
       - "scripts/installer/test-install.sh"
       - "scripts/release/ibctrl/**"
       - ".github/workflows/ibctrl.yml"
   pull_request:
     paths:
       - "cli/**"
-      - "website/v1/public/install.sh"
+      - "ui/website/v1/public/install.sh"
       - "scripts/installer/test-install.sh"
       - "scripts/release/ibctrl/**"
       - ".github/workflows/ibctrl.yml"

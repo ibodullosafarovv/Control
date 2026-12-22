@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { movePriorityTask, priorityQueue } from '../src/services/taskPriorityQueue';
-import type { TaskItem } from '../src/types';
+import { movePriorityTask, priorityQueue } from '../ui/src/services/taskPriorityQueue';
+import type { TaskItem } from '../ui/src/types';
 
 const task = (id: string, values: Partial<TaskItem> = {}): TaskItem => ({ id, title: id, completed: false, order: 0, createdAt: '', ...values });
 

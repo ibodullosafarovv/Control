@@ -1,15 +1,15 @@
 import { useState, type CSSProperties } from 'react';
-import { Header, type NavTab } from '../../src/components/Header';
-import { TasksView } from '../../src/components/TasksView';
-import { PlannerView } from '../../src/components/PlannerView';
-import { ActiveSessionView } from '../../src/components/ActiveSessionView';
-import { SessionCompletionView } from '../../src/components/SessionCompletionView';
-import { NotesView } from '../../src/components/NotesView';
-import { QuickCapture } from '../../src/components/QuickCapture';
-import { HistoryView } from '../../src/components/HistoryView';
-import { INITIAL_SETTINGS } from '../../src/services/defaultData';
-import { THEMES } from '../../src/styles/themes';
-import type { ActiveSessionState, ControlSession, DayPlan, Note, NoteFolder, ScheduleBlock, StudyMode, TaskItem } from '../../src/types';
+import { Header, type NavTab } from '../../ui/src/components/Header';
+import { TasksView } from '../../ui/src/components/TasksView';
+import { PlannerView } from '../../ui/src/components/PlannerView';
+import { ActiveSessionView } from '../../ui/src/components/ActiveSessionView';
+import { SessionCompletionView } from '../../ui/src/components/SessionCompletionView';
+import { NotesView } from '../../ui/src/components/NotesView';
+import { QuickCapture } from '../../ui/src/components/QuickCapture';
+import { HistoryView } from '../../ui/src/components/HistoryView';
+import { INITIAL_SETTINGS } from '../../ui/src/services/defaultData';
+import { THEMES } from '../../ui/src/styles/themes';
+import type { ActiveSessionState, ControlSession, DayPlan, Note, NoteFolder, ScheduleBlock, StudyMode, TaskItem } from '../../ui/src/types';
 import { day, tomorrow, sessionTime } from './clock';
 import { priorities, workMinutes } from './timeline.mjs';
 

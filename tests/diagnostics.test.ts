@@ -7,7 +7,7 @@ import {
   diagLogPath,
   readDiagTail,
   redactSecrets,
-} from '../electron/google/diagnostics';
+} from '../services/electron/google/diagnostics';
 
 const tmpDirs: string[] = [];
 

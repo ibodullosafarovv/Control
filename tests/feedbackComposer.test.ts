@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../src/services/defaultData';
+import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../ui/src/services/defaultData';
 import {
   encodeFileAsBase64, formatBytes, INSTALLATION_ID_PATTERN, isFeedbackType,
   MAX_SCREENSHOT_BYTES, validateComposer,
-} from '../src/services/feedbackComposer';
-import { contracts } from '../electron/ipcContracts';
-import { feedbackSubmitRequest } from '../electron/ipcModels';
+} from '../ui/src/services/feedbackComposer';
+import { contracts } from '../services/electron/ipcContracts';
+import { feedbackSubmitRequest } from '../services/electron/ipcModels';
 
 const UUID = '11111111-1111-4111-8111-111111111111';
 

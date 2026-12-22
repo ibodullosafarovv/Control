@@ -6,14 +6,14 @@ import {
   resolveSessionBlocking,
   sessionRequestFromState,
   webStateSatisfied,
-} from '../electron/sessionBlocking';
+} from '../services/electron/sessionBlocking';
 import type {
   ActiveSessionState,
   AppBlockerStatus,
   BlockerStatus,
   SessionBlockingRequest,
   UserSettings,
-} from '../src/types';
+} from '../ui/src/types';
 
 function request(overrides: Partial<SessionBlockingRequest> = {}): SessionBlockingRequest {
   return {

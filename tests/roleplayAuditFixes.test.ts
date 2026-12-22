@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ScheduleBlock, TaskItem, DayPlan } from '../src/types';
+import { ScheduleBlock, TaskItem, DayPlan } from '../ui/src/types';
 
 describe('Roleplay audit fixes', () => {
   describe('Multi-day plan task mirroring (Bug 1)', () => {

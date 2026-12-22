@@ -8,7 +8,7 @@
 #   manifest.json                   version, commit, artifact checksums
 #
 # The installer embedded in the binary is synced from
-# website/v1/public/install.sh first, so a release can never ship a stale
+# ui/website/v1/public/install.sh first, so a release can never ship a stale
 # copy of the canonical engine.
 set -euo pipefail
 
