@@ -31,7 +31,10 @@ time — the one canonical install engine — and executes that embedded,
 checksum-verified copy. It installs the latest stable `Control-arm64.dmg`
 from this repository, exactly like the website terminal installer, so it
 inherits the signing state of that release: an unsigned latest release is
-rejected by Gatekeeper and the install aborts safely. Release flow:
+rejected by Gatekeeper and the default install aborts safely; passing
+`--allow-unsigned` to `ibctrl install`/`install.sh` installs it anyway
+after signature+digest verification, with first launch blocked until
+quarantine is cleared manually. Release flow:
 `scripts/release/ibctrl/build-release.sh` locally or an `ibctrl-v*` tag
 (.github/workflows/ibctrl.yml), then update the tap formula with
 `scripts/release/ibctrl/publish-tap.sh`. Do not confuse the CLI prerelease

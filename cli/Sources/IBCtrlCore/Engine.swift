@@ -20,7 +20,7 @@ enum SHA256Hex {
 /// throws only for failures in preparing the embedded script itself
 /// (the engine's own stage-by-stage output explains all other failures).
 public protocol EngineRunning {
-    func install(launch: Bool, destDir: String?) throws -> Int32
+    func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32
 }
 
 /// Executes the copy of `website/v1/public/install.sh` embedded in this
@@ -46,7 +46,7 @@ public struct BundledInstallerEngine: EngineRunning {
         self.environment = environment
     }
 
-    public func install(launch: Bool, destDir: String?) throws -> Int32 {
+    public func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32 {
         let script = try EmbeddedInstallScript.decoded()
         let workDir = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("ibctrl-engine-\(UUID().uuidString)")
@@ -86,6 +86,12 @@ public struct BundledInstallerEngine: EngineRunning {
         process.arguments = ["-c", "trap - INT TERM; exec /bin/bash \"$@\"", "ibctrl-engine"] + arguments
         var childEnvironment = environment
         childEnvironment["CONTROL_INSTALL_LOCK_HELD"] = "1"
+        if allowUnsigned {
+            // Explicit opt-in forwarded to the engine: Gatekeeper
+            // rejection (unsigned/notarized) warns instead of aborting.
+            // Digest and codesign verification are unaffected.
+            childEnvironment["CONTROL_INSTALL_ALLOW_UNSIGNED"] = "1"
+        }
         process.environment = childEnvironment
         process.standardOutput = FileHandle.standardOutput
         process.standardError = FileHandle.standardError

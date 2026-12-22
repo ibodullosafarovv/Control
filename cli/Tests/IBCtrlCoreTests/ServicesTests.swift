@@ -33,9 +33,11 @@ private final class FakeEngine: EngineRunning {
     var code: Int32 = 0
     private(set) var calls = 0
     private(set) var launched: Bool?
-    func install(launch: Bool, destDir: String?) throws -> Int32 {
+    private(set) var lastAllowUnsigned: Bool?
+    func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32 {
         calls += 1
         launched = launch
+        lastAllowUnsigned = allowUnsigned
         return code
     }
 }
@@ -126,16 +128,25 @@ final class InstallServiceTests: XCTestCase {
     func testInstallHappyPathRunsEngineOnce() throws {
         let harness = ServicesHarness(promptAnswer: false)
         defer { harness.cleanup() }
-        try harness.services.install(assumeYes: true, launch: false, destDir: nil)
+        try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 1)
         XCTAssertEqual(harness.engine.launched, false)
+        XCTAssertEqual(harness.engine.lastAllowUnsigned, false)
         XCTAssertEqual(harness.prompter.asked, 0)
+    }
+
+    func testInstallAllowUnsignedForwardsToEngine() throws {
+        let harness = ServicesHarness(promptAnswer: false)
+        defer { harness.cleanup() }
+        try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: true)
+        XCTAssertEqual(harness.engine.calls, 1)
+        XCTAssertEqual(harness.engine.lastAllowUnsigned, true)
     }
 
     func testInstallDeclinedRunsNothing() {
         let harness = ServicesHarness(promptAnswer: false)
         defer { harness.cleanup() }
-        XCTAssertThrowsError(try harness.services.install(assumeYes: false, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 5)
         }
         XCTAssertEqual(harness.engine.calls, 0)
@@ -144,7 +155,7 @@ final class InstallServiceTests: XCTestCase {
     func testInstallAcceptedAfterPrompt() throws {
         let harness = ServicesHarness(promptAnswer: true)
         defer { harness.cleanup() }
-        try harness.services.install(assumeYes: false, launch: true, destDir: nil)
+        try harness.services.install(assumeYes: false, launch: true, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 1)
         XCTAssertEqual(harness.engine.launched, true)
         XCTAssertEqual(harness.prompter.asked, 1)
@@ -156,7 +167,7 @@ final class InstallServiceTests: XCTestCase {
             promptAnswer: true
         )
         defer { harness.cleanup() }
-        XCTAssertThrowsError(try harness.services.install(assumeYes: false, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 7)
         }
         XCTAssertEqual(harness.engine.calls, 0)
@@ -169,7 +180,7 @@ final class InstallServiceTests: XCTestCase {
             promptAnswer: true
         )
         defer { harness.cleanup() }
-        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 7)
         }
         XCTAssertEqual(harness.engine.calls, 0)
@@ -178,7 +189,7 @@ final class InstallServiceTests: XCTestCase {
     func testNetworkFailurePropagatesWithoutEngine() {
         let harness = ServicesHarness(latestResult: .failure(.network("offline")))
         defer { harness.cleanup() }
-        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 3)
         }
         XCTAssertEqual(harness.engine.calls, 0)
@@ -188,7 +199,7 @@ final class InstallServiceTests: XCTestCase {
         let harness = ServicesHarness()
         defer { harness.cleanup() }
         harness.engine.code = 130
-        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 130)
         }
     }
@@ -197,7 +208,7 @@ final class InstallServiceTests: XCTestCase {
         let harness = ServicesHarness()
         defer { harness.cleanup() }
         harness.engine.code = 1
-        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 1)
         }
         XCTAssertEqual(harness.engine.calls, 1)
@@ -208,7 +219,7 @@ final class InstallServiceTests: XCTestCase {
         defer { harness.cleanup() }
         let held = try harness.lock.acquire()
         defer { held.release() }
-        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil)) { error in
+        XCTAssertThrowsError(try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)) { error in
             XCTAssertEqual((error as? IBError)?.exitCode, 6)
         }
         XCTAssertEqual(harness.engine.calls, 0)
@@ -228,7 +239,7 @@ final class UpdateServiceTests: XCTestCase {
             installed: [installedApp(version: "1.2.0")]
         )
         defer { harness.cleanup() }
-        try harness.services.update(assumeYes: false, launch: false, destDir: nil)
+        try harness.services.update(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 0)
         XCTAssertEqual(harness.prompter.asked, 0)
     }
@@ -239,7 +250,7 @@ final class UpdateServiceTests: XCTestCase {
             installed: [installedApp(version: "2.0.0")]
         )
         defer { harness.cleanup() }
-        try harness.services.update(assumeYes: true, launch: false, destDir: nil)
+        try harness.services.update(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 0)
     }
 
@@ -249,14 +260,14 @@ final class UpdateServiceTests: XCTestCase {
             installed: [installedApp(version: "1.0.0")]
         )
         defer { harness.cleanup() }
-        try harness.services.update(assumeYes: true, launch: false, destDir: nil)
+        try harness.services.update(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 1)
     }
 
     func testUpdateWhenNotInstalledInstalls() throws {
         let harness = ServicesHarness(installed: [])
         defer { harness.cleanup() }
-        try harness.services.update(assumeYes: true, launch: false, destDir: nil)
+        try harness.services.update(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 1)
     }
 }

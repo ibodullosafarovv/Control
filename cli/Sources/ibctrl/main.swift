@@ -188,13 +188,16 @@ struct InstallCommand: ParsableCommand {
     @Flag(name: .long, help: "Launch Control after a successful install.")
     var launch = false
 
+    @Flag(name: .long, help: "Install even if Gatekeeper rejects the build as unsigned/notarized. SHA-256 and code-signature verification still run; first launch may be blocked until quarantine is cleared manually.")
+    var allowUnsigned = false
+
     @Option(name: .long, help: "Install into DIR/Control.app instead of /Applications or ~/Applications.")
     var destDir: String?
 
     func run() throws {
         let env = AppEnvironment.make(destDir: destDir)
         try execute(env) {
-            try env.mutating.install(assumeYes: yes, launch: launch, destDir: destDir)
+            try env.mutating.install(assumeYes: yes, launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
         }
     }
 }
@@ -210,13 +213,16 @@ struct UpdateCommand: ParsableCommand {
     @Flag(name: .long, help: "Launch Control after a successful update.")
     var launch = false
 
+    @Flag(name: .long, help: "Install even if Gatekeeper rejects the build as unsigned/notarized. SHA-256 and code-signature verification still run; first launch may be blocked until quarantine is cleared manually.")
+    var allowUnsigned = false
+
     @Option(name: .long, help: "Install into DIR/Control.app instead of /Applications or ~/Applications.")
     var destDir: String?
 
     func run() throws {
         let env = AppEnvironment.make(destDir: destDir)
         try execute(env) {
-            try env.mutating.update(assumeYes: yes, launch: launch, destDir: destDir)
+            try env.mutating.update(assumeYes: yes, launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
         }
     }
 }
@@ -336,11 +342,11 @@ struct IBCtrlRoot: ParsableCommand {
             switch items[index] {
             case "Install Control":
                 try execute(env) {
-                    try env.mutating.install(assumeYes: false, launch: false, destDir: nil)
+                    try env.mutating.install(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)
                 }
             case "Update Control":
                 try execute(env) {
-                    try env.mutating.update(assumeYes: false, launch: false, destDir: nil)
+                    try env.mutating.update(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)
                 }
             case "Status":
                 try runStatus(env, offline: false)

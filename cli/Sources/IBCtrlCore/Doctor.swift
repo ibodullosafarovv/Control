@@ -133,7 +133,7 @@ public enum DoctorEvaluator {
                 name: "\(label) Gatekeeper",
                 detail: app.gatekeeperOK
                     ? "spctl assessment accepted"
-                    : "spctl assessment rejected (unsigned or not notarized). macOS security checks are never bypassed; a signed/notarized release is required for `ibctrl install` to succeed."
+                    : "spctl assessment rejected (unsigned or not notarized). macOS security checks are never bypassed silently; a signed/notarized release is required for a default install, or pass --allow-unsigned to install this build anyway."
             ))
             if app.quarantined {
                 checks.append(DoctorCheck(level: .warn, name: "\(label) quarantine", detail: "Download quarantine flag is set on \(app.path); Gatekeeper will block first launch."))

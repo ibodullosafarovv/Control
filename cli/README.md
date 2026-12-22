@@ -30,7 +30,11 @@ ibctrl help         ArgumentParser help for every command
 
 Common flags: `--yes` skips the (always printed) confirmation plan,
 `--launch` opens Control after install/update, `--dest-dir DIR` installs
-into `DIR/Control.app` (also `CONTROL_INSTALL_DEST_DIR`).
+into `DIR/Control.app` (also `CONTROL_INSTALL_DEST_DIR`), and
+`--allow-unsigned` (install/update) installs a build that Gatekeeper
+rejects as unsigned/notarized — SHA-256 and code-signature verification
+still run, and the plan warns before consent. In the engine directly:
+`install.sh --allow-unsigned` / `CONTROL_INSTALL_ALLOW_UNSIGNED=1`.
 
 ## Architecture
 
@@ -63,7 +67,9 @@ plan → explicit consent → act**.
   download URL under this repo's `releases/download/<tag>/` path. The
   engine then verifies size + digest, mounts read-only, and requires
   bundle ID, arm64, `codesign --verify --deep --strict`, and
-  `spctl --assess` before and after the swap. Gatekeeper is never bypassed.
+  `spctl --assess` before and after the swap. Gatekeeper is never bypassed
+  silently: only explicit `--allow-unsigned` consent downgrades a
+  rejection to a warning (signature/digest still required).
 - **Rollback:** the engine stages beside the target, moves the old bundle
   aside, verifies the new copy (including Gatekeeper), and restores the
   old bundle on any failure. Uninstall stages backups the same way and
@@ -124,9 +130,13 @@ bash scripts/installer/test-install.sh          # canonical engine tests
 - `ibctrl install` installs the same *latest stable* release as the
   website installer, so it inherits that release's signing state. If the
   latest release is unsigned/notarized, Gatekeeper assessment rejects it
-  and the install safely aborts (previous install untouched) — `doctor`
-  spells this out. A signed/notarized app release is required for a
-  successful first install of that version.
+  and the default install safely aborts (previous install untouched) —
+  `doctor` spells this out. Pass `--allow-unsigned` to install such a
+  build anyway: digest and signature are still verified, the plan warns
+  explicitly, and macOS will block the first launch until the user clears
+  the quarantine flag manually (`xattr -dr com.apple.quarantine
+  /Applications/Control.app`, then open Control). A signed/notarized
+  release remains the supported path for a smooth first launch.
 - The in-app auto-updater (`electron-updater`) reads a different feed
   (`ibodullosafarovv/Control-Releases`, per `docs/macos-release.md`). That
   pre-existing dual-channel setup is unchanged: `ibctrl`/website installs

@@ -53,8 +53,8 @@ public struct MutatingServices {
 }
 
 extension MutatingServices {
-    private func runEngine(launch: Bool, destDir: String?) throws {
-        let code = try engine.install(launch: launch, destDir: destDir)
+    private func runEngine(launch: Bool, destDir: String?, allowUnsigned: Bool) throws {
+        let code = try engine.install(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
         switch code {
         case 0:
             break
@@ -65,7 +65,7 @@ extension MutatingServices {
         }
     }
 
-    private func printPlan(release: Release, installed: [InstalledApp], assessment: FocusAssessment, destDir: String?) {
+    private func printPlan(release: Release, installed: [InstalledApp], assessment: FocusAssessment, destDir: String?, allowUnsigned: Bool) {
         console.print("")
         console.print(console.bold("Control \(release.tag) is ready to install:"))
         console.print("  Source:      \(release.assetURL.absoluteString)")
@@ -84,28 +84,38 @@ extension MutatingServices {
             console.print("  Note:        Control is running and will be quit gracefully (its saved state is flushed first).")
         }
         console.print("  Your existing Control data will not be modified.")
+        if allowUnsigned {
+            console.print("  Warning:     Unsigned builds are allowed (--allow-unsigned). SHA-256 and")
+            console.print("               code-signature verification still run, but a Gatekeeper")
+            console.print("               rejection for an unsigned/notarized build will not stop")
+            console.print("               the install. macOS may block first launch until the")
+            console.print("               quarantine flag is cleared manually.")
+        }
         console.print("")
     }
 
     /// `ibctrl install`: download, verify, and install the latest stable
     /// release through the embedded canonical engine.
-    public func install(assumeYes: Bool, launch: Bool, destDir: String?) throws {
+    public func install(assumeYes: Bool, launch: Bool, destDir: String?, allowUnsigned: Bool) throws {
         let token = try lock.acquire()
         defer { token.release() }
         let assessment = focus.assessment()
         try FocusRules.requireClear(assessment)
         let release = try latest.latestRelease()
         let installed = apps.installedApps()
-        printPlan(release: release, installed: installed, assessment: assessment, destDir: destDir)
+        printPlan(release: release, installed: installed, assessment: assessment, destDir: destDir, allowUnsigned: allowUnsigned)
         if !assumeYes && !prompter.confirm("Install Control \(release.tag) now?") {
             throw IBError.cancelled
         }
-        try runEngine(launch: launch, destDir: destDir)
+        try runEngine(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
         console.stage("Control \(release.tag) installed successfully.")
         let after = apps.installedApps()
         if let primary = after.first(where: { $0.semVer != nil }) ?? after.first {
             let version = primary.version ?? release.version.description
             console.print("Installed version: \(version) at \(primary.path)")
+            if allowUnsigned {
+                console.warning("Unsigned build installed. macOS will block the first launch until quarantine is cleared: xattr -dr com.apple.quarantine \(primary.path)")
+            }
         }
         console.print("Your existing Control data was not modified.")
         if !launch {
@@ -115,7 +125,7 @@ extension MutatingServices {
 
     /// `ibctrl update`: like install, but a no-op (exit 0, no download)
     /// when the installed version is already the latest available.
-    public func update(assumeYes: Bool, launch: Bool, destDir: String?) throws {
+    public func update(assumeYes: Bool, launch: Bool, destDir: String?, allowUnsigned: Bool) throws {
         let token = try lock.acquire()
         defer { token.release() }
         let assessment = focus.assessment()
@@ -130,12 +140,16 @@ extension MutatingServices {
         if installed.isEmpty {
             console.print("Control is not installed yet; update will install \(release.tag).")
         }
-        printPlan(release: release, installed: installed, assessment: assessment, destDir: destDir)
+        printPlan(release: release, installed: installed, assessment: assessment, destDir: destDir, allowUnsigned: allowUnsigned)
         if !assumeYes && !prompter.confirm("Update Control to \(release.tag) now?") {
             throw IBError.cancelled
         }
-        try runEngine(launch: launch, destDir: destDir)
+        try runEngine(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
         console.stage("Control \(release.tag) installed successfully.")
+        if allowUnsigned {
+            let path = apps.installedApps().first?.path ?? "/Applications/Control.app"
+            console.warning("Unsigned build installed. macOS will block the first launch until quarantine is cleared: xattr -dr com.apple.quarantine \(path)")
+        }
         console.print("Your existing Control data was not modified.")
         if !launch {
             console.print("Run `ibctrl open` to launch Control.")
