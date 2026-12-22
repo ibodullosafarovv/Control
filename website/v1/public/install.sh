@@ -8,7 +8,8 @@
 # the release metadata, verifies the app signature and Gatekeeper
 # assessment, then installs into /Applications or ~/Applications.
 # Nothing is installed without explicit consent, no administrator
-# privileges are requested, and Gatekeeper is never bypassed.
+# privileges are requested, and Gatekeeper is never bypassed silently:
+# an unsigned/notarized build installs only with --allow-unsigned.
 set -euo pipefail
 
 CONTROL_REPO="${CONTROL_INSTALL_REPO:-ibodullosafarovv/Control}"
@@ -18,6 +19,7 @@ EXPECTED_BUNDLE_ID="com.control.studyapp"
 APP_NAME="Control.app"
 
 ASSUME_YES=0
+ALLOW_UNSIGNED=0
 LAUNCH_MODE="prompt" # prompt|yes|no
 DRY_RUN=0
 DEST_DIR_OVERRIDE=""
@@ -42,6 +44,11 @@ Options:
   --launch       Launch Control after a successful install
   --no-launch    Do not ask to launch Control after installation
   --dry-run      Download and verify, print where Control would be installed, install nothing
+  --allow-unsigned
+                 Install even if Gatekeeper rejects the build as unsigned or
+                 not notarized. SHA-256 and code-signature verification are
+                 still required; macOS will block first launch until the
+                 quarantine flag is cleared manually (see release notes)
   --dest-dir DIR Install into DIR/Control.app instead of choosing a standard location
   -h, --help     Show this help
 
@@ -53,6 +60,7 @@ Environment overrides (advanced/testing):
   CONTROL_INSTALL_SYSTEM_APPS_DIR   Default /Applications
   CONTROL_INSTALL_USER_APPS_DIR     Default ~/Applications
   CONTROL_INSTALL_YES=1             Same as --yes
+  CONTROL_INSTALL_ALLOW_UNSIGNED=1  Same as --allow-unsigned
   CONTROL_INSTALL_LAUNCH=1          Same as --launch
   CONTROL_INSTALL_JSON_PARSER       perl|python3|grep (default: first available)
   CONTROL_DATA_DIR                  Control data directory (default: ~/.control-app);
@@ -374,7 +382,15 @@ verify_app() {
   fi
   if ! check_output=$(spctl --assess --type execute --verbose=4 "$app" 2>&1); then
     printf '%s\n' "$check_output" >&2
-    die "Gatekeeper rejected $label (not validly signed and notarized, or the assessment failed). Control was not installed. macOS security checks are never bypassed by this installer."
+    if [ "$ALLOW_UNSIGNED" = 1 ]; then
+      # Explicit opt-in only: the signature above is still valid (ad-hoc
+      # counts), but Gatekeeper's notarization assessment failed. Warn
+      # loudly and continue; first launch stays blocked by macOS until
+      # the user clears quarantine manually.
+      warn "Gatekeeper rejected $label (unsigned or not notarized). Installing anyway because unsigned builds were explicitly allowed."
+    else
+      die "Gatekeeper rejected $label (not validly signed and notarized, or the assessment failed). Control was not installed. To install an unsigned build anyway, re-run with --allow-unsigned (ibctrl: ibctrl install --allow-unsigned)."
+    fi
   fi
 }
 
@@ -527,14 +543,18 @@ install_one() {
 
   # Full Gatekeeper re-assessment of the installed copy.
   if ! spctl --assess --type execute --verbose=4 "$target" >/dev/null 2>&1; then
-    warn "Gatekeeper rejected the installed copy at $target."
-    rm -rf -- "$target"
-    if [ -n "$backup" ] && [ -e "$backup" ]; then
-      mv "$backup" "$target" || true
-      info "==> Restored your previous Control.app at $target"
-      backup=""
+    if [ "$ALLOW_UNSIGNED" = 1 ]; then
+      warn "Gatekeeper rejected the installed copy at $target (unsigned build explicitly allowed; signature verification already passed)."
+    else
+      warn "Gatekeeper rejected the installed copy at $target."
+      rm -rf -- "$target"
+      if [ -n "$backup" ] && [ -e "$backup" ]; then
+        mv "$backup" "$target" || true
+        info "==> Restored your previous Control.app at $target"
+        backup=""
+      fi
+      die "Gatekeeper assessment failed for the installed copy."
     fi
-    die "Gatekeeper assessment failed for the installed copy."
   fi
 
   if [ -n "$backup" ] && [ -e "$backup" ]; then
@@ -552,6 +572,7 @@ parse_args() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --yes) ASSUME_YES=1 ;;
+      --allow-unsigned) ALLOW_UNSIGNED=1 ;;
       --launch) LAUNCH_MODE="yes" ;;
       --no-launch) LAUNCH_MODE="no" ;;
       --dry-run) DRY_RUN=1 ;;
@@ -566,6 +587,7 @@ parse_args() {
   done
   [ -z "$DEST_DIR_OVERRIDE" ] && DEST_DIR_OVERRIDE="${CONTROL_INSTALL_DEST_DIR:-}"
   [ "${CONTROL_INSTALL_YES:-0}" = 1 ] && ASSUME_YES=1
+  [ "${CONTROL_INSTALL_ALLOW_UNSIGNED:-0}" = 1 ] && ALLOW_UNSIGNED=1
   if [ "${CONTROL_INSTALL_LAUNCH:-}" = 1 ]; then LAUNCH_MODE="yes"; fi
 }
 
@@ -675,7 +697,11 @@ main() {
 
   info "==> Verifying app signature and Gatekeeper assessment"
   verify_app "$src_app" "Control.app from the disk image"
-  info "    Signature and Gatekeeper OK"
+  if [ "$ALLOW_UNSIGNED" = 1 ]; then
+    info "    Signature OK (unsigned build explicitly allowed)"
+  else
+    info "    Signature and Gatekeeper OK"
+  fi
 
   if [ "$DRY_RUN" = 1 ]; then
     info ""
@@ -703,6 +729,9 @@ EOF
   info ""
   info "Control $RELEASE_TAG installed successfully."
   info "Your existing Control data was not modified."
+  if [ "$ALLOW_UNSIGNED" = 1 ]; then
+    warn "Unsigned build: macOS will block the first launch until the app's quarantine flag is cleared manually. See the release notes for the exact command."
+  fi
 
   local launch=0
   case "$LAUNCH_MODE" in

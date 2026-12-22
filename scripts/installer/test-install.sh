@@ -260,9 +260,24 @@ printf 'y\n' | env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" FAKE_SPCTL_FAIL
   CONTROL_INSTALL_DMG_FILE="$WORK/Control-arm64.dmg" \
   bash "$INSTALLER" --dest-dir "$WORK/dest-gk" >"$WORK/gk.log" 2>&1
 rc=$?
-[ $rc -ne 0 ] && [ ! -e "$WORK/dest-gk/Control.app" ] && grep -q "Gatekeeper rejected" "$WORK/gk.log"
-check "Gatekeeper rejection aborts before install" $?
+[ $rc -ne 0 ] && [ ! -e "$WORK/dest-gk/Control.app" ] && grep -q "Gatekeeper rejected" "$WORK/gk.log" \
+  && grep -q -- "--allow-unsigned" "$WORK/gk.log"
+check "Gatekeeper rejection aborts before install and names the opt-in" $?
 no_leftovers; check "Gatekeeper failure unmounts and cleans up" $?
+
+# Gatekeeper rejection with explicit --allow-unsigned: signature and
+# digest still verified (stubbed spctl fails, codesign is real), install
+# proceeds with loud warnings.
+printf '' | env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" FAKE_SPCTL_FAIL=1 \
+  CONTROL_INSTALL_API_URL="file://$WORK/release.json" \
+  CONTROL_INSTALL_DMG_FILE="$WORK/Control-arm64.dmg" \
+  bash "$INSTALLER" --yes --allow-unsigned --no-launch --dest-dir "$WORK/dest-unsigned" >"$WORK/unsigned.log" 2>&1
+rc=$?
+[ $rc -eq 0 ] && [ -d "$WORK/dest-unsigned/Control.app" ] \
+  && grep -q "Installing anyway" "$WORK/unsigned.log" \
+  && grep -q "Unsigned build" "$WORK/unsigned.log"
+check "--allow-unsigned installs despite Gatekeeper rejection, with warnings" $?
+no_leftovers; check "unsigned install cleans up temp files" $?
 
 # Wrong bundle ID.
 printf 'y\n' | env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" \
