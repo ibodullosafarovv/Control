@@ -3,15 +3,31 @@ import { LayoutGrid, List } from 'lucide-react';
 import { ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { ModeView } from './useModeViewPref';
+import { GlassTabs } from './liquid-glass/glass-tabs';
 
 interface ModeViewToggleProps {
   view: ModeView;
   onChange: (v: ModeView) => void;
   theme: ThemeId;
+  reducedMotion?: boolean;
 }
 
 /** Small segmented grid/list switcher matching the app's pill language. */
-export const ModeViewToggle: React.FC<ModeViewToggleProps> = ({ view, onChange, theme }) => {
+export const ModeViewToggle: React.FC<ModeViewToggleProps> = ({ view, onChange, theme, reducedMotion }) => {
+  if (!reducedMotion) {
+    return (
+      <GlassTabs
+        aria-label="Layout"
+        size="sm"
+        value={view}
+        onValueChange={onChange}
+        options={[
+          { value: 'grid', label: '', icon: <LayoutGrid aria-hidden="true" />, 'aria-label': 'Grid view' },
+          { value: 'list', label: '', icon: <List aria-hidden="true" />, 'aria-label': 'List view' },
+        ]}
+      />
+    );
+  }
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const btn = (active: boolean) =>
@@ -28,10 +44,10 @@ export const ModeViewToggle: React.FC<ModeViewToggleProps> = ({ view, onChange, 
       style={{ color: currentTheme.textSecondary }}
       title="Toggle grid / list view"
     >
-      <button onClick={() => onChange('grid')} className={btn(view === 'grid')} title="Grid view">
+      <button type="button" aria-pressed={view === 'grid'} onClick={() => onChange('grid')} className={btn(view === 'grid')} title="Grid view">
         <LayoutGrid className="w-3.5 h-3.5" />
       </button>
-      <button onClick={() => onChange('list')} className={btn(view === 'list')} title="List view">
+      <button type="button" aria-pressed={view === 'list'} onClick={() => onChange('list')} className={btn(view === 'list')} title="List view">
         <List className="w-3.5 h-3.5" />
       </button>
     </div>

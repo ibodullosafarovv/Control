@@ -125,6 +125,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     const mode = currentTheme.isDark ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme-mode', mode);
+    // Liquid Glass observes data-theme to refresh its cached backdrop colors.
+    document.documentElement.dataset.theme = mode;
     document.body.style.backgroundColor = currentTheme.bgPrimary;
     document.body.style.color = currentTheme.textPrimary;
     // Mirror the light/dark choice onto the Dock icon's brand mark.
@@ -1244,6 +1246,7 @@ export const App: React.FC = () => {
     onSaveFolders: handleSaveNoteFolders,
     onSaveNotesAndFolders: handleSaveNotesAndFolders,
     theme,
+    reducedMotion: data.settings.reducedMotion,
   };
 
   return (
@@ -1300,6 +1303,7 @@ export const App: React.FC = () => {
             isStartingSession={isStartingSession}
             onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); setActiveTab('planner'); }}
             theme={theme}
+            reducedMotion={data.settings.reducedMotion}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
           />
@@ -1447,6 +1451,7 @@ export const App: React.FC = () => {
             }}
             onBackToLauncher={() => setActiveTab('timer')}
             theme={theme}
+            reducedMotion={data.settings.reducedMotion}
           />
         )}
 

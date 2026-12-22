@@ -4,6 +4,8 @@ import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 import { GlassAction, GlassActionGroup } from './GlassAction';
+import { GlassButton } from './liquid-glass/glass-button';
+import { GlassButtonGroup, GlassButtonGroupItem } from './liquid-glass/glass-button-group';
 
 import { navigation, type NavTab } from './navigation';
 
@@ -60,12 +62,26 @@ export function Header({
       </div>
 
       <div className="control-header-actions">
-        <GlassActionGroup reducedMotion={reducedMotion} actions={[
-          { label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
-          { label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
-        ]} />
-        <GlassAction className="control-header-action-circle" label={colorModeLabel} title={colorModeLabel} color="#e5a83d" reducedMotion={reducedMotion} onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
-        <GlassAction className="control-header-action-circle" label="Open report form" title="Report" color="#e77d83" reducedMotion={reducedMotion} onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
+        {/* Control's own reduced-motion preference is independent of the system setting. */}
+        {reducedMotion ? <>
+          <GlassActionGroup reducedMotion={reducedMotion} actions={[
+            { label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
+            { label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
+          ]} />
+          <GlassAction className="control-header-action-circle" label={colorModeLabel} title={colorModeLabel} color="#e5a83d" reducedMotion={reducedMotion} onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
+          <GlassAction className="control-header-action-circle" label="Open report form" title="Report" color="#e77d83" reducedMotion={reducedMotion} onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
+        </> : <>
+          <GlassButtonGroup aria-label="Workspace actions" material="clear">
+            <GlassButtonGroupItem aria-label="Search" title={`Search (${shortcutLabel('K')})`} className="!px-0" onClick={onOpenCommandPalette}>
+              <Search aria-hidden="true" />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem aria-label="Open settings" title={`Settings (${shortcutLabel(',')})`} className="!px-0" onClick={() => onOpenPreferences('settings')}>
+              <Settings aria-hidden="true" />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+          <GlassButton aria-label={colorModeLabel} title={colorModeLabel} className="w-10 !px-0" icon={isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />} onClick={onToggleColorMode} />
+          <GlassButton aria-label="Open report form" title="Report" className="w-10 !px-0" icon={<MessageSquare aria-hidden="true" />} onClick={onOpenReport} />
+        </>}
       </div>
     </header>
   );

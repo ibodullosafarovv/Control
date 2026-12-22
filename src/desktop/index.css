@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme-mode="dark"], [data-theme-mode="dark"] *));
 
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, sans-serif;
@@ -152,12 +153,13 @@
 }
 
 .control-header-actions {
+  --glass-tint: var(--control-surface);
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   -webkit-app-region: no-drag;
 }
 
@@ -169,7 +171,7 @@
   backdrop-filter: blur(18px) saturate(145%);
 }
 
-.control-header-actions button {
+.control-header-actions button.control-glass-action {
   display: grid;
   place-items: center;
   width: calc(var(--control-control-height) + 6px);
