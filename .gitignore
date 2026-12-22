@@ -42,6 +42,11 @@ npm-debug.log*
 # Editors
 .vscode/
 .idea/
+/.agents/
+/.cursor/
+
+# GitHub repository configuration
+/.github/
 
 # Env
 .env
