@@ -19,5 +19,7 @@
 .goal-picker-caption { color: var(--control-secondary); font-size: 10px; text-align: center; }
 .goal-picker .time-wheel-wrap { width: 100px; }
 .goal-picker-unit { font-size: 12px; color: var(--control-secondary); }
+.goal-picker-inline .time-picker-trigger { min-height: 0; padding: 2px 4px; border: 0; background: transparent; color: inherit; }
+.goal-picker-inline .time-picker-popover { left: auto; right: 0; }
 .time-picker-clear { display: block; margin: 8px auto 0; }
 @media (prefers-reduced-motion: reduce) { .time-wheel { scroll-behavior: auto; } .time-wheel-row { transform: none !important; } }

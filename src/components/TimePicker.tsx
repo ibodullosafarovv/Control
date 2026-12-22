@@ -65,7 +65,7 @@ export function TimePicker({ value, onChange, label = 'Time', allowClear = false
   </div>;
 }
 
-export function GoalPicker({ value, onChange }: { value: number; onChange(value: number): void }) {
+export function GoalPicker({ value, onChange, inline = false }: { value: number; onChange(value: number): void; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -75,8 +75,8 @@ export function GoalPicker({ value, onChange }: { value: number; onChange(value:
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   const format = (minutes: number) => `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 ? `${minutes % 60}m` : ''}`.trim();
-  return <div className="time-picker goal-picker" ref={root} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-    <button type="button" className="time-picker-trigger" aria-expanded={open} aria-label={`Daily goal: ${format(value)}`} onClick={() => setOpen(!open)}><Clock3 size={14}/><span>Daily goal</span><strong>{format(value)}</strong></button>
+  return <div className={`time-picker goal-picker${inline ? ' goal-picker-inline' : ''}`} ref={root} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
+    <button type="button" className="time-picker-trigger" aria-expanded={open} aria-label={`Daily goal: ${format(value)}`} onClick={() => setOpen(!open)}>{inline ? <strong>{value} min</strong> : <><Clock3 size={14}/><span>Daily goal</span><strong>{format(value)}</strong></>}</button>
     {open && <div className="time-picker-popover" role="group" aria-label="Daily goal">
       <div className="time-picker-head"><span>Daily goal</span><button type="button" onClick={() => setOpen(false)}>Done</button></div>
       <div className="goal-picker-presets">{[30, 60, 120, 180, 240].map(n => <button type="button" key={n} className={n === value ? 'selected' : ''} onClick={() => { if (n !== value) { onChange(n); window.controlAPI?.timePickerHaptic?.(); } }}>{format(n)}</button>)}</div>

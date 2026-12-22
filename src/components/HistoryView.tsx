@@ -179,7 +179,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="mt-5 pt-4 border-t space-y-2" style={{ borderColor: currentTheme.border }}>
           <div className="flex items-center justify-between gap-3 text-xs font-semibold">
             <span className="flex items-center gap-2"><Target className="w-4 h-4" />Daily goal</span>
-            <span>{todayMinutes} / {goalMinutes} min</span>
+            <div className="flex items-center gap-1">
+              <span>{todayMinutes} /</span>
+              <GoalPicker value={goalMinutes} onChange={onChangeDailyGoal} inline />
+            </div>
           </div>
           <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }} role="progressbar" aria-label="Daily focus goal" aria-valuemin={0} aria-valuemax={goalMinutes} aria-valuenow={Math.min(todayMinutes, goalMinutes)}>
             <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round((todayMinutes / goalMinutes) * 100))}%`, backgroundColor: 'var(--section-accent)' }} />
@@ -188,7 +191,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <span>{todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes} minutes remaining`}</span>
             <span>{Math.round((todayMinutes / goalMinutes) * 100)}%</span>
           </div>
-          <GoalPicker value={goalMinutes} onChange={onChangeDailyGoal} />
         </div>
       </section>
 
