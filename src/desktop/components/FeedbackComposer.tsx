@@ -22,6 +22,7 @@ interface FeedbackComposerProps {
   isOpen: boolean;
   onClose: () => void;
   theme: ThemeId;
+  reducedMotion?: boolean;
   installationId?: string;
 }
 
@@ -29,7 +30,7 @@ type SubmitState = 'idle' | 'loading' | 'success' | 'error';
 
 const TYPE_ICONS = { bug: Bug, feature: Lightbulb, general: MessageSquare } as const;
 
-export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onClose, theme, installationId }) => {
+export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onClose, theme, reducedMotion, installationId }) => {
   const currentTheme = THEMES[theme];
   const dialogRef = useModalFocus(isOpen);
   const installationIdRef = useRef(installationId);
@@ -210,7 +211,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
                 aria-label="Feedback type"
                 value={type}
                 onChange={setType}
-                reducedMotion={document.documentElement.dataset.reducedMotion === 'true'}
+                reducedMotion={reducedMotion}
                 segments={FEEDBACK_TYPES.map(item => {
                   const Icon = TYPE_ICONS[item];
                   return {

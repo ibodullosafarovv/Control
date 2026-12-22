@@ -41,6 +41,7 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.themeMode = appearance;
+    document.documentElement.dataset.theme = appearance;
     localStorage.setItem('control-analytics-appearance', appearance);
   }, [appearance]);
 

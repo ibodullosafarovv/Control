@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from './liquidSegmentedMotion';
+import { GlassLayer } from './liquid-glass/glass-layer';
 import './LiquidSegmentedControl.css';
 
 export interface LiquidSegment<Value extends string | number> {
@@ -23,7 +24,7 @@ interface LiquidSegmentedControlProps<Value extends string | number> {
   navigation?: boolean;
 }
 
-const motionQuery = '(prefers-reduced-motion: reduce)';
+const motionQuery = '(prefers-reduced-motion: reduce), (forced-colors: active), (prefers-reduced-transparency: reduce)';
 
 function subscribeToMotion(listener: () => void) {
   const media = window.matchMedia(motionQuery);
@@ -103,6 +104,8 @@ export function LiquidSegmentedControl<Value extends string | number>({
     element.style.setProperty('--liquid-from', segments[left].color);
     element.style.setProperty('--liquid-to', segments[right].color);
     element.style.setProperty('--liquid-mix', `${mix * 100}%`);
+    // The kit can redraw the same glass body as Control's spring changes its width and tint.
+    element.dispatchEvent(new Event('glass-measure'));
   }, [count, segments]);
 
   const animate = useCallback(() => {
@@ -324,7 +327,9 @@ export function LiquidSegmentedControl<Value extends string | number>({
     >
       <div ref={surface} className="liquid-segmented__surface">
         <div ref={track} className="liquid-segmented__track" style={{ '--liquid-count': count } as CSSProperties}>
-          <div ref={blob} className="liquid-segmented__blob" aria-hidden="true" />
+          <div ref={blob} className="liquid-segmented__blob" data-glass-host="" aria-hidden="true">
+            <GlassLayer material="tinted" swell={false} pull={false} disabled={reduceMotion} />
+          </div>
           {segments.map((segment, index) => (
             <button
               key={segment.value}
@@ -335,7 +340,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
               aria-checked={navigation ? undefined : index === selected}
               aria-current={navigation && index === selected ? 'page' : undefined}
               aria-label={segment.label}
-              title={navigation ? segment.title ?? segment.label : undefined}
+              title={segment.title ?? (navigation ? segment.label : undefined)}
               aria-description={segment.description}
               tabIndex={navigation || index === Math.max(0, selected) ? 0 : -1}
               style={{ '--liquid-tint': segment.color } as CSSProperties}

@@ -1395,6 +1395,7 @@ export const App: React.FC = () => {
               mode={focusMode}
               tasks={data.tasks}
               theme={theme}
+              reducedMotion={data.settings.reducedMotion}
               onSaveMode={handleSaveDefaultMode}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
@@ -1537,6 +1538,7 @@ export const App: React.FC = () => {
         isOpen={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
         theme={theme}
+        reducedMotion={data.settings.reducedMotion}
         installationId={data.settings.installationId}
       />
     </div>

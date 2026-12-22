@@ -870,7 +870,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <span>AVAILABLE MODES</span>
                 <span className="flex items-center gap-2">
                   {modes.length > 0 && <span className="hidden sm:inline">Press keys [1 - {Math.min(9, modes.length)}] or arrows</span>}
-                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} theme={theme} reducedMotion={reducedMotion} />
+                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} reducedMotion={reducedMotion} />
                 </span>
               </div>
 
