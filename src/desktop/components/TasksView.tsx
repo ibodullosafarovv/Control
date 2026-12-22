@@ -41,7 +41,6 @@ interface TasksViewProps {
   isStartingSession?: boolean;
   onOpenPlanner?: (taskId?: string) => void;
   theme: ThemeId;
-  reducedMotion?: boolean;
   onObsidianSynced?: (at: string) => void;
 }
 
@@ -62,7 +61,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   isStartingSession = false,
   onOpenPlanner,
   theme,
-  reducedMotion,
   obsidianConfig,
   onObsidianSynced,
 }) => {
@@ -214,7 +212,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
         return;
       }
 
-      if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[role="radiogroup"]'))) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === 'Enter') {
         if (!e.shiftKey && e.target instanceof HTMLButtonElement) return;
@@ -870,7 +867,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <span>AVAILABLE MODES</span>
                 <span className="flex items-center gap-2">
                   {modes.length > 0 && <span className="hidden sm:inline">Press keys [1 - {Math.min(9, modes.length)}] or arrows</span>}
-                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} reducedMotion={reducedMotion} />
+                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} theme={theme} />
                 </span>
               </div>
 

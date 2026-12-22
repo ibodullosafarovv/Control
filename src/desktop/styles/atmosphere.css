@@ -77,6 +77,10 @@
 .control-header .liquid-segmented__surface, .control-header-action-group, .control-header-action-circle {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-border) 80%, white 20%), inset 0 1px 0 rgb(255 255 255 / 14%), 0 8px 24px rgb(0 0 0 / 10%);
 }
+.control-header [data-navigation] .liquid-segmented__blob {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--liquid-accent) 45%, transparent), color-mix(in srgb, var(--liquid-accent) 20%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 4px 16px color-mix(in srgb, var(--liquid-accent) 20%, transparent);
+}
 .control-shell :is(.task-primary-button, .control-progress::-webkit-progress-value) {
   box-shadow: 0 4px 16px color-mix(in srgb, var(--control-accent) 25%, transparent);
 }
@@ -85,6 +89,16 @@
 [data-section="planner"] > div > .relative > .overflow-y-auto.scroll-smooth {
   background-color: transparent !important;
   background-image: none;
+}
+[data-section="planner"] .planner-view-switcher .liquid-segmented__surface {
+  padding: 4px;
+  background: color-mix(in srgb, var(--control-surface) 46%, transparent);
+  box-shadow: inset 0 0 0 1px var(--control-border), inset 0 1px 0 rgb(255 255 255 / 8%), 0 4px 16px rgb(0 0 0 / 6%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+[data-section="planner"] .planner-view-switcher .liquid-segmented__blob {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--control-planner-accent) 42%, transparent), color-mix(in srgb, var(--control-planner-accent) 18%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 3px 12px color-mix(in srgb, var(--control-planner-accent) 15%, transparent);
 }
 [data-section="planner"] aside {
   border-radius: var(--control-radius-panel);

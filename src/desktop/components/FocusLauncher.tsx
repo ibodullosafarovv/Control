@@ -22,7 +22,6 @@ interface FocusLauncherProps {
   mode: StudyMode;
   tasks: TaskItem[];
   theme: ThemeId;
-  reducedMotion?: boolean;
   onSaveMode: (mode: StudyMode) => void;
   starting: boolean;
   onMinutes: (minutes: number) => void;
@@ -32,7 +31,7 @@ interface FocusLauncherProps {
 }
 
 export function FocusLauncher({
-  minutes, blocking, blockingAvailable, blockingEnabled, mode, tasks, theme, reducedMotion, onSaveMode, starting,
+  minutes, blocking, blockingAvailable, blockingEnabled, mode, tasks, theme, onSaveMode, starting,
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
@@ -130,7 +129,7 @@ export function FocusLauncher({
           </header>
           <div className="focus-strictness-control" inert={starting} aria-disabled={starting || undefined}>
             <LiquidSegmentedControl segments={strictnessLevels} value={strictness} onChange={setStrictness}
-              aria-label="Session strictness" className="focus-strictness-segmented" reducedMotion={reducedMotion} />
+              aria-label="Session strictness" className="focus-strictness-segmented" />
           </div>
           <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
             {strictness === 'locked' ? 'Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.' :

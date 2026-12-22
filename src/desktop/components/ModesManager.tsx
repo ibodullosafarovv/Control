@@ -32,7 +32,6 @@ interface ModesManagerProps {
   onSelectMode: (modeId: string) => void;
   onBackToLauncher: () => void;
   theme: ThemeId;
-  reducedMotion?: boolean;
 }
 
 const UNGROUPED_KEY = '__ungrouped__';
@@ -47,7 +46,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   onSelectMode,
   onBackToLauncher,
   theme,
-  reducedMotion,
 }) => {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
@@ -427,7 +425,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <ModeViewToggle view={view} onChange={setView} reducedMotion={reducedMotion} />
+          <ModeViewToggle view={view} onChange={setView} theme={theme} />
           <button
             onClick={() => setIsCreatingFolder(true)}
             className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
