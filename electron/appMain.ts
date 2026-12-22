@@ -293,13 +293,8 @@ function getAppLogoPath(): string | undefined {
   if (preferred) return preferred;
 
   const iconCandidates = [
-    path.join(appPath, 'icon.png'),
-    path.join(appPath, 'logo.png'),
-    path.join(process.resourcesPath, 'icon.png'),
-    path.join(process.resourcesPath, 'logo.png'),
-    path.join(__dirname, '../../icon.png'),
-    path.join(__dirname, '../icon.png'),
-    path.join(__dirname, 'icon.png'),
+    path.join(__dirname, '../../assets/logo.png'),
+    path.join(__dirname, '../assets/logo.png'),
     path.join(appPath, 'assets', 'logo.png'),
     path.join(process.resourcesPath, 'assets', 'logo.png'),
     path.join(appPath, 'icons', 'icon.png'),
@@ -700,8 +695,8 @@ function getTrayIcon(): Electron.NativeImage {
         path.join(process.resourcesPath, 'icons', 'icon-32.png'),
         path.join(__dirname, '../../icons/icon-32.png'),
         path.join(__dirname, '../icons/icon-32.png'),
-        path.join(appPath, 'icon.png'),
-        path.join(process.resourcesPath, 'icon.png'),
+        path.join(appPath, 'assets', 'logo.png'),
+        path.join(process.resourcesPath, 'assets', 'logo.png'),
       ]
     : [
         path.join(appPath, 'assets', 'trayTemplate.png'),

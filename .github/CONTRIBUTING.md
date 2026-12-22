@@ -1,10 +1,10 @@
 # Contributing to Control
 
-Control is proprietary software provided free of charge, not an open-source project. See [LICENSE](LICENSE). This guide describes the development and review process; it does not grant additional rights to modify or redistribute the software.
+Control is proprietary software provided free of charge, not an open-source project. See [LICENSE](../LICENSE). This guide describes the development and review process; it does not grant additional rights to modify or redistribute the software.
 
 ## For authorized development
 
-- Read [repository instructions](AGENTS.md) and [architecture](docs/architecture.md).
+- Read [repository instructions](../AGENTS.md) and [architecture](../docs/architecture.md).
 - Use a focused branch and keep generated build outputs outside commits.
 - Run the relevant automated checks and record actual results.
 - Complete the required arm64 macOS package and signature verification before merging changes to main.

@@ -87,7 +87,7 @@ function sign(app, identity, notary, widget) {
     && line.includes('Developer ID Application:') && line.endsWith(`(${TEAM})"`))) {
     throw new Error(`The signer needs a Developer ID Application identity from team ${TEAM}.`);
   }
-  execFileSync('/bin/bash', [path.join(ROOT, 'release.sh'), app, identity, notary, ...(widget ? [widget] : [])],
+  execFileSync('/bin/bash', [path.join(ROOT, 'scripts/release/signed.sh'), app, identity, notary, ...(widget ? [widget] : [])],
     { cwd: ROOT, stdio: 'inherit' });
 }
 

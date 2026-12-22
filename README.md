@@ -143,7 +143,7 @@ The required arm64 macOS package and signature checks are separate from the stan
 
 Control is proprietary software provided free of charge. See [LICENSE](LICENSE) and the [Terms of Use](https://control.ibodullo.dev/terms). Third-party components remain subject to their respective licenses.
 
-[Contribution guidance](CONTRIBUTING.md) · [Security reporting](SECURITY.md)
+[Contribution guidance](.github/CONTRIBUTING.md) · [Security reporting](.github/SECURITY.md)
 
 ---
 

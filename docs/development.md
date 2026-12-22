@@ -21,7 +21,7 @@ publish command checks the target and requires interactive confirmation before
 upload. The signed preparation command submits new copies to Apple's notary
 service. See the [release runbook](macos-release.md) for signing and updater checks.
 
-The existing `scripts/start.sh`, `scripts/release/publish-unsigned.sh`, `release.sh`, and platform package
+The existing `scripts/start.sh`, `scripts/release/publish-unsigned.sh`, `scripts/release/signed.sh`, and platform package
 commands remain available. Package commands stage output in `release/` and disable
 electron-builder publishing. The required macOS smoke build stays at
 `release/mac-arm64/Control.app`. The unsigned and signed preparation commands

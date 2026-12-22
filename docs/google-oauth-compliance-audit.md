@@ -84,7 +84,7 @@ Sources: Cloud Help 13806988 (policy), Workspace API user data policy, API Servi
 
 - `npx vitest run`: 49 files, 596 passed, 1 skipped (pre-existing). Ran on Linux arm64 after installing the Linux rolldown binding with `--no-save`; `package.json` and the lockfile are unchanged.
 - New: `tests/googleLocalData.test.ts` (26 cases: migration, encryption failure, locked and unreadable states, removal batches, Spazio isolation), `tests/googleCompliance.test.ts` (10 cases), and `tests/googleSyncService.test.ts` (16 cases, including refusal and removal).
-- `tsc -p tsconfig.json` and `tsc -p tsconfig.electron.json`: clean.
+- `tsc -p tsconfig.json` and `tsc -p electron/tsconfig.build.json`: clean.
 - Website: `npm run test:static`, production `npm run build`, and privacy, terms, guide and support render tests (desktop and mobile): see the website run log before release.
 
 ## Open items

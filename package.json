@@ -6,7 +6,7 @@
   "scripts": {
     "dev:vite": "vite --configLoader runner",
     "build:vite": "vite build --configLoader runner",
-    "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json && node scripts/bundle-google-oauth.cjs",
+    "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p electron/tsconfig.build.json && node scripts/bundle-google-oauth.cjs",
     "build": "npm run build:vite && npm run build:electron && npm run build:haptics",
     "build:haptics": "bash scripts/build-haptics.sh",
     "icons": "bash scripts/build-icons.sh",
@@ -27,7 +27,7 @@
     "analytics:build": "tsc -p analytics/tsconfig.json && vite build --config analytics/vite.config.mts --configLoader runner",
     "release:unsigned:prepare": "bash scripts/release/unsigned.sh prepare",
     "release:unsigned:publish": "bash scripts/release/unsigned.sh publish",
-    "release:signed:prepare": "bash release.sh --workspace-output",
+    "release:signed:prepare": "bash scripts/release/signed.sh --workspace-output",
     "release:rehearsal": "node scripts/release/rehearsal.cjs",
     "release:status": "bash scripts/release/status.sh",
     "icons:compile": "bash scripts/build-icons.sh --compile-only",
@@ -130,8 +130,6 @@
       "dist-electron/**/*",
       "assets/**/*",
       "icons/**/*",
-      "icon.png",
-      "logo.png",
       "LICENSE",
       "package.json"
     ],

@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage: npm run release:signed:prepare -- APP_PATH DEVELOPER_ID_SHA1 NOTARY_PROFILE [WIDGET_PROFILE]
-       bash release.sh APP_PATH DEVELOPER_ID_SHA1 NOTARY_PROFILE [WIDGET_PROFILE]
+       bash scripts/release/signed.sh APP_PATH DEVELOPER_ID_SHA1 NOTARY_PROFILE [WIDGET_PROFILE]
 
 Run on the signer's Mac with Xcode and a Developer ID Application certificate
 and its private key in Keychain. Use the SHA-1 shown by:

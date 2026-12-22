@@ -19,6 +19,6 @@ module.exports=[
   'docs/blocking.md',
   'docs/google-calendar-setup.md',
   'docs/macos-release.md',
-  'CONTRIBUTING.md',
-  'SECURITY.md'
+  '.github/CONTRIBUTING.md',
+  '.github/SECURITY.md'
 ];

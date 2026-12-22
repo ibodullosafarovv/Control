@@ -23,6 +23,6 @@
 - [macOS release runbook](macos-release.md)
 - [Signed update rehearsal](signed-update-rehearsal.md)
 - [Analytics backend](../backend/README.md)
-- [Security reporting](../SECURITY.md)
+- [Security reporting](../.github/SECURITY.md)
 
 Historical material is not a statement of the current release status. Check the current implementation and release runbook before relying on archived instructions.
