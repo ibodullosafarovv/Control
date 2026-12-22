@@ -8,12 +8,12 @@
 #   manifest.json                   version, commit, artifact checksums
 #
 # The installer embedded in the binary is synced from
-# ui/website/v1/public/install.sh first, so a release can never ship a stale
+# src/website/v1/public/install.sh first, so a release can never ship a stale
 # copy of the canonical engine.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-VERSION="$(sed -n 's/.*static let value = "\([^"]*\)".*/\1/p' "$ROOT/cli/Sources/IBCtrlCore/Version.swift" | head -1)"
+VERSION="$(sed -n 's/.*static let value = "\([^"]*\)".*/\1/p' "$ROOT/src/cli/Sources/IBCtrlCore/Version.swift" | head -1)"
 [ -n "$VERSION" ] || { echo "build-release: could not read CLI version" >&2; exit 1; }
 [ "$(uname -s)" = "Darwin" ] || { echo "build-release: macOS required" >&2; exit 1; }
 [ "$(uname -m)" = "arm64" ] || { echo "build-release: Apple silicon required" >&2; exit 1; }
@@ -22,12 +22,12 @@ bash "$ROOT/scripts/release/ibctrl/sync-installer.sh"
 
 BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/ibctrl-build.XXXXXX")"
 trap 'rm -f "$BUILD_LOG"' EXIT
-swift build -c release --package-path "$ROOT/cli" >"$BUILD_LOG" 2>&1 || {
+swift build -c release --package-path "$ROOT/src/cli" >"$BUILD_LOG" 2>&1 || {
   cat "$BUILD_LOG" >&2
   echo "build-release: swift build failed" >&2
   exit 1
 }
-BIN="$ROOT/cli/.build/release/ibctrl"
+BIN="$ROOT/src/cli/.build/release/ibctrl"
 [ -x "$BIN" ] || { echo "build-release: binary missing at $BIN" >&2; exit 1; }
 
 # arm64 Mach-O requires a signature to run at all; the linker provides an
@@ -54,8 +54,8 @@ cp "$BIN" "$STAGE/bin/ibctrl"
 chmod +x "$STAGE/bin/ibctrl"
 tar -czf "$DIST/ibctrl-$VERSION-arm64.tar.gz" -C "$STAGE/bin" ibctrl
 
-cp "$ROOT/cli/Package.swift" "$ROOT/cli/README.md" "$STAGE/src/ibctrl-$VERSION/"
-cp -R "$ROOT/cli/Sources" "$ROOT/cli/Tests" "$STAGE/src/ibctrl-$VERSION/"
+cp "$ROOT/src/cli/Package.swift" "$ROOT/src/cli/README.md" "$STAGE/src/ibctrl-$VERSION/"
+cp -R "$ROOT/src/cli/Sources" "$ROOT/src/cli/Tests" "$STAGE/src/ibctrl-$VERSION/"
 find "$STAGE/src" -name '.DS_Store' -delete
 tar -czf "$DIST/ibctrl-$VERSION.tar.gz" -C "$STAGE/src" "ibctrl-$VERSION"
 

@@ -1,6 +1,6 @@
 name: ibctrl
 
-# CI for the native Control CLI (cli/) plus a publishing job on
+# CI for the native Control CLI (src/cli/) plus a publishing job on
 # ibctrl-v* tags. CLI releases are published as *prereleases* in this
 # repository on purpose: the website installer and `ibctrl install`
 # resolve "latest stable" via /releases/latest, and a normal ibctrl
@@ -15,15 +15,15 @@ on:
     branches: [main]
     tags: ["ibctrl-v*"]
     paths:
-      - "cli/**"
-      - "ui/website/v1/public/install.sh"
+      - "src/cli/**"
+      - "src/website/v1/public/install.sh"
       - "scripts/installer/test-install.sh"
       - "scripts/release/ibctrl/**"
       - ".github/workflows/ibctrl.yml"
   pull_request:
     paths:
-      - "cli/**"
-      - "ui/website/v1/public/install.sh"
+      - "src/cli/**"
+      - "src/website/v1/public/install.sh"
       - "scripts/installer/test-install.sh"
       - "scripts/release/ibctrl/**"
       - ".github/workflows/ibctrl.yml"
@@ -41,10 +41,10 @@ jobs:
       - name: Embedded installer is in sync with the canonical engine
         run: |
           bash scripts/release/ibctrl/sync-installer.sh
-          git diff --exit-code -- cli/Sources/IBCtrlCore/EmbeddedInstallScript.swift
+          git diff --exit-code -- src/cli/Sources/IBCtrlCore/EmbeddedInstallScript.swift
 
       - name: Swift tests
-        run: swift test --package-path cli
+        run: swift test --package-path src/cli
 
       - name: Release build and smoke checks
         run: bash scripts/release/ibctrl/build-release.sh
@@ -54,7 +54,7 @@ jobs:
 
       - name: Smoke-test the built binary offline
         run: |
-          BIN=cli/.build/release/ibctrl
+          BIN=src/cli/.build/release/ibctrl
           "$BIN" --help >/dev/null
           "$BIN" help install >/dev/null
           "$BIN" version --offline
@@ -81,7 +81,7 @@ jobs:
 
       - name: Verify tag matches the CLI version
         run: |
-          VERSION="$(sed -n 's/.*static let value = "\([^"]*\)".*/\1/p' cli/Sources/IBCtrlCore/Version.swift | head -1)"
+          VERSION="$(sed -n 's/.*static let value = "\([^"]*\)".*/\1/p' src/cli/Sources/IBCtrlCore/Version.swift | head -1)"
           TAG_VERSION="${GITHUB_REF_NAME#ibctrl-v}"
           if [ "$VERSION" != "$TAG_VERSION" ]; then
             echo "tag $GITHUB_REF_NAME does not match CLI version $VERSION" >&2

@@ -2,8 +2,8 @@ import { atomicText } from './safeFiles';
 import * as path from 'path';
 import * as os from 'os';
 import { shell } from 'electron';
-import { ScheduleBlock } from '../../ui/src/types';
-import { generateIcsContent } from '../../ui/src/services/planner';
+import { ScheduleBlock } from '../../src/desktop/types';
+import { generateIcsContent } from '../../src/desktop/services/planner';
 
 export class CalendarManager {
   async exportToIcs(blocks: ScheduleBlock[]): Promise<{ success: boolean; filePath?: string; error?: string }> {

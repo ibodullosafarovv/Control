@@ -6,7 +6,7 @@ import { contracts } from '../services/electron/ipcContracts';
 import { bindRenderer, validatedHandle, validatedSyncHandle } from '../services/electron/validatedIpc';
 import { parseCompanionUrl, parseControlLink, isValidCompanionCommand } from '../services/electron/companion';
 import { decodeStore } from '../services/electron/decodeStore';
-import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { canUseVault, localPath, openableVaultPath, readText, selectVault, vaultChild } from '../services/electron/safeFiles';
 import { sessionBlockingRequest } from '../services/electron/ipcModels';
 

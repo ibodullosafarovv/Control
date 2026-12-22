@@ -13,7 +13,7 @@ import type {
   BlockerStatus,
   SessionBlockingRequest,
   UserSettings,
-} from '../ui/src/types';
+} from '../src/desktop/types';
 
 function request(overrides: Partial<SessionBlockingRequest> = {}): SessionBlockingRequest {
   return {

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { randomUUID } from 'crypto';
 import * as os from 'os';
-import type { FeedbackSubmitRequest, FeedbackSubmitResult, TelemetrySubmitRequest, TelemetrySubmitResult } from '../../ui/src/types';
+import type { FeedbackSubmitRequest, FeedbackSubmitResult, TelemetrySubmitRequest, TelemetrySubmitResult } from '../../src/desktop/types';
 import { localStore } from './store';
 import { validatedHandle } from './validatedIpc';
 

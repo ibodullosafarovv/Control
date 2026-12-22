@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppBlocker, DistractionBlocker } from '../services/electron/blocker';
-import { appendBlockRules, findBlockingService, newBlockRules, serviceRules, suggestDomains } from '../ui/src/services/appSearch';
+import { appendBlockRules, findBlockingService, newBlockRules, serviceRules, suggestDomains } from '../src/desktop/services/appSearch';
 
 const fake = vi.hoisted(() => ({
   hosts: '',

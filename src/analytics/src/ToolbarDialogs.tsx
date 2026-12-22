@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, Flag, KeyRound, LogOut, Search } from 'lucide-react';
-import { LiquidSegmentedControl } from '../../src/components/LiquidSegmentedControl';
+import { LiquidSegmentedControl } from '../../desktop/components/LiquidSegmentedControl';
 import { createApi, reportTypes, submitReport, type Api } from './api';
 import { errorMessage, Modal } from './shared';
 

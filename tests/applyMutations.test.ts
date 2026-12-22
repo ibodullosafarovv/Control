@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyMutationsToData, countMutationTargets } from '../ui/src/services/googleSync';
+import { applyMutationsToData, countMutationTargets } from '../src/desktop/services/googleSync';
 import {
   DayPlan,
   ControlAppData,
   GoogleApplyMutations,
   ScheduleBlock,
   UserSettings,
-} from '../ui/src/types';
+} from '../src/desktop/types';
 
 function makeBlock(id: string, date: string, startTime = '09:00'): ScheduleBlock {
   return {

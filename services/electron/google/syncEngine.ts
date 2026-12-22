@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ScheduleBlock, GoogleApplyMutations, GoogleTaskCalendarDeletion } from '../../../ui/src/types';
+import { ScheduleBlock, GoogleApplyMutations, GoogleTaskCalendarDeletion } from '../../../src/desktop/types';
 import {
   EnginePorts,
   EventMapping,

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { checkQuestionDensity, isLongBreakCycle, sessionWallMinutesFull } from '../ui/src/services/sessionFlow';
-import { generateDeterministicScheduleWithReport } from '../ui/src/services/planner';
-import { generateSchedule, parseScheduleTemplate } from '../ui/src/services/scheduleTemplates';
-import { allocateSessionMinutes } from '../ui/src/services/progress';
-import { wasClampedToMidnight } from '../ui/src/services/calendarGrid';
-import { DEFAULT_MODE_ID, INITIAL_MODES } from '../ui/src/services/defaultData';
+import { checkQuestionDensity, isLongBreakCycle, sessionWallMinutesFull } from '../src/desktop/services/sessionFlow';
+import { generateDeterministicScheduleWithReport } from '../src/desktop/services/planner';
+import { generateSchedule, parseScheduleTemplate } from '../src/desktop/services/scheduleTemplates';
+import { allocateSessionMinutes } from '../src/desktop/services/progress';
+import { wasClampedToMidnight } from '../src/desktop/services/calendarGrid';
+import { DEFAULT_MODE_ID, INITIAL_MODES } from '../src/desktop/services/defaultData';
 
 describe('S-01 density', () => {
   it('flags 50 questions in 20m', () => {

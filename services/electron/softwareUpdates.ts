@@ -6,7 +6,7 @@ import { validatedHandle } from './validatedIpc';
 import { IS_MAC, IS_WINDOWS, dataPath } from './platform';
 import { atomicText, readText } from './safeFiles';
 import { UpdateController } from './updateController';
-import type { SoftwareUpdateStatus } from '../../ui/src/types/softwareUpdates';
+import type { SoftwareUpdateStatus } from '../../src/desktop/types/softwareUpdates';
 
 const CHECK_INTERVAL = 4 * 60 * 60 * 1000;
 const marker = () => dataPath('pending-update-version');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navigation, shortcutForTab, tabForShortcut } from '../ui/src/components/navigation';
+import { navigation, shortcutForTab, tabForShortcut } from '../src/desktop/components/navigation';
 
 describe('navigation shortcuts', () => {
   it('maps number keys to the header section order', () => {

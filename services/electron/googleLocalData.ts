@@ -1,13 +1,13 @@
 import type {
   ControlAppData, GoogleApplyMutations, GoogleTaskCalendarDeletion, GoogleTaskDeletion, ScheduleBlock, TaskItem,
-} from '../../ui/src/types';
+} from '../../src/desktop/types';
 
 /**
  * Google-derived records in the workspace, and the helpers that keep them out
  * of plaintext files. Electron-free so it can be unit tested.
  */
 
-import { GOOGLE_BLOCK_FIELDS, googleBlockIds, isGoogleBlock, isGoogleTask, isImportedGoogleTask } from '../../ui/src/services/googleDataScope';
+import { GOOGLE_BLOCK_FIELDS, googleBlockIds, isGoogleBlock, isGoogleTask, isImportedGoogleTask } from '../../src/desktop/services/googleDataScope';
 
 export interface GoogleSidecar {
   v: 1;

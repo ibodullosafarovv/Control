@@ -3,7 +3,7 @@
 Run `npm run build`, then generate the same validated fixture into a new file:
 
 ```sh
-node demo/student-workspace.cjs /private/tmp/control-student-data.json
+node src/demo/student-workspace.cjs /private/tmp/control-student-data.json
 ```
 
 The destination must not already exist. To load it into an isolated Control workspace, put that file at `data.json` inside a new directory and launch Control with `CONTROL_DATA_DIR` pointing there. Take screenshots manually; the generator does not control the cursor or capture the screen. Reuse the same directory for both themes. The plan and history are anchored to November 30, 2026; do not re-date one screenshot independently of the others.

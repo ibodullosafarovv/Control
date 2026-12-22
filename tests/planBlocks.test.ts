@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlanWithBlocks } from '../ui/src/features/planner/planBlocks';
-import type { DayPlan, ScheduleBlock } from '../ui/src/types';
+import { buildPlanWithBlocks } from '../src/desktop/features/planner/planBlocks';
+import type { DayPlan, ScheduleBlock } from '../src/desktop/types';
 
 const date = '2026-11-03';
 const now = '2026-11-03T11:00:00.000Z';

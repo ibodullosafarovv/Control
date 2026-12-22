@@ -30,7 +30,7 @@ PROJECT="ControlWidgets.xcodeproj"
 SCHEME="ControlWidgetsExtension"
 
 # Where electron-builder's extraResources pulls the appex from (staged copy).
-STAGE_DIR="$DIR/../../build/widgets"
+STAGE_DIR="$DIR/../../../src/assets/packaging/widgets"
 STAGE_APPEX="$STAGE_DIR/ControlWidgetsExtension.appex"
 
 if ! command -v xcodegen >/dev/null 2>&1; then

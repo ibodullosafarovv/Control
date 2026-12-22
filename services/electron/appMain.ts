@@ -37,7 +37,7 @@ import type { CompanionCommand } from './companion';
 import { IS_MAC, IS_WINDOWS, dataPath } from './platform';
 import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { MAIN_WINDOW_MIN_SIZE, manageWindowState, readWindowState } from './windowState';
-import { ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../../ui/src/types';
+import { ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../../src/desktop/types';
 
 let mainWindow: BrowserWindow | null = null;
 let mainWindowState: ReturnType<typeof manageWindowState> | null = null;
@@ -282,21 +282,21 @@ function getAppLogoPath(): string | undefined {
     dockIconDarkPreference ?? (process.platform === 'darwin' && nativeTheme.shouldUseDarkColors);
   const variant = dark ? 'AppIcon-Dark' : 'AppIcon-Default';
   const variantCandidates = [
-    path.join(appPath, 'assets', `${variant}.png`),
+    path.join(appPath, 'src/assets', `${variant}.png`),
     path.join(process.resourcesPath, 'assets', `${variant}.png`),
-    path.join(appPath, 'assets', `${variant}.icns`),
+    path.join(appPath, 'src/assets', `${variant}.icns`),
     path.join(process.resourcesPath, 'assets', `${variant}.icns`),
-    path.join(__dirname, '../../../assets', `${variant}.png`),
+    path.join(__dirname, '../../../src/assets', `${variant}.png`),
   ];
   const preferred = variantCandidates.find((p) => fs.existsSync(p));
   if (preferred) return preferred;
 
   const iconCandidates = [
-    path.join(__dirname, '../../../assets/logo.png'),
-    path.join(appPath, 'assets', 'logo.png'),
+    path.join(__dirname, '../../../src/assets/logo.png'),
+    path.join(appPath, 'src/assets', 'logo.png'),
     path.join(process.resourcesPath, 'assets', 'logo.png'),
-    path.join(appPath, 'icons', 'icon.png'),
-    path.join(appPath, 'icons', 'icon-1024.png'),
+    path.join(appPath, 'src/assets/icons', 'icon.png'),
+    path.join(appPath, 'src/assets/icons', 'icon-1024.png'),
   ];
   return iconCandidates.find((p) => fs.existsSync(p));
 }
@@ -508,7 +508,7 @@ function createApplicationMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-import { TraySessionInfo } from '../../ui/src/types';
+import { TraySessionInfo } from '../../src/desktop/types';
 
 let currentTrayInfo: TraySessionInfo | null = null;
 let lastMenuKey = '';
@@ -689,18 +689,18 @@ function getTrayIcon(): Electron.NativeImage {
   const appPath = app.getAppPath();
   const candidates = IS_WINDOWS
     ? [
-        path.join(appPath, 'icons', 'icon-32.png'),
+        path.join(appPath, 'src/assets/icons', 'icon-32.png'),
         path.join(process.resourcesPath, 'icons', 'icon-32.png'),
-        path.join(__dirname, '../../../icons/icon-32.png'),
-        path.join(appPath, 'assets', 'logo.png'),
+        path.join(__dirname, '../../../src/assets/icons/icon-32.png'),
+        path.join(appPath, 'src/assets', 'logo.png'),
         path.join(process.resourcesPath, 'assets', 'logo.png'),
       ]
     : [
-        path.join(appPath, 'assets', 'trayTemplate.png'),
+        path.join(appPath, 'src/assets', 'trayTemplate.png'),
         path.join(process.resourcesPath, 'assets', 'trayTemplate.png'),
-        path.join(__dirname, '../../../assets/trayTemplate.png'),
+        path.join(__dirname, '../../../src/assets/trayTemplate.png'),
         path.join(__dirname, 'assets/trayTemplate.png'),
-        path.join(appPath, 'icons', 'icon-32.png'),
+        path.join(appPath, 'src/assets/icons', 'icon-32.png'),
         path.join(process.resourcesPath, 'icons', 'icon-32.png'),
       ];
   const found = candidates.find((p) => fs.existsSync(p));

@@ -5,8 +5,8 @@
  * Why this exists: WidgetKit widgets must live in a .appex embedded in a
  * containing .app. Rather than ship a second "Control Widgets.app", we embed
  * the extension into Electron's own Control.app so the user installs one app.
- * The staged appex is built by macos/ControlWidgets/bundle.sh into
- * build/widgets/ControlWidgetsExtension.appex and pulled in via extraResources.
+ * The staged appex is built by services/macos/ControlWidgets/bundle.sh into
+ * src/assets/packaging/widgets/ControlWidgetsExtension.appex and pulled in via extraResources.
  *
  * CRITICAL: we sign ONLY the .appex and deliberately do NOT re-sign the outer
  * Control.app or its Frameworks. Electron already ad-hoc signs the outer
@@ -50,7 +50,7 @@ export default async function afterPack(context) {
   const plugInsDir = path.join(appBundle, 'Contents', 'PlugIns');
   const destAppex = path.join(plugInsDir, 'ControlWidgetsExtension.appex');
 
-  // Locate the staged appex. extraResources copies build/widgets/** into the
+  // Locate the staged appex. extraResources copies src/assets/packaging/widgets/** into the
   // app's Contents/Resources/widgets/.
   const candidates = [
     path.join(appBundle, 'Contents', 'Resources', 'widgets', 'ControlWidgetsExtension.appex'),

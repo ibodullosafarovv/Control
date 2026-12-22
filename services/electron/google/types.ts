@@ -1,4 +1,4 @@
-import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, GoogleTaskListOption, ScheduleBlock } from '../../../ui/src/types';
+import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, GoogleTaskListOption, ScheduleBlock } from '../../../src/desktop/types';
 
 /**
  * Internal types for the Google Calendar sync subsystem.

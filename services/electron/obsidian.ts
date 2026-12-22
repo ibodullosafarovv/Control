@@ -9,10 +9,10 @@ import {
   ObsidianSyncResult,
   ObsidianTaskFile,
   TasksMdReadResult,
-} from '../../ui/src/types';
-import { formatDateSuffix, hasDateSuffix, stripDateSuffix } from '../../ui/src/services/taskTitles';
-import { buildNoteMarkdown, noteFileName } from '../../ui/src/services/notes';
-import type { Note, NoteFolder } from '../../ui/src/types';
+} from '../../src/desktop/types';
+import { formatDateSuffix, hasDateSuffix, stripDateSuffix } from '../../src/desktop/services/taskTitles';
+import { buildNoteMarkdown, noteFileName } from '../../src/desktop/services/notes';
+import type { Note, NoteFolder } from '../../src/desktop/types';
 
 export function sanitizeFilename(name: string): string {
   return name

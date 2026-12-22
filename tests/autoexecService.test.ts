@@ -50,7 +50,7 @@ vi.mock('electron', () => {
 });
 
 import { AutoExecService } from '../services/electron/autoexec';
-import { ControlAppData, ScheduleBlock, StudyMode } from '../ui/src/types';
+import { ControlAppData, ScheduleBlock, StudyMode } from '../src/desktop/types';
 
 const tmpDirs: string[] = [];
 function tmpDir(): string {

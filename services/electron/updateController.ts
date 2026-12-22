@@ -1,4 +1,4 @@
-import type { SoftwareUpdateStatus, UpdatePhase } from '../../ui/src/types/softwareUpdates';
+import type { SoftwareUpdateStatus, UpdatePhase } from '../../src/desktop/types/softwareUpdates';
 
 interface UpdateDependencies {
   online: () => boolean;

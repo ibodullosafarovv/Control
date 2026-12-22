@@ -6,8 +6,8 @@ import {
   noteFileName,
   notePreview,
   sanitizeNoteFoldersInput,
-} from '../ui/src/services/notes';
-import type { Note, NoteFolder } from '../ui/src/types';
+} from '../src/desktop/services/notes';
+import type { Note, NoteFolder } from '../src/desktop/types';
 
 function note(id: string, extra: Partial<Note> = {}): Note {
   return {

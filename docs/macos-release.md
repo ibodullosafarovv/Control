@@ -22,11 +22,11 @@ The build should only process trusted repository content and configuration. This
 - `ibodullosafarovv/Control` is the source repository. Historical releases there are not the authoritative signed update feed.
 - `ibodullosafarovv/Control-Unsigned` is the public handoff for unsigned packages. Use `npm run release:unsigned:publish` only after explicit approval.
 - `ibodullosafarovv/Control-Releases` is the public destination for signed packages and the feed embedded in the app. Confirm its release list with `npm run release:status`.
-- `ibodullosafarovv/Control` **prereleases** tagged `ibctrl-v*` are the distribution channel for the `ibctrl` CLI (Homebrew formula in `ibodullosafarovv/homebrew-tap`). They must stay prereleases: a normal release there would become the repo's Latest and break the website installer's `releases/latest` lookup. See [../cli/README.md](../cli/README.md).
+- `ibodullosafarovv/Control` **prereleases** tagged `ibctrl-v*` are the distribution channel for the `ibctrl` CLI (Homebrew formula in `ibodullosafarovv/homebrew-tap`). They must stay prereleases: a normal release there would become the repo's Latest and break the website installer's `releases/latest` lookup. See [../cli/README.md](../src/cli/README.md).
 
 ## ibctrl CLI channel
 
-`ibctrl` (in `../cli`) embeds `ui/website/v1/public/install.sh` at build
+`ibctrl` (in `../src/cli`) embeds `src/website/v1/public/install.sh` at build
 time — the one canonical install engine — and executes that embedded,
 checksum-verified copy. It installs the latest stable `Control-arm64.dmg`
 from this repository, exactly like the website terminal installer, so it

@@ -16,7 +16,7 @@ import {
   GoogleSyncStatus,
   GoogleTaskListOption,
   IpcActionResult,
-} from '../../../ui/src/types';
+} from '../../../src/desktop/types';
 import {
   AuthTokens,
   GOOGLE_SCOPES,

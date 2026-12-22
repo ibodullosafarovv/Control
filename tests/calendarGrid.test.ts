@@ -17,8 +17,8 @@ import {
   snapMinutes,
   toLocalDateStr,
   yToMinutes,
-} from '../ui/src/services/calendarGrid';
-import { ScheduleBlock } from '../ui/src/types';
+} from '../src/desktop/services/calendarGrid';
+import { ScheduleBlock } from '../src/desktop/types';
 
 function makeBlock(overrides: Partial<ScheduleBlock> = {}): ScheduleBlock {
   return {

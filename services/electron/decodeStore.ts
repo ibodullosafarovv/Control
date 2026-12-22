@@ -1,9 +1,9 @@
 import { bounded, isRecord } from './validation';
 import { controlAppData } from './ipcModels';
-import { ControlAppData } from '../../ui/src/types';
-import { INITIAL_APP_DATA } from '../../ui/src/services/defaultData';
-import { migrateLegacyFieldNames } from '../../ui/src/services/legacyFields';
-import { normalizeThemeId } from '../../ui/src/services/themeId';
+import { ControlAppData } from '../../src/desktop/types';
+import { INITIAL_APP_DATA } from '../../src/desktop/services/defaultData';
+import { migrateLegacyFieldNames } from '../../src/desktop/services/legacyFields';
+import { normalizeThemeId } from '../../src/desktop/services/themeId';
 
 export function decodeStore(raw: unknown): ControlAppData | null {
   if (!isRecord(raw) || !bounded(raw)) return null;

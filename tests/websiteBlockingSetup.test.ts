@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { installWebsiteBlocking, readWebsiteBlockingStatus } from '../ui/src/features/blocking/setup';
-import type { BlockerHelperStatus } from '../ui/src/types';
+import { installWebsiteBlocking, readWebsiteBlockingStatus } from '../src/desktop/features/blocking/setup';
+import type { BlockerHelperStatus } from '../src/desktop/types';
 
 const notInstalled: BlockerHelperStatus = { installed: false, ready: false, path: '/helper' };
 const needsRepair: BlockerHelperStatus = { installed: true, ready: false, path: '/helper' };

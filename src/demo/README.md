@@ -6,7 +6,7 @@ From the repository root:
 
 ```sh
 mkdir -p /tmp/control-demo-cache
-CLANG_MODULE_CACHE_PATH=/tmp/control-demo-cache swiftc -module-cache-path /tmp/control-demo-cache demo/recordly-test.swift -o /tmp/control-recordly-test
+CLANG_MODULE_CACHE_PATH=/tmp/control-demo-cache swiftc -module-cache-path /tmp/control-demo-cache src/demo/recordly-test.swift -o /tmp/control-recordly-test
 /tmp/control-recordly-test
 ```
 

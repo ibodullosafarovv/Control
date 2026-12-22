@@ -9,5 +9,5 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   resolve: { alias: { 'canvas-confetti': resolve(root, 'no-confetti.ts') } },
-  server: { host: '127.0.0.1', port: 4178, strictPort: true, fs: { allow: [resolve(root, '../..')] } },
+  server: { host: '127.0.0.1', port: 4178, strictPort: true, fs: { allow: [resolve(root, '../../..')] } },
 });

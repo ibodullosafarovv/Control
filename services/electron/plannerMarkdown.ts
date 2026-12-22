@@ -9,9 +9,9 @@ import {
   PlannerTemplate,
   ApplyTemplateResult,
   PlannerMdTaskOpResult,
-} from '../../ui/src/types';
+} from '../../src/desktop/types';
 import { sanitizeFilename } from './obsidian';
-import { mergeDayScheduleSection } from '../../ui/src/services/scheduleTemplates';
+import { mergeDayScheduleSection } from '../../src/desktop/services/scheduleTemplates';
 
 const PLANNER_ROOT_NAME = 'Control';
 const TEMPLATES_DIR_NAME = 'Templates';

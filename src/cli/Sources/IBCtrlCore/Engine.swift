@@ -23,7 +23,7 @@ public protocol EngineRunning {
     func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32
 }
 
-/// Executes the copy of `ui/website/v1/public/install.sh` embedded in this
+/// Executes the copy of `src/website/v1/public/install.sh` embedded in this
 /// binary at build time. The bytes are checksum-verified, written to a
 /// private temporary file, and run with the system bash — a mutable remote
 /// script is never downloaded or executed, and the caller's environment

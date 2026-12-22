@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../ui/src/services/defaultData';
+import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../src/desktop/services/defaultData';
 import {
   encodeFileAsBase64, formatBytes, INSTALLATION_ID_PATTERN, isFeedbackType,
   MAX_SCREENSHOT_BYTES, validateComposer,
-} from '../ui/src/services/feedbackComposer';
+} from '../src/desktop/services/feedbackComposer';
 import { contracts } from '../services/electron/ipcContracts';
 import { feedbackSubmitRequest } from '../services/electron/ipcModels';
 

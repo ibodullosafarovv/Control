@@ -4,9 +4,9 @@ import { GOOGLE_TASKS_SCOPE, type AuthTokens } from '../services/electron/google
 import { TaskSyncEngine } from '../services/electron/google/taskSync';
 import { GoogleTasksApi, type GoogleTaskResource } from '../services/electron/google/tasksApi';
 import { controlAppData, googleApplyMutations } from '../services/electron/ipcModels';
-import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
-import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink } from '../ui/src/services/googleTaskData';
-import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../ui/src/types';
+import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
+import { applyGoogleTaskChanges, defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink } from '../src/desktop/services/googleTaskData';
+import type { ControlAppData, GoogleTaskFields, ScheduleBlock, TaskItem } from '../src/desktop/types';
 
 const account = '1234';
 const listId = 'list-a';

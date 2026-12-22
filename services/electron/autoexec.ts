@@ -12,7 +12,7 @@ import {
   AutoExecStartResult,
   AutoExecStatus,
   ControlAppData,
-} from '../../ui/src/types';
+} from '../../src/desktop/types';
 import {
   DEFAULT_NOTIFY_LEAD_MINUTES,
   RECONCILE_INTERVAL_MS,
@@ -27,7 +27,7 @@ import {
   reminderEntryBody,
   type PolicyOccurrence,
   type StoredOccurrence,
-} from '../../ui/src/services/autoExecPolicy';
+} from '../../src/desktop/services/autoExecPolicy';
 import { DATA_DIR } from './platform';
 
 export const AUTOEXEC_CHANNELS = {

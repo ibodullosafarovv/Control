@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { decodeStore } from '../services/electron/decodeStore';
 import { isSpazioRequest } from '../services/electron/spazioBridge';
-import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
-import { mutateSpazioTasks, spazioRevision, spazioTaskList } from '../ui/src/services/spazioTasks';
-import type { SpazioRequest } from '../ui/src/types/spazio';
+import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
+import { mutateSpazioTasks, spazioRevision, spazioTaskList } from '../src/desktop/services/spazioTasks';
+import type { SpazioRequest } from '../src/desktop/types/spazio';
 
 const projectId = '06318274-545a-4c94-9d61-41143d0e35fd';
 const secondProject = '603097be-6dc1-4f93-b035-9aae024aa356';

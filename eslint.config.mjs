@@ -10,11 +10,11 @@ export default tseslint.config(
       'dist-electron/**',
       'release/**',
       'node_modules/**',
-      'macos/ControlWidgets/build/**',
+      'services/macos/ControlWidgets/build/**',
     ],
   },
   {
-    files: ['ui/src/**/*.{ts,tsx}', 'services/electron/**/*.ts', 'tests/**/*.ts', 'vite.config.ts'],
+    files: ['src/desktop/**/*.{ts,tsx}', 'services/electron/**/*.ts', 'tests/**/*.ts', 'vite.config.ts'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },

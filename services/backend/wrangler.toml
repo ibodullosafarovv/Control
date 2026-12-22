@@ -39,5 +39,5 @@ required = ["ADMIN_TOKEN_HASH", "IP_SALT"]
 
 # Serve the dashboard and authenticated API from the same origin.
 [assets]
-directory = "../../ui/analytics/dist"
+directory = "../../src/analytics/dist"
 run_worker_first = ["/v1/*"]

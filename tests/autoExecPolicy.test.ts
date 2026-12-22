@@ -14,8 +14,8 @@ import {
   reminderEntryBody,
   type PolicyOccurrence,
   type StoredOccurrence,
-} from '../ui/src/services/autoExecPolicy';
-import { ControlAppData, ScheduleBlock, StudyMode, UserSettings } from '../ui/src/types';
+} from '../src/desktop/services/autoExecPolicy';
+import { ControlAppData, ScheduleBlock, StudyMode, UserSettings } from '../src/desktop/types';
 
 const NOON = (() => {
   const d = new Date();

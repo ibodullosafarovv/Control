@@ -1,5 +1,5 @@
 import { localPath } from './safeFiles';
-import type * as T from '../../ui/src/types';
+import type * as T from '../../src/desktop/types';
 import { apps, bool, calendarId, date, dictionary, domains, endTime, id, integer, leaf, line, list, literal, nullable, num, optional, shape, str, stringOf, time } from './validation';
 
 export const restrictionMode = literal('blocklist', 'allowlist');

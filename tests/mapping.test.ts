@@ -11,7 +11,7 @@ import {
   remoteDiffers,
   todayLocal,
 } from '../services/electron/google/mapping';
-import { ScheduleBlock } from '../ui/src/types';
+import { ScheduleBlock } from '../src/desktop/types';
 import { GoogleEventResource } from '../services/electron/google/types';
 
 function makeBlock(id: string, date: string, overrides: Partial<ScheduleBlock> = {}): ScheduleBlock {

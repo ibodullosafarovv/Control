@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { ControlAppData, GoogleApplyMutations, GoogleApplyResult, GoogleTaskFields, GoogleTaskLink, TaskItem } from '../../../ui/src/types';
+import type { ControlAppData, GoogleApplyMutations, GoogleApplyResult, GoogleTaskFields, GoogleTaskLink, TaskItem } from '../../../src/desktop/types';
 import { date } from '../validation';
 import { GoogleApiError, isNotFoundError } from './api';
 import type { GoogleTaskResource, GoogleTasksApi } from './tasksApi';

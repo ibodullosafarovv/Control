@@ -5,8 +5,8 @@ import {
   computeWeeklyDigest,
   localDayKey,
   minutesOnDay,
-} from '../ui/src/services/progress';
-import type { ControlSession, TaskItem } from '../ui/src/types';
+} from '../src/desktop/services/progress';
+import type { ControlSession, TaskItem } from '../src/desktop/types';
 
 function session(dayKey: string, mins: number, extra: Partial<ControlSession> = {}): ControlSession {
   return {

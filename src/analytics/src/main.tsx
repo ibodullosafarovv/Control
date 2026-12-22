@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowDownToLine, Flag, Inbox, KeyRound, RefreshCw, Search, Settings, UsersRound } from 'lucide-react';
-import { LiquidSegmentedControl } from '../../src/components/LiquidSegmentedControl';
-import icon from '../../../icons/icon-64.png';
+import { LiquidSegmentedControl } from '../../desktop/components/LiquidSegmentedControl';
+import icon from '../../assets/icons/icon-64.png';
 import { datesFor, formatDay, type Api, type Report } from './api';
 import { DownloadsView, OverviewView, UsersView } from './Dashboard';
 import { FeedbackView, ReportDialog } from './Feedback';

@@ -8,7 +8,7 @@ import { atomicText, readText } from './safeFiles';
 import { open, seal } from './secureJson';
 import { makeSafeStorageCipher } from './secureStorage';
 import { validatedHandle } from './validatedIpc';
-import type { ControlAccountStatus } from '../../ui/src/types';
+import type { ControlAccountStatus } from '../../src/desktop/types';
 
 const accountFile = dataPath('control-account.json');
 const getClientConfig = () => resolveClientConfig().config;

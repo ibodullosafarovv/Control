@@ -3,7 +3,7 @@ import * as net from 'node:net';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { BrowserWindow } from 'electron';
-import type { SpazioDispatch, SpazioReply, SpazioRequest } from '../../ui/src/types/spazio';
+import type { SpazioDispatch, SpazioReply, SpazioRequest } from '../../src/desktop/types/spazio';
 import { bool, id, isRecord, list, literal, optional, shape, stringOf } from './validation';
 
 const uuid = stringOf(36, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);

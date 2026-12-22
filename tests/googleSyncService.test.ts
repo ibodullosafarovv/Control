@@ -7,8 +7,8 @@ import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE } from '../services/electron/google/c
 import { OAuthFlow } from '../services/electron/google/oauth';
 import { GoogleSyncService } from '../services/electron/google/service';
 import { SyncStateStore } from '../services/electron/google/state';
-import type { ControlAppData } from '../ui/src/types';
-import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
+import type { ControlAppData } from '../src/desktop/types';
+import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 
 vi.mock('electron', () => ({
   // A reversible stand-in for the OS credential service; production uses Electron's safeStorage.

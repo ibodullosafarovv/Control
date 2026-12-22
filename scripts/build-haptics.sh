@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 if [[ "$(uname -s)" == Darwin ]]; then
-  mkdir -p build/haptics
-  xcrun clang -fobjc-arc -framework AppKit -o build/haptics/control-haptics macos/Haptics/main.m
+  mkdir -p src/assets/packaging/haptics
+  xcrun clang -fobjc-arc -framework AppKit -o src/assets/packaging/haptics/control-haptics services/macos/Haptics/main.m
 fi

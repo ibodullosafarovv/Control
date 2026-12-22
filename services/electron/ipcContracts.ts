@@ -2,12 +2,12 @@ import * as m from './ipcModels';
 import { apps, bool, bounded, calendarId, date, dictionary, domains, id, integer, leaf, line, literal, num,
   list, nullable, optional, shape, str, stringOf, type Guard } from './validation';
 import { canUseVault, localPath } from './safeFiles';
-import type { SpazioDataChange } from '../../ui/src/types/spazio';
+import type { SpazioDataChange } from '../../src/desktop/types/spazio';
 import { isSpazioReply, spazioDispatchId } from './spazioBridge';
 import { isValidCompanionCommand } from './companion';
-import type { IpcActionResult, ObsidianConfig, GoogleSyncStatus, BlockerStatus } from '../../ui/src/types';
+import type { IpcActionResult, ObsidianConfig, GoogleSyncStatus, BlockerStatus } from '../../src/desktop/types';
 
-import type { SoftwareUpdateStatus } from '../../ui/src/types/softwareUpdates';
+import type { SoftwareUpdateStatus } from '../../src/desktop/types/softwareUpdates';
 
 const updateStatus: Guard<SoftwareUpdateStatus> = (value): value is SoftwareUpdateStatus => {
   const base = { version: str, lastCheck: nullable(num) };

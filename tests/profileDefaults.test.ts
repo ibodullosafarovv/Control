@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../ui/src/services/defaultData';
-import { normalizeData } from '../ui/src/services/storage';
+import { INITIAL_APP_DATA, INITIAL_SETTINGS } from '../src/desktop/services/defaultData';
+import { normalizeData } from '../src/desktop/services/storage';
 
 describe('Desktop profile defaults', () => {
   it('defaults to quick focus without blocking for a fresh profile', () => {

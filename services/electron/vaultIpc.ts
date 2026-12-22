@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron';
-import type { ObsidianConfig, TaskItem, StudyMode, Note, NoteFolder } from '../../ui/src/types';
+import type { ObsidianConfig, TaskItem, StudyMode, Note, NoteFolder } from '../../src/desktop/types';
 import { obsidianManager } from './obsidian';
 import { plannerMarkdown } from './plannerMarkdown';
 import { canUseVault } from './safeFiles';

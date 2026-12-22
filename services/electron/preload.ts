@@ -10,10 +10,10 @@ import type {
   AutoExecStatus, AutoExecStartRequest, AutoExecStartResult, AutoExecEndRequest, AutoExecEndResult,
   CompanionCommand, SessionBlockingRequest, SessionBlockingResult, BlockerHelperStatus,
   FeedbackSubmitRequest, FeedbackSubmitResult, TelemetrySubmitRequest, TelemetrySubmitResult,
-} from '../../ui/src/types';
+} from '../../src/desktop/types';
 
-import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../../ui/src/types/spazio';
-import type { SoftwareUpdateStatus } from '../../ui/src/types/softwareUpdates';
+import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../../src/desktop/types/spazio';
+import type { SoftwareUpdateStatus } from '../../src/desktop/types/softwareUpdates';
 import type { Args, Channel, Reply } from './ipcContracts';
 function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<C>> {
   return ipcRenderer.invoke(channel, ...args);

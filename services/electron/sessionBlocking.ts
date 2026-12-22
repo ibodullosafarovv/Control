@@ -5,7 +5,7 @@ import {
   SessionBlockingRequest,
   SessionBlockingResult,
   UserSettings,
-} from '../../ui/src/types';
+} from '../../src/desktop/types';
 import { blocker, appBlocker, baseDomainList } from './blocker';
 
 export interface DesiredSessionBlocking {

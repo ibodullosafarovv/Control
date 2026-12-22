@@ -8,7 +8,7 @@ async function measure(size) {
   assert(Number.isSafeInteger(size) && size >= 0 && size <= 5000);
   const dir = fs.mkdtempSync(os.tmpdir() + '/control-bench-');
   const file = dir + '/data.json';
-  const source = fs.readFileSync('ui/src/services/defaultData.ts', 'utf8');
+  const source = fs.readFileSync('src/desktop/services/defaultData.ts', 'utf8');
   const defaults = {};
   new Function('exports', ts.transpile(source, {module: ts.ModuleKind.CommonJS}))(defaults);
   const data = defaults.INITIAL_APP_DATA;

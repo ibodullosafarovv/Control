@@ -1,7 +1,7 @@
-@import "../../ui/src/index.css";
-@import "../../ui/src/styles/atmosphere.css";
-@import "../../ui/src/styles/typography.css";
-@source "../../ui/src";
+@import "../../desktop/index.css";
+@import "../../desktop/styles/atmosphere.css";
+@import "../../desktop/styles/typography.css";
+@source "../../desktop";
 @source "./";
 
 @font-face {

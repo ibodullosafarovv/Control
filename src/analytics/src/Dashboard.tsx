@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { formatDay, number, reportTypes, type Count, type Downloads, type Overview, type Users } from './api';
 
-import { LiquidSegmentedControl } from '../../src/components/LiquidSegmentedControl';
+import { LiquidSegmentedControl } from '../../desktop/components/LiquidSegmentedControl';
 
 const activityModes = [
   { value: 'Installs', label: 'Installs', color: 'var(--teal)' },

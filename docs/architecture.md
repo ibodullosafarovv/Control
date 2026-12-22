@@ -8,13 +8,13 @@ access, file persistence, integrations, and privileged blocking operations.
 
 ## Boundaries
 
-- `ui/src/` is the renderer. Components render workspaces; `ui/src/services/` contains
+- `src/desktop/` is the renderer. Components render workspaces; `src/desktop/services/` contains
   pure domain logic, storage adapters, and renderer-side IPC clients.
 - `services/electron/` is the main process. It validates IPC input, performs native and
   filesystem work, and never trusts renderer data as privileged instructions.
 - `services/electron/preload.ts` is the explicit bridge. New native capabilities must be
   added here with narrow types rather than exposing Electron APIs to the UI.
-- `ui/src/types/` contains the shared persisted-data contract. Migrations belong
+- `src/desktop/types/` contains the shared persisted-data contract. Migrations belong
   next to storage so older local data remains readable.
 
 ## Data flow
@@ -36,6 +36,6 @@ from the real loopback listener; native packaging is validated with
 
 - Keep components focused on one workspace; extract stateful behavior into
   feature hooks before a component becomes a second application controller.
-- Prefer pure functions in `ui/src/services/` and test them directly.
+- Prefer pure functions in `src/desktop/services/` and test them directly.
 - Load infrequently opened workspaces lazily.
 - Treat IPC schemas and persisted data as public compatibility contracts.

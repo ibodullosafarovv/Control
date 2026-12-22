@@ -41,7 +41,7 @@ if (( ! skip )); then
   if command -v xcodegen >/dev/null && xcrun --find xcodebuild >/dev/null 2>&1 && xcrun --find actool >/dev/null 2>&1; then
     npm run package:mac -- --arm64 --publish never --config.mac.identity=-
   else
-    [[ -f build/Assets.car && -d build/widgets/ControlWidgetsExtension.appex && -f build/AppIcon.icns ]] || die 'Generated icon or widget assets are missing; install build tools and build them first.'
+    [[ -f src/assets/packaging/Assets.car && -d src/assets/packaging/widgets/ControlWidgetsExtension.appex && -f src/assets/packaging/AppIcon.icns ]] || die 'Generated icon or widget assets are missing; install build tools and build them first.'
     printf 'Icon or widget tools unavailable; using existing generated assets.\n'
     npm run build
     npx electron-builder --mac --dir --arm64 --publish never --config.mac.identity=-

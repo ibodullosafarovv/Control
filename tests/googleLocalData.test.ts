@@ -37,11 +37,11 @@ import { controlAppData } from '../services/electron/ipcModels';
 import { open, seal } from '../services/electron/secureJson';
 import { LocalStore } from '../services/electron/store';
 import { buildWidgetState } from '../services/electron/widgetBridge';
-import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
-import { applyGoogleTaskChanges } from '../ui/src/services/googleTaskData';
-import { applyMutationsToData } from '../ui/src/services/googleSync';
-import { mutateSpazioTasks, spazioRevision, spazioTaskList } from '../ui/src/services/spazioTasks';
-import type { ControlAppData, GoogleApplyMutations, ScheduleBlock, TaskItem } from '../ui/src/types';
+import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
+import { applyGoogleTaskChanges } from '../src/desktop/services/googleTaskData';
+import { applyMutationsToData } from '../src/desktop/services/googleSync';
+import { mutateSpazioTasks, spazioRevision, spazioTaskList } from '../src/desktop/services/spazioTasks';
+import type { ControlAppData, GoogleApplyMutations, ScheduleBlock, TaskItem } from '../src/desktop/types';
 
 const cipher: Cipher = { secure: true, encrypt: b => Buffer.from(b).reverse(), decrypt: b => Buffer.from(b).reverse() };
 const otherKey: Cipher = { secure: true, encrypt: b => Buffer.from(b), decrypt: () => null };

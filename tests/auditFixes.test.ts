@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { allocateSessionMinutes, minutesByLocalDay } from '../ui/src/services/progress';
-import { formatMinutes, parseTimeMinutes } from '../ui/src/services/scheduleTemplates';
-import { resolveWorkCompletion } from '../ui/src/services/sessionFlow';
-import type { ControlSession, TaskItem } from '../ui/src/types';
+import { allocateSessionMinutes, minutesByLocalDay } from '../src/desktop/services/progress';
+import { formatMinutes, parseTimeMinutes } from '../src/desktop/services/scheduleTemplates';
+import { resolveWorkCompletion } from '../src/desktop/services/sessionFlow';
+import type { ControlSession, TaskItem } from '../src/desktop/types';
 
 const base = (over: Partial<ControlSession>): ControlSession => ({
   id: 's1', modeId: 'm', modeName: 'Deep', modeIcon: 'x',

@@ -4,8 +4,8 @@ import {
   GoogleEventResource,
   ManagedBlockFields,
 } from './types';
-import { ScheduleBlock } from '../../../ui/src/types';
-import { stripDateSuffix } from '../../../ui/src/services/taskTitles';
+import { ScheduleBlock } from '../../../src/desktop/types';
+import { stripDateSuffix } from '../../../src/desktop/services/taskTitles';
 
 /**
  * Conversions between Control's ScheduleBlock model and Google Calendar

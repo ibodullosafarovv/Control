@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/control-banner.svg" alt="Control — Focus without friction" width="100%" />
+<img src="src/assets/control-banner.svg" alt="Control — Focus without friction" width="100%" />
 
 **Your tasks, your time, your attention. One local-first workspace.**
 
@@ -124,7 +124,7 @@ Telemetry is opt-in according to the [analytics backend documentation](services/
 
 The active implementation uses Electron, React, TypeScript, Vite, Tailwind CSS and electron-builder. The native macOS widget remains part of the Electron application. The standalone SwiftUI implementation is frozen and preserved locally, outside active builds.
 
-The desktop renderer, analytics dashboard, and website live in `ui/`. Electron's main process and the analytics Worker live in `services/`. The native widget is in `macos/`, with build and release tooling in `scripts/` and project guides in `docs/`.
+The desktop renderer, analytics dashboard, and website live in `src/`. Electron's main process and the analytics Worker live in `services/`. The native widget and haptics helper are in `services/macos/`, with build and release tooling in `scripts/` and project guides in `docs/`.
 
 ```bash
 npm ci

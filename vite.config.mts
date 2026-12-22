@@ -6,10 +6,10 @@ import path from 'node:path';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: './',
-  publicDir: 'ui/public',
+  publicDir: 'src/desktop/public',
   resolve: {
     alias: {
-      '@': path.resolve(import.meta.dirname, './ui/src'),
+      '@': path.resolve(import.meta.dirname, './src/desktop'),
     },
   },
   server: {

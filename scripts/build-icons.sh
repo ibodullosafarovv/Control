@@ -3,8 +3,8 @@
 # Regenerates every shipped app-icon asset from the two Icon Composer exports.
 #
 # Raw, full-bleed exports (iOS-style, artwork touches the canvas edge):
-#   assets/icon-source/Default.png   -> light appearance
-#   assets/icon-source/Dark.png      -> dark appearance
+#   src/assets/icon-source/Default.png   -> light appearance
+#   src/assets/icon-source/Dark.png      -> dark appearance
 #
 # macOS draws app icons with ~10% transparent margin (Apple grid: the rounded
 # square is 824x824 inside a 1024x1024 canvas). The exports are full-bleed, so we
@@ -12,11 +12,11 @@
 # in the Dock next to native apps.
 #
 # Outputs:
-#   assets/AppIcon-Default.png / .icns   macOS-grid light mark (runtime Dock + bundle)
-#   assets/AppIcon-Dark.png    / .icns   macOS-grid dark mark
-#   build/AppIcon.icns                   appearance-aware bundle icon
-#   build/Assets.car                     appearance-aware catalog (light + dark)
-#   build/AppIcon-partial-info.plist     CFBundleIconName/CFBundleIconFile hints
+#   src/assets/AppIcon-Default.png / .icns   macOS-grid light mark (runtime Dock + bundle)
+#   src/assets/AppIcon-Dark.png    / .icns   macOS-grid dark mark
+#   src/assets/packaging/AppIcon.icns                   appearance-aware bundle icon
+#   src/assets/packaging/Assets.car                     appearance-aware catalog (light + dark)
+#   src/assets/packaging/AppIcon-partial-info.plist     CFBundleIconName/CFBundleIconFile hints
 #
 # Requires macOS tooling: sips, iconutil, python3 (Pillow), and Xcode's actool.
 set -euo pipefail
@@ -29,18 +29,18 @@ cd "$ROOT"
 if [[ ${1:-} == --compile-only ]]; then
   stage=$(mktemp -d)
   trap 'rm -rf "$stage"' EXIT
-  xcrun actool build/AppIcon.xcassets \
+  xcrun actool src/assets/packaging/AppIcon.xcassets \
     --compile "$stage" \
     --platform macosx \
     --minimum-deployment-target 11.0 \
     --app-icon AppIcon \
     --output-partial-info-plist "$stage/AppIcon-partial-info.plist" >/dev/null
-  cp "$stage/Assets.car" build/Assets.car
+  cp "$stage/Assets.car" src/assets/packaging/Assets.car
   exit 0
 fi
 
-SRC_DEFAULT="assets/icon-source/Default.png"
-SRC_DARK="assets/icon-source/Dark.png"
+SRC_DEFAULT="src/assets/icon-source/Default.png"
+SRC_DARK="src/assets/icon-source/Dark.png"
 CANVAS=1024      # macOS app-icon canvas
 CONTENT=824      # rounded-square artwork size within the canvas (Apple grid)
 
@@ -74,8 +74,8 @@ PY
 
 # --- macOS-grid PNGs -------------------------------------------------------
 echo "build-icons: padding to macOS icon grid"
-pad_to_grid "$SRC_DEFAULT" "assets/AppIcon-Default.png"
-pad_to_grid "$SRC_DARK"    "assets/AppIcon-Dark.png"
+pad_to_grid "$SRC_DEFAULT" "src/assets/AppIcon-Default.png"
+pad_to_grid "$SRC_DARK"    "src/assets/AppIcon-Dark.png"
 
 # --- Standalone .icns (runtime Dock icon fallback) -------------------------
 make_icns() {
@@ -111,11 +111,11 @@ make_icns() {
 }
 
 echo "build-icons: generating standalone .icns"
-make_icns "assets/AppIcon-Default.png" "assets/AppIcon-Default.icns"
-make_icns "assets/AppIcon-Dark.png"    "assets/AppIcon-Dark.icns"
+make_icns "src/assets/AppIcon-Default.png" "src/assets/AppIcon-Default.icns"
+make_icns "src/assets/AppIcon-Dark.png"    "src/assets/AppIcon-Dark.icns"
 
 # --- Appearance-aware asset catalog ----------------------------------------
-CATDIR="build/AppIcon.xcassets"
+CATDIR="src/assets/packaging/AppIcon.xcassets"
 SETDIR="$CATDIR/AppIcon.appiconset"
 rm -rf "$CATDIR"
 mkdir -p "$SETDIR"
@@ -127,7 +127,7 @@ JSON
 sizes=(16 32 128 256 512)
 entries=()
 for variant in default dark; do
-  src="assets/AppIcon-Default.png"; [ "$variant" = dark ] && src="assets/AppIcon-Dark.png"
+  src="src/assets/AppIcon-Default.png"; [ "$variant" = dark ] && src="src/assets/AppIcon-Dark.png"
   for s in "${sizes[@]}"; do
     one="$SETDIR/${variant}-${s}.png"
     two="$SETDIR/${variant}-${s}@2x.png"
@@ -152,12 +152,12 @@ done
 } > "$SETDIR/Contents.json"
 
 echo "build-icons: compiling appearance-aware Assets.car"
-mkdir -p build
+mkdir -p src/assets/packaging
 xcrun actool "$CATDIR" \
-  --compile build \
+  --compile src/assets/packaging \
   --platform macosx \
   --minimum-deployment-target 11.0 \
   --app-icon AppIcon \
-  --output-partial-info-plist build/AppIcon-partial-info.plist >/dev/null
+  --output-partial-info-plist src/assets/packaging/AppIcon-partial-info.plist >/dev/null
 
-echo "build-icons: done -> build/Assets.car, build/AppIcon.icns"
+echo "build-icons: done -> src/assets/packaging/Assets.car, src/assets/packaging/AppIcon.icns"

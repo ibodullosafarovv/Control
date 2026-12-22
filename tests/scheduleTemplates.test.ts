@@ -12,8 +12,8 @@ import {
   parseScheduleTemplate,
   parseTimeMinutes,
   validateSingleBlockDurations,
-} from '../ui/src/services/scheduleTemplates';
-import { ScheduleBlock, StudyMode } from '../ui/src/types';
+} from '../src/desktop/services/scheduleTemplates';
+import { ScheduleBlock, StudyMode } from '../src/desktop/types';
 
 function makeMode(overrides: Partial<StudyMode> = {}): StudyMode {
   return {

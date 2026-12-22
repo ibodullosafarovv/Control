@@ -16,5 +16,5 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["ui/src", "services/electron", "tests"]
+  "include": ["src/desktop", "services/electron", "tests"]
 }

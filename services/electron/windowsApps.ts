@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import type { InstalledAppInfo } from '../../ui/src/types';
+import type { InstalledAppInfo } from '../../src/desktop/types';
 import { IS_WINDOWS } from './platform';
 
 const execFileAsync = promisify(execFile);

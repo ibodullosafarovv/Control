@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeData } from '../ui/src/services/storage';
-import { INITIAL_APP_DATA } from '../ui/src/services/defaultData';
-import type { ControlAppData } from '../ui/src/types';
+import { normalizeData } from '../src/desktop/services/storage';
+import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
+import type { ControlAppData } from '../src/desktop/types';
 
 function store(overrides: Partial<ControlAppData> = {}): ControlAppData {
   return { ...INITIAL_APP_DATA, ...overrides } as ControlAppData;

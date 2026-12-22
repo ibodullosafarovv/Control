@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["./**/*", "../../ui/src/types/**/*", "../../ui/src/services/defaultData.ts", "../../ui/src/services/planner.ts", "../../ui/src/services/scheduleTemplates.ts", "../../ui/src/services/autoExecPolicy.ts", "../../ui/src/services/scheduleBlockKind.ts", "../../ui/src/services/taskTitles.ts", "../../ui/src/services/musicPlaylist.ts", "../../ui/src/services/legacyFields.ts"]
+  "include": ["./**/*", "../../src/desktop/types/**/*", "../../src/desktop/services/defaultData.ts", "../../src/desktop/services/planner.ts", "../../src/desktop/services/scheduleTemplates.ts", "../../src/desktop/services/autoExecPolicy.ts", "../../src/desktop/services/scheduleBlockKind.ts", "../../src/desktop/services/taskTitles.ts", "../../src/desktop/services/musicPlaylist.ts", "../../src/desktop/services/legacyFields.ts"]
 }

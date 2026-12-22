@@ -6,15 +6,15 @@ import * as os from 'os';
 import { exec, execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 import { lookup as dnsLookup } from 'dns/promises';
-import { COMMON_SUBDOMAINS, expandDomainVariants, normalizeBlockDomain } from '../../ui/src/services/domains';
-export { expandDomainVariants, normalizeBlockDomain } from '../../ui/src/services/domains';
+import { COMMON_SUBDOMAINS, expandDomainVariants, normalizeBlockDomain } from '../../src/desktop/services/domains';
+export { expandDomainVariants, normalizeBlockDomain } from '../../src/desktop/services/domains';
 import {
   BlockingStrategy,
   BlockerStatus,
   AppBlockerStatus,
   InstalledAppInfo,
   BlockerHelperStatus,
-} from '../../ui/src/types';
+} from '../../src/desktop/types';
 import { HOSTS_FILE, IS_MAC, IS_WINDOWS } from './platform';
 import { flushWindowsDns, writeWindowsHosts } from './windowsHosts';
 import {

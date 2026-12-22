@@ -10,7 +10,7 @@
     "build": "npm run build:vite && npm run build:electron && npm run build:haptics",
     "build:haptics": "bash scripts/build-haptics.sh",
     "icons": "bash scripts/build-icons.sh",
-    "widgets:build": "bash macos/ControlWidgets/bundle.sh",
+    "widgets:build": "bash services/macos/ControlWidgets/bundle.sh",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm --prefix services/backend run typecheck && npm run analytics:build",
@@ -23,8 +23,8 @@
     "package:win": "npm run build && bash scripts/package-local.sh --win --x64",
     "package:win:dir": "npm run build && bash scripts/package-local.sh --win --dir --x64",
     "install:app": "npm run package:mac && bash scripts/install-app.sh",
-    "analytics:dev": "vite --config ui/analytics/vite.config.mts --configLoader runner",
-    "analytics:build": "tsc -p ui/analytics/tsconfig.json && vite build --config ui/analytics/vite.config.mts --configLoader runner",
+    "analytics:dev": "vite --config src/analytics/vite.config.mts --configLoader runner",
+    "analytics:build": "tsc -p src/analytics/tsconfig.json && vite build --config src/analytics/vite.config.mts --configLoader runner",
     "release:unsigned:prepare": "bash scripts/release/unsigned.sh prepare",
     "release:unsigned:publish": "bash scripts/release/unsigned.sh publish",
     "release:signed:prepare": "bash scripts/release/signed.sh --workspace-output",
@@ -45,21 +45,21 @@
         "zip",
         "dir"
       ],
-      "icon": "build/AppIcon.icns",
+      "icon": "src/assets/packaging/AppIcon.icns",
       "extendInfo": {
         "CFBundleIconName": "AppIcon"
       },
       "extraResources": [
         {
-          "from": "build/Assets.car",
+          "from": "src/assets/packaging/Assets.car",
           "to": "Assets.car"
         },
         {
-          "from": "build/haptics",
+          "from": "src/assets/packaging/haptics",
           "to": "haptics"
         },
         {
-          "from": "build/widgets",
+          "from": "src/assets/packaging/widgets",
           "to": "widgets",
           "filter": [
             "**/*"
@@ -82,7 +82,7 @@
           ]
         }
       ],
-      "icon": "build/icon.ico",
+      "icon": "src/assets/packaging/icon.ico",
       "requestedExecutionLevel": "asInvoker"
     },
     "nsis": {
@@ -128,14 +128,15 @@
       "!**/*.map",
       "dist/**/*",
       "dist-electron/**/*",
-      "assets/**/*",
-      "icons/**/*",
+      "src/assets/**/*",
+      "!src/assets/packaging/**/*",
       "LICENSE",
       "package.json"
     ],
     "afterPack": "scripts/embed-widget.js",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "src/assets/packaging"
     },
     "publish": [
       {

@@ -1,11 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock } from '../../ui/src/types';
+import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock } from '../../src/desktop/types';
 import { DATA_DIR, IS_MAC } from './platform';
 import { atomicText } from './safeFiles';
-import { toLocalDateStr } from '../../ui/src/services/calendarGrid';
-import { googleTaskFilter, isGoogleBlock } from '../../ui/src/services/googleDataScope';
+import { toLocalDateStr } from '../../src/desktop/services/calendarGrid';
+import { googleTaskFilter, isGoogleBlock } from '../../src/desktop/services/googleDataScope';
 
 /**
  * The widget snapshot is an unencrypted file read by another process, so it
@@ -20,7 +20,7 @@ const GOOGLE_TASK_LABEL = 'Google task';
  * Widgets run in a separate extension process, so we publish a
  * small, stable JSON snapshot to a well-known path in the app's data dir that
  * the extension reads on its timeline tick. Keeping the schema in one file here
- * (and mirrored in macos/ControlWidgets/Sources/Shared/WidgetModels.swift) keeps
+ * (and mirrored in services/macos/ControlWidgets/Sources/Shared/WidgetModels.swift) keeps
  * both sides in sync.
  */
 

@@ -1,4 +1,4 @@
-import type { GoogleTaskFields, GoogleTaskListOption } from '../../../ui/src/types';
+import type { GoogleTaskFields, GoogleTaskListOption } from '../../../src/desktop/types';
 import { bool, calendarId, empty, list, literal, optional, shape, str } from '../validation';
 import { GoogleCalendarApi } from './api';
 

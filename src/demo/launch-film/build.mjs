@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { filmOutput } from './output.mjs';
 
 const project = import.meta.dirname;
-const repo = resolve(project, '../..');
+const repo = resolve(project, '../../..');
 const output = filmOutput;
 const standaloneOnly = process.argv.includes('--standalone-only');
 const bundle = standaloneOnly

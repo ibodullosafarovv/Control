@@ -7,10 +7,10 @@ The 64-second cut opens at 9:15 PM on a populated Planner. The Focus view resume
 Run these commands from the repository root with npm dependencies installed. Offline export also requires Chromium and FFmpeg. Set `CHROME_PATH` to override the macOS Chrome default.
 
 ```sh
-node demo/launch-film/build.mjs
-node demo/launch-film/render.mjs inspect
-node demo/launch-film/render.mjs draft
-node demo/launch-film/render.mjs final
+node src/demo/launch-film/build.mjs
+node src/demo/launch-film/render.mjs inspect
+node src/demo/launch-film/render.mjs draft
+node src/demo/launch-film/render.mjs final
 ```
 
 Open `../Control-Workspace/marketing/launch-film/Control-Launch-Preview.html` for playback, scrubbing and scene selection. Add `#planner` to preview the opening shot. Set `CONTROL_WORKSPACE_DIR` to use a different output workspace. Draft exports use 720p60. The final export uses 3840 × 2160 at 60 fps.

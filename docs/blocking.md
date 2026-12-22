@@ -29,7 +29,7 @@ Relevant implementation files:
 - `services/electron/windowsHosts.ts` — constrained elevated hosts writer.
 - `services/electron/windowsApps.ts` — Windows app discovery and process termination.
 - `services/electron/appMain.ts` — IPC wiring, startup recovery, helper offer.
-- `ui/src/features/session/useSessionBlocking.ts` — renderer requests declarative reconciliation.
+- `src/desktop/features/session/useSessionBlocking.ts` — renderer requests declarative reconciliation.
 
 ## 1. Session policy: when is the shield armed?
 

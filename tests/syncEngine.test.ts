@@ -9,7 +9,7 @@ import {
   SyncOp,
   SyncState,
 } from '../services/electron/google/types';
-import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, ScheduleBlock } from '../ui/src/types';
+import { DayPlan, GoogleApplyMutations, GoogleApplyResult, GoogleTaskCalendarDeletion, ScheduleBlock } from '../src/desktop/types';
 
 const NOW = localDateTime('2026-10-09', '12:00').getTime();
 const TODAY = todayLocal(NOW);

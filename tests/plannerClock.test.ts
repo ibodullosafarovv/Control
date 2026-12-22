@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { watchPlannerClock } from '../ui/src/features/planner/usePlannerClock';
-import { minutesToY } from '../ui/src/services/calendarGrid';
+import { watchPlannerClock } from '../src/desktop/features/planner/usePlannerClock';
+import { minutesToY } from '../src/desktop/services/calendarGrid';
 
 function startClock(time: string) {
   vi.setSystemTime(new Date(time));

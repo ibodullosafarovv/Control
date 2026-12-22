@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GOOGLE_SCOPES, GOOGLE_TASKS_SCOPE, TokenStore, unavailableCipher } from '../services/electron/google/credentials';
 import { revokeToken } from '../services/electron/google/oauth';
 import { contracts } from '../services/electron/ipcContracts';
-import { GoogleSignInDisclosure, GoogleSyncDisclosure, LIMITED_USE_STATEMENT } from '../ui/src/components/GoogleDisclosure';
+import { GoogleSignInDisclosure, GoogleSyncDisclosure, LIMITED_USE_STATEMENT } from '../src/desktop/components/GoogleDisclosure';
 
 const { openExternal } = vi.hoisted(() => ({ openExternal: vi.fn(async () => undefined) }));
 vi.mock('electron', () => ({ shell: { openExternal }, ipcMain: { handle: vi.fn(), on: vi.fn() } }));

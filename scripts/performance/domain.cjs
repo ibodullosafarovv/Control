@@ -3,8 +3,8 @@ const ts = require('typescript');
 require.extensions['.ts'] = (module, path) => module._compile(ts.transpile(fs.readFileSync(path, 'utf8'), {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
 }), path);
-const {allocateSessionMinutes} = require(process.cwd()+'/ui/src/services/progress.ts');
-const activity = require(process.cwd()+'/ui/src/services/activity.ts');
+const {allocateSessionMinutes} = require(process.cwd()+'/src/desktop/services/progress.ts');
+const activity = require(process.cwd()+'/src/desktop/services/activity.ts');
 
 function measure(label, fn, batch) {
   const samples = [];
@@ -26,6 +26,6 @@ measure('activity',()=>{
   const day = activity.timelineByDay(samples,'2026-01-02');
   return activity.usageFromTimeline ? activity.usageFromTimeline(day) : activity.usageByApp(samples,'2026-01-02');
 },20);
-const {computeWeeklyDigest} = require(process.cwd()+'/ui/src/services/progress.ts');
+const {computeWeeklyDigest} = require(process.cwd()+'/src/desktop/services/progress.ts');
 const archive = Array.from({length:5000},(_,i)=>({startTime:new Date(2026,0,1,0,-30*i).toISOString(),actualWorkMinutes:25}));
 measure('digest',()=>computeWeeklyDigest(archive,new Date(2026,0,1)),20);

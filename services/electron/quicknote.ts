@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'url';
 import { validatedHandle, bindRenderer } from './validatedIpc';
 import { BrowserWindow, globalShortcut, screen } from 'electron';
-import type { ControlAppData, Note } from '../../ui/src/types';
+import type { ControlAppData, Note } from '../../src/desktop/types';
 
 export interface CaptureTarget {
   preloadPath: string;
