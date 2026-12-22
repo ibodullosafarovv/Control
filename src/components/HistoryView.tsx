@@ -142,14 +142,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       <div className="p-5 ui-radius-panel liquid-glass-card border grid grid-cols-2 gap-5">
-        <div className="space-y-1">
+        <div className="flex min-w-0 flex-col justify-center gap-1 text-center">
           <span
             className="text-xs uppercase tracking-wider font-semibold block"
             style={{ color: currentTheme.textSecondary }}
           >
             Overall Hours Focused
           </span>
-          <div className="control-metric-value text-[var(--section-accent)]">
+          <div className="control-metric-value control-overall-focus-value text-[var(--section-accent)]">
             {formatHoursMins(totalMinutesAllTime)}
           </div>
         </div>
