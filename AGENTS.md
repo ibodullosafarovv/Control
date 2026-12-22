@@ -4,6 +4,10 @@
 For structural codebase exploration, use the installed `codebase-memory` skill.
 <!-- codebase-memory-mcp:end -->
 
+## Commit attribution
+
+Do not add automatic AI co-author attribution or AI session trailers to commit messages. Preserve legitimate human authorship and co-author attribution.
+
 ## Active implementation
 
 Electron is the sole active Control implementation. The standalone SwiftUI app in `ControlSwift/` is frozen indefinitely. Preserve its source and tests. Exclude it from development, feature parity, and build, test, and release workflows unless the user explicitly asks to resume work on it.
