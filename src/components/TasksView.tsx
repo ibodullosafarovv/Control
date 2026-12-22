@@ -14,7 +14,7 @@ import { DynamicIcon } from './DynamicIcon';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
 import { groupModesByFolder } from '../services/modeFolders';
-import { localDayKey, minutesOnDay } from '../services/progress';
+import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
 import { clampCycles, DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES, DEFAULT_CYCLES, checkQuestionDensity } from '../services/sessionFlow';
 import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
 import { ModeViewToggle } from './ModeViewToggle';
@@ -279,8 +279,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const todayKey = localDayKey(new Date());
   const goalMinutes = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
-  const goalSessions = (sessions || []).filter((s) => s.countTowardStats && (s.status === 'completed' || s.status === 'cancelled'));
-  const todayMins = minutesOnDay(goalSessions, todayKey);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const todayMins = React.useMemo(
+    () => minutesOnDay((sessions || []).filter(countsTowardStats), todayKey),
+    // Local midnight can move after a time zone change even when todayKey stays the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessions, todayKey, timeZone],
+  );
 
   // Estimated vs attributed-actual chip for a task row (+ question target).
   const renderEstActual = (task: TaskItem) => {

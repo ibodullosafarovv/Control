@@ -36,11 +36,12 @@ export function minutesByLocalDay(sessions: ControlSession[]): Map<string, numbe
       cursor = segEnd;
     }
   }
-  // Round per-day totals to whole minutes, preserving the grand total.
-  let grand = 0;
-  const rounded = new Map<string, number>();
-  map.forEach((v, k) => { const r = Math.round(v); rounded.set(k, r); grand += r; });
-  return rounded;
+  map.forEach((minutes, key) => map.set(key, Math.round(minutes)));
+  return map;
+}
+
+export function countsTowardStats(session: ControlSession): boolean {
+  return session.countTowardStats && (session.status === 'completed' || session.status === 'cancelled');
 }
 
 /** Controlled minutes on one local day. */
@@ -106,23 +107,29 @@ export function computeWeeklyDigest(
   end.setDate(end.getDate() + 7);
   const prevStart = new Date(start);
   prevStart.setDate(prevStart.getDate() - 7);
-  const inRange = (s: ControlSession, from: Date, to: Date) => {
-    if (!s.startTime) return false;
-    const t = new Date(s.startTime).getTime();
-    return t >= from.getTime() && t < to.getTime();
-  };
-  const week = sessions.filter((s) => inRange(s, start, end));
-  const prev = sessions.filter((s) => inRange(s, prevStart, start));
-
-  const sum = (list: ControlSession[]) =>
-    list.reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
-  const weekMinutes = sum(week);
-  const prevWeekMinutes = sum(prev);
-
   const byDay = new Map<string, number>();
-  for (const s of week) {
-    const k = localDayKey(new Date(s.startTime));
-    byDay.set(k, (byDay.get(k) || 0) + (s.actualWorkMinutes || 0));
+  const byMode = new Map<string, number>();
+  let weekMinutes = 0;
+  let prevWeekMinutes = 0;
+  let sessionsCount = 0;
+  let tasksCompleted = 0;
+  for (const session of sessions) {
+    if (!session.startTime) continue;
+    const date = new Date(session.startTime);
+    const time = date.getTime();
+    if (!(time >= prevStart.getTime() && time < end.getTime())) continue;
+    const minutes = session.actualWorkMinutes || 0;
+    if (time < start.getTime()) {
+      prevWeekMinutes += minutes;
+      continue;
+    }
+    sessionsCount++;
+    tasksCompleted += session.tasksCompleted || 0;
+    weekMinutes += minutes;
+    const day = localDayKey(date);
+    const mode = session.modeName || 'Unknown';
+    byDay.set(day, (byDay.get(day) || 0) + minutes);
+    byMode.set(mode, (byMode.get(mode) || 0) + minutes);
   }
   let bestDay: WeeklyDigest['bestDay'] = null;
   byDay.forEach((minutes, key) => {
@@ -135,11 +142,6 @@ export function computeWeeklyDigest(
     }
   });
 
-  const byMode = new Map<string, number>();
-  for (const s of week) {
-    const name = s.modeName || 'Unknown';
-    byMode.set(name, (byMode.get(name) || 0) + (s.actualWorkMinutes || 0));
-  }
   let topMode: WeeklyDigest['topMode'] = null;
   byMode.forEach((minutes, name) => {
     if (!topMode || minutes > topMode.minutes) topMode = { name, minutes };
@@ -153,8 +155,8 @@ export function computeWeeklyDigest(
       prevWeekMinutes > 0
         ? Math.round(((weekMinutes - prevWeekMinutes) / prevWeekMinutes) * 100)
         : null,
-    sessionsCount: week.length,
-    tasksCompleted: week.reduce((acc, s) => acc + (s.tasksCompleted || 0), 0),
+    sessionsCount,
+    tasksCompleted,
     activeDays: byDay.size,
     dailyAvg: Math.round(weekMinutes / 7),
     bestDay,
@@ -182,48 +184,36 @@ export function allocateSessionMinutes(
 ): TaskItem[] {
   const mins = Math.max(0, Math.round(summary.actualWorkMinutes || 0));
   if (mins === 0) return tasks;
-  const inSession = new Set(summary.taskIds || []);
-  const targets = tasks.filter(
-    (t) => t.completed && (t.sessionId === summary.id || inSession.has(t.id))
-  );
-  if (targets.length === 0) return tasks;
-  // Proportional split when dwell data exists and sums > 0.
-  if (dwellSeconds) {
-    const total = targets.reduce((a, t) => a + Math.max(0, dwellSeconds[t.id] || 0), 0);
-    if (total > 0) {
-      // Floor all but last, clamp at 0, give the remainder to the last
-      // target in session order so shares always sum to mins and stay >= 0.
-      const ordered = summary.taskIds?.length
-        ? [...targets].sort((a, b) => (summary.taskIds as string[]).indexOf(a.id) - (summary.taskIds as string[]).indexOf(b.id))
-        : targets;
-      const shares = new Map<string, number>();
-      let assigned = 0;
-      ordered.forEach((t, i) => {
-        if (i === ordered.length - 1) return;
-        const share = Math.max(0, Math.floor((mins * Math.max(0, dwellSeconds[t.id] || 0)) / total));
-        shares.set(t.id, share);
-        assigned += share;
-      });
-      const lastShare = Math.max(0, mins - assigned);
-      shares.set(ordered[ordered.length - 1].id, lastShare);
-      return tasks.map((t) => {
-        if (!shares.has(t.id)) return t;
-        return { ...t, controlMinutes: (t.controlMinutes || 0) + (shares.get(t.id) || 0) };
-      });
+  const order = new Map<string, number>();
+  summary.taskIds?.forEach((id, index) => {
+    if (!order.has(id)) order.set(id, index);
+  });
+  const targets = tasks.filter(t => t.completed && (t.sessionId === summary.id || order.has(t.id)));
+  if (!targets.length) return tasks;
+
+  const dwell = (task: TaskItem) => Math.max(0, dwellSeconds?.[task.id] || 0);
+  const total = dwellSeconds ? targets.reduce((sum, task) => sum + dwell(task), 0) : 0;
+  // Stamp-only tasks historically sort first for dwell and last for even splits.
+  const unlisted = total > 0 ? -1 : Number.MAX_SAFE_INTEGER;
+  const rank = (task: TaskItem) => order.get(task.id) ?? unlisted;
+  targets.sort((a, b) => rank(a) - rank(b));
+
+  const shares = new Map<string, number>();
+  if (total > 0) {
+    let remaining = mins;
+    for (const task of targets.slice(0, -1)) {
+      const share = Math.floor(mins * dwell(task) / total);
+      shares.set(task.id, share);
+      remaining -= share;
     }
+    shares.set(targets[targets.length - 1].id, Math.max(0, remaining));
+  } else {
+    const share = Math.floor(mins / targets.length);
+    const extra = new Set(targets.slice(0, mins % targets.length).map(t => t.id));
+    for (const task of targets) shares.set(task.id, share + (extra.has(task.id) ? 1 : 0));
   }
-  const share = Math.floor(mins / targets.length);
-  let remainder = mins - share * targets.length;
-  // Remainder follows session order, not global task order.
-  const orderIdx = (id: string) => {
-    const i = summary.taskIds ? summary.taskIds.indexOf(id) : -1;
-    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
-  };
-  const ids = new Set(targets.map((t) => t.id));
-  const remainderOrder = [...targets].sort((a, b) => orderIdx(a.id) - orderIdx(b.id)).map((t) => t.id);
-  const extra = new Set(remainderOrder.slice(0, Math.max(0, remainder)));
-  return tasks.map((t) => {
-    if (!ids.has(t.id)) return t;
-    return { ...t, controlMinutes: (t.controlMinutes || 0) + share + (extra.has(t.id) ? 1 : 0) };
+  return tasks.map(task => {
+    const share = shares.get(task.id);
+    return share === undefined ? task : { ...task, controlMinutes: (task.controlMinutes || 0) + share };
   });
 }

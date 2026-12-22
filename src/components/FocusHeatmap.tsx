@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { addDays, differenceInCalendarDays, startOfDay, subYears } from 'date-fns';
 import type { ControlSession } from '../types';
-import { localDayKey, minutesByLocalDay } from '../services/progress';
+import { countsTowardStats, localDayKey, minutesByLocalDay } from '../services/progress';
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'short' });
 const dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -20,9 +20,7 @@ export function FocusHeatmap({ sessions, goalMinutes }: FocusHeatmapProps) {
   const today = startOfDay(new Date());
   const currentYear = today.getFullYear();
 
-  const byDay = useMemo(() => minutesByLocalDay(sessions.filter(
-    session => session.countTowardStats && (session.status === 'completed' || session.status === 'cancelled'),
-  )), [sessions]);
+  const byDay = useMemo(() => minutesByLocalDay(sessions.filter(countsTowardStats)), [sessions]);
 
   const pastYears = [...new Set([...byDay.keys()].map(key => Number(key.slice(0, 4))))]
     .filter(value => value < currentYear)

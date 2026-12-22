@@ -1,4 +1,5 @@
 import type { ActivitySample, StudyMode, TaskItem } from '../types';
+import { localDayKey } from './progress';
 
 export interface AppUsage {
   app: string;
@@ -18,11 +19,6 @@ export interface Attribution {
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
-}
-
-/** Local-calendar YYYY-MM-DD key (wall-clock day, not UTC). */
-function localDayKey(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
 function formatTime(d: Date): string {
@@ -52,8 +48,12 @@ export function timelineByDay(samples: ActivitySample[], dayKey: string): DayTim
 
 /** Minutes per app for the local day (one minute = one deduped bucket). */
 export function usageByApp(samples: ActivitySample[], dayKey: string): AppUsage[] {
+  return usageFromTimeline(timelineByDay(samples, dayKey));
+}
+
+export function usageFromTimeline(timeline: DayTimelineBucket[]): AppUsage[] {
   const counts = new Map<string, number>();
-  for (const bucket of timelineByDay(samples, dayKey)) {
+  for (const bucket of timeline) {
     counts.set(bucket.app, (counts.get(bucket.app) ?? 0) + 1);
   }
   return [...counts.entries()]

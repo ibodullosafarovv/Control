@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Play, Check, CalendarDays, Target } from 'lucide-react';
 import type { ActiveSessionState, ControlAppData, DayPlan, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
-import { localDayKey, minutesOnDay } from '../services/progress';
+import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
 import { resolveSessionCycles, resolveTaskBreakMinutes, resolveTaskWorkMinutes, sessionWallMinutes } from '../services/sessionFlow';
 import { replanRemainingDay, clockMinutes } from '../services/today';
 import { dueReviews } from '../services/reviews';
@@ -38,7 +38,7 @@ export function TodayView({ data, theme, activeSession, isStarting, onNavigate, 
   const cycles = intent === 'planned' ? resolveSessionCycles({ tasks: data.tasks, taskIds: task ? [task.id] : [], modeCycles: mode?.cycles ?? 1 }) : 1;
   const wall = sessionWallMinutes(work, rest, cycles);
   const goal = data.settings.dailyGoalMinutes || 120;
-  const minutes = minutesOnDay(data.sessions.filter(s => s.countTowardStats && ['completed', 'cancelled'].includes(s.status)), date);
+  const minutes = minutesOnDay(data.sessions.filter(countsTowardStats), date);
   const plan = data.plans[date];
   const blocks = (plan?.blocks || []).filter(b => b.status !== 'completed').sort((a, b) => a.startTime.localeCompare(b.startTime));
   const reviews = dueReviews(data.tasks, date);

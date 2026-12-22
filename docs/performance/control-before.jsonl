@@ -1,0 +1,7 @@
+{"size":0,"startup":1442.736166,"keyMedian":1.036750000000211,"key95":4.089082999999846,"cpuMs":32.04,"scriptMs":10.916,"layoutMs":3.5460000000000003,"heapMiB":9.48946762084961,"changed":false,"persisted":true}
+{"size":5000,"startup":1134.1347500000002,"keyMedian":2.500915999999961,"key95":7.593834000000243,"cpuMs":103.17,"scriptMs":87.23400000000001,"layoutMs":2.936,"heapMiB":11.279312133789062,"changed":false,"persisted":true}
+{"size":100,"startup":1127.0869579999999,"keyMedian":0.8896249999997963,"key95":4.1287500000016735,"cpuMs":34.614,"scriptMs":14.711,"layoutMs":3.532,"heapMiB":11.488006591796875,"changed":false,"persisted":true}
+{"size":5000,"startup":1134.7587500000009,"keyMedian":2.3403330000001006,"key95":7.079541999999492,"cpuMs":100.628,"scriptMs":87.88799999999999,"layoutMs":2.198,"heapMiB":12.474655151367188,"changed":false,"persisted":true}
+{"size":100,"startup":1114.9521660000028,"keyMedian":1.071124999998574,"key95":3.0560830000031274,"cpuMs":28.304,"scriptMs":13.421000000000001,"layoutMs":3.121,"heapMiB":11.441577911376953,"changed":false,"persisted":true}
+{"size":5000,"startup":1147.185625000002,"keyMedian":2.509541999999783,"key95":4.117666999998619,"cpuMs":91.496,"scriptMs":76.70299999999999,"layoutMs":2.873,"heapMiB":11.839977264404297,"changed":false,"persisted":true}
+{"size":100,"startup":1138.7509169999976,"keyMedian":1.0571670000026643,"key95":3.4612080000006245,"cpuMs":32.728,"scriptMs":15.056999999999999,"layoutMs":3.785,"heapMiB":11.48260498046875,"changed":false,"persisted":true}

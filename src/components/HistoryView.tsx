@@ -5,8 +5,8 @@ import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, 
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
 import { FocusHeatmap } from './FocusHeatmap';
-import { computeWeeklyDigest, localDayKey } from '../services/progress';
-import { attributeApp, timelineByDay, usageByApp } from '../services/activity';
+import { computeWeeklyDigest, countsTowardStats, localDayKey } from '../services/progress';
+import { attributeApp, timelineByDay, usageFromTimeline } from '../services/activity';
 
 interface HistoryViewProps {
   sessions: ControlSession[];
@@ -39,7 +39,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const isDark = currentTheme.isDark;
   const goalMinutes = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
 
-  const validSessions = sessions.filter((s) => s.countTowardStats && (s.status === 'completed' || s.status === 'cancelled'));
+  const validSessions = sessions.filter(countsTowardStats);
 
   const totalMinutesAllTime = validSessions.reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
 
@@ -60,10 +60,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   // ── App activity (automatic frontmost-app tracker) ──────────────────────
   const samples = activitySamples || [];
-  const todayKey = localDayKey(new Date());
-  const todayTimeline = timelineByDay(samples, todayKey);
-  const todayUsage = usageByApp(samples, todayKey);
-  const todayTrackedMins = todayUsage.reduce((acc, u) => acc + u.minutes, 0);
+  const todayTimeline = timelineByDay(samples, todayDateStr);
+  const todayUsage = usageFromTimeline(todayTimeline);
+  const todayTrackedMins = todayTimeline.length;
   // Compress the per-minute timeline into same-app runs for one clean strip.
   const todayRuns: { app: string; start: string; end: string; minutes: number }[] = [];
   for (const b of todayTimeline) {

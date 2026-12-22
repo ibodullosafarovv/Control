@@ -1,25 +1,18 @@
 import type { TaskItem, TaskReviewState } from '../types';
+import { localDayKey } from './progress';
 
 const MIN_INTERVAL = 1;
 const MAX_INTERVAL = 365;
-
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
 
 function parseDayKey(dayKey: string): Date {
   const [y, m, d] = dayKey.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
 
-function formatDayKey(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-
 function addDays(dayKey: string, days: number): string {
   const d = parseDayKey(dayKey);
   d.setDate(d.getDate() + days);
-  return formatDayKey(d);
+  return localDayKey(d);
 }
 
 function clampInterval(n: number): number {

@@ -1,0 +1,740 @@
+backend/tests/entrypoint.test.ts
+  worker entrypoint / uses the bindings passed to each invocation
+
+backend/tests/handler.test.ts
+  worker routing and validation / reports health without a database
+  worker routing and validation / rejects malformed feedback before touching storage
+  worker routing and validation / rejects telemetry without consent
+  worker routing and validation / returns 429 when the rate limit is exhausted
+  worker routing and validation / accepts a valid report and returns an id
+  worker routing and validation / requires admin authentication and honors it
+  worker routing and validation / projects overview counts through the authenticated JSON API
+  worker routing and validation / binds a full-length report search as a literal case-insensitive substring
+  worker routing and validation / serves an attachment only through the admin API
+  worker routing and validation / stores an uploaded screenshot in private R2 storage
+  worker routing and validation / resets the feedback rate limit at the next window
+
+backend/tests/validation.test.ts
+  public input validation / accepts a valid report and drops unknown fields
+  public input validation / rejects invalid report fields with the field name
+  public input validation / ignores diagnostics unless explicitly enabled
+  public input validation / requires telemetry consent and a UUID v4 installation id
+  public input validation / stores only the origin of a referral URL and validates installs
+  authentication helpers / hashes and compares hex digests in constant time
+
+tests/activity.test.ts
+  timelineByDay / dedupes to one entry per minute with last-wins and sorts ascending
+  timelineByDay / filters out samples from other local days
+  timelineByDay / returns an empty timeline without samples
+  usageByApp / sums deduped minutes per app sorted desc
+  usageByApp / returns an empty list for a day without samples
+  attributeApp / matches a mode name case-insensitively
+  attributeApp / matches when the app name is contained in the mode name
+  attributeApp / ignores substring matches shorter than 4 chars
+  attributeApp / attributes to the task sharing the most significant title words
+  attributeApp / prefers modes over task titles
+  attributeApp / breaks task ties by lowest order and skips completed tasks
+  attributeApp / returns {} when nothing matches
+  attributeApp / ignores short title words
+
+tests/api.test.ts
+  GoogleCalendarApi / attaches Authorization header and parses successful responses
+  GoogleCalendarApi / filters reader/hidden calendars and paginates
+  GoogleCalendarApi / returns empty list on 204
+  GoogleCalendarApi / sends date bounds on a full listing and omits them with a sync token
+  GoogleCalendarApi / exposes paging tokens so callers can collect all pages
+  GoogleCalendarApi / findEventByControlBlockId searches by privateExtendedProperty and excludes cancelled
+  GoogleCalendarApi / retries on transient errors with exponential backoff and jitter
+  GoogleCalendarApi / honors Retry-After header for rate limits
+  GoogleCalendarApi / refreshes the token and retries once for 401
+  GoogleCalendarApi / treats 403 with authError reason as auth and not transient
+  GoogleCalendarApi / treats 403 accessNotConfigured as permanent (enable the API, not re-auth)
+  GoogleCalendarApi / treats 410 as gone
+  GoogleCalendarApi / passes If-Match header on patchEvent
+  GoogleCalendarApi / classifies network errors as transient
+
+tests/applyMutations.test.ts
+  applyMutationsToData / returns the same reference when there is nothing to apply
+  applyMutationsToData / inserts a new block into the target plan, sorted by start time
+  applyMutationsToData / creates the target plan when it does not exist
+  applyMutationsToData / replaces a same-date block in place
+  applyMutationsToData / moves a block to a different date (drop + insert)
+  applyMutationsToData / removes blocks wherever they live
+  applyMutationsToData / keeps a local deletion made while a Google update is in flight
+  applyMutationsToData / is immutable: input plans are not mutated
+  countMutationTargets / counts upserts plus removals
+
+tests/auditFixes.test.ts
+  audit regression / D1: final work phase completes all cycles
+  audit regression / D6: midnight never wraps to 00:00
+  audit regression / D7: attribution sums to mins, non-negative, session order
+  audit regression / D9: cross-midnight splits across days
+
+tests/autoExecPolicy.test.ts
+  settings + keys / is ON by default with a 5 minute lead (planner drives the timer)
+  settings + keys / can be opted out explicitly
+  settings + keys / clamps the lead time into range
+  settings + keys / builds stable keys that change with reschedules
+  settings + keys / computes local absolute timestamps
+  computeOccurrences / lists eligible blocks with absolute instants
+  computeOccurrences / skips completed, timer-disabled, all-day, unknown-mode and overnight blocks
+  computeOccurrences / includes proposed and synced blocks, excludes far-future ones
+  computeOccurrences / is kind-aware: events are calendar-only, reminders notify without a mode
+  computeOccurrences / defaults legacy blocks without a kind to tasks
+  dueActions / notifies in the lead window, once
+  dueActions / starts at the scheduled time and inside the grace window
+  dueActions / does not start with no scheduled time left
+  dueActions / ends a started session at the scheduled end
+  dueActions / reminders only notify — never start or end
+  missedSkipReason + pruneKeys / skips long-past unstarted occurrences (restart/sleep recovery)
+  missedSkipReason + pruneKeys / prunes vanished keys and ancient history
+  missedSkipReason + pruneKeys / never marks reminders as missed
+  reminderBody / uses motivating wording with singular/plural lead
+  reminderBody / uses reminder wording for planner reminder entries
+
+tests/autoexecService.test.ts
+  AutoExecService scheduling / suppresses reminders for the active task, including an early session, while notifying other tasks
+  AutoExecService scheduling / starts the first due task and marks the competing start as a schedule conflict
+  AutoExecService scheduling / tries the other due task when the first changed before it could start
+  AutoExecService scheduling / uses the original deadline after a block is removed and the system wakes the next day
+  AutoExecService scheduling / ends a scheduled block before starting the next one at the same boundary
+  AutoExecService scheduling / notifies once at lead time and starts at the scheduled time
+  AutoExecService scheduling / does nothing while disabled
+  AutoExecService scheduling / records a renderer decline as skipped (manual session wins)
+  AutoExecService scheduling / invalidates a rescheduled event and never fires the old time
+  AutoExecService scheduling / recovers across restarts without duplicates or stale fires
+
+tests/blocker.test.ts
+  buildManagedSection / normalizes domains with www/ipv6 variants
+  buildManagedSection / strips URL schemes/paths, skips blanks, and expands common subdomains
+  buildManagedSection / deduplicates overlapping apex/subdomain entries
+  buildManagedSection / is wrapped in markers with a do-not-edit notice
+  buildHostsContent / stripManagedSection / appends the section while preserving surrounding content
+  buildHostsContent / stripManagedSection / replaces an existing section instead of stacking
+  buildHostsContent / stripManagedSection / strip removes exactly the managed section
+  hostsAlreadyBlocked (the no-second-prompt rule) / is true for identical content, including trailing-newline variants
+  hostsAlreadyBlocked (the no-second-prompt rule) / is false when domains differ or no section exists
+  hostsAlreadyBlocked (the no-second-prompt rule) / is false when the section was hand-edited
+  hostsAlreadyBlocked (the no-second-prompt rule) / round-trips: content we just built never needs a rewrite
+  hasManagedSection (stop is a no-op when clean) / detects presence and absence
+  domain normalization and variants / normalizes schemes, paths, ports, case and IDN
+  domain normalization and variants / dedupes and caps lists
+  domain normalization and variants / expands apex hosts to www/m/mobile and collapses them back for status
+  domain normalization and variants / canonicalizes configured lists to the same shape as hosts status
+  helper installer command / validates the username and installs a root-owned helper + sudoers rule
+  runPrivilegedShell / invokes the executor exactly once with the given command
+  runPrivilegedShell / propagates executor failures (e.g. user cancelled the dialog)
+  macOS app allowlist safety / accepts launchable app bundles
+  macOS app allowlist safety / rejects native services and nested helper bundles
+
+tests/calendarGrid.test.ts
+  toLocalDateStr / formats local calendar dates without UTC shifts
+  timeline coordinates / event edges and the current-time line share one coordinate system
+  time math / snaps to 15 minutes
+  time math / snaps and clamps a dropped task time inside the day
+  time math / converts HH:mm both ways
+  time math / maps pointer Y to minutes and back
+  moveRange / resizeRange / createRange / moves preserving duration
+  moveRange / resizeRange / createRange / clamps moves inside the day
+  moveRange / resizeRange / createRange / enforces minimum durations
+  moveRange / resizeRange / createRange / resizes the start (top handle) with a minimum duration
+  moveRange / resizeRange / createRange / normalizes create drags in either direction
+  moveRange / resizeRange / createRange / detects overlaps half-open
+  describeMove / applyMoveToList / describes a move preserving duration
+  describeMove / applyMoveToList / describes cross-day moves
+  describeMove / applyMoveToList / applies a move to one date list only
+  layoutOverlappingBlocks / gives full width to non-overlapping events
+  layoutOverlappingBlocks / treats touching events as non-overlapping
+  layoutOverlappingBlocks / places a simple overlapping pair side by side as halves
+  layoutOverlappingBlocks / clusters transitively and reuses freed columns
+  layoutOverlappingBlocks / opens a third column only when three overlap at once
+  layoutOverlappingBlocks / expands an event across a column its neighbour has vacated
+  layoutOverlappingBlocks / springs back to full width when an event overlaps nothing
+  layoutOverlappingBlocks / never lets events that overlap in time overlap horizontally
+  layoutOverlappingBlocks / keeps separate clusters independent
+  layoutOverlappingBlocks / gives point events inside another event a side column; invalid times get full width
+  layoutOverlappingBlocks / is deterministic regardless of input order
+  layoutOverlappingBlocks / clusters overnight events with the evening instead of covering everything
+  layoutOverlappingBlocks / splits same-start events into columns so none covers another
+  layoutOverlappingBlocks / splits same-start triples into thirds
+  layoutOverlappingBlocks / splits overlapping events into columns so none covers another
+  layoutOverlappingBlocks / gives identical point events distinct lanes
+  nextSharedHorizon / finds the next later event in the same column
+  nextSharedHorizon / ignores events that sit in a different horizontal column
+  nextSharedHorizon / caps against the nearest of several later neighbours
+  makeCopy / duplicates without identity or Google linkage
+
+tests/companion.test.ts
+  companion URL command / parses a note upsert with encoded content
+  companion URL command / allows an upsert without an id and creates one in Control
+  companion URL command / preserves an explicit empty folder when moving a note out of a folder
+  companion URL command / parses note deletion
+  companion URL command / rejects unsupported, empty, and malformed commands
+  companion URL command / rejects commands that bypass URL parsing
+
+tests/credentials.test.ts
+  isValidClientId / accepts valid Google OAuth client IDs
+  isValidClientId / rejects obviously invalid formats
+  TokenStore / rejects malformed, future-version and non-canonical credential envelopes
+  TokenStore / round-trips validated tokens and refuses invalid runtime values
+  TokenStore / upgrades a legacy token file only after encryption succeeds
+  saveClientConfig / writes the client id without a secret by default
+  saveClientConfig / stores the client secret alongside the id
+  saveClientConfig / preserves an existing secret when none is passed
+  saveClientConfig / clears the secret when an empty value is passed
+  saveClientConfig / drops the previous secret when saving a different client ID without a secret
+  saveClientConfig / rejects invalid client ids without touching disk
+  clearClientConfig / removes the stored id and secret
+  clearClientConfig / preserves unrelated fields in the file
+  clearClientConfig / is a successful no-op when nothing is stored
+  resolveClientConfig / reads id and secret from the config file
+  resolveClientConfig / prefers environment variables over the config file
+  resolveClientConfig / merges the file secret under an environment client id
+  resolveClientConfig / prefers packaged credentials over legacy local and environment overrides
+  resolveClientConfig / returns null config when nothing is configured
+
+tests/diagnostics.test.ts
+  redactSecrets / strips credential-shaped values
+  redactSecrets / leaves ordinary messages untouched
+  appendDiagLine / readDiagTail / appends timestamped lines and reads them back
+  appendDiagLine / readDiagTail / redacts secrets written by careless callers
+  appendDiagLine / readDiagTail / reports a missing log instead of throwing
+  appendDiagLine / readDiagTail / caps the log size
+
+tests/domains.test.ts
+  isValidDomain / accepts ordinary domains
+  isValidDomain / rejects non-domains
+  repairDomain / repairs known duplicated-suffix typos
+  repairDomain / collapses a generic doubled .com suffix
+  repairDomain / leaves good domains alone
+  repairBlocklist / repairs, dedupes, preserves order, and never drops entries
+  repairBlocklist / keeps even invalid entries (flag at edit time, never shrink protection)
+  repairBlocklist / handles non-arrays
+
+tests/feedbackComposer.test.ts
+  feedback composer helpers / validates the fields the renderer is allowed to send
+  feedback composer helpers / rejects oversized, empty, and unsupported attachments
+  feedback composer helpers / formats attachment sizes in plain terms
+  feedback composer helpers / base64-encodes a blob without reading oversized files
+  feedback composer helpers / recognizes only random v4 installation IDs
+  feedback defaults and IPC payload guards / keeps telemetry consent off and the install ID empty by default
+  feedback defaults and IPC payload guards / accepts only whitelisted feedback request keys
+
+tests/feedbackService.test.ts
+  feedback endpoint validation / defaults to HTTPS and allows only localhost over HTTP
+  FeedbackService payloads / sends only whitelisted feedback fields and a fixed attachment name
+  FeedbackService payloads / omits diagnostics and empty contact email unless asked
+  FeedbackService payloads / reports rate limits and rejects oversized screenshots before a request
+  FeedbackService payloads / sends no telemetry without consent, and only whitelisted fields with it
+  FeedbackService payloads / ignores a telemetry request whose ID differs from the consenting install
+  FeedbackService payloads / records the downloaded version as a download request only with consent
+  FeedbackService payloads / records a confirmed running version as an installation event
+  local worker smoke (opt-in) / accepts a whitelisted report and consented telemetry through the real fetch
+
+tests/flexTemplates.test.ts
+  parseFlexTemplate / parses the example into three scheduled tasks
+  parseFlexTemplate / flags the missing mode (fixable via override, not silent)
+  parseFlexTemplate / accepts en-dash ranges, Start/End lines and braceless modes
+  parseFlexTemplate / reports missing/malformed times and rejects cross-midnight
+  parseFlexTemplate / keeps arbitrary Markdown as notes and preamble
+  parseFlexTemplate / supports unicode and never throws on garbage
+  parseFlexTemplate / reads frontmatter name/description without losing the body
+  parseFlexTemplate / parses explicit task, event, and reminder kinds
+  parseFlexTemplate / omits Create:false entries and rejects conflicting kind sections
+  resolveFlexTaskModes / resolves built-in and custom modes by name, case-insensitively
+  resolveFlexTaskModes / reports unknown modes with the available names listed
+  applyFlexTemplate / creates three real events on the target date with resolved modes
+  applyFlexTemplate / blocks on unresolved modes until overridden
+  applyFlexTemplate / generates single-cycle blocks whose work equals the event length
+  applyFlexTemplate / applies per-task time overrides without touching the template
+  applyFlexTemplate / rejects invalid override times atomically
+  applyFlexTemplate / is atomic: one bad task means zero blocks
+  applyFlexTemplate / warns on overlaps and flags re-application
+  applyFlexTemplate / substitutes {{date}} in titles and notes
+  applyFlexTemplate / creates calendar-only events and reminders without modes
+  applyFlexTemplate / allows an optional valid mode on events but rejects an unknown named mode
+  isBreakTitle (B-16) / matches exact, prefixed, and suffixed break titles
+  isBreakTitle (B-16) / does not match leading-verb control titles
+  isBreakTitle (B-16) / generates "Long Break" as rest, never control work
+  partitionForReplace / lists removals and counts Google-mapped events
+  formatFlexDate / keeps the planner canonical form
+
+tests/googleCompliance.test.ts
+  Google credential storage / writes nothing when the operating system cannot encrypt
+  Google credential storage / deletes a legacy unencrypted token file it cannot protect, and reports it for revocation
+  Google credential storage / discards legacy tokens when the key store is available but encryption fails
+  Google credential storage / re-saves a legacy file encrypted once encryption is available
+  Google scopes and revocation / requests only the documented scopes
+  Google scopes and revocation / revokes at Google over HTTPS
+  legal pages / opens only the two fixed https pages
+  legal pages / rejects any other value over IPC
+  disclosures before Google consent / names the data, the uses, the limits and links the policy
+  disclosures before Google consent / sign-in disclosure limits itself to identity
+
+tests/googleLocalData.test.ts
+  fixture / is valid workspace data
+  encrypted envelope / never produces plaintext and reports each failure mode
+  workspace split / round-trips Google records and copied titles at their original positions
+  workspace split / keeps only the Google task marker from raw events
+  LocalStore encryption at rest / migrates plaintext Google data into the encrypted file and keeps everything else
+  LocalStore encryption at rest / does not touch the OS key store when there is no Google data
+  LocalStore encryption at rest / without encryption writes no new Google data and keeps legacy copies unchanged
+  LocalStore encryption at rest / stops writing Google data if encryption fails, keeping the last encrypted copy
+  LocalStore encryption at rest / rejects a Google apply when encryption fails before either snapshot is saved
+  LocalStore encryption at rest / preserves legacy records when encryption fails during the first upgrade
+  LocalStore encryption at rest / opens the previous paired snapshot when the base rename fails after staging new Google data
+  LocalStore encryption at rest / removes the sync email and obsolete slot while preserving encrypted titles in history and notes
+  LocalStore encryption at rest / never overwrites an encrypted file it cannot decrypt
+  removing local Google data / removes Google records, keeps Control items without links, and drops queued Google deletions
+  removing local Google data / works in bounded batches for large workspaces
+  Google sync service: disconnect actions, revocation and isolation / stores sync state encrypted
+  Google sync service: disconnect actions, revocation and isolation / Disconnect revokes and keeps local data; nothing is written to Google
+  Google sync service: disconnect actions, revocation and isolation / Disconnect and remove local data clears local copies and state, and never writes to Google
+  Google sync service: disconnect actions, revocation and isolation / can remove local Google data after an ordinary disconnect
+  Google sync service: disconnect actions, revocation and isolation / pauses sync and connection while Google data cannot be decrypted
+  isolation of Google-derived data / never lists or changes Google tasks through Spazio, even if linked earlier
+  isolation of Google-derived data / keeps Google titles out of the plaintext widget snapshot
+  sync state storage / re-saves legacy plaintext state encrypted
+  sync state storage / refuses to write state without encryption and leaves files it cannot read untouched
+
+tests/googleSyncService.test.ts
+  Google integration account and consent / defers access to encrypted storage until there are credentials
+  Google integration account and consent / refuses to store Google credentials when the OS cannot encrypt them
+  Google integration account and consent / requests both permissions on first connect and shows list choices after one grant
+  Google integration account and consent / connects Calendar when Tasks is unchecked in the first consent prompt
+  Google integration account and consent / preserves Calendar tokens when the extra Tasks grant is declined; reauthorizes and persists preferences
+  Google integration account and consent / keeps Calendar running when the Tasks API returns a permission error
+  Google integration account and consent / keeps a deliberately cleared list selection empty after a restart
+  Google integration account and consent / reports pending native deletions when the task list is deselected
+  Google integration account and consent / runs scheduled Tasks sync while Calendar background sync is off, even with repeated saves
+  Google integration account and consent / runs Tasks independently of Calendar and only reads selected lists
+  Google integration account and consent / isolates preferences, cursors and pending Calendar operations across account switches
+
+tests/googleTasks.test.ts
+  native Google Tasks reconciliation / uses the first eligible Google list when the task composer has no destination picker
+  native Google Tasks reconciliation / links a Planner entry to the same native task (allDay=false)
+  native Google Tasks reconciliation / links a Planner entry to the same native task (allDay=true)
+  native Google Tasks reconciliation / uploads a native task, then edits title, notes and date, completes, reopens and deletes it
+  native Google Tasks reconciliation / does not upload a task removed after claiming its create but before sending the request
+  native Google Tasks reconciliation / deletes a task moved to another selected list without reimporting it
+  native Google Tasks reconciliation / confirms a queued deletion directly when Google omits its tombstone from the list
+  native Google Tasks reconciliation / removes only the Planner blocks tied to the explicitly deleted task and queues Calendar copies
+  native Google Tasks reconciliation / imports and updates a native task without calendar blocks, then completes, reopens and deletes it
+  native Google Tasks reconciliation / recovers an accepted insert after a lost response and restart, with a durable ID before marker cleanup
+  native Google Tasks reconciliation / never replays an unresolved insert and preserves edits made offline before the first request
+  native Google Tasks reconciliation / retries a definitively rejected, rate-limited insert
+  native Google Tasks reconciliation / merges concurrent fields, uses Control for same-field conflicts and retries an ETag race
+  native Google Tasks reconciliation / retains the latest Control edit if it races a pull between listing and commit
+  native Google Tasks reconciliation / keeps a local reversal that happens while a previous write is reaching Google
+  native Google Tasks reconciliation / imports subtasks, syncs reparenting, and protects existing children from parent deletion
+  native Google Tasks reconciliation / creates a child under its synced parent
+  native Google Tasks reconciliation / retains the native task ID, local time and progress when Google moves it to another selected list
+  native Google Tasks reconciliation / isolates identical remote IDs across accounts and ignores missing rows and restored local absences
+  Google Tasks HTTP requests / paginates both endpoints including completed, hidden and deleted tasks
+  Google Tasks HTTP requests / uses date-only UTC encoding, supports clearing it, and leaves time out of the request
+  Google Tasks HTTP requests / honors Retry-After for safe reads and does not replay an ambiguous insert
+  Google Tasks HTTP requests / refreshes expired credentials before querying Tasks and keeps the Calendar transport usable
+
+tests/ipcBoundary.test.ts
+  IPC inventory / requires exactly one validated registration per preload request
+  IPC inventory / rejects surplus arguments and returns contract-shaped failures for every channel
+  validated dispatch / validates the synchronous bridge commit before touching the store
+  validated dispatch / checks the window, live top frame, document, capture role and arguments before side effects
+  privileged payloads / rejects malformed domain lists (0)
+  privileged payloads / rejects malformed domain lists (1)
+  privileged payloads / rejects malformed domain lists (2)
+  privileged payloads / rejects malformed domain lists (3)
+  privileged payloads / rejects malformed domain lists (4)
+  privileged payloads / rejects malformed domain lists (5)
+  privileged payloads / rejects malformed domain lists (6)
+  privileged payloads / checks exact caps, strategy, dates, boolean options, IDs and reply shapes
+  privileged payloads / loads the light palette as light and accepts the migrated snapshot
+  privileged payloads / loads the dark palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the moder palette as light and accepts the migrated snapshot
+  privileged payloads / loads the soft_paper palette as light and accepts the migrated snapshot
+  privileged payloads / loads the lavender palette as light and accepts the migrated snapshot
+  privileged payloads / loads the matcha palette as light and accepts the migrated snapshot
+  privileged payloads / loads the paper palette as light and accepts the migrated snapshot
+  privileged payloads / loads the serika palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the sunset palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the abyss palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the carbon palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the nord palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the emerald palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the dracula palette as dark and accepts the migrated snapshot
+  privileged payloads / loads the mocha palette as dark and accepts the migrated snapshot
+  privileged payloads / validates a snapshot after legacy migrations and before accepting a save
+  native file authority / requires a picked root and rejects relative, traversal, sibling-prefix, linked and oversized files
+  untrusted protocol and handoff files / rejects ambiguous link https://control?task=x
+  untrusted protocol and handoff files / rejects ambiguous link control://user@control?task=x
+  untrusted protocol and handoff files / rejects ambiguous link control://focus:1?task=x
+  untrusted protocol and handoff files / rejects ambiguous link control://focus/other?task=x
+  untrusted protocol and handoff files / rejects ambiguous link control://control?task=x&task=y
+  untrusted protocol and handoff files / rejects ambiguous link control://control?task=%00
+  untrusted protocol and handoff files / rejects ambiguous link control://control?task=first%0Asecond
+  untrusted protocol and handoff files / rejects ambiguous link control://control?mode=focus%09mode
+  untrusted protocol and handoff files / rejects ambiguous link control://companion?action=note.delete&id=x#ignored
+  untrusted protocol and handoff files / rejects truncated identifiers and wrong types even when the URL parser is bypassed
+
+tests/liquidSegmentedMotion.test.ts
+  liquid segmented motion / tracks unequal tab widths, including right-to-left layouts
+  liquid segmented motion / commits the tab under a drop even at the wide tab’s edge
+  liquid segmented motion / uses adjacent colors continuously across boundaries and reversals
+  liquid segmented motion / settles with restrained overshoot and gives the same result across frame rates
+
+tests/macosBlockerAuthorization.test.ts
+  macOS website blocking authorization / installs once and checks the exact non-interactive sudo rules
+  macOS website blocking authorization / reports that setup is needed without opening a dialog during a session
+
+tests/mapping.test.ts
+  contentHash / is stable for identical content
+  contentHash / changes when a mirrored field changes
+  contentHash / ignores fields Control does not mirror (but tracks timer fields)
+  contentHash / managedFields normalizes missing optional strings
+  calendarSyncWindow / uses local calendar boundaries on 2026-10-09
+  calendarSyncWindow / uses local calendar boundaries on 2026-10-10
+  calendarSyncWindow / uses local calendar boundaries on 2026-10-11
+  calendarSyncWindow / uses local calendar boundaries on 2026-10-12
+  blockToGoogleBody / maps timed blocks to UTC instants with the machine zone
+  blockToGoogleBody / forces a minimum duration when end <= start
+  blockToGoogleBody / uses Google all-day date form with an exclusive end
+  blockToGoogleBody / keeps a multi-day all-day block end date
+  googleEventToBlock / round-trips a same-day timed event
+  googleEventToBlock / clamps overnight events to 23:59 and keeps the raw end
+  googleEventToBlock / maps all-day events
+  googleEventToBlock / merges into an existing block preserving planner-only fields
+  googleEventToBlock / builds a new id for unmanaged events
+  googleEventToBlock / B-21: fresh timed imports default to the honest single (work = length, no break)
+  googleEventToBlock / B-21: Control-pushed events keep their private timer props on re-import
+  controlBlockIdOf / reads the private extended property
+  clean titles across the Google round-trip / pushes the clean title and anchors the full title privately
+  clean titles across the Google round-trip / stores no anchor for titles without a suffix
+  clean titles across the Google round-trip / pull restores the full title without reporting a diff (no sync churn)
+  clean titles across the Google round-trip / a title edited directly in Google wins over the stale anchor
+  clean titles across the Google round-trip / legacy events without an anchor behave exactly as before
+
+tests/modeFolders.test.ts
+  sanitizeModeFolders / returns [] for non-array input
+  sanitizeModeFolders / drops malformed entries and dedupes by id
+  groupModesByFolder / groups by folder order and trails ungrouped modes
+  groupModesByFolder / keeps empty folders but omits an empty ungrouped group
+  dropOrphanFolderIds / clears folderId values with no matching folder
+
+tests/navigationShortcuts.test.ts
+  navigation shortcuts / maps number keys to the header section order
+  navigation shortcuts / ignores keys that do not select a section
+  navigation shortcuts / provides matching badges for the same sections
+
+tests/notes.test.ts
+  sanitizeNoteFoldersInput / returns [] for non-array input and drops malformed entries
+  groupNotesByFolder / groups in folder order, newest first, ungrouped trailing
+  dropOrphanNoteFolderIds / clears assignments to missing folders
+  buildNoteMarkdown / carries the full origin in YAML frontmatter
+  buildNoteMarkdown / nulls missing origin fields
+  noteFileName / builds a stable name from the first line plus id suffix
+  notePreview / flattens and truncates
+
+tests/oauth.test.ts
+  OAuthFlow / rejects when no client is configured
+  OAuthFlow / requests Tasks on consent upgrade and trusts the granted scope response
+  OAuthFlow / only signs in to Control with verified Google UserInfo (verified=true)
+  OAuthFlow / only signs in to Control with verified Google UserInfo (verified=false)
+  OAuthFlow / rejects a second authorize while one is in progress
+  OAuthFlow / cancels an attempt waiting on the browser and allows another attempt
+  OAuthFlow / completes the loopback flow with PKCE and returns tokens + email
+  OAuthFlow / rejects callbacks with a mismatched state
+  OAuthFlow / reports invalid_client as a sign-in configuration error
+  OAuthFlow / maps access_denied to auth_denied
+  refreshTokens / keeps the original refresh token and computes expiry
+  refreshTokens / flags invalid_grant as permanent (re-auth required)
+  revokeToken / never throws, even when the network fails
+
+tests/planBlocks.test.ts
+  planner block persistence / preserves block timestamps for local-only changes while approving the plan
+  planner block persistence / stamps calendar edits and retains the original creation time
+  planner block persistence / stamps new blocks and uses the selected-day fallback when no plan exists
+
+tests/plannerClock.test.ts
+  Planner clock / tracks the local minute boundary and puts 09:30 halfway between hour lines at any zoom
+  Planner clock / resamples the local date and time when the timezone changes across midnight
+  Planner clock / uses wall-clock minutes through a daylight-saving transition at 2026-03-08T09:59:59Z
+  Planner clock / uses wall-clock minutes through a daylight-saving transition at 2026-11-01T08:59:59Z
+  Planner clock / resyncs immediately after sleep across midnight and removes its resume listener on cleanup
+  Planner clock / resyncs on focus and visibility changes even when the local clock goes backward
+
+tests/plannerTaskLifecycle.test.ts
+  task and Planner lifecycle / keeps independently created tasks with the same title as a Planner block
+  task and Planner lifecycle / gives a timed Planner task its schedule and keeps it out of Main before its start
+  task and Planner lifecycle / moves the matching placement with a task edit and leaves its other cycles in place
+  task and Planner lifecycle / moves a linked local placement when the Google due date changes
+  task and Planner lifecycle / credits a completed scheduled cycle at its original deadline, including after a move
+  task and Planner lifecycle / preserves a mirror’s newer title, mode, and completion when an unrelated block is saved
+  task and Planner lifecycle / keeps Planner history after clearing a completed mirror without recreating the task on save
+  task and Planner lifecycle / removes unfinished legacy mirrors when their Planner block is deleted
+  task and Planner lifecycle / keeps completed legacy mirrors as independent task history on deletion
+  task and Planner lifecycle / finds gaps before and between placed cycles even with duplicate placements and completed progress
+  task and Planner lifecycle / keeps concurrent block and task edits when a stale inspector changes another field
+  task and Planner lifecycle / preserves blocks added concurrently and drops stale edits and placements for deleted tasks
+  task and Planner lifecycle / moves a legacy mirror across dates atomically and preserves its persisted task data
+  task and Planner lifecycle / places the missing cycle numbers and rejects another save of the same placement
+
+tests/profileDefaults.test.ts
+  Desktop profile defaults / defaults to quick focus without blocking for a fresh profile
+  Desktop profile defaults / starts fresh profiles in light mode while keeping a saved dark theme
+  Desktop profile defaults / preserves the explicit quick-focus blocking setting true
+  Desktop profile defaults / preserves the explicit quick-focus blocking setting false
+  Desktop profile defaults / keeps quick-focus settings for completed and migrated legacy profiles
+  starter modes / provides editable focus examples
+  starter modes / preserves modes from an existing installation
+
+tests/progress.test.ts
+  localDayKey / formats the wall-clock day
+  minutesOnDay / sums minutes for the matching day only
+  computeStreak / counts consecutive goal-meeting days
+  computeStreak / ignores days below the goal
+  computeStreak / extends through yesterday when today is unmet
+  computeStreak / returns 0 when neither today nor yesterday qualifies
+  computeStreak / returns 0 for empty history or non-positive goals
+  computeWeeklyDigest / buckets the Monday-start week and compares with the previous one
+  computeWeeklyDigest / returns null delta when the previous week is empty
+  computeWeeklyDigest / handles an empty week
+  allocateSessionMinutes / splits minutes evenly across completed session tasks
+  allocateSessionMinutes / hands leftover minutes to the earliest tasks first
+  allocateSessionMinutes / no-ops without minutes or matching tasks
+  allocateSessionMinutes / B-19: credits session tasks completed outside the timer UI
+  allocation order for mixed session membership / uses first occurrence and places stamp-only tasks last for equal shares
+  allocation order for mixed session membership / assigns proportional rounding to the last listed target, ahead of stamp-only tasks
+
+tests/reviews.test.ts
+  gradeReview / grades a new card q5 as interval 1, reps 1, due tomorrow
+  gradeReview / grows the second success to interval 3
+  gradeReview / grows the third success by round(prev * 2.2)
+  gradeReview / resets reps and interval on failure
+  gradeReview / clamps the interval to [1, 365]
+  gradeReview / carries dueDay across month boundaries
+  dueReviews / keeps only overdue-or-due reviews and sorts by dueDay then order
+  dueReviews / returns an empty list when nothing is due
+  startReviewing / attaches fresh review state due immediately without mutating
+
+tests/roleplayAuditFixes.test.ts
+  Roleplay audit fixes / Multi-day plan task mirroring (Bug 1) / never removes or modifies calendar tasks belonging to other dates
+  Roleplay audit fixes / Multi-day plan task mirroring (Bug 1) / reverts adopted manual tasks to manual instead of deleting them when calendar block is deleted
+  Roleplay audit fixes / Overnight event geometry (Bug 5) / spans overnight events to midnight instead of collapsing to 20 minutes
+  Roleplay audit fixes / Remaining cycle calculation in taskCyclePlan (Bug 6) / returns 0 cycles left when task cycles are all completed or placed
+
+tests/scheduleTemplates.test.ts
+  parseDurationMinutes / parses 60m as 60 minutes
+  parseDurationMinutes / parses 60 as 60 minutes
+  parseDurationMinutes / parses 45min as 45 minutes
+  parseDurationMinutes / parses 30 minutes as 30 minutes
+  parseDurationMinutes / parses 1h as 60 minutes
+  parseDurationMinutes / parses 1h30m as 90 minutes
+  parseDurationMinutes / parses 2 hours as 120 minutes
+  parseDurationMinutes / parses 1:30 as 90 minutes
+  parseDurationMinutes / parses 0:45 as 45 minutes
+  parseDurationMinutes / rejects soon
+  parseDurationMinutes / rejects 0
+  parseDurationMinutes / rejects 0m
+  parseDurationMinutes / rejects -5
+  parseDurationMinutes / rejects 25h
+  parseDurationMinutes / rejects 1:99
+  parseDurationMinutes / rejects
+  parseDurationMinutes / rejects abc
+  parseBool / parseTimeMinutes / formatMinutes / parses true as true
+  parseBool / parseTimeMinutes / formatMinutes / parses YES as true
+  parseBool / parseTimeMinutes / formatMinutes / parses 1 as true
+  parseBool / parseTimeMinutes / formatMinutes / parses on as true
+  parseBool / parseTimeMinutes / formatMinutes / parses false as false
+  parseBool / parseTimeMinutes / formatMinutes / parses No as false
+  parseBool / parseTimeMinutes / formatMinutes / parses 0 as false
+  parseBool / parseTimeMinutes / formatMinutes / parses off as false
+  parseScheduleTemplate / parses a full v2 SAT template
+  parseScheduleTemplate / falls back to filename/H1 title and reports missing durations
+  parseScheduleTemplate / uses frontmatter default-duration as fallback
+  parseScheduleTemplate / reports invalid values with section and field context, without throwing
+  parseScheduleTemplate / treats checklist lines as notes and preserves unknown keys
+  parseScheduleTemplate / handles legacy v1 checklist templates
+  parseScheduleTemplate / flags unknown versions but still parses
+  parseScheduleTemplate / rejects content without sections and never throws on garbage
+  parseScheduleTemplate / extracts variables and substitutes them
+  generateSchedule / generates the canonical SAT day with exact times
+  generateSchedule / creates blocks in the existing sync-eligible event shape
+  generateSchedule / honors a different start time and target date
+  generateSchedule / applies per-session overrides without touching the template
+  generateSchedule / substitutes variables
+  generateSchedule / rejects invalid input with fatal errors and no blocks
+  generateSchedule / detects overlaps without moving or dropping anything
+  generateSchedule / flags re-application of the same template
+  generateSchedule / is pure: no timers, no I/O, deterministic given a clock
+  validateSingleBlockDurations / flags single-block events whose length differs from the control length
+  validateSingleBlockDurations / exempts multi-cycle modes, chill modes, unknown modes and bad times
+  validateSingleBlockDurations / reports each mismatch with its position
+  day note section / builds plain-bullet lines (never checkboxes)
+  day note section / creates a minimal day file when none exists
+  day note section / appends while preserving unrelated content
+  day note section / replaces the previous generated section instead of stacking
+  day note section / supports unicode throughout
+
+tests/serviceBlocking.test.ts
+  service blocking rules / previews known domains and only matching installed apps
+  service blocking rules / adds only missing rules and preserves unrelated saved entries
+  service blocking rules / installs and clears loopback rules and closes the Discord bundle again after relaunch
+
+tests/sessionBlocking.test.ts
+  resolveSessionBlocking / arms work sessions with both layers
+  resolveSessionBlocking / resolves an app allowlist independently from website block rules
+  resolveSessionBlocking / keeps an empty app allowlist armed so only Control is available
+  resolveSessionBlocking / honors the global kill switch, chill mode, override false and strategy none
+  resolveSessionBlocking / tears down on default breaks but stays armed when breaks are locked
+  resolveSessionBlocking / does nothing when nothing is configured
+  persisted session reconciliation / maps ActiveSessionState to the declarative request
+  persisted session reconciliation / detects an already-elapsed phase
+  persisted session reconciliation / keeps SelfControl durations within the CLI limit
+  installed-state satisfaction (no redundant privileged work) / accepts a hosts fallback for a SelfControl session only when SelfControl is absent
+  installed-state satisfaction (no redundant privileged work) / requires the exact hosts domain set and an active layer
+  installed-state satisfaction (no redundant privileged work) / treats an inactive session as satisfied only when both layers are off
+  installed-state satisfaction (no redundant privileged work) / canonicalizes apex and www duplicates to the same state as /etc/hosts
+  installed-state satisfaction (no redundant privileged work) / matches app names case-insensitively and requires every configured app
+
+tests/sessionBlockingRequest.test.ts
+  declarative session blocking request / sends an idle request when no session exists
+  declarative session blocking request / includes the remaining run time and restriction inputs
+  declarative session blocking request / caps duration and keys only policy-relevant changes
+
+tests/sessionFlow.test.ts
+  resolveWorkCompletion / completes a single-cycle mode right after its one work phase (no trailing break)
+  resolveWorkCompletion / runs breaks between cycles of multi-cycle modes, completing after the last
+  resolveWorkCompletion / never invents extra cycles for degenerate totals
+  isSingleBlockMode / treats one-cycle modes as single blocks
+  isSingleBlockMode / leaves multi-cycle and chill modes alone
+  resolveSessionCycles / prefers an explicit override over everything
+  resolveSessionCycles / uses the strongest per-task choice among attached tasks
+  resolveSessionCycles / falls back to the mode for tasks without a choice
+  resolveSessionCycles / never drops below one cycle
+  remainingTaskCycles + resume / subtracts already-done cycles so a resumed task picks up where it left off
+  remainingTaskCycles + resume / resolveSessionCycles uses the REMAINING count, not the original total
+  fitCyclesToDuration / snaps an arbitrary wall length to the nearest whole cycle count
+  clampCycles / clamps into the 1..12 range
+  sessionWallMinutes / sums control plus inter-cycle breaks with no trailing break
+  workspace recovery / saves and reloads a phase transition with 0 skipped phases
+  workspace recovery / saves and reloads a phase transition with 1 skipped phases
+  workspace recovery / restores a paused phase after the original deadline has passed
+  workspace recovery / records elapsed work once when a phase expires while Control is closed
+  workspace recovery / clears an expired session with under a minute of work without adding history
+
+tests/spazioTasks.test.ts
+  Spazio project tasks / keeps stable mappings by ID across duplicate titles, retries and store decoding
+  Spazio project tasks / rejects stale changes and foreign project edits while allowing a confirmed completion and unlink
+  Spazio project tasks / requires IDs and revisions and accepts false completion explicitly
+
+tests/state.test.ts
+  migrateState / returns an empty state for garbage input
+  migrateState / preserves cursors, mappings, ops, tombstones, counters and email
+  migrateState / fills defaults for fields the older version lacks
+  SyncStateStore / round-trips state through an atomic file write
+  SyncStateStore / returns an empty state when the file is corrupt
+  SyncStateStore / caches until a new state is saved
+  pruneTombstones / drops tombstones older than the retention window
+
+tests/storageMigrations.test.ts
+  load migrations (user-testing round) / starts a fresh workspace in Default with an empty task list
+  load migrations (user-testing round) / keeps the selected mode from existing profiles
+  load migrations (user-testing round) / B-15: repairs mistyped blocklist domains without dropping entries
+  load migrations (user-testing round) / keeps the saved blocklist readable by removing redundant common subdomains
+  load migrations (user-testing round) / B-17: repairs a dangling defaultModeId to the first surviving mode
+  load migrations (user-testing round) / B-16: demotes an unblocked Break-named mode out of stats
+  load migrations (user-testing round) / B-16: converts break-mode control blocks to rest, leaves real meetings alone
+  load migrations (user-testing round) / B-18: sub-30 s sessions record zero actual minutes
+  rename migration (Control → Control) / renames pre-rename persisted fields: focusMinutes, block focusMode, minimalModeOnFocus
+
+tests/studentFixes.test.ts
+  S-01 density / flags 50 questions in 20m
+  S-01 density / flags 150 questions in 30m
+  S-01 density / passes 10 questions in 52m
+  S-04 long breaks / uses long break every N cycles with no trailing break
+  S-05 planner adjustments / reports shrink when goal exceeds window
+  S-01 template density warnings + S-14 fallback / warns on dense template and unknown mode fallback
+  S-15 midnight clamp / detects 24:00 clamp
+  S-16 proportional attribution / splits by dwell when provided
+  S-16 proportional attribution / falls back to even split without dwell
+
+tests/syncEngine.test.ts
+  SyncEngine.reconcile / syncs both directions within the window and includes next week starting Saturday
+  SyncEngine.reconcile / keeps new and previously mirrored Planner tasks out of Calendar writes
+  SyncEngine.reconcile / removes an already-imported task time block from Control without deleting anything in Google
+  SyncEngine.reconcile / deletes only an explicitly requested, verified legacy task copy, even outside the normal window
+  SyncEngine.reconcile / keeps an unverified Calendar deletion pending without deleting an unrelated Calendar event
+  SyncEngine.reconcile / retries a Calendar deletion after an interrupted acknowledgement
+  SyncEngine.reconcile / queues a create op for a new eligible block
+  SyncEngine.reconcile / does not push untouched history
+  SyncEngine.reconcile / queues an update op when a mapped block changes
+  SyncEngine.reconcile / queues a delete op when the local block is gone
+  SyncEngine.reconcile / tolerates delete of an already-gone remote event (404)
+  SyncEngine.reconcile / skips ops in backoff and keeps them queued
+  SyncEngine.create idempotency / adopts the remote event instead of inserting a duplicate
+  SyncEngine.create idempotency / marks uncertain creates on 409 and adopts on retry
+  SyncEngine.update conflicts / local wins on 412: re-patches without etag and counts a conflict
+  SyncEngine.update conflicts / remote deletion beats a pending edit: renderer removal deferred until apply confirms
+  SyncEngine.update conflicts / re-links when the remote event moved (404 then found elsewhere)
+  SyncEngine.update conflicts / auth failures abort the run as auth_required
+  SyncEngine.pull / imports new remote events and records mappings after apply
+  SyncEngine.pull / imports Calendar bookings as events and ignores task resources
+  SyncEngine.pull / does not advance the cursor when the renderer rejects the apply
+  SyncEngine.pull / pulls remote edits once the pending push completes
+  SyncEngine.pull / defers remote changes while their op is still queued
+  SyncEngine.pull / removes locally a remotely-cancelled event and unlinks the mapping
+  SyncEngine.pull / performs a full resync when the sync token is gone (410)
+  SyncEngine.pull / ignores tombstoned remote events (no resurrection)
+  SyncEngine.pull / force-full requests a fresh listing in place of the previous cursor
+  SyncEngine.pull / verifies missing links after a full pull (manual: true)
+  SyncEngine.pull / verifies missing links after a full pull (manual: false)
+  SyncEngine.pull / reports a rejected push even when the pull succeeds
+  SyncEngine.pull / surfaces a disabled Calendar API as a config error, not auth_required
+  SyncEngine.op coalescing / keeps a single op per block across runs with unchanged content
+  does not push changes that could not be saved to the sync outbox
+
+tests/taskPriorityQueue.test.ts
+  priority queue / uses manual order within priority and promotes the next eligible task
+  priority queue / moves across and within groups without losing task fields or completed tasks
+
+tests/taskTitles.test.ts
+  splitDateSuffix / stripDateSuffix / strips a valid trailing DD.MM.YYYY suffix
+  splitDateSuffix / stripDateSuffix / leaves titles without a suffix untouched
+  splitDateSuffix / stripDateSuffix / rejects impossible dates
+  splitDateSuffix / stripDateSuffix / never strips mid-title dates or bare numbers
+  preserveDateSuffix / re-attaches the original suffix to a clean edit
+  preserveDateSuffix / never double-appends
+  preserveDateSuffix / leaves suffix-less titles alone and guards empty input
+  withDateSuffix / formatDateSuffix / appends the creation date once
+  two dated notes, one clean title (regression) / imports both notes as separate tasks with the same display title
+  two dated notes, one clean title (regression) / ignores a stale exported note after its task was removed, while importing a new same-title task
+  two dated notes, one clean title (regression) / keeps each note linked across re-imports and edits
+
+tests/updateController.test.ts
+  software updates / checks once after offline startup when the connection returns
+  software updates / shares the in-flight download and only reports ready after staging
+  software updates / allows manual retry after a missing asset and a bad checksum
+  software updates / blocks restart during focus and does not start a second installation
+  software updates / disables checks in unsupported builds and reports up-to-date checks
+
+tests/websiteBlockingSetup.test.ts
+  shared website blocking setup / reads actual status instead of assuming installation
+  shared website blocking setup / reports authorization failure and permits a successful retry
+  shared website blocking setup / does not claim success if the helper is still not ready
+  shared website blocking setup / surfaces unavailable and failed status checks
+
+tests/windowState.test.ts
+  main window state / first reveals a fresh window through native maximize after the renderer is ready
+  main window state / fades the ready window in and finishes fully opaque
+  main window state / restores normal bounds and remembers the maximized state separately
+  main window state / recenters a window from a disconnected display and keeps its maximize preference
+  main window state / fits saved bounds to a resized display with room to unmaximize
+  main window state / brings a stranded normal window back after a live display removal
+  main window state / uses first-launch defaults for invalid saved geometry
+
+tests/windows-port.test.ts
+  Windows hosts helper / escapes single quotes for PowerShell literals
+  Windows hosts helper / uses one UAC launcher and calls the native helper instead of a .ps1 file
+  Windows hosts helper / encodes a UTF-16LE base64 command for -EncodedCommand
+  Windows hosts helper / accepts only staged hosts.txt files from its own temp directory
+  Windows executable matching / normalizes display names, exe names, and paths

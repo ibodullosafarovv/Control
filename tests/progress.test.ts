@@ -169,3 +169,19 @@ describe('allocateSessionMinutes', () => {
     expect(out.find((t) => t.id === 'unrelated')?.controlMinutes).toBeUndefined();
   });
 });
+
+describe('allocation order for mixed session membership', () => {
+  const summary = session('2026-10-14', 5, { id: 'focus', taskIds: ['b', 'a', 'b'] });
+  const tasks = ['legacy', 'a', 'b'].map(id => task(id, { completed: true, sessionId: 'focus' }));
+
+  it('uses first occurrence and places stamp-only tasks last for equal shares', () => {
+    const result = allocateSessionMinutes({ ...summary, actualWorkMinutes: 4 }, tasks, {});
+    expect(result.map(t => t.controlMinutes)).toEqual([1, 1, 2]);
+  });
+
+  it('assigns proportional rounding to the last listed target, ahead of stamp-only tasks', () => {
+    const result = allocateSessionMinutes(summary, tasks, { legacy: 1, a: 1, b: 1 });
+    expect(result.map(t => t.controlMinutes)).toEqual([1, 3, 1]);
+    expect(tasks.every(t => t.controlMinutes === undefined)).toBe(true);
+  });
+});
