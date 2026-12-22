@@ -57,6 +57,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
   const group = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const blob = useRef<HTMLDivElement>(null);
+  const lens = useRef<HTMLSpanElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const tabLayout = useRef<{ centers: number[]; widths: number[] }>({ centers: [], widths: [] });
@@ -105,7 +106,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
     element.style.setProperty('--liquid-to', segments[right].color);
     element.style.setProperty('--liquid-mix', `${mix * 100}%`);
     // The kit can redraw the same glass body as Control's spring changes its width and tint.
-    element.dispatchEvent(new Event('glass-measure'));
+    lens.current?.dispatchEvent(new Event('glass-measure'));
   }, [count, segments]);
 
   const animate = useCallback(() => {
@@ -327,8 +328,11 @@ export function LiquidSegmentedControl<Value extends string | number>({
     >
       <div ref={surface} className="liquid-segmented__surface">
         <div ref={track} className="liquid-segmented__track" style={{ '--liquid-count': count } as CSSProperties}>
-          <div ref={blob} className="liquid-segmented__blob" data-glass-host="" aria-hidden="true">
-            <GlassLayer material="tinted" swell={false} pull={false} disabled={reduceMotion} />
+          <div ref={blob} className="liquid-segmented__blob" aria-hidden="true">
+            <span ref={lens} className="liquid-segmented__lens" data-glass-host="">
+              <GlassLayer material="clear" tint={0.22} backdrop=".liquid-segmented__surface"
+                except=".liquid-segmented__blob, .liquid-segmented__option" swell={false} pull={false} disabled={reduceMotion} />
+            </span>
           </div>
           {segments.map((segment, index) => (
             <button

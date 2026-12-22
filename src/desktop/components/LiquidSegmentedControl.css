@@ -30,12 +30,8 @@
 
 .liquid-segmented__blob {
   --liquid-accent: color-mix(in oklab, var(--liquid-from, #619ff5), var(--liquid-to, #619ff5) var(--liquid-mix, 0%));
-  /* Keep a legible label surface as the accent moves under neighboring labels. */
-  --liquid-fill: light-dark(
-    color-mix(in srgb, var(--liquid-accent) 24%, white),
-    color-mix(in srgb, var(--liquid-accent) 30%, #151824)
-  );
-
+  --liquid-leading-accent: color-mix(in oklab, var(--liquid-from, #619ff5), var(--liquid-to, #619ff5) max(0%, calc(var(--liquid-mix, 0%) * 2 - 100%)));
+  --liquid-trailing-accent: color-mix(in oklab, var(--liquid-from, #619ff5), var(--liquid-to, #619ff5) min(100%, calc(var(--liquid-mix, 0%) * 2)));
   position: absolute;
   inset-block: 0;
   left: 0;
@@ -43,14 +39,33 @@
   box-sizing: border-box;
   border-radius: 9999px;
   border: 1px solid color-mix(in srgb, var(--liquid-accent) 42%, transparent);
-  background-color: var(--liquid-fill);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--liquid-leading-accent) var(--liquid-leading-strength, 45%), transparent),
+    color-mix(in srgb, var(--liquid-trailing-accent) var(--liquid-trailing-strength, 20%), transparent));
   box-shadow:
-    inset 0 1px 1px color-mix(in srgb, var(--liquid-accent) 26%, #ffffff38),
-    0 2px 4px color-mix(in srgb, var(--liquid-accent) 26%, #17192624);
+    inset 0 1px 0 rgb(255 255 255 / 20%),
+    0 4px 16px color-mix(in srgb, var(--liquid-accent) 20%, transparent);
   transform:
     translateX(var(--liquid-offset, 0px))
     scale(calc(1 - var(--liquid-travel, 0) * .10), calc(1 + var(--liquid-travel, 0) * .23));
   pointer-events: none;
+}
+
+/* The original gradient is the moving tint. The kit adds a refractive
+   surface over it while the existing spring continues to own the motion. */
+.liquid-segmented__lens {
+  --glass-tint: var(--liquid-accent);
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: .32;
+  pointer-events: none;
+}
+
+.liquid-segmented[data-dragging] .liquid-segmented__lens { opacity: .56; }
+.liquid-segmented[data-dragging] .liquid-segmented__blob {
+  --liquid-leading-strength: 60%;
+  --liquid-trailing-strength: 36%;
 }
 
 .liquid-segmented__option {
@@ -111,6 +126,11 @@
   background: color-mix(in srgb, currentColor 12%, transparent);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.liquid-segmented[data-dragging] .liquid-segmented__option:focus-visible:not([data-pointer-focus]) {
+  background: transparent;
+  text-decoration: none;
 }
 
 @media (forced-colors: active) {
