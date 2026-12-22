@@ -6,8 +6,6 @@
 
 [**Website ↗**](https://control.ibodullo.dev) · [Downloads](https://github.com/ibodullosafarovv/Control-Releases/releases) · [Getting started](#getting-started) · [Documentation](docs/README.md)
 
-[![CI](https://github.com/ibodullosafarovv/Control/actions/workflows/ci.yml/badge.svg)](https://github.com/ibodullosafarovv/Control/actions/workflows/ci.yml)
-[![Documentation checks](https://github.com/ibodullosafarovv/Control/actions/workflows/docs.yml/badge.svg)](https://github.com/ibodullosafarovv/Control/actions/workflows/docs.yml)
 
 <sub>MACOS + WINDOWS · LOCAL-FIRST · FREE TO USE</sub>
 
@@ -145,7 +143,7 @@ The required arm64 macOS package and signature checks are separate from the stan
 
 Control is proprietary software provided free of charge. See [LICENSE](LICENSE) and the [Terms of Use](https://control.ibodullo.dev/terms). Third-party components remain subject to their respective licenses.
 
-[Contribution guidance](.github/CONTRIBUTING.md) · [Security reporting](.github/SECURITY.md)
+For feedback and private security reporting, use the maintainer contact on the [official website](https://control.ibodullo.dev).
 
 ---
 

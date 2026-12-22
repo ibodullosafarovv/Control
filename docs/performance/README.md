@@ -78,7 +78,7 @@ node scripts/performance/desktop.cjs 0 5000 100 5000 100 5000 100
 git ls-files src electron macos | grep -E '\.(tsx?|css|swift|m)$' | grep -v '\.d\.ts$' | xargs cat | awk 'NF{n++}END{print NR,n}'
 ```
 
-The saved driver also checks the visible submitted title, explicitly resolves Electron and accepts leap-year rolling ranges. A separate empty/100 run passed those checks after cleanup. See the [verification skill](../../.agents/skills/verify-control/SKILL.md).
+The saved driver also checks the visible submitted title, explicitly resolves Electron and accepts leap-year rolling ranges. A separate empty/100 run passed those checks after cleanup.
 
 - Baseline 632 passed, one opt-in skipped. New order tests passed against both versions. Focused progress, activity and review suite 38 passed. Full npm run check passed including lint, typechecks, app and analytics builds. With a local Wrangler Worker and three migrations in a disposable database, 635/635 passed. Worker smoke returned expected success, invalid-input and unauthorized responses.
 - A separate deterministic differential check compared allocation, weekly digest and local day maps against archived baseline modules on 2,000 fixtures each in America/New_York and Asia/Tashkent. No differences, including duplicate IDs, missing dates and mixed membership.

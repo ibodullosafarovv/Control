@@ -46,7 +46,7 @@ still run, and the plan warns before consent. In the engine directly:
   `scripts/release/ibctrl/sync-installer.sh` embeds it (base64 + SHA-256)
   into the binary; `ibctrl` executes that embedded copy after verifying
   its checksum. A mutable remote script is never downloaded or executed.
-  CI fails if the embedded copy drifts from the website file.
+  Regenerate the embedded copy before building a release.
 
 ### Safety model (install / update / uninstall)
 
@@ -115,15 +115,12 @@ bash scripts/installer/test-install.sh          # canonical engine tests
 - `scripts/release/ibctrl/build-release.sh` builds the optimized arm64
   binary (ad-hoc signed), smoke-tests it, and writes
   `ibctrl-<v>-arm64.tar.gz`, source tarball, `SHA256SUMS`, `manifest.json`.
-- `.github/workflows/ibctrl.yml` tests on pushes/PRs touching the CLI and
-  publishes on `ibctrl-v*` tags **as a prerelease** in
-  `ibodullosafarovv/Control` — deliberately: a normal release would become
-  the repo's "Latest" and break the app installer's `releases/latest`
-  lookup.
+- Publish approved CLI artifacts on `ibctrl-v*` tags **as a prerelease** in
+  `ibodullosafarovv/Control`. A normal release would become the repo's
+  "Latest" and break the app installer's `releases/latest` lookup.
 - `scripts/release/ibctrl/publish-tap.sh` writes `Formula/ibctrl.rb`
   into `ibodullosafarovv/homebrew-tap` (creating the repo if needed),
-  pointing at the prerelease tarball. In CI it runs when the
-  `TAP_PUSH_TOKEN` secret is set; locally it uses `gh` auth.
+  pointing at the prerelease tarball. It uses local `gh` auth.
 
 ## Known limitations
 

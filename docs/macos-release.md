@@ -36,8 +36,7 @@ rejected by Gatekeeper and the default install aborts safely; passing
 after signature+digest verification; `ibctrl` then clears quarantine on
 the installed copy automatically (direct `install.sh` leaves that manual).
 Release flow:
-`scripts/release/ibctrl/build-release.sh` locally or an `ibctrl-v*` tag
-(.github/workflows/ibctrl.yml), then update the tap formula with
+Build with `scripts/release/ibctrl/build-release.sh` locally, publish the approved `ibctrl-v*` prerelease, then update the tap formula with
 `scripts/release/ibctrl/publish-tap.sh`. Do not confuse the CLI prerelease
 with app releases when reading `npm run release:status` output.
 

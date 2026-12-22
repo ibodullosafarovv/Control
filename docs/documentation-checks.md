@@ -9,7 +9,7 @@ npm run docs:check
 
 The checker covers the maintained pages listed in `scripts/docs/scope.cjs`. It validates inline Markdown links and images, quoted HTML href and src attributes, local path casing, and supported Markdown heading anchors. It ignores code examples and external URLs; it does not perform network requests.
 
-The dedicated Documentation checks workflow runs both commands independently of application builds. It requires Node 22 in CI and does not install application dependencies or use application credentials. Direct Node commands remain available if dependencies have not been installed.
+These commands run independently of application builds and require no application dependencies or credentials. Direct Node commands remain available if dependencies have not been installed.
 
 ## Updating documentation
 
