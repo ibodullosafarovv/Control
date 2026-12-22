@@ -21,5 +21,7 @@
 .goal-picker-unit { font-size: 12px; color: var(--control-secondary); }
 .goal-picker-inline .time-picker-trigger { min-height: 0; padding: 2px 4px; border: 0; background: transparent; color: inherit; }
 .goal-picker-inline .time-picker-popover { left: auto; right: 0; }
+.goal-picker-input { width: 4.5em; padding: 2px 4px; border: 0; border-bottom: 1px solid var(--control-border); background: transparent; color: inherit; font: inherit; text-align: end; }
+.goal-picker-input:focus-visible { outline: 2px solid var(--section-accent, #8b80ff); outline-offset: 2px; }
 .time-picker-clear { display: block; margin: 8px auto 0; }
 @media (prefers-reduced-motion: reduce) { .time-wheel { scroll-behavior: auto; } .time-wheel-row { transform: none !important; } }

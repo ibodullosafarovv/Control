@@ -67,7 +67,9 @@ export function TimePicker({ value, onChange, label = 'Time', allowClear = false
 
 export function GoalPicker({ value, onChange, inline = false }: { value: number; onChange(value: number): void; inline?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(String(value));
   const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { setDraft(String(value)); }, [value]);
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
@@ -75,6 +77,19 @@ export function GoalPicker({ value, onChange, inline = false }: { value: number;
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   const format = (minutes: number) => `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 ? `${minutes % 60}m` : ''}`.trim();
+  if (inline) return <span>
+    <input className="goal-picker-input" type="text" inputMode="numeric" aria-label="Daily goal in minutes" value={draft}
+      onChange={e => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+      onBlur={e => {
+        const next = Number(e.currentTarget.value);
+        if (e.currentTarget.value && next > 0) {
+          const bounded = Math.min(720, next);
+          onChange(bounded);
+          setDraft(String(bounded));
+        } else setDraft(String(value));
+      }}
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(String(value)); e.currentTarget.value = String(value); e.currentTarget.blur(); } }} /> min
+  </span>;
   return <div className={`time-picker goal-picker${inline ? ' goal-picker-inline' : ''}`} ref={root} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
     <button type="button" className="time-picker-trigger" aria-expanded={open} aria-label={`Daily goal: ${format(value)}`} onClick={() => setOpen(!open)}>{inline ? <strong>{value} min</strong> : <><Clock3 size={14}/><span>Daily goal</span><strong>{format(value)}</strong></>}</button>
     {open && <div className="time-picker-popover" role="group" aria-label="Daily goal">
