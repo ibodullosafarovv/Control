@@ -9,9 +9,30 @@ private final class FakeLatest: LatestReleasing {
     func latestRelease() throws -> Release { try result.get() }
 }
 
-private struct FakeApps: InstalledAppListing {
-    let apps: [InstalledApp]
+private final class FakeApps: InstalledAppListing {
+    var apps: [InstalledApp]
+    init(apps: [InstalledApp]) { self.apps = apps }
     func installedApps() -> [InstalledApp] { apps }
+}
+
+/// Records process invocations (used to assert xattr behavior) without
+/// running anything. `-p` (read) reports quarantine present only when
+/// `quarantinePresentAfterDelete` is set.
+private final class FakeRunner: ProcessRunning {
+    var quarantinePresentAfterDelete = false
+    private(set) var calls: [(executable: String, arguments: [String])] = []
+
+    func capture(_ executable: String, arguments: [String], environment: [String: String]?) -> ProcessResult? {
+        calls.append((executable, arguments))
+        if arguments.contains("-p") {
+            return ProcessResult(exitCode: quarantinePresentAfterDelete ? 0 : 1, stdout: "", stderr: "")
+        }
+        return ProcessResult(exitCode: 0, stdout: "", stderr: "")
+    }
+
+    var deleteCalls: [[String]] {
+        calls.filter { $0.arguments.contains("-dr") }.map(\.arguments)
+    }
 }
 
 private struct FakeFocus: FocusGuarding {
@@ -34,10 +55,12 @@ private final class FakeEngine: EngineRunning {
     private(set) var calls = 0
     private(set) var launched: Bool?
     private(set) var lastAllowUnsigned: Bool?
+    var onInstall: (() -> Void)?
     func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32 {
         calls += 1
         launched = launch
         lastAllowUnsigned = allowUnsigned
+        onInstall?()
         return code
     }
 }
@@ -80,13 +103,16 @@ private final class ServicesHarness {
     let latest: FakeLatest
     let lock: InstallLock
     let files = FakeFiles()
+    let fakeApps: FakeApps
+    let runner: ProcessRunning
     let tempDir: String
 
     init(
         latestResult: Result<Release, IBError> = .success(makeRelease()),
         installed: [InstalledApp] = [],
         focus: FocusAssessment = clearFocus(),
-        promptAnswer: Bool = true
+        promptAnswer: Bool = true,
+        runner: ProcessRunning = SystemProcessRunner()
     ) {
         tempDir = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("ibctrl-services-\(UUID().uuidString)")
@@ -94,15 +120,18 @@ private final class ServicesHarness {
         latest = FakeLatest(latestResult)
         prompter = FakePrompter(answer: promptAnswer)
         lock = InstallLock(directory: (tempDir as NSString).appendingPathComponent("lockdir"))
+        fakeApps = FakeApps(apps: installed)
+        self.runner = runner
         services = MutatingServices(
             console: Console(useColor: false, environment: [:]),
             latest: latest,
-            apps: FakeApps(apps: installed),
+            apps: fakeApps,
             focus: FakeFocus(value: focus),
             prompter: prompter,
             engine: engine,
             lock: lock,
-            files: files
+            files: files,
+            runner: runner
         )
     }
 
@@ -141,6 +170,53 @@ final class InstallServiceTests: XCTestCase {
         try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: true)
         XCTAssertEqual(harness.engine.calls, 1)
         XCTAssertEqual(harness.engine.lastAllowUnsigned, true)
+    }
+
+    func testAllowUnsignedInstallClearsQuarantine() throws {
+        let runner = FakeRunner()
+        let app = InstalledApp(path: "/Applications/Control.app", version: "1.2.0",
+                               bundleIdentifier: "com.control.studyapp", modified: nil)
+        let harness = ServicesHarness(installed: [app], promptAnswer: false, runner: runner)
+        defer { harness.cleanup() }
+        try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: true)
+        XCTAssertEqual(runner.deleteCalls, [["-dr", "com.apple.quarantine", "/Applications/Control.app"]])
+        // Read-back verification ran too.
+        XCTAssertTrue(runner.calls.contains { $0.arguments.contains("-p") })
+    }
+
+    func testSignedInstallDoesNotTouchXattr() throws {
+        let runner = FakeRunner()
+        let app = InstalledApp(path: "/Applications/Control.app", version: "1.2.0",
+                               bundleIdentifier: "com.control.studyapp", modified: nil)
+        let harness = ServicesHarness(installed: [app], promptAnswer: false, runner: runner)
+        defer { harness.cleanup() }
+        try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
+        XCTAssertTrue(runner.calls.isEmpty)
+    }
+
+    func testAllowUnsignedInstallSucceedsEvenIfQuarantineClearFails() throws {
+        let runner = FakeRunner()
+        runner.quarantinePresentAfterDelete = true
+        let app = InstalledApp(path: "/Applications/Control.app", version: "1.2.0",
+                               bundleIdentifier: "com.control.studyapp", modified: nil)
+        let harness = ServicesHarness(installed: [app], promptAnswer: false, runner: runner)
+        defer { harness.cleanup() }
+        // Install itself succeeded; failing to clear quarantine warns only.
+        XCTAssertNoThrow(try harness.services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: true))
+        XCTAssertEqual(runner.deleteCalls.count, 1)
+    }
+
+    func testAllowUnsignedUpdateClearsQuarantineOnNewCopy() throws {
+        let runner = FakeRunner()
+        let old = InstalledApp(path: "/Applications/Control.app", version: "1.0.0",
+                               bundleIdentifier: "com.control.studyapp", modified: nil)
+        let new = InstalledApp(path: "/Applications/Control.app", version: "1.2.0",
+                               bundleIdentifier: "com.control.studyapp", modified: nil)
+        let harness = ServicesHarness(installed: [old], promptAnswer: false, runner: runner)
+        defer { harness.cleanup() }
+        harness.engine.onInstall = { harness.fakeApps.apps = [new] }
+        try harness.services.update(assumeYes: true, launch: false, destDir: nil, allowUnsigned: true)
+        XCTAssertEqual(runner.deleteCalls, [["-dr", "com.apple.quarantine", "/Applications/Control.app"]])
     }
 
     func testInstallDeclinedRunsNothing() {

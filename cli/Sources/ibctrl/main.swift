@@ -188,7 +188,7 @@ struct InstallCommand: ParsableCommand {
     @Flag(name: .long, help: "Launch Control after a successful install.")
     var launch = false
 
-    @Flag(name: .long, help: "Install even if Gatekeeper rejects the build as unsigned/notarized. SHA-256 and code-signature verification still run; first launch may be blocked until quarantine is cleared manually.")
+    @Flag(name: .long, help: "Install even if Gatekeeper rejects the build as unsigned/notarized. SHA-256 and code-signature verification still run; quarantine is cleared automatically after install.")
     var allowUnsigned = false
 
     @Option(name: .long, help: "Install into DIR/Control.app instead of /Applications or ~/Applications.")
@@ -213,7 +213,7 @@ struct UpdateCommand: ParsableCommand {
     @Flag(name: .long, help: "Launch Control after a successful update.")
     var launch = false
 
-    @Flag(name: .long, help: "Install even if Gatekeeper rejects the build as unsigned/notarized. SHA-256 and code-signature verification still run; first launch may be blocked until quarantine is cleared manually.")
+    @Flag(name: .long, help: "Install even if Gatekeeper rejects the build as unsigned/notarized. SHA-256 and code-signature verification still run; quarantine is cleared automatically after install.")
     var allowUnsigned = false
 
     @Option(name: .long, help: "Install into DIR/Control.app instead of /Applications or ~/Applications.")

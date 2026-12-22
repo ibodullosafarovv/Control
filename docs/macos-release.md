@@ -33,8 +33,9 @@ from this repository, exactly like the website terminal installer, so it
 inherits the signing state of that release: an unsigned latest release is
 rejected by Gatekeeper and the default install aborts safely; passing
 `--allow-unsigned` to `ibctrl install`/`install.sh` installs it anyway
-after signature+digest verification, with first launch blocked until
-quarantine is cleared manually. Release flow:
+after signature+digest verification; `ibctrl` then clears quarantine on
+the installed copy automatically (direct `install.sh` leaves that manual).
+Release flow:
 `scripts/release/ibctrl/build-release.sh` locally or an `ibctrl-v*` tag
 (.github/workflows/ibctrl.yml), then update the tap formula with
 `scripts/release/ibctrl/publish-tap.sh`. Do not confuse the CLI prerelease

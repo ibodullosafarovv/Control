@@ -3,7 +3,7 @@ import Foundation
 /// Single source of truth for the CLI version. Packaging scripts extract
 /// this value; `ibctrl version` and ArgumentParser's `--version` use it.
 public enum CLIVersion {
-    public static let value = "0.2.0"
+    public static let value = "0.2.1"
 }
 
 /// A three-part semantic version (optionally `v`-prefixed, optionally with a

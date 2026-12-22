@@ -30,6 +30,7 @@ public struct MutatingServices {
     public let engine: EngineRunning
     public let lock: Locking
     public let files: FileOperating
+    public let runner: ProcessRunning
 
     public init(
         console: Console,
@@ -39,7 +40,8 @@ public struct MutatingServices {
         prompter: Confirming,
         engine: EngineRunning,
         lock: Locking,
-        files: FileOperating = SystemFileOperator()
+        files: FileOperating = SystemFileOperator(),
+        runner: ProcessRunning = SystemProcessRunner()
     ) {
         self.console = console
         self.latest = latest
@@ -49,6 +51,7 @@ public struct MutatingServices {
         self.engine = engine
         self.lock = lock
         self.files = files
+        self.runner = runner
     }
 }
 
@@ -63,6 +66,32 @@ extension MutatingServices {
         default:
             throw IBError.generic("The installer did not finish (exit \(code)). See the output above; your previous Control install, if any, was left as it was unless the installer reported otherwise.")
         }
+    }
+
+    /// After an explicitly allowed unsigned install, clear quarantine on
+    /// the copies that were just installed so the app launches without a
+    /// second manual step. Runs `xattr -dr com.apple.quarantine` on each
+    /// given bundle, then verifies the attribute is actually gone. The
+    /// install already succeeded at this point, so a failure here warns
+    /// with the manual command instead of failing the operation. Only
+    /// ever called when the user passed --allow-unsigned.
+    private func clearQuarantine(on paths: [String]) {
+        for path in paths {
+            _ = runner.capture("/usr/bin/xattr", arguments: ["-dr", "com.apple.quarantine", path], environment: nil)
+            let verify = runner.capture("/usr/bin/xattr", arguments: ["-p", "com.apple.quarantine", path], environment: nil)
+            if let verify, verify.exitCode != 0 {
+                console.print("Cleared quarantine on \(path) (unsigned build).")
+            } else {
+                console.warning("Could not clear quarantine on \(path). Clear it manually: xattr -dr com.apple.quarantine \(path)")
+            }
+        }
+    }
+
+    /// Installed copies matching `version` (i.e. the ones the engine just
+    /// installed), falling back to `fallback` when discovery finds none.
+    private func justInstalledPaths(version: SemVer, fallback: [String]) -> [String] {
+        let matching = apps.installedApps().filter { $0.semVer == version }.map(\.path)
+        return matching.isEmpty ? fallback : matching
     }
 
     private func printPlan(release: Release, installed: [InstalledApp], assessment: FocusAssessment, destDir: String?, allowUnsigned: Bool) {
@@ -88,8 +117,8 @@ extension MutatingServices {
             console.print("  Warning:     Unsigned builds are allowed (--allow-unsigned). SHA-256 and")
             console.print("               code-signature verification still run, but a Gatekeeper")
             console.print("               rejection for an unsigned/notarized build will not stop")
-            console.print("               the install. macOS may block first launch until the")
-            console.print("               quarantine flag is cleared manually.")
+            console.print("               the install. Quarantine will be cleared automatically")
+            console.print("               after install so the app can launch.")
         }
         console.print("")
     }
@@ -114,7 +143,7 @@ extension MutatingServices {
             let version = primary.version ?? release.version.description
             console.print("Installed version: \(version) at \(primary.path)")
             if allowUnsigned {
-                console.warning("Unsigned build installed. macOS will block the first launch until quarantine is cleared: xattr -dr com.apple.quarantine \(primary.path)")
+                clearQuarantine(on: justInstalledPaths(version: release.version, fallback: [primary.path]))
             }
         }
         console.print("Your existing Control data was not modified.")
@@ -147,8 +176,7 @@ extension MutatingServices {
         try runEngine(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
         console.stage("Control \(release.tag) installed successfully.")
         if allowUnsigned {
-            let path = apps.installedApps().first?.path ?? "/Applications/Control.app"
-            console.warning("Unsigned build installed. macOS will block the first launch until quarantine is cleared: xattr -dr com.apple.quarantine \(path)")
+            clearQuarantine(on: justInstalledPaths(version: release.version, fallback: []))
         }
         console.print("Your existing Control data was not modified.")
         if !launch {

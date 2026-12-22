@@ -133,10 +133,12 @@ bash scripts/installer/test-install.sh          # canonical engine tests
   and the default install safely aborts (previous install untouched) —
   `doctor` spells this out. Pass `--allow-unsigned` to install such a
   build anyway: digest and signature are still verified, the plan warns
-  explicitly, and macOS will block the first launch until the user clears
-  the quarantine flag manually (`xattr -dr com.apple.quarantine
-  /Applications/Control.app`, then open Control). A signed/notarized
-  release remains the supported path for a smooth first launch.
+  explicitly, and `ibctrl` then clears quarantine on the installed copy
+  itself (`xattr -dr com.apple.quarantine <app>`, verified afterwards),
+  so that one command leaves the app launchable. The direct
+  `install.sh --allow-unsigned` path does not run xattr; it prints the
+  manual command instead. A signed/notarized release remains the
+  supported path for a smooth first launch.
 - The in-app auto-updater (`electron-updater`) reads a different feed
   (`ibodullosafarovv/Control-Releases`, per `docs/macos-release.md`). That
   pre-existing dual-channel setup is unchanged: `ibctrl`/website installs
