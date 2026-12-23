@@ -22,7 +22,7 @@ import type { SpazioDispatch, SpazioReply } from './types/spazio';
 import { THEMES } from './styles/themes';
 import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
-import { tabForShortcut } from './components/navigation';
+import { navigation, tabForShortcut } from './components/navigation';
 import { initialWorkspacePanes, workspacePanesReducer } from './services/workspacePanes';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
@@ -81,6 +81,9 @@ function scheduleOverrides(block: ScheduleBlock) {
 
 export const App: React.FC = () => {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const paneAreaRef = useRef<HTMLDivElement>(null);
+  const [snapSide, setSnapSide] = useState<'left' | 'right' | null>(null);
+  const [snapTab, setSnapTab] = useState<NavTab | null>(null);
   /** Guards the once-per-day anonymous ping across StrictMode effect replays. */
   const telemetrySentRef = useRef(false);
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
@@ -1222,7 +1225,7 @@ export const App: React.FC = () => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
     setActiveTab(tab);
-  }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
+  }, isLoaded && paneState.panes.length === 1 && !feedbackOpen && !isLeaveModalOpen);
 
   if (!isLoaded) return <WorkspaceLoading />;
 
@@ -1236,6 +1239,15 @@ export const App: React.FC = () => {
       workMins: task.workMinutes ?? focusMinutes,
       blockingOverride: focusBlocking,
     });
+  };
+
+  const placementDrag = (tab: NavTab, phase: 'move' | 'end' | 'cancel', x: number, y: number) => {
+    const rect = paneAreaRef.current?.getBoundingClientRect();
+    const side = rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+      ? (x < rect.left + rect.width / 2 ? 'left' : 'right') : null;
+    if (phase === 'end' && side) dispatchWorkspace({ type: 'place', tab, side });
+    setSnapSide(phase === 'move' ? side : null);
+    setSnapTab(phase === 'move' ? tab : null);
   };
 
   const notesViewProps = {
@@ -1269,6 +1281,9 @@ export const App: React.FC = () => {
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        openTabs={paneState.panes.map((pane) => pane.tab)}
+        onOpenPane={(tab) => dispatchWorkspace({ type: 'open', tab })}
+        onPlacementDrag={placementDrag}
         activeSession={activeSession}
         reducedMotion={data.settings.reducedMotion}
         onOpenPreferences={setPreferencesSection}
@@ -1281,8 +1296,18 @@ export const App: React.FC = () => {
         onOpenReport={() => setFeedbackOpen(true)}
       />
 
-      {/* Main Content Workspace */}
-      <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
+      {/* Keep each destination in a stable position in the React tree, especially Focus. */}
+      <div ref={paneAreaRef} className="control-pane-area flex-1 min-h-0 relative">
+        {(['tasks', 'planner', 'timer', 'notes', 'history', 'modes', 'blocker', 'settings'] as NavTab[]).map((viewTab) => {
+          const pane = paneState.panes.find((item) => item.tab === viewTab);
+          if (!pane && !(viewTab === 'timer' && activeSession)) return null;
+          const activeTab = viewTab;
+          const label = navigation.find((item) => item.id === viewTab)?.label ?? (viewTab === 'modes' ? 'Modes' : viewTab === 'settings' ? 'Settings' : 'Blocker');
+          return <main key={viewTab} data-section={viewTab} data-focused={pane?.id === paneState.focusedPaneId || undefined} style={{ order: pane ? paneState.panes.indexOf(pane) : 0 }}
+            className={pane ? 'control-workspace control-pane flex flex-col overflow-hidden relative min-w-0 min-h-0' : 'hidden'}
+            onPointerDownCapture={() => { if (pane) dispatchWorkspace({ type: 'focus', paneId: pane.id }); }}
+            onFocusCapture={() => { if (pane) dispatchWorkspace({ type: 'focus', paneId: pane.id }); }}>
+            {pane && paneState.panes.length > 1 && <div className="control-pane-heading"><span>{label}</span><button type="button" aria-label={`Close ${label} pane`} onClick={() => dispatchWorkspace({ type: 'close', paneId: pane.id })}>×</button></div>}
         <Suspense fallback={<WorkspaceLoading />}>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {(activeTab === 'tasks' || activeTab === 'launcher') && (
@@ -1311,7 +1336,7 @@ export const App: React.FC = () => {
         {/* Tab 2: Control Timer (Active Session View / Session Completion Summary) */}
         {/* The timer stays mounted while other tabs are visible. A hidden
             unmount used to stop the blocker and freeze phase transitions. */}
-        {activeSession && (
+        {viewTab === 'timer' && activeSession && (
           <div
             className={
               activeTab === 'timer'
@@ -1325,7 +1350,7 @@ export const App: React.FC = () => {
               modes={data.modes}
               blockingActive={sessionBlockingActive}
               blockingError={sessionBlockingError}
-              isVisible={activeTab === 'timer'}
+              isVisible={!!pane}
               onSwitchModeForRemaining={(modeId) => {
                 const m = data.modes.find((x) => x.id === modeId);
                 if (!m || !activeSessionRef.current) return;
@@ -1489,7 +1514,10 @@ export const App: React.FC = () => {
         {/* Notes */}
         {activeTab === 'notes' && <NotesView {...notesViewProps} />}
         </Suspense>
-      </main>
+          </main>;
+        })}
+        {snapSide && <div className={`control-snap-preview control-snap-preview--${snapSide}`} aria-hidden="true">{paneState.panes.length >= 3 && !paneState.panes.some((pane) => pane.tab === snapTab) ? 'Close a pane to add another' : `Drop to place ${snapSide}`}</div>}
+      </div>
 
       {preferencesSection && (
         <div className="control-preferences-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreferencesSection(null); }}>

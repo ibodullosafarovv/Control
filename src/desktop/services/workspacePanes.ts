@@ -16,6 +16,7 @@ export interface WorkspacePanesState {
 export type WorkspacePanesAction =
   | { type: 'navigate'; tab: NavTab }
   | { type: 'open'; tab: NavTab }
+  | { type: 'place'; tab: NavTab; side: 'left' | 'right' }
   | { type: 'focus'; paneId: number }
   | { type: 'close'; paneId: number }
   | { type: 'move'; paneId: number; toIndex: number };
@@ -31,6 +32,15 @@ export function initialWorkspacePanes(tab: NavTab): WorkspacePanesState {
 
 export function workspacePanesReducer(state: WorkspacePanesState, action: WorkspacePanesAction): WorkspacePanesState {
   switch (action.type) {
+    case 'place': {
+      const tab = canonicalTab(action.tab);
+      const existing = state.panes.find((pane) => pane.tab === tab);
+      if (!existing && state.panes.length >= MAX_WORKSPACE_PANES) return state;
+      const pane = existing ?? { id: state.nextPaneId, tab };
+      const panes = state.panes.filter((item) => item.id !== pane.id);
+      if (action.side === 'left') panes.unshift(pane); else panes.push(pane);
+      return { panes, focusedPaneId: pane.id, nextPaneId: state.nextPaneId + (existing ? 0 : 1) };
+    }
     case 'navigate':
     case 'open': {
       const tab = canonicalTab(action.tab);

@@ -44,4 +44,15 @@ describe('workspace panes', () => {
     expect(reduce(state, { type: 'close', paneId: 99 })).toBe(state);
     expect(reduce(state, { type: 'move', paneId: 0, toIndex: NaN })).toBe(state);
   });
+
+  it('places new or existing destinations at either edge without exceeding three panes', () => {
+    let state = initialWorkspacePanes('timer');
+    state = reduce(state, { type: 'place', tab: 'tasks', side: 'left' });
+    state = reduce(state, { type: 'place', tab: 'notes', side: 'right' });
+    expect(state.panes.map((pane) => pane.tab)).toEqual(['tasks', 'timer', 'notes']);
+    expect(reduce(state, { type: 'place', tab: 'planner', side: 'left' })).toBe(state);
+    state = reduce(state, { type: 'place', tab: 'notes', side: 'left' });
+    expect(state.panes.map((pane) => pane.tab)).toEqual(['notes', 'tasks', 'timer']);
+    expect(state.focusedPaneId).toBe(2);
+  });
 });
