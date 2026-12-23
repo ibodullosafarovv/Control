@@ -1,5 +1,5 @@
 import { movePriorityTask } from './services/taskPriorityQueue';
-import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useRef, useReducer } from 'react';
 import {
   ControlAppData,
   StudyMode,
@@ -23,6 +23,7 @@ import { THEMES } from './styles/themes';
 import { normalizeThemeId } from './services/themeId';
 import { Header, NavTab } from './components/Header';
 import { tabForShortcut } from './components/navigation';
+import { initialWorkspacePanes, workspacePanesReducer } from './services/workspacePanes';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
@@ -84,7 +85,9 @@ export const App: React.FC = () => {
   const telemetrySentRef = useRef(false);
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
   const telemetryToggleRef = useRef(0);
-  const [activeTab, setActiveTab] = useState<NavTab>('timer');
+  const [paneState, dispatchWorkspace] = useReducer(workspacePanesReducer, 'timer', initialWorkspacePanes);
+  const activeTab = paneState.panes.find((pane) => pane.id === paneState.focusedPaneId)!.tab;
+  const setActiveTab = useCallback((tab: NavTab) => dispatchWorkspace({ type: 'navigate', tab }), []);
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
