@@ -179,7 +179,7 @@ func runDoctor(_ env: AppEnvironment, offline: Bool) throws {
 
 struct InstallCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "install", abstract: "Download, verify, and install the latest stable Control release.")
+        CommandConfiguration(commandName: "install", abstract: "Download, verify, and install Control.")
     }
 
     @Flag(name: .long, help: "Skip the confirmation prompt (the plan is still printed).")
@@ -204,7 +204,7 @@ struct InstallCommand: ParsableCommand {
 
 struct UpdateCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "update", abstract: "Install the latest release only when it is newer than the installed version.")
+        CommandConfiguration(commandName: "update", abstract: "Install a newer release when available.")
     }
 
     @Flag(name: .long, help: "Skip the confirmation prompt (the plan is still printed).")
@@ -229,7 +229,7 @@ struct UpdateCommand: ParsableCommand {
 
 struct UninstallCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "uninstall", abstract: "Remove Control after confirmation. Your Control data is preserved.")
+        CommandConfiguration(commandName: "uninstall", abstract: "Remove Control after confirmation; keep your data.")
     }
 
     @Flag(name: .long, help: "Skip the confirmation prompt (the removal plan is still printed).")
@@ -245,7 +245,7 @@ struct UninstallCommand: ParsableCommand {
 
 struct VersionCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "version", abstract: "Show CLI, installed, and latest available versions.")
+        CommandConfiguration(commandName: "version", abstract: "Show CLI, installed, and latest versions.")
     }
 
     @Flag(name: .long, help: "Do not check for the latest release.")
@@ -261,7 +261,7 @@ struct VersionCommand: ParsableCommand {
 
 struct DoctorCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "doctor", abstract: "Diagnose installation, signature, Gatekeeper, and environment problems.")
+        CommandConfiguration(commandName: "doctor", abstract: "Diagnose installation and system issues.")
     }
 
     @Flag(name: .long, help: "Skip the network connectivity check.")
@@ -288,7 +288,7 @@ struct OpenCommand: ParsableCommand {
 
 struct StatusCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "status", abstract: "Show installation and running-process status.")
+        CommandConfiguration(commandName: "status", abstract: "Show install, running, focus, and update status.")
     }
 
     @Flag(name: .long, help: "Do not check whether an update is available.")
@@ -319,6 +319,58 @@ struct IBCtrlRoot: ParsableCommand {
                 StatusCommand.self,
             ]
         )
+    }
+
+    static func main() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        switch arguments {
+        case ["--help"], ["-h"], ["help"]:
+            printHelp(console: Console())
+        default:
+            Self.main(arguments)
+        }
+    }
+
+    private static func printHelp(console: Console) {
+        func row(_ name: String, _ description: String) {
+            let padding = String(repeating: " ", count: max(2, 16 - name.count))
+            console.print("  \(console.bold(name))\(padding)\(description)")
+        }
+
+        console.print("")
+        console.print(#"        .--------."#)
+        console.print(#"      .' .------. '."#)
+        console.print(#"     /  /        \  \"#)
+        console.print(#"    |  |  o    o  |  |"#)
+        console.print(#"    [##]       ___|__]"# + "         " + console.bold("ibctrl") + " " + console.dim("v\(CLIVersion.value)"))
+        console.print(#"      \       (___)==>"# + "         Control for macOS")
+        console.print(#"       '.___.'"#)
+        console.print(#"       /     \      _________"#)
+        console.print(#"      (  \___ )    /        /"#)
+        console.print(#"       '-----'    /   <>   /"#)
+        console.print(#"     ------------/________/"#)
+        console.print("")
+        console.print(console.dim("  ------------------------------------------------------------"))
+        console.print("")
+        console.print(console.bold("  USAGE"))
+        console.print("  ibctrl <command> [options]")
+        console.print("")
+        console.print(console.bold("  COMMANDS"))
+        for command in configuration.subcommands {
+            let config = command.configuration
+            guard config.shouldDisplay, let name = config.commandName else { continue }
+            row(name, config.abstract)
+        }
+        row("help", "Show help for a command.")
+        console.print("")
+        console.print(console.bold("  OPTIONS"))
+        row("-h, --help", "Show this guide.")
+        row("--version", "Print the CLI version.")
+        console.print("")
+        console.print(console.dim("  ------------------------------------------------------------"))
+        console.print("  Run " + console.bold("ibctrl") + " to open the interactive menu.")
+        console.print("  Run " + console.bold("ibctrl <command> --help") + " for command options.")
+        console.print("")
     }
 
     /// No arguments: interactive menu on a terminal, numbered list on a

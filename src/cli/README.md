@@ -25,7 +25,8 @@ ibctrl version      CLI + installed + latest versions (--offline)
 ibctrl doctor       Platform, signature, Gatekeeper, disk, lock, network
 ibctrl open         Launch Control
 ibctrl status       Installed/running/focus/update state (--offline)
-ibctrl help         ArgumentParser help for every command
+ibctrl --help       Show all commands and options (-h, help)
+ibctrl help <cmd>   Show detailed help for a command
 ```
 
 Common flags: `--yes` skips the (always printed) confirmation plan,
