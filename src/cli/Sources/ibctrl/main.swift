@@ -338,17 +338,23 @@ struct IBCtrlRoot: ParsableCommand {
         }
 
         console.print("")
-        console.print(#"        .--------."#)
-        console.print(#"      .' .------. '."#)
-        console.print(#"     /  /        \  \"#)
-        console.print(#"    |  |  o    o  |  |"#)
-        console.print(#"    [##]       ___|__]"# + "         " + console.bold("ibctrl") + " " + console.dim("v\(CLIVersion.value)"))
-        console.print(#"      \       (___)==>"# + "         Control for macOS")
-        console.print(#"       '.___.'"#)
-        console.print(#"       /     \      _________"#)
-        console.print(#"      (  \___ )    /        /"#)
-        console.print(#"       '-----'    /   <>   /"#)
-        console.print(#"     ------------/________/"#)
+        console.print("""
+                   ▄▄▄████████████▄▄▄
+               ▄████████████████████████▄
+            ▄████████▀▀▀▀▀▀▀▀▀▀██████████▄
+           ███████▀                ▀██████▀
+          ██████▀
+         ██████                      ▄████▄
+         ██████                     ████████
+         ██████                      ▀████▀
+          ██████▄
+           ███████▄                ▄██████▄
+            ▀████████▄▄▄▄▄▄▄▄▄▄██████████▀
+               ▀████████████████████████▀
+                   ▀▀▀████████████▀▀▀
+        """)
+        console.print("")
+        console.print("  " + console.bold("ibctrl") + " " + console.dim("v\(CLIVersion.value)") + "  |  Control for macOS")
         console.print("")
         console.print(console.dim("  ------------------------------------------------------------"))
         console.print("")
