@@ -204,7 +204,7 @@ struct InstallCommand: ParsableCommand {
 
 struct UpdateCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "update", abstract: "Install a newer release when available.")
+        CommandConfiguration(commandName: "update", abstract: "Install a newer version if available.")
     }
 
     @Flag(name: .long, help: "Skip the confirmation prompt (the plan is still printed).")
@@ -229,7 +229,7 @@ struct UpdateCommand: ParsableCommand {
 
 struct UninstallCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "uninstall", abstract: "Remove Control after confirmation; keep your data.")
+        CommandConfiguration(commandName: "uninstall", abstract: "Confirm removal; preserve your data.")
     }
 
     @Flag(name: .long, help: "Skip the confirmation prompt (the removal plan is still printed).")
@@ -288,7 +288,7 @@ struct OpenCommand: ParsableCommand {
 
 struct StatusCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
-        CommandConfiguration(commandName: "status", abstract: "Show install, running, focus, and update status.")
+        CommandConfiguration(commandName: "status", abstract: "Check app, focus, and update status.")
     }
 
     @Flag(name: .long, help: "Do not check whether an update is available.")
@@ -310,15 +310,23 @@ struct IBCtrlRoot: ParsableCommand {
             abstract: "The official CLI for Control on macOS.",
             version: CLIVersion.value,
             subcommands: [
+                OpenCommand.self,
+                StatusCommand.self,
                 InstallCommand.self,
                 UpdateCommand.self,
                 UninstallCommand.self,
                 VersionCommand.self,
                 DoctorCommand.self,
-                OpenCommand.self,
-                StatusCommand.self,
             ]
         )
+    }
+
+    private static var commands: [(name: String, description: String)] {
+        configuration.subcommands.compactMap { command in
+            let config = command.configuration
+            guard config.shouldDisplay, let name = config.commandName else { return nil }
+            return (name, config.abstract)
+        }
     }
 
     static func main() {
@@ -331,97 +339,77 @@ struct IBCtrlRoot: ParsableCommand {
         }
     }
 
+    private static func printLogo(console: Console) {
+        console.print("")
+        console.print("""
+                ▄▄██████████▄▄
+             ▄██████████████████▄
+           ▄██████▀▀      ▀▀██████▄
+          █████▀              ▀███▀
+         █████
+         ████                  ▄██▄      \(console.bold("Control Center"))
+         ████                  ████      ibctrl \(console.dim("v\(CLIVersion.value)"))
+         ████                  ▀██▀      macOS / Apple silicon
+         █████
+          █████▄              ▄███▄
+           ▀██████▄▄      ▄▄██████▀
+             ▀██████████████████▀
+                ▀▀██████████▀▀
+        """)
+        console.print("")
+    }
+
     private static func printHelp(console: Console) {
         func row(_ name: String, _ description: String) {
             let padding = String(repeating: " ", count: max(2, 16 - name.count))
             console.print("  \(console.bold(name))\(padding)\(description)")
         }
 
-        console.print("")
-        console.print("""
-                   ▄▄▄████████████▄▄▄
-               ▄████████████████████████▄
-            ▄████████▀▀▀▀▀▀▀▀▀▀██████████▄
-           ███████▀                ▀██████▀
-          ██████▀
-         ██████                      ▄████▄
-         ██████                     ████████
-         ██████                      ▀████▀
-          ██████▄
-           ███████▄                ▄██████▄
-            ▀████████▄▄▄▄▄▄▄▄▄▄██████████▀
-               ▀████████████████████████▀
-                   ▀▀▀████████████▀▀▀
-        """)
-        console.print("")
-        console.print("  " + console.bold("ibctrl") + " " + console.dim("v\(CLIVersion.value)") + "  |  Control for macOS")
-        console.print("")
-        console.print(console.dim("  ------------------------------------------------------------"))
-        console.print("")
+        printLogo(console: console)
         console.print(console.bold("  USAGE"))
-        console.print("  ibctrl <command> [options]")
+        console.print("  ibctrl                       Open the interactive Control Center.")
+        console.print("  ibctrl <command> [options]   Run a command directly.")
         console.print("")
         console.print(console.bold("  COMMANDS"))
-        for command in configuration.subcommands {
-            let config = command.configuration
-            guard config.shouldDisplay, let name = config.commandName else { continue }
-            row(name, config.abstract)
+        for command in commands {
+            row(command.name, command.description)
         }
-        row("help", "Show help for a command.")
+        row("help [command]", "Show the help screen or command details.")
         console.print("")
         console.print(console.bold("  OPTIONS"))
         row("-h, --help", "Show this guide.")
         row("--version", "Print the CLI version.")
         console.print("")
-        console.print(console.dim("  ------------------------------------------------------------"))
-        console.print("  Run " + console.bold("ibctrl") + " to open the interactive menu.")
-        console.print("  Run " + console.bold("ibctrl <command> --help") + " for command options.")
+        console.print("  Use " + console.bold("ibctrl <command> --help") + " for command options.")
         console.print("")
     }
 
     /// No arguments: interactive menu on a terminal, numbered list on a
     /// pipe. One action runs, then the process exits.
     func run() throws {
-        let env = AppEnvironment.make()
-        let items = [
-            "Install Control",
-            "Update Control",
-            "Status",
-            "Doctor",
-            "Open Control",
-            "Version",
-            "Uninstall Control",
-            "Quit",
+        let console = Console()
+        let entries = Self.commands + [
+            (name: "help", description: "Show the command reference."),
+            (name: "quit", description: "Exit the Control Center."),
         ]
-        switch InteractiveMenu.choose(title: "ibctrl — Control CLI", items: items, console: env.console) {
+        let items = entries.map { entry in
+            let padding = String(repeating: " ", count: max(2, 14 - entry.name.count))
+            return entry.name + padding + entry.description
+        }
+        Self.printLogo(console: console)
+        switch InteractiveMenu.choose(title: "  Choose a command", items: items, console: console) {
         case .cancelled:
             return
         case let .index(index):
-            switch items[index] {
-            case "Install Control":
-                try execute(env) {
-                    try env.mutating.install(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)
-                }
-            case "Update Control":
-                try execute(env) {
-                    try env.mutating.update(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false)
-                }
-            case "Status":
-                try runStatus(env, offline: false)
-            case "Doctor":
-                try runDoctor(env, offline: false)
-            case "Open Control":
-                try execute(env) {
-                    try env.opening.open()
-                }
-            case "Version":
-                try runVersion(env, offline: false)
-            case "Uninstall Control":
-                try execute(env) {
-                    try env.mutating.uninstall(assumeYes: false)
-                }
-            default: // Quit
+            let name = entries[index].name
+            switch name {
+            case "help":
+                Self.printHelp(console: console)
+            case "quit":
                 return
+            default:
+                var command = try Self.parseAsRoot([name])
+                try command.run()
             }
         }
     }

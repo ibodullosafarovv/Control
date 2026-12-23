@@ -16,15 +16,15 @@ engine (below).
 ## Commands
 
 ```text
-ibctrl              Interactive menu (arrow keys on a terminal,
+ibctrl              Control Center (arrow keys on a terminal,
                     numbered list in a pipe)
+ibctrl open         Launch Control
+ibctrl status       Installed/running/focus/update state (--offline)
 ibctrl install      Download, verify, install the latest stable release
 ibctrl update       Install only when a newer release exists (else no-op)
 ibctrl uninstall    Remove Control after confirmation; data preserved
 ibctrl version      CLI + installed + latest versions (--offline)
 ibctrl doctor       Platform, signature, Gatekeeper, disk, lock, network
-ibctrl open         Launch Control
-ibctrl status       Installed/running/focus/update state (--offline)
 ibctrl --help       Show all commands and options (-h, help)
 ibctrl help <cmd>   Show detailed help for a command
 ```

@@ -56,6 +56,17 @@ public enum InteractiveMenu {
 
     #if canImport(Darwin)
     private static func arrowMenu(title: String, items: [String], console: Console) -> MenuChoice {
+        let hint = "↑↓ select · Return choose · q quit"
+        var size = winsize()
+        if ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 {
+            let width = Int(size.ws_col)
+            let height = Int(size.ws_row)
+            let longestLine = max(title.count, hint.count, (items.map(\.count).max() ?? 0) + 4)
+            if (width > 0 && longestLine >= width) || (height > 0 && items.count + 3 >= height) {
+                return numberedMenu(title: title, items: items, console: console)
+            }
+        }
+
         var original = termios()
         guard tcgetattr(STDIN_FILENO, &original) == 0 else {
             return numberedMenu(title: title, items: items, console: console)
@@ -85,7 +96,7 @@ public enum InteractiveMenu {
                 let line = offset == selected ? console.bold(item) : item
                 out += "\u{1B}[2K\r  \(marker) \(line)\r\n"
             }
-            out += "\u{1B}[2K\r" + console.dim("↑↓ select · Return choose · q quit") + "\r\n"
+            out += "\u{1B}[2K\r" + console.dim(hint) + "\r\n"
             FileHandle.standardOutput.write(Data(out.utf8))
         }
 
