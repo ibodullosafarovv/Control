@@ -12,9 +12,6 @@ export type { NavTab } from './navigation';
 interface HeaderProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  openTabs: NavTab[];
-  onOpenPane: (tab: NavTab) => void;
-  onPlacementDrag: (tab: NavTab, phase: 'move' | 'end' | 'cancel', x: number, y: number) => void;
   activeSession: ActiveSessionState | null;
   reducedMotion?: boolean;
   onOpenPreferences: (section: 'settings') => void;
@@ -25,7 +22,7 @@ interface HeaderProps {
 }
 
 export function Header({
-  activeTab, onSelectTab, openTabs, onOpenPane, onPlacementDrag, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,
+  activeTab, onSelectTab, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,
   isDark, onToggleColorMode, onOpenReport,
 }: HeaderProps) {
   const colorModeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
@@ -58,16 +55,11 @@ export function Header({
           segments={segments}
           value={selectedPage}
           onChange={onSelectTab}
-          onPlacementDrag={onPlacementDrag}
           reducedMotion={reducedMotion}
         />
       </div>
 
       <div className="control-header-actions">
-        <select className="control-add-pane" aria-label="Add pane" title="Add a pane, or hold Command and drag a section to either side" value="" onChange={(event) => { if (event.target.value) onOpenPane(event.target.value as NavTab); }}>
-          <option value="">{openTabs.length >= 3 ? '3 panes open' : '+ Add pane'}</option>
-          {navigation.filter(({ id }) => !openTabs.includes(id)).map(({ id, label }) => <option key={id} value={id} disabled={openTabs.length >= 3}>{label}</option>)}
-        </select>
         <GlassActionGroup reducedMotion={reducedMotion} actions={[
           { label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
           { label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },

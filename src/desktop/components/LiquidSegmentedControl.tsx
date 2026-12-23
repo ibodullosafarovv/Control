@@ -21,7 +21,6 @@ interface LiquidSegmentedControlProps<Value extends string | number> {
   reducedMotion?: boolean;
   className?: string;
   navigation?: boolean;
-  onPlacementDrag?: (value: Value, phase: 'move' | 'end' | 'cancel', x: number, y: number) => void;
 }
 
 const motionQuery = '(prefers-reduced-motion: reduce)';
@@ -48,7 +47,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
   reducedMotion = false,
   className,
   navigation = false,
-  onPlacementDrag,
 }: LiquidSegmentedControlProps<Value>) {
   const systemReducedMotion = useSyncExternalStore(subscribeToMotion, prefersReducedMotion, () => false);
   const reduceMotion = reducedMotion || systemReducedMotion;
@@ -69,7 +67,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
     clientX: number;
     started: boolean;
     pressedIndex: number;
-    placement: boolean;
   } | null>(null);
   const motion = useRef({
     position: Math.max(0, selected),
@@ -216,7 +213,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
       clientX: event.clientX,
       started: false,
       pressedIndex,
-      placement: !!onPlacementDrag && (event.metaKey || event.ctrlKey) && pressedIndex >= 0,
     };
     releaseHop.current?.cancel();
     delete event.currentTarget.dataset.settling;
@@ -225,11 +221,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
-    if (active.placement) {
-      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) >= 5) active.started = true;
-      if (active.started) onPlacementDrag?.(segments[active.pressedIndex].value, 'move', event.clientX, event.clientY);
-      return;
-    }
     const position = positionAtX(event.clientX);
     if (position === null) return;
     const dx = event.clientX - active.startX;
@@ -252,11 +243,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
   function handlePointerUp(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
-    if (active.placement) {
-      onPlacementDrag?.(segments[active.pressedIndex].value, active.started ? 'end' : 'cancel', event.clientX, event.clientY);
-      finishDrag(event.currentTarget, event.pointerId);
-      return;
-    }
     const dx = event.clientX - active.startX;
     const dy = event.clientY - active.startY;
     const moved = active.started || Math.hypot(dx, dy) >= 5;
@@ -292,10 +278,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
   }
 
   function handlePointerCancel(event: PointerEvent<HTMLElement>) {
-    if (drag.current?.id === event.pointerId) {
-      if (drag.current.placement) onPlacementDrag?.(segments[drag.current.pressedIndex].value, 'cancel', event.clientX, event.clientY);
-      finishDrag(event.currentTarget, event.pointerId);
-    }
+    if (drag.current?.id === event.pointerId) finishDrag(event.currentTarget, event.pointerId);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -312,7 +295,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
       case 'Escape':
         if (drag.current && group.current) {
           event.preventDefault();
-            if (drag.current.placement) onPlacementDrag?.(segments[drag.current.pressedIndex].value, 'cancel', 0, 0);
           finishDrag(group.current, drag.current.id);
         }
         return;
