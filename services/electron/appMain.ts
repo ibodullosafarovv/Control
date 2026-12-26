@@ -130,7 +130,13 @@ function sendToRenderer(channel: string, payload?: unknown): void {
 let captureTarget: CaptureTarget | null = null;
 
 function resolveCaptureTarget(): CaptureTarget {
-  const appPath = app.getAppPath();
+  const root = app.getAppPath();
+  // NSIS can start the portable copy under an 8.3 alias such as RUNNER~1.
+  // Chromium expands that alias when loading file URLs. Resolve the physical
+  // directory outside the ASAR first so our exact IPC document check agrees.
+  const appPath = IS_WINDOWS && app.isPackaged
+    ? path.join(fs.realpathSync.native(path.dirname(root)), path.basename(root))
+    : root;
   const preloadCandidates = [
     path.join(appPath, 'dist-electron/services/electron/preload.js'),
     path.join(__dirname, 'preload.js'),
@@ -333,13 +339,7 @@ function createMainWindow() {
   const appLogo = getAppLogoPath();
   const appIcon = appLogo ? nativeImage.createFromPath(appLogo) : undefined;
 
-  const appPath = app.getAppPath();
-  const preloadCandidates = [
-    path.join(appPath, 'dist-electron/services/electron/preload.js'),
-    path.join(__dirname, 'preload.js'),
-    path.join(__dirname, '../preload.js'),
-  ];
-  const preloadPath = preloadCandidates.find((p) => fs.existsSync(p)) || preloadCandidates[0];
+  const target = captureTarget ?? resolveCaptureTarget();
 
   const stateFile = dataPath('window-state.json');
   const { bounds, maximized } = readWindowState(stateFile, screen);
@@ -360,7 +360,7 @@ function createMainWindow() {
     fullscreen: false,
     fullscreenable: true,
     webPreferences: {
-      preload: preloadPath,
+      preload: target.preloadPath,
       additionalArguments: IS_WINDOWS_PORTABLE ? ['--control-portable'] : [],
       contextIsolation: true,
       nodeIntegration: false,
@@ -383,19 +383,9 @@ function createMainWindow() {
     softwareUpdates?.confirmRunningVersion();
   });
 
-  if (devUrl) {
-    bindRenderer(mainWindow.webContents, devUrl);
-    mainWindow.loadURL(devUrl);
-  } else {
-    const indexCandidates = [
-      path.join(appPath, 'dist/index.html'),
-      path.join(__dirname, '../../../dist/index.html'),
-      path.join(__dirname, '../dist/index.html'),
-    ];
-    const indexPath = indexCandidates.find((p) => fs.existsSync(p)) || indexCandidates[0];
-    bindRenderer(mainWindow.webContents, pathToFileURL(indexPath).href);
-    mainWindow.loadFile(indexPath);
-  }
+  const document = target.devUrl ?? pathToFileURL(target.filePath!).href;
+  bindRenderer(mainWindow.webContents, document);
+  void mainWindow.loadURL(document);
 
   mainWindow.on('close', (e) => {
     if (isQuitting) {

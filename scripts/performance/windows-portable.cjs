@@ -32,13 +32,18 @@ async function testPortable() {
     const context = browser.contexts()[0];
     page = context.pages()[0] || await context.waitForEvent('page', { timeout: 15000 });
     await page.waitForFunction(() => window.controlAPI && document.querySelector('#root > *'), null, { timeout: 15000 });
-    const status = await page.evaluate(async () => ({
-      platform: window.controlAPI.platform,
-      portable: window.controlAPI.isPortable,
-      updates: (await window.controlAPI.getSoftwareUpdateStatus()).phase,
-    }));
+    const status = await page.evaluate(async () => {
+      const updates = await window.controlAPI.getSoftwareUpdateStatus();
+      return {
+        platform: window.controlAPI.platform,
+        portable: window.controlAPI.isPortable,
+        updates: updates.phase,
+        workspaceLoaded: !!(await window.controlAPI.getData())?.settings,
+        ...(updates.message ? { message: updates.message } : {}),
+      };
+    });
     console.log('Portable renderer loaded', status);
-    assert.deepEqual(status, { platform: 'win32', portable: true, updates: 'unavailable' });
+    assert.deepEqual(status, { platform: 'win32', portable: true, updates: 'unavailable', workspaceLoaded: true });
     assert(fs.existsSync(path.join(profile, 'data.json')));
   } finally {
     // The PID we launched belongs to NSIS. Closing only that stub leaves
