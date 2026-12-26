@@ -4,6 +4,7 @@ import type { ModeFolder, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { isValidDomain } from '../services/domains';
 import { appendBlockRules } from '../services/appSearch';
+import { IS_WINDOWS } from '../services/platform';
 import { AppSearchInput } from './AppSearchInput';
 import { BrandIcon } from './BrandIcon';
 
@@ -18,7 +19,11 @@ interface ModeEditorProps {
 export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditorProps) {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
-  const [editingMode, setEditingMode] = useState(mode);
+  const [editingMode, setEditingMode] = useState<StudyMode>(() =>
+    IS_WINDOWS && mode.websiteRestrictionMode === 'allowlist'
+      ? { ...mode, websiteRestrictionMode: 'blocklist' }
+      : mode
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -148,7 +153,9 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                     : 'Blocklist rules'}
                 </label>
                 <p className="text-[11px] mt-1" style={{ color: currentTheme.textMuted }}>
-                  Choose separately for websites and apps. An allowlist blocks everything in that category except the items below.
+                  {IS_WINDOWS
+                    ? 'Windows can block specific websites. For apps, choose which to block or which to allow.'
+                    : 'Choose separately for websites and apps. An allowlist blocks everything in that category except the items below.'}
                 </p>
               </div>
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: currentTheme.accent }} />
@@ -162,13 +169,14 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                 <label key={field} className="flex items-center justify-between gap-2 ui-radius-control liquid-glass border px-3 py-2 text-xs" style={{ color: currentTheme.textPrimary }}>
                   <span>{label}</span>
                   <select
+                    disabled={IS_WINDOWS && field === 'websiteRestrictionMode'}
                     value={editingMode[field] || 'blocklist'}
                     onChange={(e) => setEditingMode({ ...editingMode, [field]: e.target.value as 'blocklist' | 'allowlist' })}
                     className="bg-transparent outline-none text-xs font-semibold cursor-pointer"
                     style={{ color: currentTheme.textPrimary }}
                   >
                     <option value="blocklist">Block selected</option>
-                    <option value="allowlist">Allow only selected</option>
+                    {(!IS_WINDOWS || field === 'appRestrictionMode') && <option value="allowlist">Allow only selected</option>}
                   </select>
                 </label>
               ))}
@@ -203,9 +211,11 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
               </p>
             )}
             <p className="text-[11px]" style={{ color: currentTheme.textMuted }}>
-              Apps are app bundles (e.g. Control, Yandex Music). In allow-only mode, Control stays available automatically so you can always end a session.
+              {IS_WINDOWS
+                ? 'Allow only selected closes other detected desktop apps. Save your work first. Control and Windows system processes stay available.'
+                : 'Apps are app bundles (e.g. Control, Yandex Music). In allow-only mode, Control stays available automatically so you can always end a session.'}
             </p>
-            {editingMode.websiteRestrictionMode === 'allowlist' &&
+            {!IS_WINDOWS && editingMode.websiteRestrictionMode === 'allowlist' &&
               !(editingMode.allowedApps || []).some((app) => app.toLowerCase() === 'safari' || app.endsWith('/Safari.app')) && (
                 <p className="text-[11px] font-medium text-amber-500">
                   Safari is not allowed. The website allowlist only checks Safari, so add Safari if you want to use the selected websites.

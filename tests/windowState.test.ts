@@ -91,6 +91,15 @@ describe('main window state', () => {
     });
   });
 
+  it('restores a minimized window on a tray click or a second launch', () => {
+    const { window, controller } = launch();
+    window.emit('ready-to-show');
+    window.minimized = true;
+    controller.show();
+    expect(window.restore).toHaveBeenCalledOnce();
+    expect(window.focus).toHaveBeenCalledTimes(2);
+  });
+
   it('fades the ready window in and finishes fully opaque', () => {
     const window = new TestWindow(normalBounds);
     manageWindowState(window.asWindow(), file, false, screen.asScreen(), true);

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronUp, Pencil, Shield } from 'lucide-react';
 import type { StudyMode } from '../types';
 import { BrandIcon } from './BrandIcon';
+import { IS_WINDOWS } from '../services/platform';
 
 type BlockingRules = Pick<StudyMode, 'blockingStrategy' | 'blocklist'> &
   Partial<Pick<StudyMode, 'blockedApps' | 'allowlist' | 'allowedApps' |
@@ -69,7 +70,7 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
   const groups = canBlock ? [
     { label: 'Blocked websites', items: rules.blocklist, showEmpty: false, websites: true },
     { label: appAllowlist ? 'Allowed apps' : 'Blocked apps', items: appAllowlist ? rules.allowedApps : rules.blockedApps, showEmpty: appAllowlist, websites: false },
-    ...(appAllowlist && rules.websiteRestrictionMode === 'allowlist'
+    ...(!IS_WINDOWS && appAllowlist && rules.websiteRestrictionMode === 'allowlist'
       ? [{ label: 'Allowed sites', items: rules.allowlist, showEmpty: true, websites: true }]
       : []),
   ].map(({ label, items, showEmpty, websites }) => ({

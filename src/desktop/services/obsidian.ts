@@ -12,13 +12,14 @@ let syncing = false;
  * resolveTasksFolder in electron/obsidian.ts.
  */
 export function resolveTasksFolder(config: ObsidianConfig): string {
-  const vault = (config.vaultPath || '').trim().replace(/\/+$/, '');
+  const vault = (config.vaultPath || '').trim().replace(/[\\/]+$/, '');
   if (!vault) return '';
   const rawLeaf = (config.folderName || '').trim();
   const leaf = !rawLeaf || rawLeaf === 'Control Tasks' ? 'Tasks' : rawLeaf;
-  const base = vault.split('/').pop() || '';
+  const separator = /^[A-Za-z]:[\\/]/.test(vault) ? '\\' : '/';
+  const base = vault.split(/[\\/]/).pop() || '';
   if (base === leaf) return vault;
-  return `${vault}/Control/${leaf}`;
+  return [vault, 'Control', leaf].join(separator);
 }
 
 /**

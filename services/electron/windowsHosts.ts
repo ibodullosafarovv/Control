@@ -4,7 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
-import { HOSTS_FILE, IS_WINDOWS } from './platform';
+import { HOSTS_FILE, IS_WINDOWS, WINDOWS_POWERSHELL, WINDOWS_SYSTEM32 } from './platform';
+import { ANY_MANAGED_SECTION_RE, buildManagedSection } from './managedHosts';
+import { normalizeBlockDomain } from '../../src/desktop/services/domains';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,19 +44,36 @@ export function isAllowedHostsHelperSource(sourcePath: string): boolean {
   }
 }
 
-function validateHostsContent(content: string): void {
-  if (!content.trim()) throw new Error('Refusing to write an empty hosts file.');
-  // Keep the same guard as the macOS helper: a hosts file without a loopback
-  // entry is almost certainly the wrong payload.
-  if (!/(^|\r?\n)\s*(127\.0\.0\.1|::1)\s+/i.test(content)) {
-    throw new Error('Refusing hosts content without a loopback entry.');
+// Windows' stock hosts file may contain only comments. An empty domain list
+// removes just our section, even when that leaves no active loopback mapping.
+export function updateWindowsHosts(current: string, domains: unknown): string {
+  if (!Array.isArray(domains) || domains.length > 500 ||
+      !domains.every(d => typeof d === 'string' && d.length > 0 && normalizeBlockDomain(d) === d)) {
+    throw new Error('Invalid Windows website list.');
   }
+  if (current.includes('\0')) throw new Error('Unsupported hosts file encoding.');
+  const section = new RegExp('^' + ANY_MANAGED_SECTION_RE.source + '(?:\\r?\\n|$)', 'gm');
+  const clean = current.replace(section, '');
+  if (!domains.length) return clean;
+  const newline = current.includes('\r\n') || !current.includes('\n') ? '\r\n' : '\n';
+  const separator = clean && !clean.endsWith('\n') ? newline : '';
+  return clean + separator + buildManagedSection(domains).replace(/\n/g, newline) + newline;
 }
 
-
-function writeFileAtomic(destPath: string, content: string): void {
-  if (fs.lstatSync(destPath, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Linked hosts file.');
-  atomicText(destPath, content);
+function applyWindowsHosts(domains: unknown): void {
+  const stat = fs.lstatSync(HOSTS_FILE);
+  if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw new Error('Invalid Windows hosts file.');
+  // A one-byte encoding preserves existing comments, even in a legacy Windows
+  // code page. Our own entries contain only normalized ASCII host names.
+  const current = fs.readFileSync(HOSTS_FILE, 'latin1');
+  const next = updateWindowsHosts(current, domains);
+  if (next === current) return;
+  atomicText(HOSTS_FILE, Buffer.from(next, 'latin1'));
+  try {
+    execFileSync(path.join(WINDOWS_SYSTEM32, 'ipconfig.exe'), ['/flushdns'], { windowsHide: true, timeout: 8_000 });
+  } catch {
+    /* DNS flush is best-effort. */
+  }
 }
 
 /**
@@ -77,15 +96,7 @@ export function runHostsWriteHelper(
       throw new Error('The hosts helper may only write the system hosts file.');
     }
 
-    const content = readText(sourcePath, 8 * 1024 * 1024);
-    validateHostsContent(content);
-    writeFileAtomic(HOSTS_FILE, content);
-
-    try {
-      execFileSync(path.resolve(path.dirname(HOSTS_FILE), '../../ipconfig.exe'), ['/flushdns'], { windowsHide: true, timeout: 8_000 });
-    } catch {
-      /* DNS flush is best-effort. */
-    }
+    applyWindowsHosts(JSON.parse(readText(sourcePath, 256 * 1024)));
     return 0;
   } catch (err) {
     // The staging directory belongs to the unelevated caller. Never write back into it.
@@ -127,8 +138,8 @@ export function buildElevationScript(
     '  $p = Start-Process -FilePath $exe -ArgumentList $arguments -Verb RunAs -Wait -PassThru -WindowStyle Hidden',
     '  exit $p.ExitCode',
     '} catch {',
-    '  Write-Error $_',
-    '  exit 1223',
+    '  if ($_.Exception.NativeErrorCode -eq 1223 -or $_.Exception.InnerException.NativeErrorCode -eq 1223) { exit 1223 }',
+    '  exit 1',
     '}',
   ].join('\r\n');
 }
@@ -140,61 +151,40 @@ function isCancellation(error: unknown): boolean {
   return /canceled|cancelled|1223|操作已被用户取消/i.test(text);
 }
 
-function hostsFileWritable(): boolean {
-  try {
-    fs.accessSync(HOSTS_FILE, fs.constants.W_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 let writeQueue: Promise<void> = Promise.resolve();
 
 /**
- * Replace the Windows hosts file with `content`.
- *
- * If the process can already write the file (portable/administrator launch),
- * the native helper runs in-process. Otherwise one UAC prompt elevates a copy
- * of Control.exe that performs the same native write and exits. Writes are
- * serialized so overlapping session syncs cannot drop the newest content.
+ * Serialize writes so overlapping session changes cannot drop the latest request.
+ * Stage only domains for the elevated helper, never a replacement system file.
  */
-export async function writeWindowsHosts(content: string): Promise<void> {
+export async function writeWindowsHosts(domains: string[]): Promise<void> {
   if (!IS_WINDOWS) throw new Error('Windows hosts writer is only available on Windows.');
 
-  const next = writeQueue.then(() => writeWindowsHostsInternal(content));
+  const next = writeQueue.then(() => writeWindowsHostsInternal(domains));
   writeQueue = next.catch(() => undefined);
   return next;
 }
 
-async function writeWindowsHostsInternal(content: string): Promise<void> {
-  validateHostsContent(content);
-  // Skip redundant UAC prompts/writes when the file already matches. The
-  // blocker does its own managed-block check, but this also guards direct
-  // callers and a stale per-session key.
+async function writeWindowsHostsInternal(domains: string[]): Promise<void> {
+  // W_OK does not check Windows directory ACLs. Try the atomic write and
+  // elevate only if the OS actually denies access.
   try {
-    if (fs.readFileSync(HOSTS_FILE, 'utf-8') === content) return;
-  } catch {
-    /* read may fail; fall through to the write */
+    applyWindowsHosts(domains);
+    return;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'EACCES' && code !== 'EPERM') throw error;
   }
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'control-hosts-'));
   const sourcePath = path.join(dir, 'hosts.txt');
 
   try {
-    fs.writeFileSync(sourcePath, content, 'utf-8');
-
-    if (hostsFileWritable()) {
-      const code = runHostsWriteHelper(sourcePath);
-      if (code !== 0) {
-        throw new Error('The hosts helper failed.');
-      }
-      return;
-    }
+    fs.writeFileSync(sourcePath, JSON.stringify(domains), { flag: 'wx', mode: 0o600 });
 
     const script = buildElevationScript(sourcePath);
     await execFileAsync(
-      'powershell.exe',
+      WINDOWS_POWERSHELL,
       [
         '-NoProfile',
         '-NonInteractive',
@@ -209,12 +199,7 @@ async function writeWindowsHostsInternal(content: string): Promise<void> {
     if (isCancellation(error)) {
       throw new Error('Administrator approval was canceled.');
     }
-    const err = error as { stderr?: string; message?: string };
-    throw new Error(
-        (err?.stderr || '').trim() ||
-        (err?.message || '').trim() ||
-        'Unable to update the Windows hosts file.'
-    );
+    throw new Error('Unable to update the Windows hosts file. Check administrator access and try again.');
   } finally {
     try {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -227,7 +212,7 @@ async function writeWindowsHostsInternal(content: string): Promise<void> {
 /** Flush the Windows DNS cache (best-effort). */
 export async function flushWindowsDns(): Promise<void> {
   try {
-    await execFileAsync('ipconfig.exe', ['/flushdns'], {
+    await execFileAsync(path.join(WINDOWS_SYSTEM32, 'ipconfig.exe'), ['/flushdns'], {
       timeout: 8000,
       windowsHide: true,
     });

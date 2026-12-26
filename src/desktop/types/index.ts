@@ -996,6 +996,7 @@ declare global {
     controlAPI?: {
       /** Electron `process.platform` of the host OS. */
       platform: string;
+      isPortable: boolean;
       onSystemResume?: (callback: () => void) => () => void;
       timePickerHaptic: () => void;
       getData: () => Promise<ControlAppData | null>;

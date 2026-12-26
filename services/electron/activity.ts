@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
-import { IS_WINDOWS } from './platform';
+import { IS_WINDOWS, WINDOWS_POWERSHELL } from './platform';
 
 /**
  * Optional frontmost-app tracker (feature 1: automatic time tracking).
@@ -156,7 +156,7 @@ export class ActivityTracker {
     if (!this.started || this.windowsChild) return;
 
     const child = spawn(
-      'powershell.exe',
+      WINDOWS_POWERSHELL,
       [
         '-NoProfile',
         '-NonInteractive',

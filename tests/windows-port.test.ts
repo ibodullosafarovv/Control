@@ -8,10 +8,41 @@ import {
   encodePowerShellCommand,
   isAllowedHostsHelperSource,
   psSingleQuote,
+  updateWindowsHosts,
 } from '../services/electron/windowsHosts';
-import { windowsImageName } from '../services/electron/windowsApps';
+import { isWindowsAppEligible, windowsImageName } from '../services/electron/windowsApps';
+import { hostsAlreadyBlocked, hasManagedSection } from '../services/electron/blocker';
 
 describe('Windows hosts helper', () => {
+  const stock = '# localhost name resolution is handled within DNS itself.\r\n# 127.0.0.1 localhost\r\n# ::1 localhost\r\n';
+
+  it.each([stock, '', '# Café\r\n10.1.2.3 internal.example\r\n', '127.0.0.1 localhost\n'])(
+    'can apply, replace and clear blocks without an active localhost entry (%#)', current => {
+      const blocked = updateWindowsHosts(current, ['example.com']);
+      expect(hostsAlreadyBlocked(blocked, ['example.com'])).toBe(true);
+      expect(updateWindowsHosts(blocked, ['example.com'])).toBe(blocked);
+      const changed = updateWindowsHosts(blocked, ['test.example']);
+      expect(changed).not.toContain('example.com');
+      expect(hostsAlreadyBlocked(changed, ['test.example'])).toBe(true);
+      expect(updateWindowsHosts(changed, [])).toBe(current);
+    }
+  );
+
+  it('preserves edits made outside the block while waiting for approval', () => {
+    const blocked = updateWindowsHosts(stock, ['example.com']);
+    expect(blocked).not.toMatch(/(?<!\r)\n/);
+    const extra = '10.0.0.3 example.local\r\n';
+    const cleared = updateWindowsHosts(blocked + extra, []);
+    expect(cleared).toBe(stock + extra);
+    expect(hasManagedSection(cleared)).toBe(false);
+  });
+
+  it('rejects full replacement files and invalid staged domains', () => {
+    for (const input of [stock, {}, [null], [''], ['a.example\n10.1.2.3 localhost'], ['https://example.com'], Array(501).fill('example.com')]) {
+      expect(() => updateWindowsHosts(stock, input)).toThrow();
+    }
+  });
+
   it('escapes single quotes for PowerShell literals', () => {
     expect(psSingleQuote("C:\\Users\\O'Brien\\hosts")).toBe("'C:\\Users\\O''Brien\\hosts'");
   });
@@ -53,6 +84,15 @@ describe('Windows hosts helper', () => {
 });
 
 describe('Windows executable matching', () => {
+  it('excludes the desktop shell, system directories, shared launchers and Control itself', () => {
+    for (const file of ['C:\\Windows\\System32\\notepad.exe', 'c:/WINDOWS/explorer.exe',
+      'C:\\Tools\\Explorer.EXE', 'C:\\Apps\\Update.exe', 'C:\\Program Files\\Control\\Control.exe',
+      'C:\\Apps\\..\\Windows\\regedit.exe', '\\\\server\\share\\app.exe', 'not-a-path.exe']) {
+      expect(isWindowsAppEligible(file, 'C:\\Windows')).toBe(false);
+    }
+    expect(isWindowsAppEligible('C:\\Program Files\\Example\\Example.exe', 'C:\\Windows')).toBe(true);
+  });
+
   it('normalizes display names, exe names, and paths', () => {
     expect(windowsImageName('Discord')).toBe('Discord.exe');
     expect(windowsImageName('Discord.exe')).toBe('Discord.exe');

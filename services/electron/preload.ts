@@ -21,6 +21,7 @@ function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<
 
 contextBridge.exposeInMainWorld('controlAPI', {
   platform: process.platform,
+  isPortable: process.platform === 'win32' && process.argv.includes('--control-portable'),
   onSystemResume: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('control:systemResume', handler);

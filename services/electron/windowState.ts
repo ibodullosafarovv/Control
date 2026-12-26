@@ -73,9 +73,9 @@ export function manageWindowState(
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let animationTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const show = (restore = false) => {
+  const show = () => {
     if (!ready || window.isDestroyed()) return;
-    if (restore && window.isMinimized()) window.restore();
+    if (window.isMinimized()) window.restore();
     if (!window.isVisible()) window.show();
     window.focus();
   };

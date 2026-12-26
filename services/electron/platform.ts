@@ -5,6 +5,8 @@ import * as path from 'path';
 
 export const IS_MAC = process.platform === 'darwin';
 export const IS_WINDOWS = process.platform === 'win32';
+// NSIS extracts the portable edition to a temporary directory on each run.
+export const IS_WINDOWS_PORTABLE = IS_WINDOWS && !!process.env.PORTABLE_EXECUTABLE_DIR;
 
 /**
  * Data directory.
@@ -39,15 +41,13 @@ export function dataPath(...parts: string[]): string {
   return path.join(DATA_DIR, ...parts);
 }
 
+export const WINDOWS_ROOT = process.env.SystemRoot?.trim() || 'C:\\Windows';
+export const WINDOWS_SYSTEM32 = path.win32.join(WINDOWS_ROOT, 'System32');
+export const WINDOWS_POWERSHELL = path.win32.join(WINDOWS_SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
 /** The OS hosts file that implements website blocking. */
 export const HOSTS_FILE = IS_WINDOWS
-  ? path.join(
-      (process.env.SystemRoot || 'C:\\Windows').trim(),
-      'System32',
-      'drivers',
-      'etc',
-      'hosts'
-    )
+  ? path.join(WINDOWS_SYSTEM32, 'drivers', 'etc', 'hosts')
   : '/etc/hosts';
 
 /** Human-readable data dir shown in Settings. */

@@ -59,6 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isDark = currentTheme.isDark;
 
   const [isSyncingObsidian, setIsSyncingObsidian] = useState(false);
+  const [startupError, setStartupError] = useState(false);
   const [obsidianFeedback, setObsidianFeedback] = useTemporaryMessage();
 
   const obsidianConfig: ObsidianConfig = settings.obsidian || {
@@ -1049,14 +1050,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Startup</h3>
-          <label className="settings-row">
-            <span><strong>Launch at {PLATFORM_NAME} login</strong><small>Open Control automatically when you sign in.</small></span>
-            <input type="checkbox" checked={settings.launchAtLogin} onChange={(e) => {
-              const enabled = e.target.checked;
-              handleUpdate({ launchAtLogin: enabled });
-              window.controlAPI?.setLaunchAtLogin(enabled);
-            }} role="switch" className="settings-switch" />
-          </label>
+          {typeof window !== 'undefined' && window.controlAPI?.isPortable ? (
+            <div className="settings-row">
+              <span><strong>Portable edition</strong><small>Install Control to enable launch at Windows sign-in and control:// links.</small></span>
+            </div>
+          ) : (
+            <label className="settings-row">
+              <span><strong>Launch at {PLATFORM_NAME} login</strong><small>Open Control automatically when you sign in.</small></span>
+              <input type="checkbox" checked={settings.launchAtLogin} onChange={async (e) => {
+                const enabled = e.target.checked;
+                const saved = await window.controlAPI?.setLaunchAtLogin(enabled).catch(() => false);
+                setStartupError(!saved);
+                if (saved) handleUpdate({ launchAtLogin: enabled });
+              }} role="switch" className="settings-switch" />
+            </label>
+          )}
+          {startupError && <p role="alert">Could not update the startup setting. Check your system settings and try again.</p>}
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Privacy</h3>

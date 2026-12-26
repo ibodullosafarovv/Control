@@ -1,7 +1,9 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { win32 } from 'node:path';
 import type { InstalledAppInfo } from '../../src/desktop/types';
-import { IS_WINDOWS } from './platform';
+import { IS_WINDOWS, WINDOWS_POWERSHELL, WINDOWS_ROOT, WINDOWS_SYSTEM32 } from './platform';
+import { apps as validAppNames } from './validation';
 
 const execFileAsync = promisify(execFile);
 
@@ -18,9 +20,26 @@ export function windowsBaseName(value: string): string {
   return windowsImageName(value).replace(/\.exe$/i, '');
 }
 
+// Discovery includes Start Menu system tools, the desktop shell and shared
+// shortcut launchers. None of these should become targets in allow-only mode.
+const protectedImages = new Set([
+  'control', 'explorer', 'shellexperiencehost', 'startmenuexperiencehost', 'searchhost',
+  'applicationframehost', 'runtimebroker', 'securityhealthsystray', 'taskmgr', 'dwm',
+  'cmd', 'powershell', 'pwsh', 'conhost', 'windowsterminal', 'msiexec', 'rundll32',
+  'setup', 'update', 'updater', 'uninstall', 'unins000', 'msedgewebview2',
+]);
+
+export function isWindowsAppEligible(file: string, windowsRoot = WINDOWS_ROOT): boolean {
+  if (!/^[a-z]:[\\/].+\.exe$/i.test(file)) return false;
+  const normalized = win32.normalize(file).toLowerCase();
+  const image = windowsBaseName(normalized);
+  return !normalized.startsWith(win32.join(windowsRoot, '\\').toLowerCase()) &&
+    !protectedImages.has(image) && /^[a-z0-9][a-z0-9 _+.\-]{0,119}$/.test(image);
+}
+
 /**
  * One PowerShell pass over Start Menu shortcuts, App Paths registry entries,
- * and currently-running windowed apps. Returns `{name,path,executable}` rows.
+ * and currently-running windowed apps. Returns name and executable path.
  */
 export function buildInstalledAppsScript(): string {
   return [
@@ -37,7 +56,6 @@ export function buildInstalledAppsScript(): string {
     '  $found[$key] = [pscustomobject]@{',
     '    name = $Name.Trim()',
     '    path = $Target',
-    '    executable = [IO.Path]::GetFileName($Target)',
     '  }',
     '}',
     '$shell = New-Object -ComObject WScript.Shell',
@@ -75,14 +93,13 @@ export function buildInstalledAppsScript(): string {
 interface WindowsAppRow {
   name?: unknown;
   path?: unknown;
-  executable?: unknown;
 }
 
 export async function listWindowsInstalledApps(): Promise<InstalledAppInfo[]> {
   if (!IS_WINDOWS) return [];
   try {
     const { stdout } = await execFileAsync(
-      'powershell.exe',
+      WINDOWS_POWERSHELL,
       [
         '-NoProfile',
         '-NonInteractive',
@@ -102,12 +119,11 @@ export async function listWindowsInstalledApps(): Promise<InstalledAppInfo[]> {
     for (const row of rows) {
       const name = typeof row?.name === 'string' ? row.name.trim() : '';
       const appPath = typeof row?.path === 'string' ? row.path.trim() : '';
-      if (!name || !appPath) continue;
-      const executable =
-        typeof row?.executable === 'string' && row.executable.trim()
-          ? row.executable.trim()
-          : windowsImageName(appPath);
-      apps.push({ name, path: appPath, executable });
+      if (!isWindowsAppEligible(appPath)) continue;
+      // Keep localized labels where possible. A shortcut label that cannot
+      // be stored as a mode rule must not invalidate the entire workspace.
+      const label = validAppNames([name]) ? name : windowsBaseName(appPath);
+      apps.push({ name: label, path: appPath, executable: windowsImageName(appPath) });
     }
     return apps;
   } catch (error) {
@@ -167,7 +183,7 @@ export async function listRunningWindowsProcesses(
 
   const request = (async () => {
     try {
-      const { stdout } = await execFileAsync('tasklist.exe', ['/NH', '/FO', 'CSV'], {
+      const { stdout } = await execFileAsync(win32.join(WINDOWS_SYSTEM32, 'tasklist.exe'), ['/NH', '/FO', 'CSV'], {
         timeout: 5_000,
         windowsHide: true,
         maxBuffer: 16 * 1024 * 1024,
@@ -197,10 +213,10 @@ export async function killWindowsProcess(
 ): Promise<void> {
   if (!IS_WINDOWS) return;
   const image = windowsImageName(imageName);
-  if (!image) return;
+  if (!image || protectedImages.has(windowsBaseName(image).toLowerCase())) return;
   const args = force ? ['/F', '/T', '/IM', image] : ['/T', '/IM', image];
   try {
-    await execFileAsync('taskkill.exe', args, {
+    await execFileAsync(win32.join(WINDOWS_SYSTEM32, 'taskkill.exe'), args, {
       timeout: 8000,
       windowsHide: true,
     });

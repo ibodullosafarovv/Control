@@ -7,21 +7,22 @@
     "dev:vite": "vite --configLoader runner",
     "build:vite": "vite build --configLoader runner",
     "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p services/electron/tsconfig.build.json && node scripts/bundle-google-oauth.cjs",
-    "build": "npm run build:vite && npm run build:electron && npm run build:haptics",
-    "build:haptics": "bash scripts/build-haptics.sh",
+    "build:desktop": "npm run build:vite && npm run build:electron",
+    "build": "npm run build:desktop && npm run build:haptics",
+    "build:haptics": "node -e \"if(process.platform==='darwin') require('node:child_process').execFileSync('bash',['scripts/build-haptics.sh'],{stdio:'inherit'})\"",
     "icons": "bash scripts/build-icons.sh",
     "widgets:build": "bash services/macos/ControlWidgets/bundle.sh",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm --prefix services/backend run typecheck && npm run analytics:build",
-    "test": "vitest run --exclude 'scripts/docs/*.test.cjs'",
+    "test": "vitest run --exclude \"scripts/docs/*.test.cjs\"",
     "start": "electron .",
     "dev": "npm run build && electron .",
     "package:mac": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac --dir",
     "package:dmg": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac dmg",
     "package": "npm run icons:compile && npm run build && npm run widgets:build && bash scripts/package-local.sh --mac",
-    "package:win": "npm run build && bash scripts/package-local.sh --win --x64",
-    "package:win:dir": "npm run build && bash scripts/package-local.sh --win --dir --x64",
+    "package:win": "npm run build:desktop && node scripts/package-windows.cjs",
+    "package:win:dir": "npm run build:desktop && node scripts/package-windows.cjs --dir",
     "install:app": "npm run package:mac && bash scripts/install-app.sh",
     "analytics:dev": "vite --config src/analytics/vite.config.mts --configLoader runner",
     "analytics:build": "tsc -p src/analytics/tsconfig.json && vite build --config src/analytics/vite.config.mts --configLoader runner",
@@ -86,6 +87,7 @@
       "requestedExecutionLevel": "asInvoker"
     },
     "nsis": {
+      "artifactName": "${productName}-${version}-windows-x64-setup.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -94,7 +96,7 @@
       "shortcutName": "Control"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
+      "artifactName": "${productName}-${version}-windows-x64-portable.${ext}"
     },
     "protocols": [
       {

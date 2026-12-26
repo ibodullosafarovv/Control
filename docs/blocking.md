@@ -205,8 +205,8 @@ set up blocking.
 
 The Windows hosts file is `%SystemRoot%\\System32\\drivers\\etc\\hosts`.
 `writeWindowsHosts()` serializes writes so overlapping session changes cannot
-race. If Control is already elevated/has write access, a constrained helper
-runs in the current process. Otherwise PowerShell is used only to launch an
+race. Control first attempts an atomic write with its current permissions.
+On access denial it uses Windows PowerShell to launch an
 elevated copy of Control.exe with `Start-Process -Verb RunAs`, producing one
 UAC prompt per actual hosts change.
 
@@ -215,9 +215,12 @@ can only:
 
 - read a `hosts.txt` staged inside a freshly created `control-hosts-*`
   directory directly beneath the OS temporary directory;
-- reject a symlinked staging directory or source, non-file source, empty
-  content, and content with no loopback line;
-- write only the canonical system hosts path, refusing symlinked destinations;
+- reject a symlinked staging directory or source, non-file source, and
+  anything other than a JSON list of up to 500 normalized domains;
+- reread the canonical system hosts file after approval, refusing symlinks,
+  and rebuild only the Control section with loopback mappings;
+- clear the section for an empty list, including when all remaining lines
+  are comments as in the default Windows file;
 - atomically replace that hosts file; and
 - best-effort run `ipconfig /flushdns`.
 
@@ -287,8 +290,9 @@ services and nested `.app` helpers are rejected.
 
 Windows discovery runs one PowerShell query over Start Menu `.lnk` targets,
 `HKLM`/`HKCU` **App Paths** registry entries, and currently running windowed
-processes. Entries must resolve to existing `.exe` files. Matches use a
-normalized image filename (for example `Discord.exe`), not a shell command.
+processes. Entries must resolve to existing local `.exe` files. Control skips
+its own executable, the Windows directory, shell processes and common shared
+launchers. Matching uses a normalized image filename such as `Discord.exe`.
 
 Each poll obtains one `tasklist /NH /FO CSV` process snapshot, cached for 1.2
 seconds so a long list does not generate one process query per app. For a

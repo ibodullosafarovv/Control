@@ -17,6 +17,7 @@ module.exports=[
   'docs/desktop-smoke-test.md',
   'docs/documentation-checks.md',
   'docs/blocking.md',
+  'docs/windows.md',
   'docs/google-calendar-setup.md',
   'docs/macos-release.md'
 ];

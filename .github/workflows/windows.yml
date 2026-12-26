@@ -1,0 +1,63 @@
+name: Windows desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/windows.yml
+      - package*.json
+      - index.html
+      - vite.config.mts
+      - services/electron/**
+      - src/desktop/**
+      - src/assets/**
+      - scripts/**/*
+      - tests/**/*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- tests/windows-port.test.ts tests/windowsIntegration.test.ts tests/windowsDesktop.test.ts tests/windowState.test.ts tests/navigationShortcuts.test.ts
+      - name: Build both x64 editions with test-only OAuth configuration
+        run: npm run package:win
+        env:
+          CONTROL_GOOGLE_DESKTOP_CLIENT_ID: ci-placeholder.apps.googleusercontent.com
+          CONTROL_GOOGLE_DESKTOP_CLIENT_SECRET: ci-placeholder
+      - name: Install test driver outside the app
+        run: npm install --prefix "$env:RUNNER_TEMP/driver" --no-audit --no-fund playwright@1.66.1
+      - name: Install, exercise and uninstall Control
+        env:
+          NODE_PATH: ${{ runner.temp }}\driver\node_modules
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'Control Test'
+          $setup = Get-Item release/*-windows-x64-setup.exe
+          $install = Start-Process $setup.FullName -ArgumentList '/S', '/currentuser', "/D=$folder" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Installation failed ($($install.ExitCode))" }
+          $env:CONTROL_TEST_EXECUTABLE = (Resolve-Path "$folder/Control.exe").Path
+          node scripts/performance/desktop.cjs 0 100
+          if ($LASTEXITCODE -ne 0) { throw 'Installed app checks failed' }
+          $uninstall = Start-Process "$folder/Uninstall Control.exe" -ArgumentList '/S' -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $env:CONTROL_TEST_EXECUTABLE)) { throw 'Uninstall failed' }
+      - name: Launch portable edition with a disposable profile
+        env:
+          NODE_PATH: ${{ runner.temp }}\driver\node_modules
+        run: node scripts/performance/windows-portable.cjs

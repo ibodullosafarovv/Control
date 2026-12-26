@@ -13,6 +13,7 @@ import {
 import { formatDateSuffix, hasDateSuffix, stripDateSuffix } from '../../src/desktop/services/taskTitles';
 import { buildNoteMarkdown, noteFileName } from '../../src/desktop/services/notes';
 import type { Note, NoteFolder } from '../../src/desktop/types';
+import { APP_PLATFORM_LABEL } from './platform';
 
 export function sanitizeFilename(name: string): string {
   return name
@@ -472,7 +473,7 @@ export class ObsidianManager {
             `- **Status**: ${task.completed ? '✅ Completed' : '⏳ In Progress'}`,
             `- **Created**: ${formatDate(task.createdAt)}`,
             task.completedAt ? `- **Completed At**: ${formatDate(task.completedAt)}` : '',
-            `- **Source**: Control for macOS`,
+            `- **Source**: Control for ${APP_PLATFORM_LABEL}`,
             '',
             '## Notes',
             existingUserNotes || '<!-- Write your thoughts or task notes here in Obsidian -->',
@@ -511,7 +512,7 @@ export class ObsidianManager {
           '',
           '# 🎯 Control Tasks',
           '',
-          `> Synchronized from **Control for macOS** on ${nowFormatted}.`,
+          `> Synchronized from **Control for ${APP_PLATFORM_LABEL}** on ${nowFormatted}.`,
           `> **${pendingTasks.length}** pending · **${completedTasks.length}** completed · **${pendingTasks.length + completedTasks.length}** total`,
           '',
           '## ⏳ Pending Tasks',

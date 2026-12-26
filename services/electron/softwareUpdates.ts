@@ -3,7 +3,7 @@ import { autoUpdater } from 'electron-updater';
 import { rmSync } from 'node:fs';
 import { feedbackService } from './feedback';
 import { validatedHandle } from './validatedIpc';
-import { IS_MAC, IS_WINDOWS, dataPath } from './platform';
+import { IS_MAC, IS_WINDOWS, IS_WINDOWS_PORTABLE, dataPath } from './platform';
 import { atomicText, readText } from './safeFiles';
 import { UpdateController } from './updateController';
 import type { SoftwareUpdateStatus } from '../../src/desktop/types/softwareUpdates';
@@ -136,5 +136,5 @@ export function createSoftwareUpdates(
 }
 
 export function supportsSoftwareUpdates(isolated: boolean): boolean {
-  return app.isPackaged && !isolated && (IS_MAC || (IS_WINDOWS && !process.env.PORTABLE_EXECUTABLE_DIR));
+  return app.isPackaged && !isolated && (IS_MAC || (IS_WINDOWS && !IS_WINDOWS_PORTABLE));
 }

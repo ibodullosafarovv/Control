@@ -9,6 +9,8 @@ Run commands from the repository root after `npm ci`.
 | Test documentation checker | `npm run docs:test` |
 | Verify maintained documentation links | `npm run docs:check` |
 | Build the app code | `npm run build` |
+| Package the Windows 10/11 x64 installer and portable app | `npm run package:win` |
+| Build the unpacked Windows x64 app for testing | `npm run package:win:dir` |
 | Package and locally verify a macOS app | `npm run package:mac -- --arm64 --publish never --config.mac.identity=-` |
 | Prepare an unsigned release locally | `npm run release:unsigned:prepare` |
 | Publish an unsigned release after approval | `npm run release:unsigned:publish` |
@@ -60,6 +62,7 @@ compiles the checked-in icon catalog. When changing the icon artwork, run
 - [Google OAuth and sync](google-calendar-setup.md)
 - [Planner calendar](day-planner-calendar.md) and [templates](creating-templates.md)
 - [macOS release and signing](macos-release.md)
+- [Windows installation, build and verification](windows.md)
 - [Analytics Worker and dashboard](../services/backend/README.md)
 - [Demo setup](../src/demo/README.md) and [launch film](../src/demo/launch-film/README.md)
 - Historical notes and audits in `docs/archive/`

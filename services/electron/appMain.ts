@@ -34,7 +34,7 @@ import {
 import type { CaptureTarget } from './quicknote';
 import { COMPANION_REQUEST_FILE, isValidCompanionCommand, parseCompanionUrl } from './companion';
 import type { CompanionCommand } from './companion';
-import { IS_MAC, IS_WINDOWS, dataPath } from './platform';
+import { IS_MAC, IS_WINDOWS, IS_WINDOWS_PORTABLE, dataPath } from './platform';
 import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { MAIN_WINDOW_MIN_SIZE, manageWindowState, readWindowState } from './windowState';
 import { ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../../src/desktop/types';
@@ -43,7 +43,7 @@ let mainWindow: BrowserWindow | null = null;
 let mainWindowState: ReturnType<typeof manageWindowState> | null = null;
 // An isolated UI test must never alter the user's system integrations.
 const isolatedUiTest = process.env.CONTROL_UI_TEST_MODE === '1' && !!process.env.CONTROL_DATA_DIR;
-const spazioBridge = new SpazioBridge(() => mainWindow, () => mainWindowState?.show(true));
+const spazioBridge = new SpazioBridge(() => mainWindow, () => mainWindowState?.show());
 let tray: Tray | null = null;
 let isQuitting = false;
 let quitCleanupComplete = false;
@@ -73,7 +73,7 @@ function focusSessionActive(): boolean {
 }
 
 async function prepareToQuit(): Promise<void> {
-  await sessionBlocking.stopAll();
+  if (!isolatedUiTest) await sessionBlocking.stopAll();
   mainWindowState?.save();
   localStore.flushSync();
 }
@@ -361,6 +361,7 @@ function createMainWindow() {
     fullscreenable: true,
     webPreferences: {
       preload: preloadPath,
+      additionalArguments: IS_WINDOWS_PORTABLE ? ['--control-portable'] : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -406,12 +407,12 @@ function createMainWindow() {
       // If a control session is actively running, show the confirmation modal without time restriction
       e.preventDefault();
       if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindowState?.show();
+        mainWindowState?.show();
         mainWindow.webContents.send('control:triggerLeaveModal');
       }
     } else {
       // No active session: keep the tray app alive on macOS and Windows.
-      if (IS_MAC || IS_WINDOWS) {
+      if (IS_MAC || (IS_WINDOWS && tray && !tray.isDestroyed())) {
         e.preventDefault();
         mainWindow?.hide();
       }
@@ -460,7 +461,7 @@ function createApplicationMenu(): void {
       : []),
     {
       label: 'File',
-      submenu: [IS_MAC ? { role: 'close' } : { label: 'Quit Control', click: () => requestQuit() }],
+      submenu: [IS_MAC ? { role: 'close' } : { label: 'Quit Control', accelerator: 'Ctrl+Q', click: () => requestQuit() }],
     },
     {
       label: 'Edit',
@@ -514,6 +515,14 @@ let currentTrayInfo: TraySessionInfo | null = null;
 let lastMenuKey = '';
 let lastTitle = '';
 let lastTooltip = '';
+
+async function unblockFromTray(): Promise<void> {
+  if (isolatedUiTest) return;
+  const result = await sessionBlocking.stopAll();
+  const body = result.success ? 'All distraction blocks disabled.' :
+    result.error || 'Some distractions are still blocked. Try again in Control.';
+  if (Notification.isSupported()) new Notification({ title: 'Control', body }).show();
+}
 
 function updateTrayMenu(info?: TraySessionInfo | null) {
   if (!tray) return;
@@ -610,10 +619,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
         },
         {
           label: 'Emergency Unblock Distractions',
-          click: async () => {
-            await sessionBlocking.stopAll();
-            new Notification({ title: 'Control', body: 'All distraction blocks disabled.' }).show();
-          },
+          click: unblockFromTray,
         },
         { type: 'separator' },
         {
@@ -667,10 +673,7 @@ function updateTrayMenu(info?: TraySessionInfo | null) {
         },
         {
           label: 'Emergency Unblock Distractions',
-          click: async () => {
-            await sessionBlocking.stopAll();
-            new Notification({ title: 'Control', body: 'All distraction blocks disabled.' }).show();
-          },
+          click: unblockFromTray,
         },
         { type: 'separator' },
         {
@@ -740,7 +743,9 @@ function createTray() {
   }
 }
 
-function setupLaunchAtLogin(enabled: boolean) {
+function setupLaunchAtLogin(enabled: boolean): boolean {
+  // Never register the temporary portable binary or a development Electron.exe.
+  if (isolatedUiTest || IS_WINDOWS_PORTABLE || (IS_WINDOWS && !app.isPackaged)) return false;
   try {
     app.setLoginItemSettings({
       openAtLogin: enabled,
@@ -748,7 +753,7 @@ function setupLaunchAtLogin(enabled: boolean) {
 
     // macOS additionally gets a LaunchAgent so the login item survives
     // rebuilds of the .app bundle path.
-    if (!IS_MAC) return;
+    if (!IS_MAC) return true;
 
     const launchAgentsDir = path.join(os.homedir(), 'Library', 'LaunchAgents');
     const plistPath = path.join(launchAgentsDir, 'com.control.studyapp.plist');
@@ -781,8 +786,10 @@ function setupLaunchAtLogin(enabled: boolean) {
         fs.unlinkSync(plistPath);
       }
     }
+    return true;
   } catch (e) {
     console.warn('Launch agent setup notice:', e);
+    return false;
   }
 }
 
@@ -883,11 +890,12 @@ function setupIpc() {
 
   // Declarative session state: safe to re-send on every render/remount.
   validatedHandle('control:syncSessionBlocking', async (request: SessionBlockingRequest) => {
-    if (isQuitting) return sessionBlocking.getLastResult();
+    if (isQuitting || isolatedUiTest) return sessionBlocking.getLastResult();
     return await sessionBlocking.sync(request);
   });
 
   validatedHandle('control:stopSessionBlocking', async () => {
+    if (isolatedUiTest) return sessionBlocking.getLastResult();
     return await sessionBlocking.stopAll();
   });
 
@@ -937,10 +945,7 @@ function setupIpc() {
     return await calendarManager.exportToIcs(blocks);
   });
 
-  validatedHandle('control:setLaunchAtLogin', async (enabled: boolean) => {
-    setupLaunchAtLogin(enabled);
-    return true;
-  });
+  validatedHandle('control:setLaunchAtLogin', setupLaunchAtLogin);
 
   validatedHandle('control:openSelfControl', async (blocklist: string[], minutes: number) => {
     sessionBlocking.invalidate();
@@ -949,7 +954,8 @@ function setupIpc() {
 
   validatedHandle('control:minimizeToTray', async () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.hide();
+      if (IS_WINDOWS && (!tray || tray.isDestroyed())) mainWindow.minimize();
+      else mainWindow.hide();
     }
     return { success: true } as const;
   });
@@ -1081,7 +1087,7 @@ app.whenReady().then(() => {
   } else {
     console.warn('Quick-note global shortcut unavailable (already taken). Tray item still works.');
   }
-  if (app.isPackaged && !isolatedUiTest) {
+  if (app.isPackaged && !isolatedUiTest && !IS_WINDOWS_PORTABLE) {
     try {
       if (!app.isDefaultProtocolClient('control')) {
         app.setAsDefaultProtocolClient('control');

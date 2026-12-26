@@ -30,7 +30,7 @@ export function readText(file: string, max = 1_048_576): string {
   } finally { fs.closeSync(fd); }
 }
 
-export function atomicText(file: string, content: string): void {
+export function atomicText(file: string, content: string | Buffer): void {
   const tmp = path.join(path.dirname(file), '.control-' + randomUUID() + '.tmp');
   fs.writeFileSync(tmp, content, { flag: 'wx', mode: 0o600 });
   try { fs.renameSync(tmp, file); } finally { fs.rmSync(tmp, { force: true }); }

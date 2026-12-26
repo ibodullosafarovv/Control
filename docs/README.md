@@ -21,6 +21,7 @@
 ## Release and infrastructure
 
 - [macOS release runbook](macos-release.md)
+- [Windows 10 and 11](windows.md)
 - [Signed update rehearsal](signed-update-rehearsal.md)
 - [Analytics backend](../services/backend/README.md)
 - [Private security reporting via the official website](https://control.ibodullo.dev)

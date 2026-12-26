@@ -16,12 +16,15 @@ import {
   BlockerHelperStatus,
 } from '../../src/desktop/types';
 import { HOSTS_FILE, IS_MAC, IS_WINDOWS } from './platform';
+import { ANY_MANAGED_SECTION_RE, buildManagedSection } from './managedHosts';
+export { BLOCK_START_MARKER, BLOCK_END_MARKER, LEGACY_BLOCK_START_MARKER, LEGACY_BLOCK_END_MARKER, buildManagedSection } from './managedHosts';
 import { flushWindowsDns, writeWindowsHosts } from './windowsHosts';
 import {
   invalidateWindowsProcessSnapshot,
   killWindowsProcess,
   listRunningWindowsProcesses,
   listWindowsInstalledApps,
+  windowsBaseName,
   windowsImageName,
 } from './windowsApps';
 
@@ -132,13 +135,6 @@ function pngFromBundle(bundlePath: string): string | null {
   }
 }
 
-export const BLOCK_START_MARKER = '# --- BEGIN CONTROL MANAGED BLOCKLIST ---';
-export const BLOCK_END_MARKER = '# --- END CONTROL MANAGED BLOCKLIST ---';
-/** Pre-rename markers — still recognized (and cleaned up) so an old managed
- *  section left in /etc/hosts is never orphaned. New sections always use the
- *  markers above. */
-export const LEGACY_BLOCK_START_MARKER = '# --- BEGIN FOCUS MANAGED BLOCKLIST ---';
-export const LEGACY_BLOCK_END_MARKER = '# --- END FOCUS MANAGED BLOCKLIST ---';
 const SELFCONTROL_CLI_PATH = '/Applications/SelfControl.app/Contents/MacOS/selfcontrol-cli';
 
 /** Bundle executables that are shared by many unrelated apps and are never
@@ -267,29 +263,6 @@ export function normalizeDomainList(domains: string[]): string[] {
   return out;
 }
 
-/** Managed block section for exactly these domains (normalized/expanded). */
-export function buildManagedSection(domains: string[]): string {
-  const hosts = new Set<string>();
-  for (const domain of domains) {
-    for (const variant of expandDomainVariants(domain)) hosts.add(variant);
-  }
-  const lines: string[] = [
-    BLOCK_START_MARKER,
-    '# Managed automatically by Control. Do not edit manually.',
-  ];
-  for (const host of Array.from(hosts).sort()) {
-    lines.push(`127.0.0.1 ${host}`);
-    lines.push(`::1 ${host}`);
-  }
-  lines.push(BLOCK_END_MARKER);
-  return lines.join('\n');
-}
-
-/** Matches a managed section written by any app version (current or pre-rename). */
-const ANY_MANAGED_SECTION_RE = new RegExp(
-  `(?:${BLOCK_START_MARKER}|${LEGACY_BLOCK_START_MARKER})[\\s\\S]*?(?:${BLOCK_END_MARKER}|${LEGACY_BLOCK_END_MARKER})`
-);
-
 /** True when a managed section is present at all (stop is a no-op otherwise). */
 export function hasManagedSection(hostsContent: string): boolean {
   return ANY_MANAGED_SECTION_RE.test(hostsContent);
@@ -340,7 +313,7 @@ export function managedBaseDomains(hostsContent: string): string[] {
 export function hostsAlreadyBlocked(currentHosts: string, domains: string[]): boolean {
   const match = currentHosts.match(ANY_MANAGED_SECTION_RE);
   if (!match) return false;
-  return match[0].trim() === buildManagedSection(domains).trim();
+  return match[0].replace(/\r\n/g, '\n') === buildManagedSection(domains);
 }
 
 /** Full hosts content with the managed section (re)built for these domains. */
@@ -683,8 +656,7 @@ export class DistractionBlocker {
       return { success: true };
     }
 
-    const newContent = buildHostsContent(currentHosts, domains);
-    await this.writeHosts(newContent, 'apply');
+    await this.writeHosts(currentHosts, domains);
 
     const after = readHostsFile();
     if (!hostsAlreadyBlocked(after, domains)) {
@@ -711,8 +683,7 @@ export class DistractionBlocker {
       return { success: true };
     }
 
-    const cleanHosts = stripManagedSection(currentHosts);
-    await this.writeHosts(cleanHosts, 'clear');
+    await this.writeHosts(currentHosts, []);
 
     if (hasManagedSection(readHostsFile())) {
       throw new Error(`${HOSTS_FILE} was written but the Control managed block is still present.`);
@@ -748,13 +719,13 @@ export class DistractionBlocker {
     return { success: true };
   }
 
-  private async writeHosts(content: string, mode: 'apply' | 'clear'): Promise<void> {
+  private async writeHosts(currentHosts: string, domains: string[]): Promise<void> {
     if (IS_WINDOWS) {
-      // Windows hosts edits always need one UAC prompt. There is no
-      // passwordless helper (unlike macOS); the UI hides that option.
-      await writeWindowsHosts(content);
-      return;
+      // The elevated helper reads the current file after the UAC prompt.
+      return writeWindowsHosts(domains);
     }
+    const mode = domains.length ? 'apply' : 'clear';
+    const content = domains.length ? buildHostsContent(currentHosts, domains) : stripManagedSection(currentHosts);
 
     // Fast path for machines where the user already has write access.
     if (hostsFileWritable()) {
@@ -1495,13 +1466,14 @@ end tell`],
       const seen = new Set<string>();
       const deduped = apps
         .filter((a) => {
+          if (GENERIC_EXECUTABLES.has(windowsBaseName(a.path).toLowerCase())) return false;
           const key = a.path.toLowerCase();
           if (seen.has(key)) return false;
           seen.add(key);
           return true;
         })
         .sort((a, b) => a.name.localeCompare(b.name));
-      this.cachedApps = deduped;
+      if (deduped.length) this.cachedApps = deduped;
       return deduped;
     }
 
