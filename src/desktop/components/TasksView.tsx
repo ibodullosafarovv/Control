@@ -719,18 +719,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               </span>
                             )}
                             {renderEstActual(task)}
+                            <button
+                              type="button"
+                              onClick={() => onDeleteTask(task.id)}
+                              className="control-quiet-button hover:text-rose-500 hover:bg-rose-500/10"
+                              aria-label={`Delete ${stripDateSuffix(task.title)}`}
+                            >
+                              <Trash2 size={14} aria-hidden="true" /><span>Delete</span>
+                            </button>
                           </div>
                         </details>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteTask(task.id)}
-                          className="control-icon-button hover:text-rose-500 hover:bg-rose-500/10"
-                          style={{ color: currentTheme.textMuted }}
-                          aria-label={`Delete ${stripDateSuffix(task.title)}`}
-                          title="Delete"
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
                       </div>
                     </div>
                   ))}
