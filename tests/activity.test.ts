@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { attributeApp, timelineByDay, usageByApp } from '../src/desktop/services/activity';
-import type { ActivitySample, StudyMode, TaskItem } from '../src/desktop/types';
+import { normalizeData } from '../src/desktop/services/storage';
+import { parseMacAppName } from '../services/electron/activity';
+import type { ActivitySample, ControlAppData, StudyMode, TaskItem } from '../src/desktop/types';
 
 function task(id: string, extra: Partial<TaskItem> = {}): TaskItem {
   return {
@@ -146,5 +148,21 @@ describe('attributeApp', () => {
   it('ignores short title words', () => {
     const tasks = [task('t1', { title: 'Do the run', order: 0 })];
     expect(attributeApp('The Runner', tasks, [])).toEqual({});
+  });
+});
+
+describe('unnamed macOS apps', () => {
+  it('ignores the AppleScript null instead of treating it as an app', () => {
+    expect(parseMacAppName('missing value\n')).toBeNull();
+    expect(parseMacAppName('\n')).toBeNull();
+    expect(parseMacAppName('Google Chrome\n')).toBe('Google Chrome');
+  });
+
+  it('drops entries saved by older versions and keeps real apps', () => {
+    const now = Date.now();
+    const data = normalizeData({
+      activitySamples: [sample(now - 2000, 'missing value'), sample(now - 1000, 'Finder')],
+    } as unknown as ControlAppData);
+    expect(data.activitySamples).toEqual([sample(now - 1000, 'Finder')]);
   });
 });

@@ -35,6 +35,8 @@ function sanitizeActivitySamples(raw: unknown): ActivitySample[] {
     const { t, app } = item as Record<string, unknown>;
     if (typeof t !== 'number' || !Number.isFinite(t) || t < cutoff) continue;
     if (typeof app !== 'string' || !app.trim()) continue;
+    // Older versions saved AppleScript's null as if it were an app name.
+    if (app.trim() === 'missing value') continue;
     out.push({ t, app: app.trim().slice(0, 120) });
   }
   return out.slice(-MAX_ACTIVITY_SAMPLES);

@@ -64,6 +64,12 @@ const WINDOWS_FOREGROUND_STREAM_SCRIPT = [
   '}',
 ].join('\n');
 
+/** AppleScript prints "missing value" (its null) when a process has no name. */
+export function parseMacAppName(stdout: string): string | null {
+  const name = stdout.trim();
+  return name && name !== 'missing value' ? name : null;
+}
+
 function readFrontmostAppMac(): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(
@@ -75,8 +81,7 @@ function readFrontmostAppMac(): Promise<string | null> {
           resolve(null);
           return;
         }
-        const name = String(stdout || '').trim();
-        resolve(name || null);
+        resolve(parseMacAppName(String(stdout || '')));
       }
     );
   });
