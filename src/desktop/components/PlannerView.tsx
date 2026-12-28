@@ -1241,6 +1241,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   const cycleDone =
                     block.status === 'completed' ||
                     (block.cycleIndex != null && (cycleTask?.cyclesCompleted || 0) >= (block.cycleIndex || 0));
+                  const blockLabel =
+                    kind === 'reminder'
+                      ? 'Reminder'
+                      : kind === 'event'
+                        ? 'Event'
+                        : block.cycleIndex != null
+                          ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' ✓' : ''}`
+                          : mode
+                            ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
+                            : 'Planned task';
+                  // Title, time and a separate label row need 78px; shorter
+                  // cards (a default one-hour block) put the label by the time.
+                  const labelRow = height >= 78;
                   // Apple-style expanding columns: left/width are fractions of the
                   // day column, so overlapped events sit side by side and spring
                   // back to full width once their neighbours have ended.
@@ -1340,10 +1353,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             </span>
                           </div>
                           <span
-                            className="text-[10px] font-mono block opacity-75 font-semibold mt-0.5"
+                            className="text-[10px] font-mono block truncate opacity-75 font-semibold mt-0.5"
                             style={{ color: currentTheme.textSecondary }}
                           >
-                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}m)
+                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}m){!labelRow && !narrow && ` · ${blockLabel}`}
                           </span>
                         </div>
 
@@ -1383,7 +1396,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       )}
 
                       {/* Bottom Metadata: Cycles (hidden on narrow overlap columns) */}
-                      {height > 52 && !narrow && (
+                      {labelRow && !narrow && (
                         <div className="flex items-center justify-between text-[10px] font-mono pt-1">
                           <span
                             className="px-2 py-0.5 ui-radius-control font-semibold"
@@ -1392,15 +1405,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               color: blockColor,
                             }}
                           >
-                            {kind === 'reminder'
-                              ? 'Reminder'
-                              : kind === 'event'
-                                ? 'Event'
-                                : block.cycleIndex != null
-                                  ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' ✓' : ''}`
-                                  : mode
-                                    ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
-                                    : 'Planned task'}
+                            {blockLabel}
                           </span>
                         </div>
                       )}
