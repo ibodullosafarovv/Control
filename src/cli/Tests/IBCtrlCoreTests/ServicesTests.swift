@@ -40,7 +40,7 @@ private struct FakeFocus: FocusGuarding {
     func assessment() -> FocusAssessment { value }
 }
 
-private final class FakePrompter: Confirming {
+private final class FakePrompter {
     var answer: Bool
     private(set) var asked = 0
     init(answer: Bool) { self.answer = answer }
@@ -55,9 +55,14 @@ private final class FakeEngine: EngineRunning {
     private(set) var calls = 0
     private(set) var launched: Bool?
     private(set) var lastAllowUnsigned: Bool?
+    private(set) var approvedRelease: Release?
     var onInstall: (() -> Void)?
-    func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32 {
+    var output: EngineOutput?
+    func install(release: Release, launch: Bool, destDir: String?, allowUnsigned: Bool,
+                 onOutput: @escaping (EngineOutput) -> Void) throws -> Int32 {
         calls += 1
+        approvedRelease = release
+        if let output { onOutput(output) }
         launched = launch
         lastAllowUnsigned = allowUnsigned
         onInstall?()
@@ -118,16 +123,17 @@ private final class ServicesHarness {
             .appendingPathComponent("ibctrl-services-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(atPath: tempDir, withIntermediateDirectories: true)
         latest = FakeLatest(latestResult)
-        prompter = FakePrompter(answer: promptAnswer)
+        let prompt = FakePrompter(answer: promptAnswer)
+        prompter = prompt
         lock = InstallLock(directory: (tempDir as NSString).appendingPathComponent("lockdir"))
         fakeApps = FakeApps(apps: installed)
         self.runner = runner
         services = MutatingServices(
-            console: Console(useColor: false, environment: [:]),
             latest: latest,
             apps: fakeApps,
             focus: FakeFocus(value: focus),
-            prompter: prompter,
+            report: { _ in },
+            confirm: { _ in prompt.confirm("") },
             engine: engine,
             lock: lock,
             files: files,
@@ -154,6 +160,53 @@ private final class ServicesHarness {
 // MARK: - Install / update flows
 
 final class InstallServiceTests: XCTestCase {
+    func testEngineOutputIsForwardedToConsumer() throws {
+        let harness = ServicesHarness()
+        defer { harness.cleanup() }
+        harness.engine.output = .stderr(Data("diagnostic".utf8))
+        var received = Data()
+        let services = MutatingServices(
+            latest: harness.latest, apps: harness.fakeApps, focus: FakeFocus(value: clearFocus()),
+            report: { event in
+                if case .engineOutput(.stderr(let data)) = event { received.append(data) }
+            },
+            confirm: { _ in true }, engine: harness.engine, lock: harness.lock
+        )
+        try services.install(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
+        XCTAssertEqual(String(decoding: received, as: UTF8.self), "diagnostic")
+    }
+
+    func testPlanAndApprovalAreDeliveredWhileLockIsHeld() throws {
+        let harness = ServicesHarness()
+        defer { harness.cleanup() }
+        var events: [String] = []
+        let services = MutatingServices(
+            latest: harness.latest,
+            apps: harness.fakeApps,
+            focus: FakeFocus(value: clearFocus()),
+            report: { event in
+                if case .installPlan(let release, _, _, _, _) = event {
+                    events.append("plan \(release.tag)")
+                }
+            },
+            confirm: { confirmation in
+                if case .install(let release) = confirmation {
+                    events.append("approval \(release.tag)")
+                }
+                if case .heldByLiveProcess = harness.lock.state() {
+                    events.append("locked")
+                }
+                return false
+            },
+            engine: harness.engine,
+            lock: harness.lock
+        )
+        XCTAssertThrowsError(try services.install(assumeYes: false, launch: false, destDir: nil, allowUnsigned: false))
+        XCTAssertEqual(events, ["plan v1.2.0", "approval v1.2.0", "locked"])
+        XCTAssertEqual(harness.engine.calls, 0)
+        XCTAssertEqual(harness.lock.state(), .none)
+    }
+
     func testInstallHappyPathRunsEngineOnce() throws {
         let harness = ServicesHarness(promptAnswer: false)
         defer { harness.cleanup() }
@@ -338,6 +391,7 @@ final class UpdateServiceTests: XCTestCase {
         defer { harness.cleanup() }
         try harness.services.update(assumeYes: true, launch: false, destDir: nil, allowUnsigned: false)
         XCTAssertEqual(harness.engine.calls, 1)
+        XCTAssertEqual(harness.engine.approvedRelease, makeRelease("1.2.0"))
     }
 
     func testUpdateWhenNotInstalledInstalls() throws {
@@ -357,11 +411,11 @@ final class UninstallServiceTests: XCTestCase {
         let first = try harness.makeBundle(name: "one")
         let second = try harness.makeBundle(name: "two")
         let services = MutatingServices(
-            console: Console(useColor: false, environment: [:]),
             latest: harness.latest,
             apps: FakeApps(apps: [first, second]),
             focus: FakeFocus(value: clearFocus()),
-            prompter: harness.prompter,
+            report: { _ in },
+            confirm: { _ in harness.prompter.confirm("") },
             engine: harness.engine,
             lock: harness.lock,
             files: harness.files
@@ -385,11 +439,11 @@ final class UninstallServiceTests: XCTestCase {
         let second = try harness.makeBundle(name: "two")
         harness.files.failOnMoveNumber = 2
         let services = MutatingServices(
-            console: Console(useColor: false, environment: [:]),
             latest: harness.latest,
             apps: FakeApps(apps: [first, second]),
             focus: FakeFocus(value: clearFocus()),
-            prompter: harness.prompter,
+            report: { _ in },
+            confirm: { _ in harness.prompter.confirm("") },
             engine: harness.engine,
             lock: harness.lock,
             files: harness.files
@@ -407,11 +461,11 @@ final class UninstallServiceTests: XCTestCase {
         let app = try harness.makeBundle(name: "one")
         let running = RunningControl(pid: 99, executablePath: app.executablePath)
         let services = MutatingServices(
-            console: Console(useColor: false, environment: [:]),
             latest: harness.latest,
             apps: FakeApps(apps: [app]),
             focus: FakeFocus(value: FocusAssessment(persisted: .none, dataFile: "/tmp/data.json", running: [running])),
-            prompter: harness.prompter,
+            report: { _ in },
+            confirm: { _ in harness.prompter.confirm("") },
             engine: harness.engine,
             lock: harness.lock,
             files: harness.files
@@ -435,11 +489,11 @@ final class UninstallServiceTests: XCTestCase {
         defer { harness.cleanup() }
         let app = try harness.makeBundle(name: "one")
         let services = MutatingServices(
-            console: Console(useColor: false, environment: [:]),
             latest: harness.latest,
             apps: FakeApps(apps: [app]),
             focus: FakeFocus(value: clearFocus()),
-            prompter: harness.prompter,
+            report: { _ in },
+            confirm: { _ in harness.prompter.confirm("") },
             engine: harness.engine,
             lock: harness.lock,
             files: harness.files

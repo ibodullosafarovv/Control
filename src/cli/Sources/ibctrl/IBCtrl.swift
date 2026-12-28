@@ -10,7 +10,7 @@ struct AppEnvironment {
     let apps: AppDiscovery
     let focus: SystemFocusGuard
     let prompter: SystemPrompter
-    let engine: BundledInstallerEngine
+    let engine: CLIEngine
     let lock: InstallLock
     let running: SystemRunningControls
     let runner: SystemProcessRunner
@@ -23,7 +23,7 @@ struct AppEnvironment {
             apps: AppDiscovery(destDirOverride: destDir),
             focus: SystemFocusGuard(),
             prompter: SystemPrompter(console: console),
-            engine: BundledInstallerEngine(),
+            engine: CLIEngine(),
             lock: InstallLock(),
             running: SystemRunningControls(),
             runner: SystemProcessRunner()
@@ -31,19 +31,20 @@ struct AppEnvironment {
     }
 
     var mutating: MutatingServices {
-        MutatingServices(
-            console: console,
+        let presentation = InstallationPresentation(console: console, prompter: prompter)
+        return MutatingServices(
             latest: latest,
             apps: apps,
             focus: focus,
-            prompter: prompter,
+            report: presentation.report,
+            confirm: presentation.confirm,
             engine: engine,
             lock: lock
         )
     }
 
     var opening: OpenService {
-        OpenService(console: console, apps: apps, running: running) { path in
+        OpenService(apps: apps, running: running) { path in
             let result = SystemProcessRunner().capture("/usr/bin/open", arguments: [path], environment: nil)
             return result?.exitCode == 0
         }
@@ -281,7 +282,10 @@ struct OpenCommand: ParsableCommand {
     func run() throws {
         let env = AppEnvironment.make()
         try execute(env) {
-            try env.opening.open()
+            switch try env.opening.open() {
+            case .alreadyRunning(let path): env.console.print("Control is already running (\(path)).")
+            case .launched(let path): env.console.print("Control launched (\(path)).")
+            }
         }
     }
 }

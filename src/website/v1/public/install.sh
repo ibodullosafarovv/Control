@@ -68,8 +68,8 @@ Environment overrides (advanced/testing):
   CONTROL_INSTALL_LOCK_HELD=1       A parent process (ibctrl) already holds the
                                     install lock; do not acquire it again
 
-Safety: installs are serialized with an atomic lock directory in $TMPDIR
-(ibctrl-install.lockdir, shared with the native `ibctrl` CLI). An active
+Safety: installs are serialized with a per-user lock shared with the native
+`ibctrl` CLI. An active
 focus session in ~/.control-app/data.json is never interrupted: the
 installer refuses to proceed while one is active or unreadable.
 EOF
@@ -81,9 +81,9 @@ LOCK_ACQUIRED=0
 release_install_lock() {
   [ "$LOCK_ACQUIRED" = 1 ] || return 0
   [ -n "$LOCK_DIR" ] || return 0
-  # Remove the lock only if it is still ours (pid file matches this process).
-  if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ]; then
-    rm -rf -- "$LOCK_DIR"
+  # The symlink target is published atomically with the lock itself.
+  if [ "$(readlink "$LOCK_DIR" 2>/dev/null)" = "$$" ]; then
+    rm -f -- "$LOCK_DIR"
   fi
   LOCK_ACQUIRED=0
 }
@@ -146,33 +146,33 @@ human_size() {
 }
 
 # --- Install lock -------------------------------------------------------------
-# Canonical lock shared with the native `ibctrl` CLI: an atomic mkdir in
-# $TMPDIR. The owner pid is recorded so a lock orphaned by SIGKILL/power loss
-# can be recognised as stale and broken by the next run. A parent process
-# (ibctrl) that already holds the lock passes CONTROL_INSTALL_LOCK_HELD=1.
+# A symlink publishes owner and lock atomically. A dead owner is retained:
+# a filesystem child may still be running. Older ibctrl releases use a
+# separate TMPDIR lock and cannot fully coordinate with this.
 
 acquire_install_lock() {
+  LOCK_DIR="$HOME/Library/Application Support/Control/installation.lock"
   if [ "${CONTROL_INSTALL_LOCK_HELD:-0}" = "1" ]; then
+    [ "$(readlink "$LOCK_DIR" 2>/dev/null)" = "${PPID}:cli" ] && kill -0 "$PPID" 2>/dev/null || \
+      die "The parent does not hold the installation lock; refusing to continue."
     LOCK_ACQUIRED=0
     return 0
   fi
-  LOCK_DIR="${TMPDIR:-/tmp}/ibctrl-install.lockdir"
-  local attempt=0 owner=""
-  while [ "$attempt" -lt 3 ]; do
-    if mkdir "$LOCK_DIR" 2>/dev/null; then
-      printf '%s\n' "$$" >"$LOCK_DIR/pid" || true
-      LOCK_ACQUIRED=1
-      return 0
-    fi
-    owner=$(cat "$LOCK_DIR/pid" 2>/dev/null || printf '')
-    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+  (umask 077; mkdir -p "$(dirname "$LOCK_DIR")") || die "Could not create the installation lock directory."
+  [ ! -d "$LOCK_DIR" ] || [ -L "$LOCK_DIR" ] || die "Installation lock is an unexpected directory at $LOCK_DIR; refusing to modify it."
+  if ln -s -h "$$" "$LOCK_DIR" 2>/dev/null && [ "$(readlink "$LOCK_DIR" 2>/dev/null)" = "$$" ]; then
+    LOCK_ACQUIRED=1
+    return 0
+  fi
+  local owner
+  owner=$(readlink "$LOCK_DIR" 2>/dev/null || printf '')
+  owner=${owner%:cli}
+  case "$owner" in ''|*[!0-9]*|0) ;; *)
+    if kill -0 "$owner" 2>/dev/null; then
       die "Another Control installation is already in progress (pid $owner). Wait for it to finish, then try again."
-    fi
-    # Stale lock (owner gone or pid unreadable): break it and retry.
-    rm -rf -- "$LOCK_DIR"
-    attempt=$((attempt + 1))
-  done
-  die "Could not acquire the installation lock at $LOCK_DIR. Another installer may be running."
+    fi ;;
+  esac
+  die "Could not acquire the installation lock at $LOCK_DIR. Inspect the lock and installer processes before manual recovery."
 }
 
 # --- Focus-session guard ------------------------------------------------------
@@ -264,6 +264,9 @@ parse_release_grep() {
   # Fallback for GitHub's pretty-printed JSON. Fails loudly if the expected
   # fields are not present (e.g. an error response), never guesses.
   local json="$1"
+  if grep -Eq '"(draft|prerelease)"[[:space:]]*:[[:space:]]*true' "$json"; then
+    die "Draft and prerelease metadata cannot be used for an application install."
+  fi
   RELEASE_TAG=$(grep -m1 -E '"tag_name"[[:space:]]*:' "$json" | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/') || true
   # The asset block is the object carrying our asset name; fields follow it.
   local block
@@ -286,6 +289,7 @@ parse_release_perl() {
     my $data = <$fh>;
     my $rel = JSON::PP->new->decode($data);
     die "unexpected release JSON\n" unless ref $rel eq "HASH" && $rel->{tag_name};
+    die "draft or prerelease\n" if $rel->{draft} || $rel->{prerelease};
     for my $a (@{$rel->{assets} || []}) {
       next unless ($a->{name} // "") eq $asset;
       my $d = $a->{digest} // "";
@@ -305,6 +309,8 @@ parse_release_python3() {
   out=$(python3 -c '
 import json, sys
 rel = json.load(open(sys.argv[1]))
+if rel.get("draft") or rel.get("prerelease"):
+    sys.exit(1)
 for a in rel.get("assets", []):
     if a.get("name") == sys.argv[2]:
         d = a.get("digest", "")
@@ -334,14 +340,12 @@ parse_release() {
     *) die "Unknown CONTROL_INSTALL_JSON_PARSER: $parser" ;;
   esac
 
+  validate_release
+}
+
+validate_release() {
   [ -n "$RELEASE_TAG" ] || die "Release metadata has no tag_name. The latest stable release could not be identified."
-  case "$RELEASE_TAG" in
-    v[0-9]*.[0-9]*.[0-9]*) ;;
-    *) die "Latest release tag is not a stable version tag: $RELEASE_TAG" ;;
-  esac
-  case "$RELEASE_TAG" in
-    *[!A-Za-z0-9.+-]*) die "Latest release tag contains unexpected characters: $RELEASE_TAG" ;;
-  esac
+  printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "Latest release tag is not a stable version tag: $RELEASE_TAG"
   [ -n "$ASSET_URL" ] || die "Release $RELEASE_TAG has no $ASSET_NAME asset."
   [ -n "$ASSET_DIGEST" ] || die "Release metadata has no SHA-256 digest for $ASSET_NAME. Refusing to download unverified media."
   ASSET_DIGEST=$(lower "$ASSET_DIGEST")
@@ -350,12 +354,19 @@ parse_release() {
   esac
   [ "${#ASSET_DIGEST}" -eq 64 ] || die "Release metadata SHA-256 digest is malformed (expected 64 hex characters)."
   case "$ASSET_URL" in
-    "https://github.com/${CONTROL_REPO}/releases/download/"*) ;;
+    "https://github.com/${CONTROL_REPO}/releases/download/${RELEASE_TAG}/${ASSET_NAME}") ;;
     *) die "Refusing unexpected download URL for $ASSET_NAME: $ASSET_URL" ;;
   esac
   case "$ASSET_SIZE" in
-    ''|*[!0-9]*) ASSET_SIZE="" ;;
+    ''|*[!0-9]*|0) die "Release metadata has an invalid asset size." ;;
   esac
+  if [ -n "${CONTROL_INSTALL_APPROVED_TAG:-}" ]; then
+    [ "$RELEASE_TAG" = "$CONTROL_INSTALL_APPROVED_TAG" ] && \
+      [ "$ASSET_URL" = "${CONTROL_INSTALL_APPROVED_URL:-}" ] && \
+      [ "$ASSET_DIGEST" = "${CONTROL_INSTALL_APPROVED_SHA256:-}" ] && \
+      [ "$ASSET_SIZE" = "${CONTROL_INSTALL_APPROVED_SIZE:-}" ] || \
+      die "Release changed after confirmation. Nothing was installed; retry to review the current release."
+  fi
 }
 
 # --- App verification -------------------------------------------------------
@@ -569,6 +580,11 @@ install_one() {
 }
 
 parse_args() {
+  # Environment values are defaults; command-line options take precedence.
+  DEST_DIR_OVERRIDE="${CONTROL_INSTALL_DEST_DIR:-}"
+  [ "${CONTROL_INSTALL_YES:-0}" = 1 ] && ASSUME_YES=1
+  [ "${CONTROL_INSTALL_ALLOW_UNSIGNED:-0}" = 1 ] && ALLOW_UNSIGNED=1
+  [ "${CONTROL_INSTALL_LAUNCH:-}" = 1 ] && LAUNCH_MODE="yes"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --yes) ASSUME_YES=1 ;;
@@ -585,10 +601,7 @@ parse_args() {
     esac
     shift
   done
-  [ -z "$DEST_DIR_OVERRIDE" ] && DEST_DIR_OVERRIDE="${CONTROL_INSTALL_DEST_DIR:-}"
-  [ "${CONTROL_INSTALL_YES:-0}" = 1 ] && ASSUME_YES=1
-  [ "${CONTROL_INSTALL_ALLOW_UNSIGNED:-0}" = 1 ] && ALLOW_UNSIGNED=1
-  if [ "${CONTROL_INSTALL_LAUNCH:-}" = 1 ]; then LAUNCH_MODE="yes"; fi
+  return 0
 }
 
 main() {
@@ -618,19 +631,31 @@ main() {
   local dmg_path="$WORKDIR/$ASSET_NAME"
   local metadata_path="$WORKDIR/release.json"
 
-  info "==> Fetching the latest stable Control release from ${CONTROL_REPO}"
-  # The https-only restriction applies to the real API by default. A
-  # file:// API URL is only possible via the explicit testing override.
-  if [ "${API_URL}" != "${API_URL#https://}" ]; then
-    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
-      -H 'Accept: application/vnd.github+json' -H 'User-Agent: Control-Installer' \
-      -o "$metadata_path" "$API_URL" || die "Could not fetch release information from $API_URL."
+  if [ "${CONTROL_INSTALL_LOCK_HELD:-0}" = 1 ] && [ -n "${CONTROL_INSTALL_APPROVED_TAG:-}" ]; then
+    # acquire_install_lock already verified the live CLI parent. Use the
+    # exact release it validated and the user approved; still validate the
+    # identity, URL, digest and size before any artifact is read.
+    RELEASE_TAG="$CONTROL_INSTALL_APPROVED_TAG"
+    ASSET_URL="${CONTROL_INSTALL_APPROVED_URL:-}"
+    ASSET_DIGEST="${CONTROL_INSTALL_APPROVED_SHA256:-}"
+    ASSET_SIZE="${CONTROL_INSTALL_APPROVED_SIZE:-}"
+    info "==> Using the approved Control release from ${CONTROL_REPO}"
+    validate_release
   else
-    curl -fsSL --retry 3 --retry-delay 2 \
-      -H 'Accept: application/vnd.github+json' -H 'User-Agent: Control-Installer' \
-      -o "$metadata_path" "$API_URL" || die "Could not fetch release information from $API_URL."
+    info "==> Fetching the latest stable Control release from ${CONTROL_REPO}"
+    # The https-only restriction applies to the real API by default. A
+    # file:// API URL is only possible via the explicit testing override.
+    if [ "${API_URL}" != "${API_URL#https://}" ]; then
+      curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+        -H 'Accept: application/vnd.github+json' -H 'User-Agent: Control-Installer' \
+        -o "$metadata_path" "$API_URL" || die "Could not fetch release information from $API_URL."
+    else
+      curl -fsSL --retry 3 --retry-delay 2 \
+        -H 'Accept: application/vnd.github+json' -H 'User-Agent: Control-Installer' \
+        -o "$metadata_path" "$API_URL" || die "Could not fetch release information from $API_URL."
+    fi
+    parse_release "$metadata_path"
   fi
-  parse_release "$metadata_path"
 
   local targets=""
   targets=$(choose_targets) || die "Could not choose an installation directory."

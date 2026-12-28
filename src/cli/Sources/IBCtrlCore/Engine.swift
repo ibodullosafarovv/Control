@@ -1,14 +1,5 @@
 import Foundation
 import CryptoKit
-#if canImport(Darwin)
-import Darwin
-#endif
-
-/// Empty C signal handler installed in the CLI process while the engine
-/// runs (see BundledInstallerEngine). Caught dispositions reset to the
-/// default across exec, so the engine child keeps its own Ctrl-C trap,
-/// while this process survives the signal and can report the outcome.
-private func ibctrlNoopSignalHandler(_ signo: Int32) {}
 
 enum SHA256Hex {
     static func digest(of data: Data) -> String {
@@ -16,11 +7,16 @@ enum SHA256Hex {
     }
 }
 
-/// Runs the canonical installer engine. Returns the engine's exit code;
-/// throws only for failures in preparing the embedded script itself
-/// (the engine's own stage-by-stage output explains all other failures).
+/// Raw chunks preserve stream identity and bytes, including partial UTF-8 sequences.
+public enum EngineOutput {
+    case stdout(Data)
+    case stderr(Data)
+}
+
+/// Returns the process exit status, or 128 plus its terminating signal.
 public protocol EngineRunning {
-    func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32
+    func install(release: Release, launch: Bool, destDir: String?, allowUnsigned: Bool,
+                 onOutput: @escaping (EngineOutput) -> Void) throws -> Int32
 }
 
 /// Executes the copy of `src/website/v1/public/install.sh` embedded in this
@@ -28,8 +24,8 @@ public protocol EngineRunning {
 /// private temporary file, and run with the system bash — a mutable remote
 /// script is never downloaded or executed, and the caller's environment
 /// (including test overrides such as `CONTROL_INSTALL_API_URL`) is passed
-/// through to the engine unchanged. Streams are inherited so download
-/// progress and stage messages stay live.
+/// through apart from explicit options. Output is delivered as stream-tagged bytes.
+/// Callbacks run on reader threads, are serialized, and finish before the method returns.
 ///
 /// The caller (install/update services) holds the shared install lock for
 /// the whole run; `CONTROL_INSTALL_LOCK_HELD=1` tells the engine not to
@@ -37,16 +33,20 @@ public protocol EngineRunning {
 public struct BundledInstallerEngine: EngineRunning {
     private let fileManager: FileManager
     private let environment: [String: String]
+    private let processChanged: (Int32?) -> Void
 
     public init(
         fileManager: FileManager = .default,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        processChanged: @escaping (Int32?) -> Void = { _ in }
     ) {
         self.fileManager = fileManager
         self.environment = environment
+        self.processChanged = processChanged
     }
 
-    public func install(launch: Bool, destDir: String?, allowUnsigned: Bool) throws -> Int32 {
+    public func install(release: Release, launch: Bool, destDir: String?, allowUnsigned: Bool,
+                        onOutput: @escaping (EngineOutput) -> Void) throws -> Int32 {
         let script = try EmbeddedInstallScript.decoded()
         let workDir = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("ibctrl-engine-\(UUID().uuidString)")
@@ -77,50 +77,68 @@ public struct BundledInstallerEngine: EngineRunning {
             arguments.append(destDir)
         }
 
-        let process = Process()
-        // A thin /bin/sh wrapper resets INT/TERM to their default
-        // dispositions (the parent ignores them, see below, and ignored
-        // dispositions are inherited across exec) so the engine's own
-        // Ctrl-C trap can fire; it then execs bash on the embedded script.
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "trap - INT TERM; exec /bin/bash \"$@\"", "ibctrl-engine"] + arguments
-        var childEnvironment = environment
+        var childEnvironment = Self.explicitEnvironment(environment, launch: launch, allowUnsigned: allowUnsigned)
         childEnvironment["CONTROL_INSTALL_LOCK_HELD"] = "1"
-        if allowUnsigned {
-            // Explicit opt-in forwarded to the engine: Gatekeeper
-            // rejection (unsigned/notarized) warns instead of aborting.
-            // Digest and codesign verification are unaffected.
-            childEnvironment["CONTROL_INSTALL_ALLOW_UNSIGNED"] = "1"
-        }
-        process.environment = childEnvironment
-        process.standardOutput = FileHandle.standardOutput
-        process.standardError = FileHandle.standardError
-        process.standardInput = FileHandle.standardInput
-        // Install a no-op handler for SIGINT/SIGTERM in this process while
-        // the engine runs. The engine shares the terminal's process group,
-        // so Ctrl-C reaches it directly and its trap detaches mounts and
-        // removes staging before exiting 130; the handler here lets this
-        // process observe that clean exit (and release the install lock)
-        // instead of dying instantly and orphaning the engine. Previous
-        // dispositions are restored afterwards either way. (SIG_IGN would
-        // be inherited across exec and mute the engine's own trap; a
-        // caught disposition resets to default on exec, as required.)
-        let previousInt = signal(SIGINT, ibctrlNoopSignalHandler)
-        let previousTerm = signal(SIGTERM, ibctrlNoopSignalHandler)
-        defer {
-            _ = signal(SIGINT, previousInt)
-            _ = signal(SIGTERM, previousTerm)
-        }
+        childEnvironment["CONTROL_INSTALL_APPROVED_TAG"] = release.tag
+        childEnvironment["CONTROL_INSTALL_APPROVED_URL"] = release.assetURL.absoluteString
+        childEnvironment["CONTROL_INSTALL_APPROVED_SHA256"] = release.sha256
+        childEnvironment["CONTROL_INSTALL_APPROVED_SIZE"] = String(release.size)
+        // Reset dispositions before exec, including when a CLI host has installed
+        // handlers to survive terminal signals while the child cleans up.
+        return try Self.run(executable: "/bin/sh",
+                            arguments: ["-c", "trap - INT TERM; exec /bin/bash \"$@\"", "ibctrl-engine"] + arguments,
+                            environment: childEnvironment, onOutput: onOutput, processChanged: processChanged)
+    }
 
+    /// Drains both pipes concurrently. Delivery is serialized, but ordering
+    /// between the two streams is inherently unspecified.
+    static func run(executable: String, arguments: [String], environment: [String: String],
+                    onOutput: @escaping (EngineOutput) -> Void,
+                    processChanged: (Int32?) -> Void = { _ in }) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        let stdout = Pipe()
+        let stderr = Pipe()
+        process.standardOutput = stdout
+        process.standardError = stderr
         do {
             try process.run()
         } catch {
             throw IBError.generic("Could not start the installer engine (/bin/bash).")
         }
-        process.waitUntilExit()
-        if process.terminationReason == .exit {
-            return process.terminationStatus
+        processChanged(process.processIdentifier)
+
+        let readers = DispatchGroup()
+        let deliveryLock = NSLock()
+        func drain(_ handle: FileHandle, event: @escaping (Data) -> EngineOutput) {
+            readers.enter()
+            DispatchQueue.global(qos: .utility).async {
+                defer { readers.leave() }
+                while true {
+                    let data = handle.availableData
+                    if data.isEmpty { break }
+                    deliveryLock.lock()
+                    onOutput(event(data))
+                    deliveryLock.unlock()
+                }
+            }
         }
-        return 128 + process.terminationStatus
+        drain(stdout.fileHandleForReading, event: EngineOutput.stdout)
+        drain(stderr.fileHandleForReading, event: EngineOutput.stderr)
+        process.waitUntilExit()
+        processChanged(nil)
+        readers.wait()
+        return process.terminationReason == .exit ? process.terminationStatus : 128 + process.terminationStatus
+    }
+
+    static func explicitEnvironment(_ environment: [String: String], launch: Bool, allowUnsigned: Bool) -> [String: String] {
+        var result = environment
+        // The shell applies environment overrides after parsing arguments.
+        result["CONTROL_INSTALL_ALLOW_UNSIGNED"] = allowUnsigned ? "1" : "0"
+        result["CONTROL_INSTALL_LAUNCH"] = launch ? "1" : "0"
+        return result
     }
 }

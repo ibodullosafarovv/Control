@@ -1,5 +1,124 @@
 import XCTest
 @testable import IBCtrlCore
+@testable import ibctrl
+
+final class EngineProcessTests: XCTestCase {
+    func testProcessLifetimeIsReportedAtStartAndExit() throws {
+        var lifetimes: [Int32?] = []
+        let code = try BundledInstallerEngine.run(
+            executable: "/bin/sh", arguments: ["-c", "printf ready"],
+            environment: ProcessInfo.processInfo.environment,
+            onOutput: { _ in },
+            processChanged: { lifetimes.append($0) }
+        )
+        XCTAssertEqual(code, 0)
+        XCTAssertEqual(lifetimes.count, 2)
+        XCTAssertNotNil(lifetimes.first ?? nil)
+        XCTAssertNil(lifetimes.last ?? nil)
+    }
+
+    func testOutputIsDeliveredBeforeProcessExits() {
+        let outputReceived = expectation(description: "output received while child is running")
+        let finished = expectation(description: "child finished")
+        DispatchQueue.global().async {
+            defer { finished.fulfill() }
+            _ = try? BundledInstallerEngine.run(
+                executable: "/bin/sh", arguments: ["-c", "printf ready; sleep 3"],
+                environment: ProcessInfo.processInfo.environment
+            ) { event in
+                if case .stdout(let data) = event, String(decoding: data, as: UTF8.self).contains("ready") {
+                    outputReceived.fulfill()
+                }
+            }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [outputReceived], timeout: 1.5), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: 5), .completed)
+    }
+
+    func testApprovedReleaseReachesInstallerWithoutMetadataFetch() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ibctrl-approved-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var environment = ProcessInfo.processInfo.environment
+        environment["HOME"] = root.path
+        environment["CONTROL_DATA_DIR"] = root.appendingPathComponent("data").path
+        environment["CONTROL_INSTALL_API_URL"] = "file:///nonexistent-ibctrl-release.json"
+        environment["CONTROL_INSTALL_DMG_FILE"] = root.appendingPathComponent("missing.dmg").path
+        environment["CONTROL_INSTALL_REPO"] = "ibodullosafarovv/Control"
+        let tag = "v1.2.3"
+        let assetURL = "https://github.com/ibodullosafarovv/Control/releases/download/\(tag)/Control-arm64.dmg"
+        let metadata: [String: Any] = ["tag_name": tag, "assets": [["name": ReleaseAsset.name,
+            "browser_download_url": assetURL, "digest": "sha256:" + String(repeating: "a", count: 64), "size": 42]]]
+        let release = try GitHubReleaseFetcher.parse(JSONSerialization.data(withJSONObject: metadata))
+        let token = try InstallLock(environment: environment).acquire()
+        defer { token.release() }
+        var output = Data()
+        let result = try BundledInstallerEngine(environment: environment).install(
+            release: release, launch: false, destDir: root.path, allowUnsigned: false
+        ) { event in
+            switch event {
+            case .stdout(let data), .stderr(let data): output.append(data)
+            }
+        }
+        let text = String(decoding: output, as: UTF8.self)
+        XCTAssertNotEqual(result, 0) // The fixture deliberately has no disk image.
+        XCTAssertTrue(text.contains("Using the approved Control release"), text)
+        XCTAssertTrue(text.contains("Could not read"), text)
+        XCTAssertFalse(text.contains("Could not fetch release information"), text)
+    }
+
+    func testDrainsBothStreamsAndRunsWithoutTerminalInput() throws {
+        var output = Data()
+        var errors = Data()
+        let code = try BundledInstallerEngine.run(
+            executable: "/bin/sh",
+            arguments: ["-c", "if [ -t 0 ] || read ignored; then exit 9; fi; (head -c 262144 /dev/zero) & (head -c 262144 /dev/zero >&2) & wait; exit 7"],
+            environment: ProcessInfo.processInfo.environment
+        ) { event in
+            switch event {
+            case .stdout(let data): output.append(data)
+            case .stderr(let data): errors.append(data)
+            }
+        }
+        XCTAssertEqual(code, 7)
+        XCTAssertEqual(output.count, 262144)
+        XCTAssertEqual(errors.count, 262144)
+    }
+
+    func testReportsSignalExitAndPreservesFinalOutput() throws {
+        var errorOutput = Data()
+        let code = try BundledInstallerEngine.run(
+            executable: "/bin/bash",
+            arguments: ["-c", "trap 'printf interrupted >&2; exit 130' INT; kill -s INT $$"],
+            environment: ProcessInfo.processInfo.environment
+        ) { event in
+            if case .stderr(let data) = event { errorOutput.append(data) }
+        }
+        XCTAssertEqual(code, 130)
+        XCTAssertEqual(String(decoding: errorOutput, as: UTF8.self), "interrupted")
+    }
+
+    func testReportsSignalTermination() throws {
+        let code = try BundledInstallerEngine.run(
+            executable: "/bin/sh", arguments: ["-c", "kill -TERM $$"],
+            environment: ProcessInfo.processInfo.environment, onOutput: { _ in }
+        )
+        XCTAssertEqual(code, 143)
+    }
+}
+
+final class EngineEnvironmentTests: XCTestCase {
+    func testExplicitOptionsOverrideInheritedInstallerSettings() {
+        let inherited = ["CONTROL_INSTALL_ALLOW_UNSIGNED": "1", "CONTROL_INSTALL_LAUNCH": "1", "OTHER": "kept"]
+        let result = BundledInstallerEngine.explicitEnvironment(inherited, launch: false, allowUnsigned: false)
+        XCTAssertEqual(result["CONTROL_INSTALL_ALLOW_UNSIGNED"], "0")
+        XCTAssertEqual(result["CONTROL_INSTALL_LAUNCH"], "0")
+        XCTAssertEqual(result["OTHER"], "kept")
+        let enabled = BundledInstallerEngine.explicitEnvironment([:], launch: true, allowUnsigned: true)
+        XCTAssertEqual(enabled["CONTROL_INSTALL_ALLOW_UNSIGNED"], "1")
+        XCTAssertEqual(enabled["CONTROL_INSTALL_LAUNCH"], "1")
+    }
+}
 
 final class SemVerTests: XCTestCase {
     func testOrdering() {
@@ -64,12 +183,17 @@ final class ReleaseParseTests: XCTestCase {
                                 url: "https://github.com/ibodullosafarovv/Control/releases/download/ibctrl-v0.1.0/Control-arm64.dmg"))
         assertVerification(json(tag: "v1.2.3-beta",
                                 url: "https://github.com/ibodullosafarovv/Control/releases/download/v1.2.3-beta/Control-arm64.dmg"))
+        assertVerification(json(tag: "1.2.3"))
+        let prerelease = String(decoding: json(), as: UTF8.self)
+            .replacingOccurrences(of: "\"tag_name\"", with: "\"prerelease\":true,\"tag_name\"")
+        assertVerification(Data(prerelease.utf8))
     }
 
     func testUnexpectedURLRejected() {
         assertVerification(json(url: "https://evil.example.com/Control-arm64.dmg"))
         assertVerification(json(url: "https://github.com/someone-else/Control/releases/download/v1.2.3/Control-arm64.dmg"))
         assertVerification(json(url: "https://github.com/ibodullosafarovv/Control/releases/download/v9.9.9/Control-arm64.dmg"))
+        assertVerification(json(url: "https://github.com/ibodullosafarovv/Control/releases/download/v1.2.3/other.dmg"))
     }
 
     func testMalformedDigestRejected() {
@@ -164,7 +288,7 @@ final class InstallLockTests: XCTestCase {
         XCTAssertEqual(lock.state(), .none)
     }
 
-    func testStaleLockIsBroken() throws {
+    func testStaleLockRequiresManualRecovery() throws {
         // A short-lived process that has definitely exited by now.
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
@@ -172,14 +296,65 @@ final class InstallLockTests: XCTestCase {
         process.waitUntilExit()
         let deadPID = process.processIdentifier
 
-        try FileManager.default.createDirectory(atPath: lockDir, withIntermediateDirectories: true)
-        try "\(deadPID)\n".write(toFile: (lockDir as NSString).appendingPathComponent("pid"),
-                                  atomically: false, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(atPath: lockDir, withDestinationPath: String(deadPID))
         let lock = InstallLock(directory: lockDir)
         XCTAssertEqual(lock.state(), .stale(pid: deadPID))
+        XCTAssertThrowsError(try lock.acquire())
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: lockDir), String(deadPID))
+        // This fixture's process has been reaped and had no installer child.
+        try FileManager.default.removeItem(atPath: lockDir)
         let token = try lock.acquire()
         token.release()
         XCTAssertEqual(lock.state(), .none)
+    }
+
+    func testUnknownOwnerIsNeverRemoved() throws {
+        try FileManager.default.createDirectory(atPath: lockDir, withIntermediateDirectories: true)
+        let lock = InstallLock(directory: lockDir)
+        XCTAssertEqual(lock.state(), .stale(pid: nil))
+        XCTAssertThrowsError(try lock.acquire())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: lockDir))
+    }
+
+    func testInterruptedRecoveryNeverRemovesStaleOwner() throws {
+        let deadPID = Int32.max
+        try FileManager.default.createSymbolicLink(atPath: lockDir, withDestinationPath: String(deadPID))
+        try FileManager.default.createDirectory(atPath: lockDir + ".recovery", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: lockDir + ".recovery") }
+        let lock = InstallLock(directory: lockDir)
+        XCTAssertThrowsError(try lock.acquire())
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: lockDir), String(deadPID))
+    }
+
+    func testDeadCLIOwnerIsNotReclaimedWhileChildMayRun() throws {
+        try FileManager.default.createSymbolicLink(atPath: lockDir, withDestinationPath: "\(Int32.max):cli")
+        let lock = InstallLock(directory: lockDir)
+        XCTAssertThrowsError(try lock.acquire())
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: lockDir), "\(Int32.max):cli")
+    }
+
+    func testShellCannotAcquireWhileCLIHasLock() throws {
+        let home = (NSTemporaryDirectory() as NSString).appendingPathComponent("ibctrl-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        let directory = (home as NSString).appendingPathComponent("Library/Application Support/Control/installation.lock")
+        let token = try InstallLock(directory: directory).acquire()
+        defer { token.release() }
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("website/v1/public/install.sh").path
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", "source \"$1\"; acquire_install_lock", "test", source]
+        var env = ProcessInfo.processInfo.environment
+        env["HOME"] = home
+        env["CONTROL_INSTALL_LOCK_HELD"] = "0"
+        process.environment = env
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertNotEqual(process.terminationStatus, 0)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: directory), "\(ProcessInfo.processInfo.processIdentifier):cli")
     }
 }
 
@@ -203,7 +378,7 @@ final class EmbeddedScriptTests: XCTestCase {
         let text = String(decoding: data, as: UTF8.self)
         // The embedded copy must be the patched canonical engine: shared
         // lock protocol, focus guard, no force-kill path.
-        XCTAssertTrue(text.contains("ibctrl-install.lockdir"))
+        XCTAssertTrue(text.contains("installation.lock"))
         XCTAssertTrue(text.contains("focus session is active"))
         XCTAssertTrue(text.contains("CONTROL_INSTALL_LOCK_HELD"))
         XCTAssertFalse(text.contains("pkill"))

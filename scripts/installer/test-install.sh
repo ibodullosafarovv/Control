@@ -40,6 +40,9 @@ cleanup_work() {
 trap cleanup_work EXIT
 
 mkdir -p "$WORK/tmp" "$WORK/fakebin"
+export HOME="$WORK/home"
+mkdir -p "$HOME/Library/Application Support/Control"
+INSTALL_LOCK="$HOME/Library/Application Support/Control/installation.lock"
 
 # The installer must never read the developer's real session state in tests:
 # point CONTROL_DATA_DIR at a fixture with no active session by default.
@@ -186,6 +189,10 @@ no_leftovers() {
 # --- Static checks ------------------------------------------------------------
 bash -n "$INSTALLER"
 check "bash syntax (bash 3.2)" $?
+check "explicit no-launch overrides inherited launch" "$(
+  CONTROL_INSTALL_LAUNCH=1 bash -c 'source "$1"; parse_args --no-launch; [ "$LAUNCH_MODE" = no ]' _ "$INSTALLER"
+  printf '%s' "$?"
+)"
 
 if grep -Eq '^[[:space:]]*sudo[[:space:]]' "$INSTALLER"; then
   fail "installer never invokes sudo"
@@ -234,6 +241,49 @@ parser_case "perl parses compact JSON" perl "$WORK/release-compact.json" "$DIGES
 parser_case "python3 parses pretty JSON" python3 "$WORK/release.json" "$DIGEST"
 parser_case "python3 parses compact JSON" python3 "$WORK/release-compact.json" "$DIGEST"
 parser_case "grep fallback parses pretty JSON" grep "$WORK/release.json" "$DIGEST"
+
+# An authenticated CLI parent supplies the release it already validated and
+# the user approved. A missing API fixture proves there is no second fetch.
+ln -s "$$:cli" "$INSTALL_LOCK"
+approved_install() {
+  local log="$1" url="$2" digest="$3" size="$4"
+  env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" \
+    CONTROL_INSTALL_LOCK_HELD=1 CONTROL_INSTALL_API_URL="file://$WORK/missing-release.json" \
+    CONTROL_INSTALL_DMG_FILE="$WORK/Control-arm64.dmg" \
+    CONTROL_INSTALL_APPROVED_TAG=v9.9.9 CONTROL_INSTALL_APPROVED_URL="$url" \
+    CONTROL_INSTALL_APPROVED_SHA256="$digest" CONTROL_INSTALL_APPROVED_SIZE="$size" \
+    bash "$INSTALLER" --yes --dry-run --no-launch --dest-dir "$WORK/approved-apps" >"$log" 2>&1
+}
+approved_url="https://github.com/ibodullosafarovv/Control/releases/download/v9.9.9/Control-arm64.dmg"
+approved_install "$WORK/approved.log" "$approved_url" "$DIGEST" "$SIZE"
+check "CLI approved metadata verifies without another release fetch" $?
+grep -q 'Using the approved Control release' "$WORK/approved.log"
+check "CLI approved metadata path is reported" $?
+approved_install "$WORK/approved-bad-url.log" "https://example.invalid/Control-arm64.dmg" "$DIGEST" "$SIZE"
+[ $? -ne 0 ] && grep -q 'Refusing unexpected download URL' "$WORK/approved-bad-url.log"
+check "CLI approved metadata rejects an unexpected URL" $?
+approved_install "$WORK/approved-bad-digest.log" "${approved_url}" "$(printf '%064d' 0)" "$SIZE"
+[ $? -ne 0 ] && grep -q 'SHA-256 mismatch' "$WORK/approved-bad-digest.log"
+check "CLI approved metadata still verifies artifact digest" $?
+approved_install "$WORK/approved-bad-size.log" "$approved_url" "$DIGEST" 0
+[ $? -ne 0 ] && grep -q 'invalid asset size' "$WORK/approved-bad-size.log"
+check "CLI approved metadata rejects invalid size" $?
+approved_install "$WORK/approved-size-mismatch.log" "$approved_url" "$DIGEST" "$((SIZE + 1))"
+[ $? -ne 0 ] && grep -q 'Downloaded file size mismatch' "$WORK/approved-size-mismatch.log"
+check "CLI approved metadata still verifies artifact size" $?
+rm -f "$INSTALL_LOCK"
+approved_install "$WORK/approved-no-parent-lock.log" "$approved_url" "$DIGEST" "$SIZE"
+[ $? -ne 0 ] && grep -q 'parent does not hold the installation lock' "$WORK/approved-no-parent-lock.log" \
+  && ! grep -q 'Using the approved Control release' "$WORK/approved-no-parent-lock.log"
+check "CLI approved metadata requires the parent-held lock" $?
+
+env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" \
+  CONTROL_INSTALL_LOCK_HELD=0 CONTROL_INSTALL_API_URL="file://$WORK/missing-release.json" \
+  CONTROL_INSTALL_APPROVED_TAG=v9.9.9 CONTROL_INSTALL_APPROVED_URL="$approved_url" \
+  CONTROL_INSTALL_APPROVED_SHA256="$DIGEST" CONTROL_INSTALL_APPROVED_SIZE="$SIZE" \
+  bash "$INSTALLER" --yes --dry-run --no-launch --dest-dir "$WORK/standalone-apps" >"$WORK/standalone-fetch.log" 2>&1
+[ $? -ne 0 ] && grep -q 'Fetching the latest stable Control release' "$WORK/standalone-fetch.log"
+check "standalone installer still fetches release metadata" $?
 
 # --- Behaviour tests -----------------------------------------------------------
 # Consent refused.
@@ -379,32 +429,31 @@ no_leftovers; check "focus refusal cleans up temp files and lock" $?
 # Concurrent installer: a live lock owner blocks a second run.
 sleep 60 &
 LOCK_OWNER=$!
-mkdir -p "$WORK/tmp/ibctrl-install.lockdir"
-printf '%s\n' "$LOCK_OWNER" >"$WORK/tmp/ibctrl-install.lockdir/pid"
+ln -s "$LOCK_OWNER" "$INSTALL_LOCK"
 printf 'y\n' | env PATH="$WORK/fakebin:$PATH" TMPDIR="$WORK/tmp" \
   CONTROL_INSTALL_API_URL="file://$WORK/release.json" \
   CONTROL_INSTALL_DMG_FILE="$WORK/Control-arm64.dmg" \
   bash "$INSTALLER" --dest-dir "$WORK/dest-lock" >"$WORK/lock.log" 2>&1
 rc=$?
 kill "$LOCK_OWNER" 2>/dev/null; wait "$LOCK_OWNER" 2>/dev/null
-rm -rf "$WORK/tmp/ibctrl-install.lockdir"
+rm -f "$INSTALL_LOCK"
 [ $rc -ne 0 ] && [ ! -e "$WORK/dest-lock/Control.app" ] && grep -q "already in progress" "$WORK/lock.log"
 check "concurrent installer is refused by the lock" $?
 
-# Stale lock from a dead owner is broken and installation proceeds.
+# A dead owner is retained because a filesystem child may still be running.
 sh -c 'exit 0' &
 DEAD_OWNER=$!
 wait "$DEAD_OWNER" 2>/dev/null
-mkdir -p "$WORK/tmp/ibctrl-install.lockdir"
-printf '%s\n' "$DEAD_OWNER" >"$WORK/tmp/ibctrl-install.lockdir/pid"
+ln -s "$DEAD_OWNER" "$INSTALL_LOCK"
 run_installer "$WORK/stale-lock.log" "y
 n
 " -- --dest-dir "$WORK/dest-stale-lock"
 rc=$?
-[ $rc -eq 0 ] && [ -d "$WORK/dest-stale-lock/Control.app" ]
-check "stale installation lock is recovered" $?
+[ $rc -ne 0 ] && [ "$(readlink "$INSTALL_LOCK")" = "$DEAD_OWNER" ] && [ ! -e "$WORK/dest-stale-lock/Control.app" ]
+check "stale installation lock requires inspection" $?
+rm -f "$INSTALL_LOCK"
 no_leftovers; check "stale-lock recovery cleans up temp files and lock" $?
-[ ! -e "$WORK/tmp/ibctrl-install.lockdir" ]
+[ ! -L "$INSTALL_LOCK" ]
 check "successful install releases the lock" $?
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

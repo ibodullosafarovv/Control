@@ -68,8 +68,9 @@ if (( workspace_output )); then
   output_dir=$(mktemp -d "$package_dir/Control-$version-arm64.XXXXXXXX")
 fi
 dmg_name="Control-${version}-arm64.dmg"
+installer_dmg_name="Control-arm64.dmg"
 zip_name="Control-${version}-arm64-mac.zip"
-for artifact in "$dmg_name" "$zip_name" latest-mac.yml; do
+for artifact in "$dmg_name" "$installer_dmg_name" "$zip_name" latest-mac.yml; do
   [[ ! -e $output_dir/$artifact && ! -L $output_dir/$artifact ]] || die "Output already exists: $output_dir/$artifact"
 done
 work=$(mktemp -d "$output_dir/.control-release.XXXXXX")
@@ -179,6 +180,7 @@ submit "$dmg" "$work/dmg-notary.json"
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+ln "$dmg" "$work/$installer_dmg_name"
 
 # Metadata describes the final stapled ZIP, not the earlier unsigned candidate.
 node - "$work/$zip_name" "$version" "$work/latest-mac.yml" <<'NODE'
@@ -191,7 +193,7 @@ const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
 const name = path.basename(zip);
 fs.writeFileSync(output, `version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${sha512}\n    size: ${bytes.length}\npath: ${name}\nsha512: ${sha512}\nreleaseDate: '${new Date().toISOString()}'\n`);
 NODE
-for artifact in "$dmg_name" "$zip_name" latest-mac.yml; do
+for artifact in "$dmg_name" "$installer_dmg_name" "$zip_name" latest-mac.yml; do
   ln "$work/$artifact" "$output_dir/$artifact"
   printf 'Created: %s\n' "$output_dir/$artifact"
 done

@@ -19,9 +19,9 @@ The build should only process trusted repository content and configuration. This
 
 ## Distribution repositories
 
-- `ibodullosafarovv/Control` is the source repository. Historical releases there are not the authoritative signed update feed.
-- `ibodullosafarovv/Control-Unsigned` is the public handoff for unsigned packages. Use `npm run release:unsigned:publish` only after explicit approval.
-- `ibodullosafarovv/Control-Releases` is the public destination for signed packages and the feed embedded in the app. Confirm its release list with `npm run release:status`.
+- `ibodullosafarovv/Control` is the intended authoritative repository for stable application releases and the feed configured for newly packaged apps. Each stable release needs the installer-compatible `Control-arm64.dmg`, the versioned DMG and ZIP, and `latest-mac.yml` for the same version.
+- Historical apps may still contain the `Control-Releases` feed. Changing this repository's configuration does not migrate those installed apps; a separately approved and verified bridge is needed before relying on automatic migration.
+- `Control-Unsigned` and `Control-Releases` are historical distribution repositories. Unsigned publication is disabled; prepare unsigned builds locally for a signing handoff.
 - `ibodullosafarovv/Control` **prereleases** tagged `ibctrl-v*` are the distribution channel for the `ibctrl` CLI (Homebrew formula in `ibodullosafarovv/homebrew-tap`). They must stay prereleases: a normal release there would become the repo's Latest and break the website installer's `releases/latest` lookup. See [../cli/README.md](../src/cli/README.md).
 
 ## ibctrl CLI channel
@@ -129,4 +129,4 @@ check that the plan and note show the generic Google labels. Remove the temporar
 widgets when finished. Registration and view rendering should be recorded
 separately from a successful timeline refresh in the signed host.
 
-Once the owner approves publication, create the matching version tag and GitHub release, upload the three final files together, and verify the public feed and upgrade again. Never publish the intermediate ad-hoc bundle or regenerate the ZIP after calculating metadata. Publish the signed assets to `ibodullosafarovv/Control-Releases`. The app checks the feed at startup and installs a downloaded update on quit.
+Once the owner approves publication, create the matching version tag and GitHub release in `ibodullosafarovv/Control`, upload the versioned DMG, `Control-arm64.dmg`, ZIP and metadata together, and verify the public feed and upgrade again. Never publish the intermediate ad-hoc bundle or regenerate the ZIP after calculating metadata. The current updater still installs a downloaded update on ordinary quit; explicit restart approval has not yet been implemented.

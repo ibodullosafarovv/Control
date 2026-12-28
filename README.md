@@ -4,7 +4,7 @@
 
 **Your tasks, your time, your attention. One local-first workspace.**
 
-[**Website ↗**](https://control.ibodullo.dev) · [Downloads](https://github.com/ibodullosafarovv/Control-Releases/releases) · [Getting started](#getting-started) · [Documentation](docs/README.md)
+[**Website ↗**](https://control.ibodullo.dev) · [Downloads](https://github.com/ibodullosafarovv/Control/releases) · [Getting started](#getting-started) · [Documentation](docs/README.md)
 
 
 <sub>MACOS + WINDOWS · LOCAL-FIRST · FREE TO USE</sub>
@@ -34,7 +34,7 @@ The core tools work offline. Optional integrations connect the tools you already
 
 ## Install
 
-Use the [official website](https://control.ibodullo.dev) and the [signed release repository](https://github.com/ibodullosafarovv/Control-Releases/releases) to find available downloads. Source version numbers are not proof that a corresponding signed release has been published.
+Use the [official website](https://control.ibodullo.dev) and [application releases](https://github.com/ibodullosafarovv/Control/releases) to find available downloads. Source version numbers are not proof that a corresponding signed release has been published.
 
 | Platform | Requirements |
 | --- | --- |

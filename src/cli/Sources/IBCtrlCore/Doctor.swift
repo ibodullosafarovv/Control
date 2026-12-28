@@ -193,7 +193,7 @@ public enum DoctorEvaluator {
         case let .heldByLiveProcess(pid):
             checks.append(DoctorCheck(level: .warn, name: "Install lock", detail: "An installation is in progress (pid \(pid))"))
         case let .stale(pid):
-            checks.append(DoctorCheck(level: .warn, name: "Install lock", detail: "Stale lock from pid \(pid.map(String.init) ?? "unknown") (process gone); the next install will recover it automatically"))
+            checks.append(DoctorCheck(level: .warn, name: "Install lock", detail: "Lock owner \(pid.map(String.init) ?? "unknown") is absent or unreadable. Recovery may require manual inspection; an installer child could still be running."))
         }
         if !input.staleArtifacts.isEmpty {
             checks.append(DoctorCheck(level: .warn, name: "Interrupted installs", detail: "Leftovers: \(input.staleArtifacts.joined(separator: ", ")). If Control opens normally these can be deleted manually; otherwise keep them until the previous app is restored."))

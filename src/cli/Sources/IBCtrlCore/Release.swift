@@ -79,6 +79,10 @@ public struct GitHubReleaseFetcher: LatestReleasing {
         }
         guard let root = object as? [String: Any],
               let tag = root["tag_name"] as? String,
+              tag.hasPrefix("v"),
+              !tag.contains(where: { !($0.isASCII && ($0.isNumber || $0 == "." || $0 == "v")) }),
+              root["prerelease"] as? Bool != true,
+              root["draft"] as? Bool != true,
               let version = SemVer.stableTag(tag)
         else {
             throw IBError.verification("Latest release tag is not a stable version tag. Refusing to continue.")
@@ -92,8 +96,8 @@ public struct GitHubReleaseFetcher: LatestReleasing {
         guard let urlString = asset["browser_download_url"] as? String, let url = URL(string: urlString) else {
             throw IBError.verification("Release \(tag) asset has no download URL. Refusing to continue.")
         }
-        let expectedPrefix = "https://github.com/\(repo)/releases/download/\(tag)/"
-        guard urlString.hasPrefix(expectedPrefix) else {
+        let expectedURL = "https://github.com/\(repo)/releases/download/\(tag)/\(ReleaseAsset.name)"
+        guard urlString == expectedURL else {
             throw IBError.verification("Refusing unexpected download URL for \(ReleaseAsset.name): \(urlString)")
         }
         guard let digestRaw = asset["digest"] as? String else {

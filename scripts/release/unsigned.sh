@@ -2,18 +2,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/release/targets.sh
-repo=$unsigned_repo
+repo=$source_repo
 mode=${1:-}
 case "$mode" in prepare|publish) shift;; *) echo 'Expected prepare or publish.' >&2; exit 2;; esac
+if [[ $mode == publish ]]; then
+  echo 'Unsigned release publication is retired. Prepare a local signing handoff instead.' >&2
+  exit 2
+fi
 skip=0; dry=0; app=
 die() { printf '\nError: %s\n' "$*" >&2; exit 1; }
 usage() { cat <<'HELP'
 Usage: npm run release:unsigned:prepare -- [--skip-build] [--dry-run] [--app PATH]
-       npm run release:unsigned:publish -- [--skip-build] [--dry-run] [--app PATH]
 
 Prepare writes a local unsigned release to CONTROL_WORKSPACE_DIR/unsigned
-(default workspace: ../Control-Workspace). Publish requires interactive
-approval. --dry-run verifies the archive and discards the temporary package. --skip-build reuses only a build recorded by this script for the
+(default workspace: ../Control-Workspace). Unsigned publication is retired.
+--dry-run verifies the archive and discards the temporary package. --skip-build reuses only a build recorded by this script for the
 current clean commit; --app selects its Control.app explicitly.
 HELP
 }

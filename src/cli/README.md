@@ -54,10 +54,8 @@ still run, and the plan warns before consent. In the engine directly:
 Order is fixed: **lock → focus guard → fetch+validate metadata → printed
 plan → explicit consent → act**.
 
-- **Lock:** atomic `mkdir` lockdir in `$TMPDIR` (`ibctrl-install.lockdir`,
-  owner pid inside; no `flock` on macOS). Shared with the engine, which is
-  told via `CONTROL_INSTALL_LOCK_HELD=1` when ibctrl holds it. Stale locks
-  (owner process gone) are broken automatically; `doctor` reports them.
+- **Lock:** an atomic owner symlink at `~/Library/Application Support/Control/installation.lock` is shared by current CLI and website installer runs, independent of `TMPDIR`. Unknown or dead owners fail closed: a filesystem child can outlive its installer parent. Inspect processes and recovery artifacts before manually removing a stale lock. `doctor` reports the lock.
+- Previously distributed CLI binaries use a different temporary-directory lock and cannot coordinate reliably with this protocol. Avoid running them concurrently; upgrade the CLI. The Electron native updater does not yet participate in this lock and can overlap a CLI or website installation.
 - **Focus guard:** reads `~/.control-app/data.json` (`activeSession`,
   honouring `CONTROL_DATA_DIR` like the app). Any active — or unreadable —
   saved session refuses the operation. The engine re-checks immediately
@@ -65,7 +63,11 @@ plan → explicit consent → act**.
   being replaced to quit gracefully; it never force-kills Control.
 - **Verification:** release tag must be stable `vX.Y.Z`; the asset must be
   `Control-arm64.dmg` with a SHA-256 digest from GitHub metadata and a
-  download URL under this repo's `releases/download/<tag>/` path. The
+  download URL under this repo's `releases/download/<tag>/` path. After
+  approval, the embedded installer revalidates and uses those exact fields
+  without fetching latest metadata again. A newer release appearing meanwhile
+  does not change the approved release; different artifact bytes fail the
+  size or digest check. The standalone installer still fetches metadata. The
   engine then verifies size + digest, mounts read-only, and requires
   bundle ID, arm64, `codesign --verify --deep --strict`, and
   `spctl --assess` before and after the swap. Gatekeeper is never bypassed
@@ -137,12 +139,13 @@ bash scripts/installer/test-install.sh          # canonical engine tests
   `install.sh --allow-unsigned` path does not run xattr; it prints the
   manual command instead. A signed/notarized release remains the
   supported path for a smooth first launch.
-- The in-app auto-updater (`electron-updater`) reads a different feed
-  (`ibodullosafarovv/Control-Releases`, per `docs/macos-release.md`). That
-  pre-existing dual-channel setup is unchanged: `ibctrl`/website installs
-  track `ibodullosafarovv/Control` releases.
+- Newly packaged in-app updates are configured for the same `Control`
+  repository as `ibctrl` and the website installer. Existing installed app
+  versions may still point to `Control-Releases` and require a migration
+  bridge. A matching signed stable release has not yet been published or
+  verified end to end.
 - A stale lock whose pid has been reused by an unrelated long-lived
-  process looks live until that process exits (`doctor` shows the pid).
+  process looks live until that process exits (`doctor` shows the pid). A dead owner requires manual investigation; never remove a lock while an installer child is running.
 - Uninstall removes app bundles only. A leftover
   `~/Library/LaunchAgents/com.control.studyapp.plist` is reported by
   `ibctrl doctor`, not deleted silently.

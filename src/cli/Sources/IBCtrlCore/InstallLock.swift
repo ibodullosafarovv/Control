@@ -9,15 +9,9 @@ public enum InstallLockState: Equatable {
     case stale(pid: Int32?)
 }
 
-/// The canonical installation lock, shared byte-for-byte with the bundled
-/// installer's protocol: an atomic `mkdir` lock directory in $TMPDIR
-/// (`ibctrl-install.lockdir`) containing the owner's pid. `mkdir` is the
-/// atomic test-and-set; there is no `flock` executable on macOS.
-///
-/// A lock whose owner pid is gone (SIGKILL, power loss) is stale and is
-/// broken by the next acquirer. Documented limitation: pid reuse by an
-/// unrelated long-lived process can make a stale lock look live until that
-/// process exits; `ibctrl doctor` reports the holding pid.
+/// The installer protocol atomically publishes its owner as a symlink target.
+/// Dead or unreadable owners are retained for manual recovery: an installer
+/// child may still be mutating files after its parent is killed.
 public final class InstallLock {
     public let directory: String
     private let fileManager: FileManager
@@ -30,8 +24,8 @@ public final class InstallLock {
         if let directory {
             self.directory = directory
         } else {
-            let tmp = environment["TMPDIR"] ?? NSTemporaryDirectory()
-            self.directory = (tmp as NSString).appendingPathComponent("ibctrl-install.lockdir")
+            let home = environment["HOME"] ?? NSHomeDirectory()
+            self.directory = (home as NSString).appendingPathComponent("Library/Application Support/Control/installation.lock")
         }
         self.fileManager = fileManager
     }
@@ -51,11 +45,8 @@ public final class InstallLock {
         public func release() {
             guard !released else { return }
             released = true
-            // Remove only our own lock.
-            let pidPath = (directory as NSString).appendingPathComponent("pid")
-            let owner = (try? String(contentsOfFile: pidPath, encoding: .utf8))?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if owner == String(pid) {
+            let owner = try? fileManager.destinationOfSymbolicLink(atPath: directory)
+            if owner == "\(pid):cli" {
                 try? fileManager.removeItem(atPath: directory)
             }
         }
@@ -65,36 +56,36 @@ public final class InstallLock {
 
     public func acquire() throws -> Token {
         let pid = ProcessInfo.processInfo.processIdentifier
-        for _ in 0..<3 {
-            do {
-                try fileManager.createDirectory(atPath: directory, withIntermediateDirectories: false)
-                let pidPath = (directory as NSString).appendingPathComponent("pid")
-                try? "\(pid)\n".write(toFile: pidPath, atomically: false, encoding: .utf8)
-                return Token(directory: directory, pid: pid, fileManager: fileManager)
-            } catch {
-                if case let .heldByLiveProcess(owner) = state() {
-                    throw IBError.busy("Another Control installation is already in progress (pid \(owner)). Wait for it to finish, then try again.")
-                }
-                // Stale or unreadable owner: break the lock and retry.
-                try? fileManager.removeItem(atPath: directory)
+        let parent = (directory as NSString).deletingLastPathComponent
+        do {
+            try fileManager.createDirectory(atPath: parent, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw IBError.busy("Could not create the installation lock directory at \(parent).")
+        }
+        do {
+            try fileManager.createSymbolicLink(atPath: directory, withDestinationPath: "\(pid):cli")
+            return Token(directory: directory, pid: pid, fileManager: fileManager)
+        } catch {
+            if case let .heldByLiveProcess(owner) = state() {
+                throw IBError.busy("Another Control installation is already in progress (pid \(owner)). Wait for it to finish, then try again.")
             }
         }
-        throw IBError.busy("Could not acquire the installation lock at \(directory). Another installer may be running.")
+        throw IBError.busy("Could not acquire the installation lock at \(directory). Inspect the lock and installer processes before manual recovery.")
     }
 
     public func state() -> InstallLockState {
-        guard fileManager.fileExists(atPath: directory) else { return .none }
-        let pidPath = (directory as NSString).appendingPathComponent("pid")
-        let raw = (try? String(contentsOfFile: pidPath, encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let pid = raw.flatMap(Int32.init) else { return .stale(pid: nil) }
+        let raw = try? fileManager.destinationOfSymbolicLink(atPath: directory)
+        if raw == nil && !fileManager.fileExists(atPath: directory) { return .none }
+        let owner = raw.map { $0.hasSuffix(":cli") ? String($0.dropLast(4)) : $0 }
+        guard let pid = owner.flatMap(Int32.init), pid > 0 else { return .stale(pid: nil) }
         return Self.processIsAlive(pid) ? .heldByLiveProcess(pid: pid) : .stale(pid: pid)
     }
 
     static func processIsAlive(_ pid: Int32) -> Bool {
         #if canImport(Darwin)
         if pid <= 0 { return false }
-        return Darwin.kill(pid, 0) == 0
+        return Darwin.kill(pid, 0) == 0 || errno != ESRCH
         #else
         return false
         #endif

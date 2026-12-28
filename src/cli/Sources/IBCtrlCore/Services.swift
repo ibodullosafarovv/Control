@@ -18,36 +18,58 @@ public struct SystemFileOperator: FileOperating {
     }
 }
 
+/// Facts produced by installation operations. The caller presents these events.
+public enum InstallationEvent {
+    case engineOutput(EngineOutput)
+    case installPlan(release: Release, installed: [InstalledApp], assessment: FocusAssessment, destination: String?, allowUnsigned: Bool)
+    case updateNotInstalled(Release)
+    case upToDate(current: SemVer, release: Release)
+    case installed(Release)
+    case installedLocation(version: String, path: String)
+    case quarantineCleared(String)
+    case quarantineClearFailed(String)
+    case dataPreserved(uninstall: Bool)
+    case launchHint
+    case uninstallPlan([InstalledApp])
+    case removed(String)
+}
+
+public enum InstallationConfirmation {
+    case install(Release)
+    case update(Release)
+    case uninstall
+}
+
 /// Shared dependencies for the mutating commands. Order is a safety
 /// property and is identical everywhere: lock → focus guard → fetch and
 /// validate metadata → show the plan → explicit consent → act.
 public struct MutatingServices {
-    public let console: Console
     public let latest: LatestReleasing
     public let apps: InstalledAppListing
     public let focus: FocusGuarding
-    public let prompter: Confirming
+    public let report: (InstallationEvent) -> Void
+    public let confirm: (InstallationConfirmation) -> Bool
     public let engine: EngineRunning
     public let lock: Locking
     public let files: FileOperating
     public let runner: ProcessRunning
 
     public init(
-        console: Console,
         latest: LatestReleasing,
         apps: InstalledAppListing,
         focus: FocusGuarding,
-        prompter: Confirming,
+        report: @escaping (InstallationEvent) -> Void,
+        confirm: @escaping (InstallationConfirmation) -> Bool,
         engine: EngineRunning,
         lock: Locking,
         files: FileOperating = SystemFileOperator(),
         runner: ProcessRunning = SystemProcessRunner()
     ) {
-        self.console = console
         self.latest = latest
         self.apps = apps
         self.focus = focus
-        self.prompter = prompter
+        self.report = report
+        self.confirm = confirm
         self.engine = engine
         self.lock = lock
         self.files = files
@@ -56,8 +78,10 @@ public struct MutatingServices {
 }
 
 extension MutatingServices {
-    private func runEngine(launch: Bool, destDir: String?, allowUnsigned: Bool) throws {
-        let code = try engine.install(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
+    private func runEngine(release: Release, launch: Bool, destDir: String?, allowUnsigned: Bool) throws {
+        let code = try engine.install(release: release, launch: launch, destDir: destDir, allowUnsigned: allowUnsigned) { output in
+            report(.engineOutput(output))
+        }
         switch code {
         case 0:
             break
@@ -80,47 +104,18 @@ extension MutatingServices {
             _ = runner.capture("/usr/bin/xattr", arguments: ["-dr", "com.apple.quarantine", path], environment: nil)
             let verify = runner.capture("/usr/bin/xattr", arguments: ["-p", "com.apple.quarantine", path], environment: nil)
             if let verify, verify.exitCode != 0 {
-                console.print("Cleared quarantine on \(path) (unsigned build).")
+                report(.quarantineCleared(path))
             } else {
-                console.warning("Could not clear quarantine on \(path). Clear it manually: xattr -dr com.apple.quarantine \(path)")
+                report(.quarantineClearFailed(path))
             }
         }
     }
 
     /// Installed copies matching `version` (i.e. the ones the engine just
     /// installed), falling back to `fallback` when discovery finds none.
-    private func justInstalledPaths(version: SemVer, fallback: [String]) -> [String] {
-        let matching = apps.installedApps().filter { $0.semVer == version }.map(\.path)
+    private func justInstalledPaths(in installed: [InstalledApp], version: SemVer, fallback: [String]) -> [String] {
+        let matching = installed.filter { $0.semVer == version }.map(\.path)
         return matching.isEmpty ? fallback : matching
-    }
-
-    private func printPlan(release: Release, installed: [InstalledApp], assessment: FocusAssessment, destDir: String?, allowUnsigned: Bool) {
-        console.print("")
-        console.print(console.bold("Control \(release.tag) is ready to install:"))
-        console.print("  Source:      \(release.assetURL.absoluteString)")
-        console.print("  Download:    \(ByteCountFormatter.string(fromByteCount: release.size, countStyle: .file)) (\(ReleaseAsset.name))")
-        console.print("  SHA-256:     \(release.sha256)")
-        if let destDir, !destDir.isEmpty {
-            console.print("  Install to:  \(destDir)/Control.app")
-        } else if installed.isEmpty {
-            console.print("  Install to:  /Applications (or ~/Applications if /Applications is not writable)")
-        } else {
-            for app in installed {
-                console.print("  Install to:  \(app.path)\(app.version.map { " (currently \($0))" } ?? "")")
-            }
-        }
-        if !FocusRules.runningTargets(assessment, in: installed).isEmpty {
-            console.print("  Note:        Control is running and will be quit gracefully (its saved state is flushed first).")
-        }
-        console.print("  Your existing Control data will not be modified.")
-        if allowUnsigned {
-            console.print("  Warning:     Unsigned builds are allowed (--allow-unsigned). SHA-256 and")
-            console.print("               code-signature verification still run, but a Gatekeeper")
-            console.print("               rejection for an unsigned/notarized build will not stop")
-            console.print("               the install. Quarantine will be cleared automatically")
-            console.print("               after install so the app can launch.")
-        }
-        console.print("")
     }
 
     /// `ibctrl install`: download, verify, and install the latest stable
@@ -132,23 +127,23 @@ extension MutatingServices {
         try FocusRules.requireClear(assessment)
         let release = try latest.latestRelease()
         let installed = apps.installedApps()
-        printPlan(release: release, installed: installed, assessment: assessment, destDir: destDir, allowUnsigned: allowUnsigned)
-        if !assumeYes && !prompter.confirm("Install Control \(release.tag) now?") {
+        report(.installPlan(release: release, installed: installed, assessment: assessment, destination: destDir, allowUnsigned: allowUnsigned))
+        if !assumeYes && !confirm(.install(release)) {
             throw IBError.cancelled
         }
-        try runEngine(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
-        console.stage("Control \(release.tag) installed successfully.")
+        try runEngine(release: release, launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
+        report(.installed(release))
         let after = apps.installedApps()
         if let primary = after.first(where: { $0.semVer != nil }) ?? after.first {
             let version = primary.version ?? release.version.description
-            console.print("Installed version: \(version) at \(primary.path)")
+            report(.installedLocation(version: version, path: primary.path))
             if allowUnsigned {
-                clearQuarantine(on: justInstalledPaths(version: release.version, fallback: [primary.path]))
+                clearQuarantine(on: justInstalledPaths(in: after, version: release.version, fallback: [primary.path]))
             }
         }
-        console.print("Your existing Control data was not modified.")
+        report(.dataPreserved(uninstall: false))
         if !launch {
-            console.print("Run `ibctrl open` to launch Control.")
+            report(.launchHint)
         }
     }
 
@@ -163,24 +158,24 @@ extension MutatingServices {
         let installed = apps.installedApps()
         let current = installed.compactMap(\.semVer).max()
         if let current, current >= release.version {
-            console.print("Control \(current) is installed; \(release.tag) is the latest available. Nothing to do.")
+            report(.upToDate(current: current, release: release))
             return
         }
         if installed.isEmpty {
-            console.print("Control is not installed yet; update will install \(release.tag).")
+            report(.updateNotInstalled(release))
         }
-        printPlan(release: release, installed: installed, assessment: assessment, destDir: destDir, allowUnsigned: allowUnsigned)
-        if !assumeYes && !prompter.confirm("Update Control to \(release.tag) now?") {
+        report(.installPlan(release: release, installed: installed, assessment: assessment, destination: destDir, allowUnsigned: allowUnsigned))
+        if !assumeYes && !confirm(.update(release)) {
             throw IBError.cancelled
         }
-        try runEngine(launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
-        console.stage("Control \(release.tag) installed successfully.")
+        try runEngine(release: release, launch: launch, destDir: destDir, allowUnsigned: allowUnsigned)
+        report(.installed(release))
         if allowUnsigned {
-            clearQuarantine(on: justInstalledPaths(version: release.version, fallback: []))
+            clearQuarantine(on: justInstalledPaths(in: apps.installedApps(), version: release.version, fallback: []))
         }
-        console.print("Your existing Control data was not modified.")
+        report(.dataPreserved(uninstall: false))
         if !launch {
-            console.print("Run `ibctrl open` to launch Control.")
+            report(.launchHint)
         }
     }
 
@@ -204,14 +199,8 @@ extension MutatingServices {
                 "Control is running from \(first.appPath). Quit Control manually, then run `ibctrl uninstall` again. Nothing was removed."
             )
         }
-        console.print("")
-        console.print(console.bold("Control will be removed from:"))
-        for target in targets {
-            console.print("  \(target.path)\(target.version.map { " (\($0))" } ?? "")")
-        }
-        console.print("  Your Control data in ~/.control-app will be preserved.")
-        console.print("")
-        if !assumeYes && !prompter.confirm("Remove Control now?") {
+        report(.uninstallPlan(targets))
+        if !assumeYes && !confirm(.uninstall) {
             throw IBError.cancelled
         }
 
@@ -244,12 +233,12 @@ extension MutatingServices {
         for entry in backups {
             do {
                 try files.removeItem(atPath: entry.backup)
-                console.stage("Removed \(entry.target)")
+                report(.removed(entry.target))
             } catch {
                 cleanupFailures.append(entry.backup)
             }
         }
-        console.print("Your Control data in ~/.control-app was preserved.")
+        report(.dataPreserved(uninstall: true))
         if !cleanupFailures.isEmpty {
             throw IBError.generic(
                 "Control was removed, but these backup copies could not be deleted and were left in place: \(cleanupFailures.joined(separator: ", ")). Delete them manually."
@@ -264,35 +253,33 @@ extension MutatingServices {
 
 /// `ibctrl open`: launch the installed copy. Already-running is success.
 public struct OpenService {
-    public let console: Console
     public let apps: InstalledAppListing
     public let running: RunningControlProviding
     public let opener: (String) -> Bool
 
     public init(
-        console: Console,
         apps: InstalledAppListing,
         running: RunningControlProviding,
         opener: @escaping (String) -> Bool
     ) {
-        self.console = console
         self.apps = apps
         self.running = running
         self.opener = opener
     }
 
-    public func open() throws {
+    public enum Result { case alreadyRunning(String), launched(String) }
+
+    public func open() throws -> Result {
         let targets = apps.installedApps()
         guard let target = targets.first else {
             throw IBError.notInstalled("Control is not installed. Run `ibctrl install` first.")
         }
         if running.runningControls().contains(where: { $0.appPath == target.path }) {
-            console.print("Control is already running (\(target.path)).")
-            return
+            return .alreadyRunning(target.path)
         }
         guard opener(target.path) else {
             throw IBError.generic("Could not launch \(target.path). Open it from Applications.")
         }
-        console.print("Control launched (\(target.path)).")
+        return .launched(target.path)
     }
 }

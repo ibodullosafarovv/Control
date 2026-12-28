@@ -31,7 +31,7 @@ let package = Package(
         ),
         .testTarget(
             name: "IBCtrlCoreTests",
-            dependencies: ["IBCtrlCore"]
+            dependencies: ["IBCtrlCore", "ibctrl"]
         ),
     ]
 )
