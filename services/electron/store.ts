@@ -63,6 +63,7 @@ export class LocalStore {
   private cache: ControlAppData = INITIAL_APP_DATA;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
+  private taskFlushPending = false;
   private dirty = false;
   private writeBlocked = false;
   private cipher: Cipher | null = null;
@@ -269,9 +270,10 @@ export class LocalStore {
    */
   save(data: ControlAppData): boolean {
     if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
+    const taskCountChanged = data.tasks.length !== this.cache.tasks.length;
     this.cache = structuredClone(data);
     this.dirty = true;
-    this.scheduleFlush();
+    this.scheduleFlush(taskCountChanged);
     return true;
   }
 
@@ -299,12 +301,16 @@ export class LocalStore {
     }
   }
 
-  private scheduleFlush(): void {
+  private scheduleFlush(taskCountChanged = false): void {
+    // Publish task additions/removals on the next timer turn. A subsequent
+    // background save can update the pending snapshot but must not delay it.
+    if (this.taskFlushPending) return;
+    this.taskFlushPending = taskCountChanged;
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       this.flush();
-    }, SAVE_DEBOUNCE_MS);
+    }, taskCountChanged ? 0 : SAVE_DEBOUNCE_MS);
     this.saveTimer.unref?.();
 
     // A constant stream of saves must still reach disk eventually.
@@ -318,6 +324,7 @@ export class LocalStore {
   }
 
   clearPendingFlush(): void {
+    this.taskFlushPending = false;
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;

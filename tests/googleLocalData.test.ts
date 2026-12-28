@@ -134,6 +134,36 @@ describe('workspace split', () => {
   });
 });
 
+describe('LocalStore save scheduling', () => {
+  it('flushes the latest snapshot after a task count change and still batches ordinary saves', () => {
+    vi.useFakeTimers();
+    try {
+      const dir = tmp();
+      const store = new LocalStore(dir);
+      store.unlock(cipher);
+      const read = () => JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
+      const data = store.get();
+      data.tasks.push(task('first'));
+      expect(store.save(data)).toBe(true);
+      data.tasks[0].title = 'latest';
+      expect(store.save(data)).toBe(true);
+      expect(read().tasks).toHaveLength(0);
+      vi.advanceTimersByTime(1);
+      expect(read().tasks[0].title).toBe('latest');
+      data.tasks[0].title = 'ordinary edit';
+      expect(store.save(data)).toBe(true);
+      vi.advanceTimersByTime(100);
+      expect(read().tasks[0].title).toBe('latest');
+      data.tasks = [];
+      expect(store.save(data)).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(read().tasks).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('LocalStore encryption at rest', () => {
   const legacy = (dir: string, data = workspace()) => fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
 

@@ -1,26 +1,23 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { addDays, differenceInCalendarDays, startOfDay, subYears } from 'date-fns';
-import type { ControlSession } from '../types';
-import { countsTowardStats, localDayKey, minutesByLocalDay } from '../services/progress';
+import { localDayKey } from '../services/progress';
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'short' });
 const dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const arrowOffsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
 
 interface FocusHeatmapProps {
-  sessions: ControlSession[];
+  byDay: ReadonlyMap<string, number>;
   goalMinutes: number;
 }
 
-export function FocusHeatmap({ sessions, goalMinutes }: FocusHeatmapProps) {
+export function FocusHeatmap({ byDay, goalMinutes }: FocusHeatmapProps) {
   const [year, setYear] = useState('recent');
   const [selected, setSelected] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const today = startOfDay(new Date());
   const currentYear = today.getFullYear();
-
-  const byDay = useMemo(() => minutesByLocalDay(sessions.filter(countsTowardStats)), [sessions]);
 
   const pastYears = [...new Set([...byDay.keys()].map(key => Number(key.slice(0, 4))))]
     .filter(value => value < currentYear)

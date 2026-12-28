@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const ts = require('typescript');
 
 async function checkBusyWorkspace(page, tab, size, title) {
+  assert.equal(await page.locator('dt').filter({hasText:'Tasks done'}).locator('+ dd').textContent(), '500');
   const archive = page.getByText('Session Archive ('+size+')', {exact:true});
   const rows = page.getByTitle('Delete session', {exact:true});
   assert.equal(await rows.count(), 0, 'closed archive mounted rows');
@@ -60,8 +61,10 @@ async function measure(size, busy) {
   const data = defaults.INITIAL_APP_DATA;
   Object.assign(data.settings, {setupCompleted: true, launchAtLogin: false, blockingEnabled: false});
   if (busy) {
+    const completedAt = new Date().toISOString();
     data.tasks = Array.from({length:700}, (_,i) => ({
       id:'task-'+i, title:'Practice exercise '+i, completed:i >= 200, order:i,
+      completedAt:i >= 200 ? completedAt : undefined,
       priority:['high', 'medium', 'low'][i % 3], createdAt:'2020-01-01T10:00:00Z',
     }));
     data.tasks[0].review = {intervalDays:1, dueDay:'2020-01-02', reps:0};
@@ -74,6 +77,13 @@ async function measure(size, busy) {
   }));
   // A saved icon outside the built-in picker exercises the lazy catalog.
   if (busy && size) data.sessions[0].modeIcon = 'Camera';
+  if (busy && size > 1) {
+    const today = new Date();
+    today.setHours(10, 0, 0, 0);
+    data.sessions[1].startTime = today.toISOString();
+    today.setMinutes(25);
+    data.sessions[1].endTime = today.toISOString();
+  }
   fs.writeFileSync(file, JSON.stringify(data));
   const packaged = process.env.CONTROL_TEST_EXECUTABLE;
   const launch = () => _electron.launch({
@@ -124,8 +134,10 @@ async function measure(size, busy) {
       await dialog.getByRole('button', {name:'Apply settings'}).click();
       assert.equal(await input.inputValue(), title);
     }
+    const submitStart = performance.now();
     await input.press('Enter');
     await page.getByText(title, {exact:true}).first().waitFor();
+    const submitMs = performance.now() - submitStart;
     assert.equal(await input.inputValue(), '');
     const deadline = performance.now() + 6000;
     let saved = read();
@@ -134,13 +146,14 @@ async function measure(size, busy) {
       const stat = fs.statSync(file);
       if (stat.ino !== initial.ino || stat.mtimeMs !== initial.mtimeMs) saved = read();
     }
+    const persistedMs = performance.now() - submitStart;
     const matches = saved.tasks.filter(t=>t.title===title);
     assert.equal(matches.length, 1);
     if (busy) assert.equal(matches[0].modeId, 'mode-study');
     assert.equal(saved.sessions.length,size);
     times.sort((a,b)=>a-b);
     const percentile = p => times[Math.ceil(times.length * p) - 1];
-    let statsMs;
+    let statsMs, plannerMs, zoomCpuMs;
     if (size <= 100 || busy) {
       const statsStart = performance.now();
       await tab('Stats').click();
@@ -154,7 +167,24 @@ async function measure(size, busy) {
       if (size) await page.getByLabel('Focus heatmap range').selectOption('2020');
       if (size) assert.equal(await days.count(), 366);
       else assert([365, 366].includes(await days.count()));
-      if (busy) await checkBusyWorkspace(page, tab, size, title);
+      if (busy) {
+        await checkBusyWorkspace(page, tab, size, title);
+        const plannerStart = performance.now();
+        await tab('Planner').click();
+        await page.waitForFunction(() => document.querySelector('[aria-label="Planner view"]'));
+        plannerMs = performance.now() - plannerStart;
+        if (size > 1) {
+          const marker = page.getByTitle('Study · 25m recorded (recorded)').first();
+          await marker.waitFor();
+          const zoomStart = await metrics();
+          for (let i = 0; i < 10; i++) {
+            const top = await marker.evaluate(el => el.style.top);
+            await marker.dispatchEvent('wheel', {ctrlKey:true, deltaY:i % 2 ? 100 : -100, bubbles:true});
+            await page.waitForFunction(previous => document.querySelector('[title="Study · 25m recorded (recorded)"]')?.style.top !== previous, top);
+          }
+          zoomCpuMs = 1000 * ((await metrics()).TaskDuration - zoomStart.TaskDuration);
+        }
+      }
     }
     assert.deepEqual(errors, []);
     if (packaged) {
@@ -178,7 +208,7 @@ async function measure(size, busy) {
         }), 'Second launch should restore the tray window');
       }
     }
-    console.log(JSON.stringify({size,queued:busy ? 200 : 0,startup,keyMedian:percentile(0.5),key95:percentile(0.95),statsMs,
+    console.log(JSON.stringify({size,queued:busy ? 200 : 0,startup,keyMedian:percentile(0.5),key95:percentile(0.95),submitMs,persistedMs,statsMs,plannerMs,zoomCpuMs,
       cpuMs:1000*(after.TaskDuration-before.TaskDuration),scriptMs:1000*(after.ScriptDuration-before.ScriptDuration),
       layoutMs:1000*(after.LayoutDuration-before.LayoutDuration),heapMiB:after.JSHeapUsedSize/1048576,
       changed,persisted:true,packaged:!!packaged}));

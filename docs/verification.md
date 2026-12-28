@@ -23,9 +23,20 @@ Run `npm run build` first. Use an external Playwright installation with Electron
 ```sh
 node scripts/performance/desktop.cjs 0 100
 node scripts/performance/desktop.cjs --busy 5000 5000 5000
+node scripts/performance/domain.cjs
 ```
 
-The second command repeats the same workload three times with 200 queued tasks, 500 completed tasks and 5,000 sessions. Compare medians on the same machine and build type. The key timings include Playwright input dispatch and exclude saving. `statsMs` measures the Stats click through heatmap creation. Every run checks that typing leaves the store untouched and submitting saves exactly one task. The busy run also checks mode selection, search, reviews, completed tasks and the session archive.
+The second command repeats the same workload three times with 200 queued tasks, 500 tasks completed this week and 5,000 sessions. Compare medians on the same machine and build type. The key timings include Playwright input dispatch and exclude saving. Every run checks that typing leaves the store untouched and submitting saves exactly one task. The busy run also checks mode selection, search, reviews, completed tasks, the weekly count and the session archive.
+
+| Metric | Measurement in milliseconds |
+| --- | --- |
+| `submitMs` | Enter to visible task |
+| `persistedMs` | Enter to observing the saved task on disk, sampled after the task appears and then every 50 ms |
+| `statsMs` | Stats click to heatmap creation |
+| `plannerMs` | Planner click to the view switcher appearing |
+| `zoomCpuMs` | Renderer CPU time across ten zoom steps, with a recorded session visible |
+
+The domain script measures individual calculations in milliseconds per call. Compare `digest-completed-20`, `digest-completed-100` and `digest-completed-500` to check how weekly review time scales with task count.
 
 ## Documentation-only verification
 

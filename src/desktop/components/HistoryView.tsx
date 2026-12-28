@@ -5,7 +5,7 @@ import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, 
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
 import { FocusHeatmap } from './FocusHeatmap';
-import { computeStreak, computeWeeklyDigest, countsTowardStats, localDayKey, minutesByLocalDay } from '../services/progress';
+import { streakFromDays, computeWeeklyDigest, countsTowardStats, localDayKey, minutesByLocalDay } from '../services/progress';
 import { attributeApp, timelineByDay, usageFromTimeline } from '../services/activity';
 
 interface HistoryViewProps {
@@ -39,24 +39,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const isDark = currentTheme.isDark;
   const goalMinutes = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
 
-  const validSessions = sessions.filter(countsTowardStats);
+  const now = new Date();
+  const validSessions = React.useMemo(() => sessions.filter(countsTowardStats), [sessions]);
 
   const totalMinutesAllTime = validSessions.reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
 
-  const last30Start = new Date();
+  const last30Start = new Date(now);
   last30Start.setHours(0, 0, 0, 0);
   last30Start.setDate(last30Start.getDate() - 29);
   const byDay = minutesByLocalDay(validSessions);
   const last30Key = localDayKey(last30Start);
   const recentMinutes = [...byDay].reduce((sum, [day, minutes]) => day >= last30Key ? sum + minutes : sum, 0);
   const activeDays = [...byDay.values()].filter((minutes) => minutes > 0).length;
-  const streak = computeStreak(validSessions, goalMinutes);
+  const streak = streakFromDays(byDay, goalMinutes, now);
 
-  const todayDateStr = localDayKey(new Date());
+  const todayDateStr = localDayKey(now);
   const todayMinutes = byDay.get(todayDateStr) || 0;
 
   // Monday-to-Sunday review of the current week.
-  const digest = computeWeeklyDigest(validSessions, new Date(), tasks);
+  const digest = computeWeeklyDigest(validSessions, now, tasks, byDay);
 
   // ── App activity (automatic frontmost-app tracker) ──────────────────────
   const samples = activitySamples || [];
@@ -201,7 +202,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       </section>
 
-      <FocusHeatmap sessions={sessions} goalMinutes={goalMinutes} />
+      <FocusHeatmap byDay={byDay} goalMinutes={goalMinutes} />
 
       {/* Weekly Review Digest */}
       {(digest.sessionsCount > 0 || digest.tasksCompleted > 0 || digest.deltaPct !== null) && (

@@ -4,6 +4,7 @@ import {
   computeStreak,
   computeWeeklyDigest,
   localDayKey,
+  minutesByLocalDay,
   minutesOnDay,
 } from '../src/desktop/services/progress';
 import type { ControlSession, TaskItem } from '../src/desktop/types';
@@ -189,6 +190,33 @@ describe('allocation order for mixed session membership', () => {
 describe('student-day consistency', () => {
   const at = (day: number, h: number, m = 0) => new Date(2026, 9, day, h, m).toISOString();
   const now = new Date(2026, 9, 12, 9, 0); // Monday 09:00
+
+  it('rounds once after summing overlapping sessions and handles missing end times', () => {
+    const sessions = [
+      session('', 1, { startTime: at(11, 23), endTime: at(12, 1) }),
+      session('', 3, { startTime: at(11, 23), endTime: at(12, 1) }),
+      session('', 20, { startTime: at(12, 23, 50), endTime: '' }),
+      session('', 60, { startTime: 'invalid' }),
+    ];
+    const byDay = minutesByLocalDay(sessions);
+    for (const [day, minutes] of byDay) expect(minutesOnDay(sessions, day)).toBe(minutes);
+    expect(minutesOnDay(sessions, '2026-10-12')).toBe(12);
+    expect(computeWeeklyDigest(sessions, now, [], byDay)).toEqual(computeWeeklyDigest(sessions, now));
+  });
+
+  it('matches completion timestamps across multiple sessions and keeps unmatched stamps', () => {
+    const sessions = [
+      session('', 60, { startTime: at(11, 23), endTime: at(12, 0), taskIds: ['boundary'] }),
+      session('', 60, { startTime: at(12, 7), endTime: at(12, 8), taskIds: ['repeat'] }),
+      session('', 60, { startTime: at(12, 8), endTime: at(12, 9), taskIds: ['repeat'], tasksCompleted: 1 }),
+    ];
+    const tasks = [
+      task('boundary', { completed: true, completedAt: at(12, 0) }),
+      task('repeat', { completed: true, completedAt: at(12, 8, 30) }),
+      task('other', { completed: true, completedAt: at(12, 8), sessionId: 'missing' }),
+    ];
+    expect(computeWeeklyDigest(sessions, now, tasks).tasksCompleted).toBe(2);
+  });
 
   it('splits a session across Sunday midnight the same way in the digest and the day total', () => {
     const late = session('2026-10-11', 120, { startTime: at(11, 23), endTime: at(12, 1) });

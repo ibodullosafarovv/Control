@@ -26,6 +26,12 @@ measure('activity',()=>{
   const day = activity.timelineByDay(samples,'2026-01-02');
   return activity.usageFromTimeline ? activity.usageFromTimeline(day) : activity.usageByApp(samples,'2026-01-02');
 },20);
-const {computeWeeklyDigest} = require(process.cwd()+'/src/desktop/services/progress.ts');
-const archive = Array.from({length:5000},(_,i)=>({startTime:new Date(2026,0,1,0,-30*i).toISOString(),actualWorkMinutes:25}));
-measure('digest',()=>computeWeeklyDigest(archive,new Date(2026,0,1)),20);
+const {computeWeeklyDigest, minutesOnDay} = require(process.cwd()+'/src/desktop/services/progress.ts');
+const archive = Array.from({length:5000},(_,i)=>({id:'session-'+i,startTime:new Date(2026,0,1,0,-30*i).toISOString(),actualWorkMinutes:25}));
+const now = new Date(2026,0,1);
+measure('digest',()=>computeWeeklyDigest(archive,now),5);
+measure('one-day',()=>minutesOnDay(archive,'2026-01-01'),5);
+for (const count of [20, 100, 500]) {
+  const completed = Array.from({length:count}, (_,i)=>({id:'task-'+i,completed:true,completedAt:now.toISOString()}));
+  measure('digest-completed-'+count,()=>computeWeeklyDigest(archive,now,completed),1);
+}

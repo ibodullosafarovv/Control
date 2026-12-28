@@ -804,28 +804,33 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setMiniCalendarMonth(new Date(miniCalendarMonth.getFullYear(), miniCalendarMonth.getMonth() + 1, 1));
   };
 
-  // Finished sessions mapped onto the grid.
+  // Reuse the visible week's wall-clock times across zoom and day changes.
+  const weekStart = weekDaysInfo[0].dateStr;
   const recordedByDay = useMemo(() => {
-    const map = new Map<string, { top: number; height: number; title: string; color: string }[]>();
+    const map = new Map<string, { startMins: number; mins: number; title: string; color: string }[]>();
+    const firstDay = new Date(weekStart + 'T00:00:00');
+    const from = firstDay.getTime();
+    const until = firstDay.setDate(firstDay.getDate() + 7);
     for (const s of sessions || []) {
       if (s.status !== 'completed' || !s.startTime || !s.endTime) continue;
-      const start = new Date(s.startTime);
+      const timestamp = Date.parse(s.startTime);
+      if (!(timestamp >= from && timestamp < until)) continue;
+      const start = new Date(timestamp);
       const end = new Date(s.endTime);
-      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) continue;
+      if (Number.isNaN(end.getTime()) || end <= start) continue;
       const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
       const startMins = start.getHours() * 60 + start.getMinutes();
       const mins = Math.max(10, Math.round((end.getTime() - start.getTime()) / 60000));
       const list = map.get(key) || [];
       list.push({
-        top: minutesToY(startMins, START_HOUR, hourHeight),
-        height: Math.max(8, (mins / 60) * hourHeight - 4),
+        startMins, mins,
         title: `${s.modeName} · ${s.actualWorkMinutes}m recorded`,
         color: modes.find((m) => m.id === s.modeId)?.color || currentTheme.accent,
       });
       map.set(key, list);
     }
     return map;
-  }, [sessions, hourHeight, modes, currentTheme.accent]);
+  }, [sessions, weekStart, modes, currentTheme.accent]);
 
   // Side-by-side cascade lanes for overlapping grid events (day view).
   // All-day events stay outside the timed grid: a 00:00–
@@ -1435,11 +1440,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {/* Recorded sessions layer (finished control sessions) */}
                 {(recordedByDay.get(selectedDate) || []).map((r, i) => (
                   <div
-                    key={`rec-${r.top}-${i}`}
+                    key={`rec-${r.startMins}-${i}`}
                     className="absolute pointer-events-auto"
                     style={{
-                      top: `${r.top}px`,
-                      height: `${r.height}px`,
+                      top: minutesToY(r.startMins, START_HOUR, hourHeight),
+                      height: Math.max(8, (r.mins / 60) * hourHeight - 4),
                       right: 0,
                       width: '7px',
                       borderRadius: 999,
@@ -1582,11 +1587,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <div key={col.dateStr} className="relative h-full px-1">
                         {(recordedByDay.get(col.dateStr) || []).map((r, i) => (
                           <div
-                            key={`rec-${r.top}-${i}`}
+                            key={`rec-${r.startMins}-${i}`}
                             className="absolute pointer-events-auto"
                             style={{
-                              top: `${r.top}px`,
-                              height: `${r.height}px`,
+                              top: minutesToY(r.startMins, START_HOUR, hourHeight),
+                              height: Math.max(8, (r.mins / 60) * hourHeight - 4),
                               right: 2,
                               width: '5px',
                               borderRadius: 999,

@@ -17,9 +17,7 @@ function sessionSpan(s: ControlSession): { start: number; end: number } | null {
 }
 
 /** Share of a session's focus minutes that falls inside [from, to). Unrounded. */
-function minutesBetween(s: ControlSession, from: number, to: number): number {
-  const span = sessionSpan(s);
-  if (!span) return 0;
+function minutesBetween(s: ControlSession, span: { start: number; end: number }, from: number, to: number): number {
   const overlap = Math.min(span.end, to) - Math.max(span.start, from);
   return overlap > 0 ? (s.actualWorkMinutes || 0) * overlap / (span.end - span.start) : 0;
 }
@@ -34,7 +32,7 @@ function rawMinutesByLocalDay(sessions: ControlSession[]): Map<string, number> {
       const midnight = new Date(cursor);
       midnight.setHours(24, 0, 0, 0);
       const key = localDayKey(new Date(cursor));
-      map.set(key, (map.get(key) || 0) + minutesBetween(s, cursor, midnight.getTime()));
+      map.set(key, (map.get(key) || 0) + minutesBetween(s, span, cursor, midnight.getTime()));
       cursor = midnight.getTime();
     }
   }
@@ -54,7 +52,19 @@ export function countsTowardStats(session: ControlSession): boolean {
 
 /** Controlled minutes on one local day. */
 export function minutesOnDay(sessions: ControlSession[], dayKey: string): number {
-  return minutesByLocalDay(sessions).get(dayKey) || 0;
+  const day = new Date(dayKey + 'T00:00:00');
+  if (localDayKey(day) !== dayKey) return 0;
+  const start = day.getTime();
+  const end = day.setHours(24, 0, 0, 0);
+  let minutes = 0;
+  for (const session of sessions) {
+    if (!(session.actualWorkMinutes > 0)) continue;
+    const span = sessionSpan(session);
+    if (span && span.start < end && span.end > start) {
+      minutes += minutesBetween(session, span, start, end);
+    }
+  }
+  return Math.round(minutes);
 }
 
 /**
@@ -67,7 +77,11 @@ export function computeStreak(
   now: Date = new Date()
 ): number {
   if (!goalMinutes || goalMinutes <= 0) return 0;
-  const byDay = minutesByLocalDay(sessions);
+  return streakFromDays(minutesByLocalDay(sessions), goalMinutes, now);
+}
+
+export function streakFromDays(byDay: ReadonlyMap<string, number>, goalMinutes: number, now: Date): number {
+  if (!(goalMinutes > 0)) return 0;
   const qualifies = (k: string) => (byDay.get(k) || 0) >= goalMinutes;
   const cursor = new Date(now);
   if (!qualifies(localDayKey(cursor))) {
@@ -113,7 +127,8 @@ function startOfWeekMonday(d: Date): Date {
 export function computeWeeklyDigest(
   sessions: ControlSession[],
   now: Date = new Date(),
-  tasks: TaskItem[] = []
+  tasks: TaskItem[] = [],
+  dailyMinutes?: ReadonlyMap<string, number>,
 ): WeeklyDigest {
   const start = startOfWeekMonday(now);
   const end = new Date(start);
@@ -124,38 +139,54 @@ export function computeWeeklyDigest(
   prevNow.setDate(prevNow.getDate() - 7);
   const inWeek = (time: number) => time >= start.getTime() && time < end.getTime();
 
+  // Matching a completion to a session must not scan the archive for each task.
+  const completed = new Map<string, number>();
+  const stamped = new Map<string, string[]>();
+  for (const task of tasks) {
+    if (!task.completed || !task.completedAt) continue;
+    const time = Date.parse(task.completedAt);
+    if (!inWeek(time)) continue;
+    completed.set(task.id, time);
+    if (task.sessionId) {
+      const ids = stamped.get(task.sessionId) ?? [];
+      ids.push(task.id);
+      stamped.set(task.sessionId, ids);
+    }
+  }
+
+  const weekSessions: ControlSession[] = [];
   const byMode = new Map<string, number>();
   let weekRaw = 0;
   let prevRaw = 0;
   let sessionsCount = 0;
   let tasksCompleted = 0;
   for (const session of sessions) {
+    const linked = stamped.get(session.id);
+    if (linked) for (const id of linked) completed.delete(id);
     const span = sessionSpan(session);
-    if (!span) continue;
-    prevRaw += minutesBetween(session, prevStart.getTime(), prevNow.getTime());
-    if (span.end <= start.getTime() || span.start >= end.getTime()) continue;
-    const minutes = minutesBetween(session, start.getTime(), end.getTime());
+    if (!span || span.end < prevStart.getTime() || span.start >= end.getTime()) continue;
+    // A completion at the exact end of a session belongs to it, even at midnight.
+    if (span.end >= start.getTime() && session.taskIds) {
+      for (const id of session.taskIds) {
+        const doneAt = completed.get(id);
+        if (doneAt !== undefined && doneAt >= span.start && doneAt <= span.end) completed.delete(id);
+      }
+    }
+    prevRaw += minutesBetween(session, span, prevStart.getTime(), prevNow.getTime());
+    if (span.end <= start.getTime()) continue;
+    if (!dailyMinutes) weekSessions.push(session);
+    const minutes = minutesBetween(session, span, start.getTime(), end.getTime());
     const mode = session.modeName || 'Unknown';
     sessionsCount++;
     weekRaw += minutes;
     byMode.set(mode, (byMode.get(mode) || 0) + minutes);
     if (inWeek(span.end)) tasksCompleted += session.tasksCompleted || 0;
   }
-  // Tasks ticked off outside a session. Session summaries already count theirs.
-  for (const task of tasks) {
-    const doneAt = task.completed && task.completedAt ? Date.parse(task.completedAt) : NaN;
-    if (!inWeek(doneAt)) continue;
-    const counted = sessions.some((session) => {
-      if (task.sessionId === session.id) return true;
-      const span = sessionSpan(session);
-      return !!span && !!session.taskIds?.includes(task.id) && doneAt >= span.start && doneAt <= span.end;
-    });
-    if (!counted) tasksCompleted++;
-  }
+  tasksCompleted += completed.size;
   byMode.forEach((minutes, mode) => byMode.set(mode, Math.round(minutes)));
   const weekMinutes = Math.round(weekRaw);
   const prevWeekMinutes = Math.round(prevRaw);
-  const byDay = new Map([...minutesByLocalDay(sessions)].filter(([key, minutes]) => {
+  const byDay = new Map([...(dailyMinutes ?? minutesByLocalDay(weekSessions))].filter(([key, minutes]) => {
     const [y, m, d] = key.split('-').map(Number);
     return minutes > 0 && inWeek(new Date(y, m - 1, d).getTime());
   }));
