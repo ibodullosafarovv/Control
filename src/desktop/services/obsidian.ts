@@ -130,6 +130,13 @@ export class ObsidianService {
     return { canceled: true, filePaths: [] };
   }
 
+  private archive: { pending: () => string[]; done: (ids: string[]) => void } | null = null;
+
+  /** Every sync, automatic or manual, also archives the notes of deleted tasks. */
+  connectArchive(archive: { pending: () => string[]; done: (ids: string[]) => void }): void {
+    this.archive = archive;
+  }
+
   isSyncing(): boolean {
     return syncing;
   }
@@ -146,7 +153,8 @@ export class ObsidianService {
     if (window.controlAPI?.syncTasksToObsidian) {
       syncing = true;
       try {
-        const res = await window.controlAPI.syncTasksToObsidian(tasks.filter(task => !isGoogleTask(task)), modes, config);
+        const res = await window.controlAPI.syncTasksToObsidian(tasks.filter(task => !isGoogleTask(task)), modes, config, this.archive?.pending() ?? []);
+        if (res.archivedIds?.length) this.archive?.done(res.archivedIds);
         if (res.success && config.syncFormat !== 'consolidated') {
           lastExportedIds = res.fileIds || [];
         } else if (res.success) {

@@ -181,8 +181,9 @@ export const taskItem = shape<T.TaskItem>({
 
 export const sessionPhase = literal('work', 'short_break', 'long_break', 'chill', 'idle', 'completed');
 
+const focusStrictness = literal('locked', 'strict', 'guarded', 'open');
 export const activeSessionState = shape<T.ActiveSessionState>({
-  strictness: optional(literal('locked', 'strict', 'guarded', 'open')),
+  strictness: optional(focusStrictness),
   id,
   modeId: str,
   modeName: str,
@@ -273,6 +274,7 @@ export const userSettings = shape<T.UserSettings>({
   defaultModeId: str,
   quickFocusMinutes: optional(integer(1, 1440)),
   quickFocusBlocking: optional(bool),
+  sessionStrictness: optional(focusStrictness),
   blockingEnabled: bool,
   blockingStrategy,
   dailyGoalMinutes: num,
@@ -361,6 +363,7 @@ export const controlAppData = shape<T.ControlAppData>({
   tasks: list(taskItem),
   googleTaskDeletions: optional(list(googleTaskDeletion)),
   googleTaskCalendarDeletions: optional(list(googleTaskCalendarDeletion)),
+  obsidianNoteArchive: optional(list(id)),
   activeSession: nullable(activeSessionState),
   settings: userSettings,
   plans: dictionary(dayPlan, date),
@@ -602,6 +605,7 @@ export const obsidianSyncResult = shape<T.ObsidianSyncResult>({
   folder: str,
   error: optional(str),
   fileIds: optional(list(str)),
+  archivedIds: optional(list(id)),
 });
 
 export const obsidianTaskFile = shape<T.ObsidianTaskFile>({

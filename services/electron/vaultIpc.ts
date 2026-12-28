@@ -30,9 +30,9 @@ export function registerVaultIpc(
 
   validatedHandle(
     'control:syncToObsidian',
-    async (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig) => {
+    async (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig, deletedIds?: string[]) => {
       if (paused()) return { success: false, error: waiting, syncedCount: 0, createdCount: 0, updatedCount: 0, folder: '' };
-      const result = await obsidianManager.syncTasks(tasks, modes, config);
+      const result = await obsidianManager.syncTasks(tasks, modes, config, deletedIds);
       ensureTasksWatch(config);
       return result;
     }

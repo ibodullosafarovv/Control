@@ -281,6 +281,8 @@ function acknowledgeCompanionCommand(id: string): boolean {
 function notifyCompanionCommandIfPresent(): void {
   const command = getCompanionCommand();
   if (command) {
+    // The window asks before a link may change a note.
+    mainWindowState?.show();
     sendToRenderer('control:companionCommand', command);
   }
 }

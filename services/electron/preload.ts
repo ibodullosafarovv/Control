@@ -94,8 +94,8 @@ contextBridge.exposeInMainWorld('controlAPI', {
     invoke('control:exportToIcs', blocks),
   selectDirectory: (): Promise<{ canceled: boolean; filePaths: string[] }> =>
     invoke('control:selectDirectory'),
-  syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig): Promise<ObsidianSyncResult> =>
-    invoke('control:syncToObsidian', tasks, modes, config),
+  syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig, deletedIds?: string[]): Promise<ObsidianSyncResult> =>
+    invoke('control:syncToObsidian', tasks, modes, config, deletedIds),
   readTasksFromObsidian: (config: ObsidianConfig): Promise<TasksMdReadResult> =>
     invoke('control:tasksMdRead', config),
   onTasksFileChanged: (callback: () => void) => {

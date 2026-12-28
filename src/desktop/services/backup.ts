@@ -32,6 +32,7 @@ export function prepareBackup(raw: unknown, current: ControlAppData): ControlApp
       googleTaskDeletions: current.googleTaskDeletions?.filter(entry =>
         !taskIds.has(entry.localId) && !(entry.link.remoteId && remoteIds.has(entry.link.remoteId))),
       googleTaskCalendarDeletions: current.googleTaskCalendarDeletions?.filter(entry => !blockIds.has(entry.blockId)),
+      obsidianNoteArchive: current.obsidianNoteArchive?.filter(id => !taskIds.has(id)),
     };
   } catch {
     return null;

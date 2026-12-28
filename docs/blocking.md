@@ -401,3 +401,19 @@ parental-control, enterprise MDM, anti-tamper, or network-security product.
 
 Any documentation or UI copy should preserve that distinction, especially for
 the website “allowlist” label and for claims about apps being “blocked.”
+
+## Which sessions block
+
+- A task or Planner item with **No mode** runs only the timer. Nothing is blocked. If its mode was deleted, the default mode is used instead.
+- **Session strictness** on Focus is one saved setting for every session you start, on Focus, in Tasks, in the Planner or from search. **Guarded** is the default.
+- Guarded, Strict and Locked need working blocking when the mode has something to block. Focus never starts without it at these levels. Tasks and the Planner still start when blocking is off in Settings or the mode has no rules.
+- A session the Planner starts by itself can always be ended after the 15-second wait, even when the setting is Strict or Locked.
+- A mode's choice to allow websites during breaks applies at Open and Guarded. Strict and Locked keep them blocked.
+
+## Links
+
+A `control://` link, or another app using the same hand-off, can ask to start a session or to add, replace or delete a note. Control shows what is asked and does nothing until it is confirmed. Requests older than two minutes are ignored, and one that arrives during a session is dropped.
+
+## Obsidian notes of deleted tasks
+
+Deleting a task in Control moves its note to `Archive` inside the tasks folder at the next sync. Undo brings it back. Control never deletes the note, and leaves notes alone that it was not asked to delete.

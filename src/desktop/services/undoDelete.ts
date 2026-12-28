@@ -46,7 +46,11 @@ export function restoreTask(data: ControlAppData, before: ControlAppData, after:
   if (queuedTask && task.googleTask) restored.googleTask = { accountId: task.googleTask.accountId, listId: task.googleTask.listId };
   const tasks = [...data.tasks];
   tasks.splice(Math.min(before.tasks.indexOf(task), tasks.length), 0, restored);
-  if (id === taskId) return { data: { ...data, tasks, plans }, taskId };
+  if (id === taskId) {
+    const next = { ...data, tasks, plans };
+    if (data.obsidianNoteArchive) next.obsidianNoteArchive = data.obsidianNoteArchive.filter(entry => entry !== taskId);
+    return { data: next, taskId };
+  }
 
   const rename = <T>(record: Record<string, T> | undefined) => record && Object.hasOwn(record, taskId)
     ? Object.fromEntries(Object.entries(record).map(([key, value]) => [key === taskId ? id : key, value])) : record;

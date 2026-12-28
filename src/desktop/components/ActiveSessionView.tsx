@@ -1,4 +1,5 @@
 import { FocusTimerDisplay } from './FocusTimerDisplay';
+import { blockingLocked } from '../services/sessionRules';
 import { countExtraCycle, workedTime } from '../services/sessionRecord';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
@@ -278,8 +279,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     return true;
   }, [noEarlyEnd, strictness, cooldownUntil]);
   const cycleInFlight = !sessionState.isChillMode && sessionState.phase === 'work';
-  // Finish, Skip and Exit share one rule. Sessions without a chosen strictness
-  // (started from Tasks or the Planner) use the guarded cooldown mid-cycle.
+  // Finish, Skip and Exit share one rule. Sessions the Planner started on its
+  // own have no strictness and use the guarded cooldown mid-cycle.
   const needsPermission = strictness ? strictness !== 'open' : cycleInFlight;
   const cycleLockReason = needsPermission ? leaveLockMessage({
     onBreak: sessionState.phase === 'short_break' || sessionState.phase === 'long_break',
@@ -720,9 +721,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     !sessionState.isChillMode && sessionState.blockingStrategy !== 'none';
   const selfControl = sessionState.blockingStrategy === 'selfcontrol';
   const canAdjustBlocking = settings.blockingEnabled && !sessionState.isChillMode &&
-    sessionState.blockingStrategy !== 'none' && !selfControl && !(strictness && blockingRequested);
+    sessionState.blockingStrategy !== 'none' && !selfControl && !blockingLocked(sessionState);
 
-  const canAdjustDuration = !strictness && !scheduledEndAt && !(selfControl && (blockingRequested || blockingActive));
+  const canAdjustDuration = (!strictness || strictness === 'open') && !scheduledEndAt && !(selfControl && (blockingRequested || blockingActive));
   const adjustPhase = (seconds: number) => {
     const duration = sessionState.phaseDurationSeconds + seconds;
     if (!canAdjustDuration || calculateSecondsLeft() + seconds <= 0 || duration > 1440 * 60) return;

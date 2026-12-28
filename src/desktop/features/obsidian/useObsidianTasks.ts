@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { useWorkspaceData } from '../../hooks/useWorkspaceData';
-import { obsidianService, mergeImportedTasks } from '../../services/obsidian';
+import { obsidianService, mergeImportedTasks, taskIdFromFileName } from '../../services/obsidian';
 
 export function useObsidianTasks({
   dataRef, isLoaded, updateAndPersistData,
@@ -25,6 +25,15 @@ export function useObsidianTasks({
       },
     }));
   }, [updateAndPersistData]);
+
+  useEffect(() => obsidianService.connectArchive({
+    pending: () => dataRef.current.obsidianNoteArchive ?? [],
+    done: ids => {
+      const archived = new Set(ids);
+      updateAndPersistData(prev => prev.obsidianNoteArchive?.some(id => archived.has(id))
+        ? { ...prev, obsidianNoteArchive: prev.obsidianNoteArchive.filter(id => !archived.has(id)) } : prev);
+    },
+  }), [dataRef, updateAndPersistData]);
 
   const syncToObsidianIfEnabled = useCallback(
     () => {
@@ -59,9 +68,11 @@ export function useObsidianTasks({
     try {
       const res = await obsidianService.readTasks(cfg);
       if (!res.success) return;
+      // The note of a deleted task may wait for its move, for example after a restart.
+      const deleted = new Set(dataRef.current.obsidianNoteArchive ?? []);
       const merged = mergeImportedTasks(
         dataRef.current.tasks,
-        res.tasks,
+        res.tasks.filter(file => !deleted.has(file.id || taskIdFromFileName(file.fileName))),
         obsidianService.getLastExportedIds(),
         dataRef.current.modes
       );
@@ -86,7 +97,8 @@ export function useObsidianTasks({
   useEffect(() => {
     if (!isLoaded) return;
     void handleObsidianTasksChanged();
-  }, [isLoaded, handleObsidianTasksChanged]);
+    if (dataRef.current.obsidianNoteArchive?.length) syncToObsidianIfEnabled();
+  }, [dataRef, isLoaded, handleObsidianTasksChanged, syncToObsidianIfEnabled]);
 
   return { handleObsidianSynced, syncToObsidianIfEnabled };
 }

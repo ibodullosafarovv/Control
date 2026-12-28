@@ -1,4 +1,4 @@
-import { bounded, fieldsOf, isRecord, type Guard } from './validation';
+import { bounded, fieldsOf, id as recordId, isRecord, type Guard } from './validation';
 import * as m from './ipcModels';
 import { ControlAppData } from '../../src/desktop/types';
 import { INITIAL_APP_DATA } from '../../src/desktop/services/defaultData';
@@ -67,6 +67,7 @@ const LISTS: Array<[keyof ControlAppData, Guard<unknown>, string]> = [
   ['distractions', m.distractionEvent, 'distraction entry'],
   ['googleTaskDeletions', m.googleTaskDeletion, 'Google change'],
   ['googleTaskCalendarDeletions', m.googleTaskCalendarDeletion, 'Google change'],
+  ['obsidianNoteArchive', recordId, 'Obsidian change'],
 ];
 const CORE = ['modes', 'tasks', 'sessions', 'plans', 'settings', 'notes'];
 

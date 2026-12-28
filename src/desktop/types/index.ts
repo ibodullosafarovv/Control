@@ -617,6 +617,8 @@ export interface ObsidianSyncResult {
   error?: string;
   /** Ids of tasks whose individual files are expected in the folder after this sync. */
   fileIds?: string[];
+  /** Deleted tasks whose notes are now archived, or had none. */
+  archivedIds?: string[];
 }
 
 /** A single task note parsed from <vault>/Control/<folderName>/*.md (two-way import). */
@@ -653,6 +655,8 @@ export interface UserSettings {
   defaultModeId: string;
   quickFocusMinutes?: number;
   quickFocusBlocking?: boolean;
+  /** How hard it is to end a session early. Applies wherever a session is started. */
+  sessionStrictness?: FocusStrictness;
   blockingEnabled: boolean;
   blockingStrategy: BlockingStrategy;
   /** Daily control target in minutes. Powers the goal ring and goal-based streak. */
@@ -816,6 +820,8 @@ export interface ControlAppData {
   tasks: TaskItem[];
   googleTaskDeletions?: GoogleTaskDeletion[];
   googleTaskCalendarDeletions?: GoogleTaskCalendarDeletion[];
+  /** Deleted tasks whose Obsidian note still has to move to the archive folder. */
+  obsidianNoteArchive?: string[];
   activeSession: ActiveSessionState | null;
   settings: UserSettings;
   plans: Record<string, DayPlan>; // keyed by YYYY-MM-DD
@@ -1042,7 +1048,7 @@ declare global {
       setDockIconAppearance: (isDark: boolean) => Promise<IpcActionResult>;
       exportToIcs: (blocks: ScheduleBlock[]) => Promise<{ success: boolean; filePath?: string; error?: string }>;
       selectDirectory: () => Promise<{ canceled: boolean; filePaths: string[] }>;
-      syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig) => Promise<ObsidianSyncResult>;
+      syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig, deletedIds?: string[]) => Promise<ObsidianSyncResult>;
       readTasksFromObsidian: (config: ObsidianConfig) => Promise<TasksMdReadResult>;
       onTasksFileChanged: (callback: () => void) => () => void;
       openPath: (targetPath: string) => Promise<{ success: boolean; error?: string }>;

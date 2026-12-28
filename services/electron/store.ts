@@ -370,6 +370,7 @@ export class LocalStore {
     // Deletions queued when the copy was made must not run again.
     delete data.googleTaskDeletions;
     delete data.googleTaskCalendarDeletions;
+    delete data.obsidianNoteArchive;
     return this.replaceWorkspace(data, { reason: 'restored', rejected: copy.rejected, from: copy.savedAt });
   }
 

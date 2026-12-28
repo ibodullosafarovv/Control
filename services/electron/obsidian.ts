@@ -181,6 +181,67 @@ function prepareTasksDir(config: ObsidianConfig): string | null {
   return targetDir;
 }
 
+// ── Archive for the notes of deleted tasks ──────────────────────────────────
+const ARCHIVE_FOLDER = 'Archive';
+
+/** A subfolder, which neither the import nor the folder watcher reads. */
+function archiveDir(tasksDir: string): string {
+  const dir = path.join(tasksDir, ARCHIVE_FOLDER);
+  const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (stat && !stat.isDirectory()) throw new Error('The Archive folder in your vault is not an ordinary folder.');
+  return dir;
+}
+
+/** Move a note without ever replacing another one. */
+function moveNote(file: string, folder: string): string | null {
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    const name = path.basename(file, path.extname(file));
+    let target = path.join(folder, `${name}.md`);
+    for (let copy = 2; fs.existsSync(target); copy++) target = path.join(folder, `${name} ${copy}.md`);
+    fs.renameSync(file, target);
+    return target;
+  } catch (err) {
+    console.warn('Could not move a task note:', err);
+    return null;
+  }
+}
+
+/** Every task note in the folder. A renamed task can have left more than one behind. */
+function taskNotes(dir: string): Array<{ id: string; file: string }> {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter(name => name.toLowerCase().endsWith('.md')).flatMap(name => {
+    const file = path.join(dir, name);
+    try {
+      if (!fs.lstatSync(file).isFile()) return [];
+      const { data } = readFrontmatter(readText(file).slice(0, 3000));
+      return data.type === 'control/index' ? [] : [{ id: data.id || taskIdFromFileName(name), file }];
+    } catch { return []; }
+  });
+}
+
+/** Returns the ids that need no further attempt. */
+function archiveTaskNotes(tasksDir: string, ids: string[]): string[] {
+  if (!ids.length) return [];
+  const wanted = new Set(ids);
+  const failed = new Set<string>();
+  for (const { id, file } of taskNotes(tasksDir)) {
+    if (wanted.has(id) && !moveNote(file, archiveDir(tasksDir))) failed.add(id);
+  }
+  return ids.filter(id => !failed.has(id));
+}
+
+function returnArchivedNotes(tasksDir: string, ids: Set<string>): Map<string, string> {
+  const returned = new Map<string, string>();
+  if (!ids.size) return returned;
+  for (const { id, file } of taskNotes(archiveDir(tasksDir))) {
+    if (!ids.has(id) || returned.has(id)) continue;
+    const moved = moveNote(file, tasksDir);
+    if (moved) returned.set(id, moved);
+  }
+  return returned;
+}
+
 export class ObsidianManager {
   private watcher: fs.FSWatcher | null = null;
   private watchingKey = '';
@@ -342,7 +403,8 @@ export class ObsidianManager {
   async syncTasks(
     tasks: TaskItem[],
     modes: StudyMode[],
-    config: ObsidianConfig
+    config: ObsidianConfig,
+    deletedIds: string[] = [],
   ): Promise<ObsidianSyncResult> {
     try {
       const targetDir = prepareTasksDir(config);
@@ -356,6 +418,10 @@ export class ObsidianManager {
           error: 'No Obsidian vault or folder path selected.',
         };
       }
+
+      // Before writing: a new task may reuse the file name of a deleted one.
+      const existingTasks = new Set(tasks.map(task => task.id));
+      const archivedIds = archiveTaskNotes(targetDir, deletedIds.filter(id => !existingTasks.has(id)));
 
       const modeMap = new Map(modes.map((m) => [m.id, m]));
       const wantsIndividual = config.syncFormat === 'individual' || config.syncFormat === 'both';
@@ -419,6 +485,9 @@ export class ObsidianManager {
       }
 
       if (wantsIndividual) {
+        // A deletion that was undone gets its note back, with whatever was written in it.
+        const missing = new Set(tasksToSync.map(task => task.id).filter(id => !existingById.has(id)));
+        for (const [id, file] of returnArchivedNotes(targetDir, missing)) existingById.set(id, file);
         for (const task of tasksToSync) {
           const mode = task.modeId ? modeMap.get(task.modeId) : undefined;
           const modeName = mode ? mode.name : 'Control';
@@ -582,13 +651,7 @@ export class ObsidianManager {
           // Delete only when the task no longer exists. A known task whose
           // filename drifted (rename) is kept — export already wrote the new
           // file; stale copies are resolved by explicit user action, not GC.
-          if (!allTaskIds.has(id)) {
-            try {
-              fs.unlinkSync(fp);
-            } catch (err) {
-              console.warn('Could not remove stale task note:', err);
-            }
-          }
+          if (!allTaskIds.has(id)) moveNote(fp, archiveDir(targetDir));
         }
       } catch (err) {
         console.warn('Task note cleanup failed:', err);
@@ -601,6 +664,7 @@ export class ObsidianManager {
         updatedCount,
         folder: targetDir,
         fileIds,
+        archivedIds,
       };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

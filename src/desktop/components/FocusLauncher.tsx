@@ -7,6 +7,7 @@ import { FocusBlockingRules } from './FocusBlockingRules';
 import { ModeEditor } from './ModeEditor';
 import { remainingTaskCycles } from '../services/sessionFlow';
 import { taskTiming } from '../services/taskTiming';
+import { modeFor, NO_MODE } from '../services/sessionRules';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
 const strictnessLevels = [
@@ -28,23 +29,26 @@ interface FocusLauncherProps {
   starting: boolean;
   onMinutes: (minutes: number) => void;
   onBlocking: (blocking: boolean) => void;
-  onStart: (minutes: number, taskId: string | null, strictness: FocusStrictness, mode: StudyMode) => void;
+  onStart: (minutes: number, taskId: string | null, mode: StudyMode) => void;
+  strictness: FocusStrictness;
+  onStrictness: (strictness: FocusStrictness) => void;
   onOpenModes: () => void;
 }
 
 export function FocusLauncher({
   minutes, blocking, blockingEnabled, mode: defaultMode, tasks, modes, theme, onSaveMode, starting,
-  onMinutes, onBlocking, onStart, onOpenModes,
+  onMinutes, onBlocking, onStart, strictness, onStrictness, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
-  const [strictness, setStrictness] = useState<FocusStrictness>('guarded');
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [taskId, setTaskId] = useState('');
   const openTasks = tasks.filter((task) => !task.completed);
   const selectedTask = openTasks.find((task) => task.id === taskId);
   const selectedTaskId = selectedTask?.id ?? '';
   // A task brings its own mode, so what is shown below is what gets blocked.
-  const mode = modes.find((item) => item.id === selectedTask?.modeId) ?? defaultMode;
+  const mode = selectedTask ? modeFor([selectedTask.modeId], modes, defaultMode) : defaultMode;
+  const noMode = mode === NO_MODE;
+  const needsBlocking = strictness !== 'open' && !noMode;
   const blockingAvailable = blockingEnabled && mode.blockingStrategy !== 'none';
   // A task brings its own time; minutes are typed here only without one.
   const timing = selectedTask && taskTiming(selectedTask, modes);
@@ -121,7 +125,7 @@ export function FocusLauncher({
                   <ChevronDown size={13} aria-hidden="true" />
                 </div>
               )}
-              <button type="button" className="task-primary-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, strictness, mode)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>
+              <button type="button" className="task-primary-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, mode)} disabled={starting || (needsBlocking && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? 'Starting…' : 'Start Focus'}
               </button>
@@ -139,11 +143,11 @@ export function FocusLauncher({
             <span className="focus-shield-icon"><LockKeyhole size={17} aria-hidden="true" /></span>
             <div className="focus-blocking-title">
               <h2 id="focus-strictness-title" className="control-section-title">Session strictness</h2>
-              <div className="focus-blocking-mode">Choose how much flexibility you want</div>
+              <div className="focus-blocking-mode">Applies to every session you start, here, in Tasks or in the Planner</div>
             </div>
           </header>
           <div className="focus-strictness-control" inert={starting} aria-disabled={starting || undefined}>
-            <LiquidSegmentedControl segments={strictnessLevels} value={strictness} onChange={setStrictness}
+            <LiquidSegmentedControl segments={strictnessLevels} value={strictness} onChange={onStrictness}
               aria-label="Session strictness" className="focus-strictness-segmented" />
           </div>
           <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
@@ -152,10 +156,11 @@ export function FocusLauncher({
               strictness === 'guarded' ? 'Blocking is required. Skip or finish after a 15-second cooldown.' :
               'Blocking is optional. You can skip a phase or finish early.'}
           </p>
-          {strictness !== 'open' && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? 'Enable blocking in Settings → General to start.' : 'Choose a mode with blocking to start.'}</p>}
+          {noMode && <p className="focus-strictness-description" role="status">This task has no mode, so nothing will be blocked.</p>}
+          {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? 'Enable blocking in Settings → General to start.' : 'Choose a mode with blocking to start.'}</p>}
         </section>
         <div className="focus-launcher-card">
-          <FocusBlockingRules mode={mode.name} rules={mode} onEdit={() => setEditing(true)}
+          <FocusBlockingRules mode={mode.name} rules={mode} onEdit={noMode ? undefined : () => setEditing(true)}
             active={protectedSession} />
         </div>
         {editing && <ModeEditor mode={mode} theme={theme} onClose={() => setEditing(false)}

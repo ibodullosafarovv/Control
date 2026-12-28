@@ -113,7 +113,7 @@ export const contracts = {
   'control:saveQuickNote': endpoint([stringOf(20000)], shape({ success: bool, note: optional(m.note), error: optional(str) }), fail),
   'control:exportToIcs': endpoint([blocks], shape({ success: bool, filePath: optional(localPath), error: optional(str) }), fail),
   'control:selectDirectory': endpoint([], shape({ canceled: bool, filePaths: list(localPath, 1) }), () => ({ canceled: true, filePaths: [] })),
-  'control:syncToObsidian': endpoint([list(m.taskItem), list(m.studyMode), config], m.obsidianSyncResult, syncFailure),
+  'control:syncToObsidian': endpoint([list(m.taskItem), list(m.studyMode), config, optional(list(id))], m.obsidianSyncResult, syncFailure),
   'control:tasksMdRead': endpoint([config], m.tasksMdReadResult, error => ({ ...fail(error), folder: '', tasks: [] })),
   'control:syncNotesToObsidian': endpoint([list(m.note), list(m.noteFolder), config], m.obsidianSyncResult, syncFailure),
   'control:openPath': op(localPath),

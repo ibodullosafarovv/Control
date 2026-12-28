@@ -1,3 +1,4 @@
+import { isGoogleTask } from './googleDataScope';
 import type { ControlAppData, GoogleApplyMutations, GoogleTaskLink, GoogleTaskSyncStatus, ScheduleBlock, TaskItem } from '../types';
 import { blockMirrorsTask } from './scheduleBlockKind';
 import { hhmmToMinutes, minutesToHHMM, toLocalDateStr } from './calendarGrid';
@@ -230,8 +231,11 @@ export function deleteTasksFromData(data: ControlAppData, remove: (task: TaskIte
     if (plans === data.plans) plans = { ...plans };
     plans[day] = { ...plan, blocks, updatedAt: new Date().toISOString() };
   }
+  const obsidian = data.settings.obsidian;
+  const notes = obsidian?.enabled && obsidian.vaultPath ? removed.filter(task => !isGoogleTask(task)).map(task => task.id) : [];
   return queueTaskCalendarDeletions({
     ...data, plans,
+    ...(notes.length ? { obsidianNoteArchive: [...(data.obsidianNoteArchive ?? []), ...notes] } : {}),
     tasks: data.tasks.filter(task => !removedIds.has(task.id)),
     googleTaskDeletions: deletions.length ? [...(data.googleTaskDeletions ?? []), ...deletions] : data.googleTaskDeletions,
   }, removedBlocks, options.calendarAccountId);

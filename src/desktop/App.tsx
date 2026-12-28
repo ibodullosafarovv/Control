@@ -38,6 +38,8 @@ import { plannerMd } from './services/plannerMarkdown';
 import { isWorthSaving, recordSession, removeSessions, restoreSession as restoreDeletedSession, unfinishedSession } from './services/sessionRecord';
 import { restoreNote, restoreTask } from './services/undoDelete';
 import { prepareBackup, restoreQuestion } from './services/backup';
+import { isRecentRequest, noteLinkQuestion, sessionLinkQuestion } from './services/linkRequests';
+import { blockingLocked, DEFAULT_STRICTNESS, modeFor, startRules } from './services/sessionRules';
 import { RecoveryScreen } from './components/RecoveryScreen';
 import { StorageBanner } from './components/StorageBanner';
 import { NoticeToast, type Notice } from './components/NoticeToast';
@@ -138,6 +140,7 @@ export const App: React.FC = () => {
     liveWorkRef.current = { sessionId, seconds };
   }, []);
   const purposeRequestInFlightRef = useRef<string | null>(null);
+  const handledCommandRef = useRef<string | null>(null);
 
   // 30-Second Lock-in Leave Modal state
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState<boolean>(false);
@@ -295,9 +298,15 @@ export const App: React.FC = () => {
   // Control applies it to the same store the UI and widgets use.
   useEffect(() => {
     const api = window.controlAPI;
-    if (!api?.onCompanionCommand) return;
+    // Before the workspace is loaded, a note would be saved into an empty one.
+    if (!isLoaded || !api?.onCompanionCommand) return;
     return api.onCompanionCommand((command: CompanionCommand) => {
-      if (!command || !command.note) return;
+      if (!command?.note || handledCommandRef.current === command.id) return;
+      handledCommandRef.current = command.id;
+      api.acknowledgeCompanionCommand(command.id).catch(() => undefined);
+      if (!isRecentRequest(command.createdAt)) return;
+      const question = noteLinkQuestion(command, dataRef.current.notes ?? []);
+      if (!question || !confirm(question)) return;
       if (command.action === 'note.upsert') {
         const content = (command.note.content || '').slice(0, 20000);
         if (!content.trim()) return;
@@ -334,9 +343,8 @@ export const App: React.FC = () => {
           notes: (prev.notes || []).filter((note) => note.id !== command.note!.id),
         }));
       }
-      api.acknowledgeCompanionCommand(command.id).catch(() => undefined);
     });
-  }, [updateAndPersistData]);
+  }, [dataRef, isLoaded, updateAndPersistData]);
 
   useEffect(() => {
     activeSessionRef.current = activeSession;
@@ -504,7 +512,10 @@ export const App: React.FC = () => {
       cycles?: number;
       taskTitle?: string;
       blockingOverride?: boolean;
-      strictness?: import('./types').FocusStrictness;
+      /** The Planner started this on its own. */
+      automatic?: boolean;
+      /** Refuse to start without blocking, as Focus does. */
+      mustBlock?: boolean;
       spazio?: { validate: () => string | undefined; report: (error: string) => void };
       /** Auto-run/plan starts are pre-approved — skip the long-session confirm. */
       silent?: boolean;
@@ -591,6 +602,11 @@ export const App: React.FC = () => {
       if (done > 0) taskCycleOffsets[id] = done;
     }
 
+    const settings = dataRef.current.settings;
+    const rules = startRules({
+      mode, setting: settings.sessionStrictness, automatic: overrides?.automatic, mustBlock: overrides?.mustBlock,
+      blockingEnabled: settings.blockingEnabled !== false, blockingOverride: overrides?.blockingOverride,
+    });
     const newSessionState: ActiveSessionState = {
       id: `session-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       modeId: mode.id,
@@ -623,10 +639,10 @@ export const App: React.FC = () => {
       websiteRestrictionMode: mode.websiteRestrictionMode || 'blocklist',
       appRestrictionMode: mode.appRestrictionMode || 'blocklist',
       blockingStrategy: mode.blockingStrategy,
-      blockingOverride: overrides?.blockingOverride,
-      strictness: overrides?.strictness,
+      blockingOverride: rules.blockingOverride,
+      strictness: rules.strictness,
       countTowardStats: mode.countTowardStats ?? true,
-      allowBreakWebsites: overrides?.strictness && overrides.strictness !== 'open' ? false : mode.allowBreakWebsites !== false,
+      allowBreakWebsites: rules.allowBreakWebsites,
       startedAt: new Date().toISOString(),
       longBreakDurationMins: mode.longBreakDuration || 0,
       longBreakInterval: mode.longBreakInterval || 0,
@@ -664,7 +680,7 @@ export const App: React.FC = () => {
     if (spazio && (!blockingResult.success || !blocking.enforced || blocking.error)) {
       return await rollbackSpazioStart(blocking.error || 'This mode did not activate blocking. Check its Shield settings in Control.');
     }
-    if (overrides?.strictness && overrides.strictness !== 'open' && (!blockingResult.success || !blocking.enforced || blocking.error)) {
+    if (rules.blockingRequired && (!blockingResult.success || !blocking.enforced || blocking.error)) {
       await blockerClient.stopSessionBlocking();
       setSessionBlockingActive(false);
       setSessionBlockingError(null);
@@ -810,14 +826,21 @@ export const App: React.FC = () => {
   // profile crosses the app boundary, so Modes stay the single source of truth.
   // control:// URLs may carry a mode *name* instead — resolve that too.
   const startPurposeSession = useCallback(async (request: PurposeSessionRequest) => {
-    if (purposeRequestInFlightRef.current === request.id || activeSessionRef.current) return;
+    if (purposeRequestInFlightRef.current === request.id) return;
+    purposeRequestInFlightRef.current = request.id;
+    // Taken off the queue first, so one link is asked about once and can never start a session later.
+    if (!await window.controlAPI?.acknowledgePurposeSessionRequest(request.id).catch(() => false)) return;
+    if (!isRecentRequest(request.createdAt)) return;
+    if (activeSessionRef.current || startInFlightRef.current) {
+      window.controlAPI?.sendNotification('Session not started', 'A link asked to start a session while one was already running.');
+      return;
+    }
 
     const wanted = request.modeId.trim();
     const mode =
       data.modes.find((candidate) => candidate.id === wanted) ||
       data.modes.find((candidate) => candidate.name.toLowerCase() === wanted.toLowerCase());
     if (!mode) {
-      await window.controlAPI?.acknowledgePurposeSessionRequest(request.id);
       window.controlAPI?.sendNotification(
         'Purpose could not start a session',
         'The selected Control Mode no longer exists.'
@@ -825,15 +848,8 @@ export const App: React.FC = () => {
       return;
     }
 
-    purposeRequestInFlightRef.current = request.id;
-    try {
-      const started = await startSessionRef.current(mode, [], { taskTitle: request.purpose });
-      if (started) {
-        await window.controlAPI?.acknowledgePurposeSessionRequest(request.id);
-      }
-    } finally {
-      purposeRequestInFlightRef.current = null;
-    }
+    if (!confirm(sessionLinkQuestion(mode.name, request.purpose))) return;
+    await startSessionRef.current(mode, [], { taskTitle: request.purpose });
   }, [data]);
 
   useEffect(() => {
@@ -893,7 +909,7 @@ export const App: React.FC = () => {
         // keeps counting across sittings. Blocking arms via the normal path.
         const task = taskForPlannerBlock(data.tasks, block);
         const started = await startSessionRef.current(mode, task ? [task.id] : [], {
-          ...scheduleOverrides(block), silent: true, scheduledEndAt: req.endAtMs, validateScheduledStart,
+          ...scheduleOverrides(block), automatic: true, silent: true, scheduledEndAt: req.endAtMs, validateScheduledStart,
         });
         if (!started) return { success: true, started: false, reason: validateScheduledStart() ? 'session-active' : 'schedule-changed' };
         const blocking = lastBlockingOutcome.current;
@@ -966,7 +982,7 @@ export const App: React.FC = () => {
         const task = taskForPlannerBlock(data.tasks, block);
         if (task?.completed || (block.taskId && !task)) continue;
         await startSessionRef.current(mode, task ? [task.id] : [], {
-          ...scheduleOverrides(block), silent: true, scheduledEndAt: occ.endAtMs,
+          ...scheduleOverrides(block), automatic: true, silent: true, scheduledEndAt: occ.endAtMs,
         });
         break; // one start per tick, same as the main-process policy
       }
@@ -980,7 +996,7 @@ export const App: React.FC = () => {
   const handleUpdateSessionState = useCallback((updated: ActiveSessionState) => {
     const current = activeSessionRef.current;
     if (current?.id !== updated.id) return;
-    if (current.strictness && current.blockingOverride !== false) {
+    if (blockingLocked(current)) {
       updated = { ...updated, strictness: current.strictness, blockingOverride: true,
         blockingStrategy: current.blockingStrategy, blocklist: current.blocklist, blockedApps: current.blockedApps,
         allowlist: current.allowlist, allowedApps: current.allowedApps,
@@ -1159,7 +1175,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveSettings = (settings: UserSettings) => {
-    if (activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false && settings.blockingEnabled === false) {
+    if (blockingLocked(activeSessionRef.current) && settings.blockingEnabled === false) {
       settings = { ...settings, blockingEnabled: true };
     }
     updateAndPersistData((prev) => ({ ...prev, settings }));
@@ -1286,10 +1302,7 @@ export const App: React.FC = () => {
   const focusBlocking = data.settings.quickFocusBlocking ?? data.settings.blockingEnabled;
 
   const startTask = (task: TaskItem, presetOverride?: StudyMode) => {
-    const preset = presetOverride ?? data.modes.find((mode) => mode.id === task.modeId);
-    void handleStartSession(preset ?? focusMode, [task.id], preset ? undefined : {
-      blockingOverride: focusBlocking,
-    });
+    void handleStartSession(presetOverride ?? modeFor([task.modeId], data.modes, focusMode), [task.id]);
   };
 
   const notesViewProps = {
@@ -1465,8 +1478,10 @@ export const App: React.FC = () => {
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
-              onStart={(minutes, taskId, strictness, mode) => void handleStartSession(mode, taskId ? [taskId] : [], {
-                ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: strictness === 'open' ? focusBlocking : true, strictness, silent: true,
+              strictness={data.settings.sessionStrictness ?? DEFAULT_STRICTNESS}
+              onStrictness={(sessionStrictness) => handleSaveSettings({ ...dataRef.current.settings, sessionStrictness })}
+              onStart={(minutes, taskId, mode) => void handleStartSession(mode, taskId ? [taskId] : [], {
+                ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: (data.settings.sessionStrictness ?? DEFAULT_STRICTNESS) === 'open' ? focusBlocking : undefined, mustBlock: true, silent: true,
               })}
               onOpenModes={() => selectTab('modes')}
             />
@@ -1492,12 +1507,8 @@ export const App: React.FC = () => {
               if (!latestBlock || latestBlock.status === 'completed' || blockKindOf(latestBlock) !== 'task') return;
               const task = taskForPlannerBlock(current.tasks, latestBlock);
               if (task?.completed || (latestBlock.taskId && !task)) return;
-              const preset = current.modes.find((mode) => mode.id === latestBlock.modeId) ??
-                current.modes.find((mode) => mode.id === task?.modeId);
-              void handleStartSession(preset ?? focusMode, task ? [task.id] : [], {
-                ...scheduleOverrides(latestBlock),
-                blockingOverride: latestBlock.controlMode ?? (preset ? undefined : focusBlocking),
-              });
+              void handleStartSession(modeFor([latestBlock.modeId, task?.modeId], current.modes, focusMode),
+                task ? [task.id] : [], scheduleOverrides(latestBlock));
             }}
             theme={theme}
           />
@@ -1554,7 +1565,7 @@ export const App: React.FC = () => {
             onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
             focusSessionActive={activeSession !== null}
-            blockingLocked={!!activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false}
+            blockingLocked={blockingLocked(activeSessionRef.current)}
           />
         )}
 
@@ -1574,7 +1585,7 @@ export const App: React.FC = () => {
                 onEnableTelemetry={handleEnableTelemetry}
                 theme={theme} section={preferencesSection}
                 focusSessionActive={activeSession !== null}
-                blockingLocked={!!activeSessionRef.current?.strictness && activeSessionRef.current.blockingOverride !== false} />
+                blockingLocked={blockingLocked(activeSessionRef.current)} />
             </Suspense>
           </div>
         </div>
