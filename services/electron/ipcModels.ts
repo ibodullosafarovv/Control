@@ -250,6 +250,7 @@ export const obsidianConfig = shape<T.ObsidianConfig>({
 
 export const autoExecuteConfig = shape<T.AutoExecuteConfig>({
   enabled: bool,
+  reminders: optional(bool),
   notifyLeadMinutes: integer(0, 1440),
 });
 

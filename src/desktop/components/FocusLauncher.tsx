@@ -19,7 +19,6 @@ const strictnessLevels = [
 interface FocusLauncherProps {
   minutes: number;
   blocking: boolean;
-  blockingAvailable: boolean;
   blockingEnabled: boolean;
   mode: StudyMode;
   tasks: TaskItem[];
@@ -29,12 +28,12 @@ interface FocusLauncherProps {
   starting: boolean;
   onMinutes: (minutes: number) => void;
   onBlocking: (blocking: boolean) => void;
-  onStart: (minutes: number, taskId: string | null, strictness: FocusStrictness) => void;
+  onStart: (minutes: number, taskId: string | null, strictness: FocusStrictness, mode: StudyMode) => void;
   onOpenModes: () => void;
 }
 
 export function FocusLauncher({
-  minutes, blocking, blockingAvailable, blockingEnabled, mode, tasks, modes, theme, onSaveMode, starting,
+  minutes, blocking, blockingEnabled, mode: defaultMode, tasks, modes, theme, onSaveMode, starting,
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
@@ -44,6 +43,9 @@ export function FocusLauncher({
   const openTasks = tasks.filter((task) => !task.completed);
   const selectedTask = openTasks.find((task) => task.id === taskId);
   const selectedTaskId = selectedTask?.id ?? '';
+  // A task brings its own mode, so what is shown below is what gets blocked.
+  const mode = modes.find((item) => item.id === selectedTask?.modeId) ?? defaultMode;
+  const blockingAvailable = blockingEnabled && mode.blockingStrategy !== 'none';
   // A task brings its own time; minutes are typed here only without one.
   const timing = selectedTask && taskTiming(selectedTask, modes);
   const cycles = timing ? remainingTaskCycles({ ...selectedTask, cycles: timing.cycles }) : 1;
@@ -119,7 +121,7 @@ export function FocusLauncher({
                   <ChevronDown size={13} aria-hidden="true" />
                 </div>
               )}
-              <button type="button" className="task-primary-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, strictness)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>
+              <button type="button" className="task-primary-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, strictness, mode)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? 'Starting…' : 'Start Focus'}
               </button>

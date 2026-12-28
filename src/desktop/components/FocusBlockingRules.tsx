@@ -90,7 +90,7 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
             </span>
           </div>
         </div>
-        {onEdit && <button type="button" className="control-quiet-button" onClick={onEdit} aria-label="Edit default mode">
+        {onEdit && <button type="button" className="control-quiet-button" onClick={onEdit} aria-label="Edit this mode">
           <Pencil size={14} aria-hidden="true" /> Edit
         </button>}
       </header>

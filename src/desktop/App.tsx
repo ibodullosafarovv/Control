@@ -38,6 +38,7 @@ import { plannerMd } from './services/plannerMarkdown';
 import { allocateSessionMinutes } from './services/progress';
 import { completePlannerBlock, creditTaskCycle, finishScheduledPlannerSession, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { taskTiming } from './services/taskTiming';
+import { deleteMode, modeUsage } from './services/modeDeletion';
 import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
@@ -1157,6 +1158,11 @@ export const App: React.FC = () => {
     plannerMd.setVaultPath(settings.obsidian?.vaultPath || '');
   };
 
+  const handleToggleSound = () => {
+    const settings = dataRef.current.settings;
+    handleSaveSettings({ ...settings, soundEnabled: settings.soundEnabled === false });
+  };
+
   // The random installation ID is created in the main process only when the
   // user opts in, then persisted through the same settings save path.
   const handleEnableTelemetry = (enabled: boolean) => {
@@ -1371,6 +1377,7 @@ export const App: React.FC = () => {
               onRequestLeave={() => setIsLeaveModalOpen(true)}
               theme={theme}
               settings={data.settings}
+              onToggleSound={handleToggleSound}
               externalFinishSignal={autoExecFinishSignal}
               externalFinishSessionId={autoExecFinishSessionId}
             />
@@ -1400,17 +1407,17 @@ export const App: React.FC = () => {
             <FocusLauncher
               minutes={focusMinutes}
               blocking={focusBlocking}
-              blockingAvailable={data.settings.blockingEnabled && focusMode.blockingStrategy !== 'none'}
               blockingEnabled={data.settings.blockingEnabled !== false}
               mode={focusMode}
               tasks={data.tasks}
               modes={data.modes}
               theme={theme}
-              onSaveMode={handleSaveDefaultMode}
+              onSaveMode={(mode) => mode.id === focusMode.id ? handleSaveDefaultMode(mode)
+                : handleSaveModes(dataRef.current.modes.map((item) => item.id === mode.id ? mode : item))}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
-              onStart={(minutes, taskId, strictness) => void handleStartSession(focusMode, taskId ? [taskId] : [], {
+              onStart={(minutes, taskId, strictness, mode) => void handleStartSession(mode, taskId ? [taskId] : [], {
                 ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: strictness === 'open' ? focusBlocking : true, strictness, silent: true,
               })}
               onOpenModes={() => selectTab('modes')}
@@ -1456,6 +1463,9 @@ export const App: React.FC = () => {
             onSaveModes={handleSaveModes}
             onSaveFolders={handleSaveModeFolders}
             onSaveModesAndFolders={handleSaveModesAndFolders}
+            defaultModeId={focusMode.id}
+            modeUsage={(id) => modeUsage(data, id)}
+            onDeleteMode={(id) => updateAndPersistData((prev) => deleteMode(prev, id))}
             onSelectMode={(id) => {
               handleSaveSettings({ ...dataRef.current.settings, defaultModeId: id });
               setActiveTab('timer');

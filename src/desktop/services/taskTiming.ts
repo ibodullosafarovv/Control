@@ -1,5 +1,6 @@
 import type { ScheduleBlock, StudyMode, TaskItem } from '../types';
 import { hhmmToMinutes, minutesToHHMM } from './calendarGrid';
+import { stripDateSuffix } from './taskTitles';
 import {
   clampCycles, DEFAULT_BREAK_MINUTES, DEFAULT_CYCLES, resolveTaskBreakMinutes, resolveTaskWorkMinutes, sessionWallMinutes,
 } from './sessionFlow';
@@ -31,6 +32,16 @@ export function timingWall({ work, rest, cycles }: TaskTiming): number {
 
 export function formatTiming({ work, cycles }: TaskTiming): string {
   return cycles > 1 ? `${cycles} × ${work}m` : `${work}m`;
+}
+
+/** A task block carries its task's name, plus which cycle it is. */
+export function taskBlockName(title: string, block: Pick<ScheduleBlock, 'cycleIndex' | 'cyclesTotal'>): string {
+  const name = stripDateSuffix(title);
+  return block.cycleIndex != null && (block.cyclesTotal ?? 1) > 1 ? `${name} · Cycle ${block.cycleIndex}/${block.cyclesTotal}` : name;
+}
+
+export function withoutCycleLabel(name: string): string {
+  return name.replace(/ · Cycle \d+\/\d+$/, '');
 }
 
 /** The time a standalone Planner block gives the task it creates. */

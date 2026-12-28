@@ -39,6 +39,7 @@ interface ActiveSessionViewProps {
   onRequestLeave: () => void;
   theme: ThemeId;
   settings: UserSettings;
+  onToggleSound: () => void;
   /**
    * Incremented by the app when the auto-execution scheduler asks this exact
    * session to end (scheduled end time). Triggers the normal completion path.
@@ -67,6 +68,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   onRequestLeave,
   theme,
   settings,
+  onToggleSound,
   externalFinishSignal,
   externalFinishSessionId,
 }) => {
@@ -74,7 +76,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const isMuted = settings.soundEnabled === false;
   const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
   const [showTaskList, setShowTaskList] = useState<boolean>(false);
   const [showExistingSelector, setShowExistingSelector] = useState<boolean>(false);
@@ -652,13 +654,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         e.preventDefault();
         attemptLeave();
       } else if (e.key.toLowerCase() === 'm') {
-        setIsMuted((m) => !m);
+        onToggleSound();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePause, handleSkipPhase, attemptFinish, attemptLeave, isVisible]);
+  }, [togglePause, handleSkipPhase, attemptFinish, attemptLeave, isVisible, onToggleSound]);
 
   // Add quick task mid-session
   const handleAddQuickTask = (e: React.FormEvent) => {
@@ -795,7 +797,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             color={sessionState.isPaused ? currentTheme.textSecondary : currentTheme.textPrimary}
           />
           <button
-            onClick={() => setIsMuted((muted) => !muted)}
+            onClick={onToggleSound}
             className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title={isMuted ? 'Unmute Cues [M]' : 'Mute Cues [M]'}

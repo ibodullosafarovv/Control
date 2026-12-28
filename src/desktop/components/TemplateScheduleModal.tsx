@@ -1,3 +1,4 @@
+import { formatTime12h } from '../services/calendarGrid';
 import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
 import {
@@ -262,7 +263,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
                   </span>
                   {preview && (
                     <span className="text-[11px] font-mono font-bold shrink-0" style={{ color: currentTheme.textPrimary }}>
-                      {preview.startTime}–{preview.endTime}
+                      {formatTime12h(preview.startTime)}–{formatTime12h(preview.endTime)}
                     </span>
                   )}
                 </div>
@@ -378,8 +379,8 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
             </div>
             {result.conflicts.map((c) => (
               <p key={c.sessionIndex} className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                <span className="font-mono font-bold">{c.startTime}–{c.endTime}</span> {c.sessionTitle} overlaps{' '}
-                {c.overlapping.map((o) => `${o.title} (${o.startTime}–${o.endTime})`).join(', ')}
+                <span className="font-mono font-bold">{formatTime12h(c.startTime)}–{formatTime12h(c.endTime)}</span> {c.sessionTitle} overlaps{' '}
+                {c.overlapping.map((o) => `${o.title} (${formatTime12h(o.startTime)}–${formatTime12h(o.endTime)})`).join(', ')}
               </p>
             ))}
             <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
@@ -430,7 +431,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
             <Clock className="w-3.5 h-3.5" />
             <span>
               {result.blocks.length} session{result.blocks.length === 1 ? '' : 's'} · {result.totalMinutes} min
-              total · {result.blocks[0].startTime} → {result.endTime} on {date}
+              total · {formatTime12h(result.blocks[0].startTime)} → {formatTime12h(result.endTime ?? '')} on {date}
             </span>
           </div>
         )}

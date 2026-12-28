@@ -29,6 +29,10 @@ interface ModesManagerProps {
   onSaveModes: (modes: StudyMode[]) => void;
   onSaveFolders?: (folders: ModeFolder[]) => void;
   onSaveModesAndFolders?: (modes: StudyMode[], folders: ModeFolder[]) => void;
+  defaultModeId: string;
+  /** What still uses a mode, in words. */
+  modeUsage: (modeId: string) => string[];
+  onDeleteMode: (modeId: string) => void;
   onSelectMode: (modeId: string) => void;
   onBackToLauncher: () => void;
   theme: ThemeId;
@@ -43,6 +47,9 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   onSaveModes,
   onSaveFolders,
   onSaveModesAndFolders,
+  defaultModeId,
+  modeUsage,
+  onDeleteMode,
   onSelectMode,
   onBackToLauncher,
   theme,
@@ -107,25 +114,12 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
       alert('You must have at least one study mode.');
       return;
     }
-    // B-03: warn when tasks, planner blocks, or the active session
-    // still reference this mode — deleting silently re-routes their timers.
-    const refs: string[] = [];
-    try {
-      const raw = localStorage.getItem('control-app-data') || localStorage.getItem('focus-app-data');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const t = (parsed.tasks || []).filter((x: { modeId?: string }) => x.modeId === modeId).length;
-        if (t) refs.push(`${t} task${t === 1 ? '' : 's'}`);
-        const b = Object.values(parsed.plans || {}).flatMap((p: unknown) => (p as { blocks?: unknown[] }).blocks || []).filter((x) => (x as { modeId?: string }).modeId === modeId).length;
-        if (b) refs.push(`${b} planner event${b === 1 ? '' : 's'}`);
-        if (parsed.activeSession?.modeId === modeId) refs.push('the active session');
-        if (parsed.settings?.defaultModeId === modeId) refs.push('the default mode');
-      }
-    } catch { /* best-effort warning only */ }
-    const suffix = refs.length ? `\n\nStill referenced by: ${refs.join(', ')}. Those timers will fall back to another mode — remap them after deleting.` : '';
-    if (confirm(`Delete this mode?${suffix}`)) {
-      const updated = modes.filter((m) => m.id !== modeId);
-      onSaveModes(updated);
+    // Say what still uses this mode and where it goes, before anything changes.
+    const refs = modeUsage(modeId);
+    const fallback = modes.find((m) => m.id === defaultModeId && m.id !== modeId) ?? modes.find((m) => m.id !== modeId);
+    const suffix = refs.length ? `\n\nStill used by ${refs.join(' and ')}. They will switch to “${fallback?.name}”.` : '';
+    if (confirm(`Delete “${modes.find((m) => m.id === modeId)?.name}”?${suffix}`)) {
+      onDeleteMode(modeId);
       if (editingMode?.id === modeId) {
         setEditingMode(null);
       }

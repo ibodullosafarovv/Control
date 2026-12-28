@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Clock3 } from 'lucide-react';
+import { formatTime12h } from '../services/calendarGrid';
 import './TimePicker.css';
 
 const ROW = 36;
@@ -56,10 +57,10 @@ export function TimePicker({ value, onChange, label = 'Time', allowClear = false
   }, [open]);
   const set = (h: number, m: number) => onChange({ target: { value: `${pad(h)}:${pad(m)}` } });
   return <div className="time-picker" ref={root} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-    <button type="button" className="time-picker-trigger" aria-label={`${label}: ${value || 'not set'}`} aria-expanded={open} onClick={() => setOpen(!open)}><Clock3 size={14} /><span>{value || 'Set time'}</span></button>
+    <button type="button" className="time-picker-trigger" aria-label={`${label}: ${value ? formatTime12h(value) : 'not set'}`} aria-expanded={open} onClick={() => setOpen(!open)}><Clock3 size={14} /><span>{value ? formatTime12h(value) : 'Set time'}</span></button>
     {open && <div className="time-picker-popover" role="group" aria-label={label}>
       <div className="time-picker-head"><span>{label}</span><button type="button" onClick={() => setOpen(false)}>Done</button></div>
-      <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
+      <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} format={h => formatTime12h(`${pad(h)}:00`)} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
       {allowClear && value && <button type="button" className="time-picker-clear" onClick={() => { onChange({ target: { value: '' } }); setOpen(false); }}>Clear time</button>}
     </div>}
   </div>;

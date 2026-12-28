@@ -8,12 +8,13 @@ import type { ScheduleBlock, StudyMode } from '../types';
 interface PlannerAllDayProps {
   items: { block: ScheduleBlock; dayLabel?: string }[];
   modes: StudyMode[];
+  finishedTasks: ReadonlySet<string>;
   theme: ThemeColors;
   onAdd: () => void;
   onEdit: (block: ScheduleBlock, event: MouseEvent<HTMLButtonElement>) => void;
 }
 
-export function PlannerAllDay({ items, modes, theme, onAdd, onEdit }: PlannerAllDayProps) {
+export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdit }: PlannerAllDayProps) {
   const [showItems, setShowItems] = useState(false);
   const controlRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -87,7 +88,7 @@ export function PlannerAllDay({ items, modes, theme, onAdd, onEdit }: PlannerAll
                   style={{ color: theme.textPrimary }}
                 >
                   <Icon aria-hidden="true" className="h-3 w-3 shrink-0" style={{ color }} />
-                  <span className="flex-1 truncate">{title}</span>
+                  <span className={`flex-1 truncate ${finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ? 'line-through opacity-60' : ''}`}>{title}</span>
                   {dayLabel && <span className="shrink-0 text-[10px]" style={{ color: theme.textSecondary }}>{dayLabel}</span>}
                 </button>
               );

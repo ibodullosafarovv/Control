@@ -4,6 +4,7 @@ import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import type { GoogleTaskSyncStatus, StudyMode, TaskItem, TaskPriority, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { taskQueuePriority } from '../services/taskPriorityQueue';
 import { taskTiming } from '../services/taskTiming';
 import { formatTime12h } from '../services/calendarGrid';
 import { TaskTimeFields } from './TaskTimeFields';
@@ -20,7 +21,7 @@ interface TaskEditorProps {
 
 export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onClose }: TaskEditorProps) {
   const [title, setTitle] = useState(stripDateSuffix(task.title));
-  const [priority, setPriority] = useState<TaskPriority>(task.priority ?? 'none');
+  const [priority, setPriority] = useState<TaskPriority>(taskQueuePriority(task));
   const [modeId, setModeId] = useState(task.modeId ?? '');
   const [description, setDescription] = useState(task.description ?? '');
   const [timing, setTiming] = useState(() => taskTiming(task, modes));
@@ -83,7 +84,6 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
           <label className="block">
             Priority
             <select className={input} value={priority} onChange={event => setPriority(event.target.value as TaskPriority)}>
-              <option value="none">None</option>
               <option value="high">High — Important work that needs attention</option>
               <option value="medium">Medium — Important, but not urgent</option>
               <option value="low">Low — Work that can wait</option>

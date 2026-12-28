@@ -9,6 +9,7 @@ import { stripDateSuffix } from '../services/taskTitles';
 import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
 import { checkQuestionDensity } from '../services/sessionFlow';
 import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
+import { formatTime12h } from '../services/calendarGrid';
 import { formatTiming, taskTiming } from '../services/taskTiming';
 import { TaskEditor } from './TaskEditor';
 import { TaskComposer, type TaskComposerProps } from './TaskComposer';
@@ -128,7 +129,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     const list = task.googleTask?.accountId === googleTasks?.accountId
       ? googleTasks?.lists.find(item => item.id === task.googleTask?.listId)?.title : undefined;
     const schedule = task.scheduledDate
-      ? `${task.scheduledDate} · ${task.scheduledTime || 'Date only'}` : undefined;
+      ? `${task.scheduledDate} · ${task.scheduledTime ? formatTime12h(task.scheduledTime) : 'Date only'}` : undefined;
     const details = [!task.completed && formatTiming(taskTiming(task, modes)), task.googleTask && (list || 'Google Tasks'), schedule, parent && `Subtask of ${parent.title}`].filter(Boolean).join(' · ');
     return details && <span className="block text-[11px] opacity-70">{details}</span>;
   };

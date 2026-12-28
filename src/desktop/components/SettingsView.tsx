@@ -134,13 +134,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // ── Automatic study-day execution ────────────────────────────────────────
   // Mirrors `getAutoExecSettings` (autoExecPolicy): ON unless explicitly
   // turned off — the day planner starts timers + blocking on its own.
-  const autoExecute: AutoExecuteConfig = settings.autoExecute ?? {
-    enabled: true,
-    notifyLeadMinutes: 5,
-  };
+  const savedAutoExecute = settings.autoExecute ?? { enabled: true, notifyLeadMinutes: 5 };
+  // Reminders used to follow automatic starts, so older settings keep that choice.
+  const autoExecute = { ...savedAutoExecute, reminders: savedAutoExecute.reminders ?? savedAutoExecute.enabled };
   const [notificationsSupported, setNotificationsSupported] = useState<boolean | null>(null);
   useEffect(() => {
-    if (settingsTab !== 'automation' || !autoExecute.enabled || !window.controlAPI?.autoExecNotifyStatus) return;
+    if (settingsTab !== 'automation' || !autoExecute.reminders || !window.controlAPI?.autoExecNotifyStatus) return;
     let cancelled = false;
     window.controlAPI.autoExecNotifyStatus().then(({ supported }) => {
       if (!cancelled) setNotificationsSupported(supported);
@@ -148,7 +147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (!cancelled) setNotificationsSupported(null);
     });
     return () => { cancelled = true; };
-  }, [settingsTab, autoExecute.enabled]);
+  }, [settingsTab, autoExecute.reminders]);
 
   const handleUpdateAutoExecute = (updates: Partial<AutoExecuteConfig>) => {
     handleUpdate({ autoExecute: { ...autoExecute, ...updates } });
@@ -636,7 +635,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   {obsidianConfig.lastSyncedAt && (
                     <span className="text-[11px] font-mono opacity-70" style={{ color: currentTheme.textSecondary }}>
-                      Last synced: {new Date(obsidianConfig.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      Last synced: {new Date(obsidianConfig.lastSyncedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   )}
                 </div>
@@ -992,50 +991,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {autoExecute.enabled && (
-            <div className="space-y-4 pt-2 border-t border-white/5 animate-modal-in">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <label className="flex items-center space-x-2 text-xs" style={{ color: currentTheme.textPrimary }}>
-                  <Bell className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="font-bold">Remind me</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={autoExecute.notifyLeadMinutes}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      handleUpdateAutoExecute({
-                        notifyLeadMinutes: Number.isFinite(v)
-                          ? Math.max(1, Math.min(120, v))
-                          : autoExecute.notifyLeadMinutes,
-                      });
-                    }}
-                    className="w-16 px-2 py-1 ui-radius-control liquid-glass-input border text-xs font-mono text-center outline-none"
-                    style={{ color: currentTheme.textPrimary }}
-                  />
-                  <span style={{ color: currentTheme.textSecondary }}>min before each session</span>
-                </label>
-              </div>
-
-              {notificationsSupported === false && (
-                <div className="flex items-start space-x-2 text-[11px] text-amber-500">
-                  <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                  <span>
-                    Native notifications are unavailable here — reminders can't be delivered.
-                    {IS_WINDOWS
-                      ? ' On Windows, enable them in Settings → System → Notifications → Control.'
-                      : ' On macOS, enable them in System Settings → Notifications → Control.'}
-                  </span>
-                </div>
-              )}
-
-              <p className="text-[10px] leading-relaxed opacity-70" style={{ color: currentTheme.textSecondary }}>
-                Runs while Control is open, even minimized. Manual sessions take priority; starts
-                more than 10 minutes late are skipped. Quitting stops execution.
-              </p>
-            </div>
+            <p className="text-[10px] leading-relaxed opacity-70" style={{ color: currentTheme.textSecondary }}>
+              Runs while Control is open, even minimized. Manual sessions take priority; starts
+              more than 10 minutes late are skipped. Quitting stops execution.
+            </p>
           )}
         </div>
+        <section className="settings-panel liquid-glass ui-radius-panel border">
+          <h3>Reminders</h3>
+          <label className="settings-row">
+            <span><strong>Remind me before planned sessions</strong><small>Works with or without automatic starts, while Control is open.</small></span>
+            <input type="checkbox" role="switch" className="settings-switch" checked={autoExecute.reminders}
+              onChange={(e) => handleUpdateAutoExecute({ reminders: e.target.checked })} />
+          </label>
+          {autoExecute.reminders && (
+            <label className="settings-row">
+              <span><strong>Minutes before</strong></span>
+              <input type="number" min={1} max={120} value={autoExecute.notifyLeadMinutes}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value, 10);
+                  if (Number.isFinite(v)) handleUpdateAutoExecute({ notifyLeadMinutes: Math.max(1, Math.min(120, v)) });
+                }}
+                className="w-16 px-2 py-1 ui-radius-control liquid-glass-input border text-xs font-mono text-center outline-none" />
+            </label>
+          )}
+          {autoExecute.reminders && notificationsSupported === false && (
+            <div className="flex items-start space-x-2 text-[11px] text-amber-500">
+              <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span>
+                Native notifications are unavailable here — reminders can't be delivered.
+                {IS_WINDOWS
+                  ? ' On Windows, enable them in Settings → System → Notifications → Control.'
+                  : ' On macOS, enable them in System Settings → Notifications → Control.'}
+              </span>
+            </div>
+          )}
+        </section>
+        <section className="settings-panel liquid-glass ui-radius-panel border">
+          <h3>Breaks</h3>
+          <label className="settings-row">
+            <span><strong>Continue after a break</strong><small>Start the next focus block by itself. When off, the timer waits for you.</small></span>
+            <input type="checkbox" role="switch" className="settings-switch" checked={settings.autoStartWork}
+              onChange={(e) => handleUpdate({ autoStartWork: e.target.checked })} />
+          </label>
+        </section>
         </>}
         {settingsTab === 'general' && <>
         <SoftwareUpdates focusSessionActive={focusSessionActive} />

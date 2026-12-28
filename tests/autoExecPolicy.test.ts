@@ -118,12 +118,14 @@ function occAt(startMin: number, durMin = 60, id = 'b1', overrides: Partial<Poli
 describe('settings + keys', () => {
   it('is ON by default with a 5 minute lead (planner drives the timer)', () => {
     const s = getAutoExecSettings(makeData([], { autoExecute: undefined }));
-    expect(s).toEqual({ enabled: true, notifyLeadMinutes: DEFAULT_NOTIFY_LEAD_MINUTES });
+    expect(s).toEqual({ enabled: true, reminders: true, notifyLeadMinutes: DEFAULT_NOTIFY_LEAD_MINUTES });
   });
 
   it('can be opted out explicitly', () => {
     const s = getAutoExecSettings(makeData([], { autoExecute: { enabled: false, notifyLeadMinutes: 5 } }));
     expect(s.enabled).toBe(false);
+    // Older settings had one switch for both.
+    expect(s.reminders).toBe(false);
   });
 
   it('clamps the lead time into range', () => {

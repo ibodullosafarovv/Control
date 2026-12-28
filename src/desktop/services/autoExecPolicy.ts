@@ -85,6 +85,7 @@ export function occurrenceKey(blockId: string, date: string, startTime: string):
 
 export function getAutoExecSettings(data: ControlAppData): {
   enabled: boolean;
+  reminders: boolean;
   notifyLeadMinutes: number;
 } {
   const cfg = data.settings?.autoExecute;
@@ -95,7 +96,8 @@ export function getAutoExecSettings(data: ControlAppData): {
   // ON BY DEFAULT: the day planner is the source of truth — its blocks start
   // the timer and arm blocking when their time arrives. Users opt OUT in
   // Settings (`enabled: false`), never the other way around.
-  return { enabled: cfg?.enabled !== false, notifyLeadMinutes: lead };
+  const enabled = cfg?.enabled !== false;
+  return { enabled, reminders: cfg?.reminders ?? enabled, notifyLeadMinutes: lead };
 }
 
 function isEligible(block: ScheduleBlock, modes: StudyMode[]): boolean {

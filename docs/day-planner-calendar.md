@@ -16,6 +16,10 @@ Press on an event card, move more than a few pixels, release:
 Only events and reminders stretch. A task block's length comes from the task: change
 the time in **Tasks → Edit task** and its upcoming Planner blocks follow.
 
+A task also owns its name and mode. Editing either one in Tasks or on a Planner block
+updates the task and its upcoming blocks. Finished blocks keep what they ran with, and
+blocks of a completed task are shown as done and send no reminder.
+
 Hover an event card and drag either edge (grip bar, `ns-resize` cursor): the
 **bottom** grip changes the end time and the **top** grip changes the start time.
 Both snap to 15 minutes with a 15-minute minimum duration. Overlaps are allowed,

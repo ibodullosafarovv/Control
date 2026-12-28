@@ -6,7 +6,7 @@ Use the Planner to turn a task list into a day with explicit time ranges. Contro
 | --- | --- |
 | Task | Work you can execute with a Control timer and mode. |
 | Event | Calendar-only time reservation. |
-| Reminder | Calendar-only entry with a native notification when automatic execution and notification requirements are satisfied. |
+| Reminder | Calendar-only entry with a native notification when **Settings → Automation → Reminders** is on and the system allows notifications. Automatic starts can stay off. |
 
 ## Plan, execute, review
 

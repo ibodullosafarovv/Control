@@ -24,7 +24,7 @@ import {
   snapDropMinutes,
   toLocalDateStr,
 } from '../services/calendarGrid';
-import { fitBlockToTiming, formatTiming, taskTiming, timingFromBlock, timingWall, type TaskTiming } from '../services/taskTiming';
+import { fitBlockToTiming, formatTiming, taskBlockName, taskTiming, timingFromBlock, timingWall, type TaskTiming } from '../services/taskTiming';
 import { TaskTimeFields } from './TaskTimeFields';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
@@ -259,6 +259,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setIsEditModalOpen(true);
   };
 
+  // Ticking a task off finishes its blocks here too.
+  const finishedTasks = useMemo(() => new Set(tasks.filter(task => task.completed)
+    .flatMap(task => task.sourceId ? [task.id, task.sourceId] : [task.id])), [tasks]);
+
   const isSelectedToday = selectedDate === todayStr;
   const todayTasks = useMemo(() => {
     return (plans[todayStr]?.blocks ?? [])
@@ -312,14 +316,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const handleEditBlock = (block: ScheduleBlock, e: React.MouseEvent) => {
     e.stopPropagation();
     if (e.detail && isClickSuppressed()) return; // a drag just ended here
-    setBlockEdit({ block, task: taskForPlannerBlock(tasks, block) });
-    setBlockTitle(block.modeName || '');
+    const task = taskForPlannerBlock(tasks, block);
+    setBlockEdit({ block, task });
+    setBlockTitle(task ? stripDateSuffix(task.title) : block.modeName || '');
     const date = block.date || selectedDate;
     setBlockDate(date);
     setBlockAllDay(!!block.allDay);
     setBlockStartTime(block.allDay ? '09:00' : block.startTime);
     setBlockEndTime(block.allDay ? '10:00' : block.endTime);
-    setBlockModeId(block.modeId);
+    setBlockModeId(task && block.status !== 'completed' ? task.modeId ?? '' : block.modeId);
     setEventColor(block.modeColor || modes.find(mode => mode.id === block.modeId)?.color || '');
     setBlockKind(blockKindOf(block));
     setNewTiming(timingFromBlock(block) ?? taskTiming({}, modes));
@@ -338,6 +343,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const noMode = !chosenMode;
     const isTaskEntry = blockKind === 'task';
     const finalTitle =
+      (isTaskEntry && editorTask && taskBlockName(blockTitle.trim() || editorTask.title, editingBlock ?? {})) ||
       blockTitle.trim() ||
       chosenMode?.name ||
       (blockKind === 'reminder' ? 'Reminder' : blockKind === 'event' ? 'Event' : 'Planned task');
@@ -432,7 +438,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
     const suffix = bits.length ? ` This also removes ${bits.join(', ')}.` : '';
     const keepNote = kind === 'task' ? ' Completed mirrored tasks are kept.' : '';
-    if (!confirm(`Delete "${block.modeName}" (${block.allDay ? 'all day' : `${block.startTime}–${block.endTime}`})?${suffix}${keepNote}`)) return;
+    if (!confirm(`Delete "${block.modeName}" (${block.allDay ? 'all day' : formatTimeRange12h(block.startTime, block.endTime)})?${suffix}${keepNote}`)) return;
     const targetDate = block.date || selectedDate;
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
@@ -898,7 +904,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     const title = stripDateSuffix(block.modeName);
                     return (
                       <li key={block.id} className="flex items-baseline justify-between gap-2 text-xs">
-                        <span className="min-w-0 truncate" title={title}>{title}</span>
+                        <span className={`min-w-0 truncate ${finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ? 'line-through opacity-60' : ''}`} title={title}>{title}</span>
                         <span className="shrink-0 text-[10px] tabular-nums" style={{ color: currentTheme.textSecondary }}>
                           {block.allDay ? 'All day' : formatTime12h(block.startTime)}
                         </span>
@@ -1156,7 +1162,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   // plus a done state once the task has credited that cycle.
                   const cycleTask = block.taskId ? (tasks || []).find((t) => t.id === block.taskId) : null;
                   const cycleDone =
-                    block.status === 'completed' ||
+                    finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ||
                     (block.cycleIndex != null && (cycleTask?.cyclesCompleted || 0) >= (block.cycleIndex || 0));
                   const blockLabel =
                     kind === 'reminder'
@@ -1168,6 +1174,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           : mode
                             ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
                             : 'Planned task';
+                  const statusLabel = cycleDone && block.cycleIndex == null ? `${blockLabel} ✓` : blockLabel;
                   // Title, time and a separate label row need 78px; shorter
                   // cards (a default one-hour block) put the label by the time.
                   const labelRow = height >= 78;
@@ -1193,7 +1200,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         boxShadow: `0 4px 16px -2px rgba(0,0,0,0.25), inset 3px 0 0 0 ${blockColor}`,
                         opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
                       }}
-                      title={cycleDone ? 'Cycle completed — click to edit' : 'Drag to move · Alt-drag to copy · edit on click'}
+                      title={cycleDone ? 'Done — click to edit' : 'Drag to move · Alt-drag to copy · edit on click'}
                     >
                       {compact ? (
                         <>
@@ -1273,7 +1280,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             className="text-[10px] font-mono block truncate opacity-75 font-semibold mt-0.5"
                             style={{ color: currentTheme.textSecondary }}
                           >
-                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}m){!labelRow && !narrow && ` · ${blockLabel}`}
+                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}m){!labelRow && !narrow && ` · ${statusLabel}`}
                           </span>
                         </div>
 
@@ -1322,7 +1329,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               color: blockColor,
                             }}
                           >
-                            {blockLabel}
+                            {statusLabel}
                           </span>
                         </div>
                       )}
@@ -1537,7 +1544,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           const compactWeek = height < 44;
                           const cycleTask = block.taskId ? (tasks || []).find((t) => t.id === block.taskId) : null;
                           const cycleDone =
-                            block.status === 'completed' ||
+                            finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ||
                             (block.cycleIndex != null && (cycleTask?.cyclesCompleted || 0) >= (block.cycleIndex || 0));
                           const weekLeft = `calc(${(place.left * 100).toFixed(4)}% + ${WEEK_EVENT_GAP_PX}px)`;
                           const weekWidth = `calc(${(place.width * 100).toFixed(4)}% - ${WEEK_EVENT_GAP_PX * 2}px)`;
@@ -1665,6 +1672,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           key={`${calendarView}-${selectedDate}`}
           items={allDayItems}
           modes={modes}
+          finishedTasks={finishedTasks}
           theme={currentTheme}
           onAdd={() => openRangeModal(selectedDate, 9 * 60, 10 * 60, true)}
           onEdit={handleEditBlock}
@@ -1834,8 +1842,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {overflow
                   ? "Doesn't fit before midnight — start earlier or place fewer cycles."
                   : noMode
-                    ? `Free block from ${formatTime12h(cycleModalStart)} to ${minutesToHHMM(lastEnd)}. No timer, no blocking — it just marks the time.`
-                    : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${minutesToHHMM(lastEnd)}. ${autoStartEnabled ? 'Control can start these sessions automatically while the app is open.' : 'Start each session from Planner.'}`}
+                    ? `Free block from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. No timer, no blocking — it just marks the time.`
+                    : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. ${autoStartEnabled ? 'Control can start these sessions automatically while the app is open.' : 'Start each session from Planner.'}`}
               </div>
 
               <div className="pt-2 flex items-center justify-end space-x-2">

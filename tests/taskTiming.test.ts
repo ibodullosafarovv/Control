@@ -4,6 +4,8 @@ import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { saveTaskWithPlannerLink, taskPlannerScheduleError } from '../src/desktop/services/googleTaskData';
 import { normalizeData } from '../src/desktop/services/storage';
 import { fitBlockToTiming, taskTiming } from '../src/desktop/services/taskTiming';
+import { deleteMode, modeUsage } from '../src/desktop/services/modeDeletion';
+import { applyGoogleTaskChanges } from '../src/desktop/services/googleTaskData';
 import type { ControlAppData, DayPlan, ScheduleBlock, TaskItem } from '../src/desktop/types';
 
 const future = '2099-05-04';
@@ -94,5 +96,67 @@ describe('task time has one home', () => {
     expect(loaded.tasks.map(item => item.workMinutes)).toEqual([90, 50, 75]);
     expect(loaded.tasks.some(item => 'estimateMinutes' in item)).toBe(false);
     expect(normalizeData(loaded).tasks).toEqual(loaded.tasks);
+  });
+});
+
+describe('task name and mode have one home', () => {
+  const deep = { ...mode, id: 'deep', name: 'Deep', icon: 'Brain', color: '#111111' };
+  const withModes = (tasks: TaskItem[], ...plans: DayPlan[]) => ({ ...data(tasks, ...plans), modes: [mode, deep] });
+  const studyTask = task({ modeId: 'study' });
+  const second = block({ id: 'two', cycleIndex: 2, startTime: '11:00', endTime: '11:50', modeName: 'Essay · Cycle 2/2' });
+
+  it('carries a task edit to its upcoming blocks and leaves history alone', () => {
+    const done = block({ id: 'done', status: 'completed' });
+    const saved = saveTaskWithPlannerLink(withModes([studyTask], plan([done, block(), second])), { ...studyTask, title: 'History essay', modeId: 'deep' });
+    expect(saved.plans[future].blocks[0]).toEqual(done);
+    expect(saved.plans[future].blocks.slice(1)).toEqual([
+      expect.objectContaining({ modeName: 'History essay · Cycle 1/2', modeId: 'deep', modeIcon: 'Brain', endTime: '09:50' }),
+      expect.objectContaining({ modeName: 'History essay · Cycle 2/2', modeId: 'deep', startTime: '11:00' }),
+    ]);
+  });
+
+  it('carries a block edit to the task and its other blocks', () => {
+    const current = withModes([studyTask], plan([block(), second]));
+    const edited = block({ modeName: 'Bio essay · Cycle 1/2', modeId: 'deep' });
+    const saved = savePlan(current, future, plan([edited, second]), { editedBlock: block(), expectedTask: studyTask }, {});
+    expect(saved.tasks[0]).toMatchObject({ title: 'Bio essay', modeId: 'deep' });
+    expect(saved.plans[future].blocks[1]).toMatchObject({ modeName: 'Bio essay · Cycle 2/2', modeId: 'deep' });
+  });
+
+  it('does not touch the task when a block only moves', () => {
+    const moved = block({ startTime: '13:00', endTime: '13:50' });
+    const saved = savePlan(withModes([studyTask], plan([block(), second])), future, plan([moved, second]), undefined, {});
+    expect(saved.tasks[0]).toBe(studyTask);
+    expect(saved.plans[future].blocks[1]).toEqual(second);
+  });
+
+  it('turns the timer off and on with the mode', () => {
+    const none = saveTaskWithPlannerLink(withModes([studyTask], plan([block()])), { ...studyTask, modeId: undefined });
+    expect(none.plans[future].blocks[0]).toMatchObject({ modeId: '', timerEnabled: false, workDuration: 0, endTime: '09:50' });
+    const back = saveTaskWithPlannerLink(none, studyTask).plans[future].blocks[0];
+    expect(back).toMatchObject({ modeId: 'study', workDuration: 50 });
+    expect(back.timerEnabled).toBeUndefined();
+  });
+
+  it('follows a rename made in Google', () => {
+    const google = { ...studyTask, googleTask: { accountId: 'a', listId: 'l', remoteId: 'r' } };
+    const result = applyGoogleTaskChanges(withModes([google], plan([block()])), {
+      requestId: 'x', upserts: [], removals: [], taskChanges: [{ localId: 'essay', expected: google, task: { ...google, title: 'Renamed' } }],
+    });
+    expect(result?.plans[future].blocks[0].modeName).toBe('Renamed · Cycle 1/2');
+  });
+
+  it('reports what uses a mode and moves it to the default on deletion', () => {
+    const bare = task({ modeId: 'study', workMinutes: undefined });
+    const old = block({ id: 'old', date: past });
+    const current = { ...withModes([bare], plan([block()]), plan([old], past)), settings: { ...INITIAL_APP_DATA.settings, defaultModeId: 'study' } };
+    expect(modeUsage(current, 'study')).toEqual(['1 task', '1 planned session']);
+    expect(modeUsage(current, 'deep')).toEqual([]);
+    const result = deleteMode(current, 'study');
+    expect(result.settings.defaultModeId).toBe('deep');
+    expect(result.tasks[0]).toMatchObject({ modeId: 'deep', workMinutes: 40 });
+    expect(result.plans[future].blocks[0].modeId).toBe('deep');
+    expect(result.plans[past].blocks[0]).toEqual(old);
+    expect(deleteMode({ ...current, modes: [mode] }, 'study').modes).toHaveLength(1);
   });
 });

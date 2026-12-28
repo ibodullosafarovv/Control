@@ -1,7 +1,8 @@
 import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
-import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, scheduleAfterRemoval, taskDestinationForList } from '../../services/googleTaskData';
+import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, scheduleAfterRemoval, syncTaskBlocks, taskDestinationForList } from '../../services/googleTaskData';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
-import { taskTiming, timingFromBlock } from '../../services/taskTiming';
+import { preserveDateSuffix } from '../../services/taskTitles';
+import { taskTiming, timingFromBlock, withoutCycleLabel } from '../../services/taskTiming';
 import { buildPlanWithBlocks } from './planBlocks';
 import type { PlannerSaveOptions } from './usePlannerBlocks';
 
@@ -133,10 +134,15 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
       const patch: Partial<TaskItem> = {};
       const standalone = !!mirror || (!!task.googleTask && after.cycleIndex == null);
       if (before && standalone) {
-        if (before.modeName !== after.modeName && allow('title')) patch.title = blockTitle(after, prev.modes);
         if (before.description !== after.description && allow('description')) patch.description = after.description;
-        if (mirror && before.modeId !== after.modeId && allow('modeId')) patch.modeId = after.modeId || undefined;
       }
+      // The task owns its name and mode; an edit made on a block belongs to it.
+      if (before) {
+        const name = withoutCycleLabel(blockTitle(after, prev.modes));
+        if (name !== withoutCycleLabel(blockTitle(before, prev.modes)) && allow('title')) patch.title = mirror ? name : preserveDateSuffix(task.title, name);
+      }
+      const modeSet = before ? before.modeId !== after.modeId : !!options?.placingCycles && !!after.taskId;
+      if (modeSet && (task.modeId ?? '') !== after.modeId && allow('modeId')) patch.modeId = after.modeId || undefined;
       if (mirror && before && (before.status === 'completed') !== (after.status === 'completed') && allow('completed') && allow('completedAt')) {
         patch.completed = after.status === 'completed';
         patch.completedAt = patch.completed ? task.completedAt ?? draft.updatedAt : undefined;
@@ -176,7 +182,7 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
   }
 
   const plan = buildPlanWithBlocks(date, blocks, currentPlan, [], draft.updatedAt, [...beforeById.values()]);
-  const updated: ControlAppData = {
+  let updated: ControlAppData = {
     ...prev,
     plans: {
       ...prev.plans,
@@ -188,6 +194,10 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
     tasks: tasks.size === prev.tasks.length && prev.tasks.every(task => tasks.get(task.id) === task)
       ? prev.tasks : [...tasks.values()],
   };
+  for (const before of prev.tasks) {
+    const after = tasks.get(before.id);
+    if (after && after !== before) updated = syncTaskBlocks(updated, before, after, googleStatus.calendarAccountId);
+  }
   const googleBlock = options?.googleTask && nextById.get(options.googleTask.blockId);
   const destination = taskDestinationForList(googleStatus.tasks, options?.googleTask?.destination);
   const plannerTask = googleBlock && !googleBlock.taskId && taskForPlannerBlock(updated.tasks, googleBlock);

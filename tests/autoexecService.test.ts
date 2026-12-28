@@ -321,6 +321,38 @@ describe('AutoExecService scheduling', () => {
     h.service.stop();
   });
 
+  it('still reminds when automatic starts are off, and never starts', async () => {
+    vi.setSystemTime(atToday(13, 0));
+    const h = setup([makeBlock('b1', '14:00', '15:00')], false);
+    h.data.current.settings.autoExecute = { enabled: false, reminders: true, notifyLeadMinutes: 5 };
+    h.service.onLocalDataSaved();
+    await vi.advanceTimersByTimeAsync(3 * 3600_000);
+    expect(notifications).toHaveLength(1);
+    expect(sentMessages).toHaveLength(0);
+    h.service.stop();
+  });
+
+  it('starts without reminding when reminders are off', async () => {
+    vi.setSystemTime(atToday(13, 50));
+    const h = setup([makeBlock('b1', '14:00', '15:00')]);
+    h.data.current.settings.autoExecute = { enabled: true, reminders: false, notifyLeadMinutes: 5 };
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(notifications).toHaveLength(0);
+    expect(sentMessages.length).toBeGreaterThan(0);
+    h.service.stop();
+  });
+
+  it('does not remind about a finished task', async () => {
+    vi.setSystemTime(atToday(13, 50));
+    const h = setup([{ ...makeBlock('b1', '14:00', '15:00'), taskId: 'task-a' }, makeBlock('mirror', '14:00', '15:00')]);
+    h.data.current.tasks = [
+      { id: 'task-a', completed: true }, { id: 'task-b', source: 'calendar', sourceId: 'mirror', completed: true },
+    ] as ControlAppData['tasks'];
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    expect(notifications).toHaveLength(0);
+    h.service.stop();
+  });
+
   it('records a renderer decline as skipped (manual session wins)', async () => {
     vi.setSystemTime(atToday(13, 59));
     const h = setup([makeBlock('b1', '14:00', '15:00')]);

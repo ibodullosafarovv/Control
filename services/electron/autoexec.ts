@@ -280,7 +280,7 @@ export class AutoExecService {
     this.reconciling = true;
     try {
       const data = this.safeGetData();
-      const { enabled, notifyLeadMinutes } = getAutoExecSettings(data);
+      const { enabled, reminders, notifyLeadMinutes } = getAutoExecSettings(data);
       const now = Date.now();
       const running = this.loadRecords();
 
@@ -291,7 +291,7 @@ export class AutoExecService {
         }
       }
 
-      if (!enabled) {
+      if (!enabled && !reminders) {
         this.armWakeup();
         return;
       }
@@ -306,7 +306,7 @@ export class AutoExecService {
 
       // Terminal-skips for occurrences that can never run (sleep/off/quit gaps).
       let dirty = pruned.length > 0;
-      for (const occ of occs) {
+      for (const occ of enabled ? occs : []) {
         const rec = records[occ.key];
         if (rec?.skippedAt || rec?.startedAt || rec?.error) continue;
         const reason = missedSkipReason(occ, rec, reconciledAt);
@@ -317,8 +317,11 @@ export class AutoExecService {
       }
 
       // Notifications (at most once, never stale).
-      for (const occ of occs) {
+      const finished = new Set(currentData.tasks?.filter(task => task.completed)
+        .flatMap(task => task.sourceId ? [task.id, task.sourceId] : [task.id]));
+      for (const occ of reminders ? occs : []) {
         const rec = records[occ.key];
+        if (finished.has(occ.taskId ?? occ.blockId)) continue;
         if (!dueActions(occ, rec, reconciledAt).includes('notify')) continue;
         const activeTaskId = currentData.activeSession?.activeTaskId;
         if (!occ.taskId || !activeTaskId || occ.taskId !== activeTaskId) {
@@ -329,6 +332,10 @@ export class AutoExecService {
       }
 
       if (dirty) this.saveRecords(records);
+      if (!enabled) {
+        this.armWakeup();
+        return;
+      }
 
       // Older execution records derive their deadline from the original block.
       const afterStart = this.loadRecords();
@@ -362,7 +369,7 @@ export class AutoExecService {
     if (this.wakeupTimer) clearTimeout(this.wakeupTimer);
     this.wakeupTimer = null;
     const data = this.safeGetData();
-    const { enabled } = getAutoExecSettings(data);
+    const { enabled, reminders } = getAutoExecSettings(data);
     const now = Date.now();
     const records = this.loadRecords();
     let next: number | null = null;
@@ -372,15 +379,15 @@ export class AutoExecService {
         next = next === null ? end : Math.min(next, end);
       }
     }
-    for (const occ of enabled ? computeOccurrences(data, now) : []) {
+    for (const occ of enabled || reminders ? computeOccurrences(data, now) : []) {
       const rec = records[occ.key];
-      if (!rec?.notifiedAt && occ.notifyAtMs > now) {
+      if (reminders && !rec?.notifiedAt && occ.notifyAtMs > now) {
         next = next === null ? occ.notifyAtMs : Math.min(next, occ.notifyAtMs);
       }
-      if (!rec?.startedAt && !rec?.skippedAt && occ.startAtMs > now) {
+      if (enabled && !rec?.startedAt && !rec?.skippedAt && occ.startAtMs > now) {
         next = next === null ? occ.startAtMs : Math.min(next, occ.startAtMs);
       }
-      if (rec?.startedAt && !rec.endedAt && !rec.scheduledEnd && occ.endAtMs > now) {
+      if (enabled && rec?.startedAt && !rec.endedAt && !rec.scheduledEnd && occ.endAtMs > now) {
         next = next === null ? occ.endAtMs : Math.min(next, occ.endAtMs);
       }
     }

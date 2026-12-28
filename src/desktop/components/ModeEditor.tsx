@@ -70,7 +70,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
             className="text-xl font-bold tracking-tight"
             style={{ color: currentTheme.textPrimary }}
           >
-            {folders ? `Configure Mode: ${mode.name}` : 'Edit Default Mode'}
+            {`Configure Mode: ${mode.name}`}
           </h2>
           <button
             type="button"

@@ -711,6 +711,8 @@ export interface TelemetrySubmitResult {
 
 export interface AutoExecuteConfig {
   enabled: boolean;
+  /** Send reminders. Older settings without this follow `enabled`. */
+  reminders?: boolean;
   /** Minutes before an event to send the reminder notification. Default 5. */
   notifyLeadMinutes: number;
 }

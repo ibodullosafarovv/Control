@@ -1,3 +1,4 @@
+import { formatTime12h } from '../services/calendarGrid';
 import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
 import {
@@ -366,8 +367,8 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
             </div>
             {result.conflicts.map((c) => (
               <p key={c.taskIndex} className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                <span className="font-mono font-bold">{c.startTime}–{c.endTime}</span> {c.taskTitle} overlaps{' '}
-                {c.overlapping.map((o) => `${o.title} (${o.startTime}–${o.endTime})`).join(', ')}
+                <span className="font-mono font-bold">{formatTime12h(c.startTime)}–{formatTime12h(c.endTime)}</span> {c.taskTitle} overlaps{' '}
+                {c.overlapping.map((o) => `${o.title} (${formatTime12h(o.startTime)}–${formatTime12h(o.endTime)})`).join(', ')}
               </p>
             ))}
           </div>
