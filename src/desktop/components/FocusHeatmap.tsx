@@ -3,8 +3,8 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { addDays, differenceInCalendarDays, startOfDay, subYears } from 'date-fns';
 import { localDayKey } from '../services/progress';
 
-const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'short' });
-const dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
+const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'short' });
+const dayLabel = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' });
 const arrowOffsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
 
 interface FocusHeatmapProps {

@@ -15,7 +15,9 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] Moving a block preserves its duration; events can be resized and task blocks cannot.
 - [ ] Changing a task's time resizes its upcoming Planner blocks, and Focus shows the same time.
 - [ ] Timer controls respond, including after switching workspaces.
-- [ ] A completed session appears in history.
+- [ ] A completed session appears in history. One under a minute is not saved, and Control says so.
+- [ ] Deleting a task, note or session offers Undo.
+- [ ] Search opens or adds a task without starting a timer.
 
 ## Integrations and recovery
 

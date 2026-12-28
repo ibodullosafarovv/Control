@@ -186,6 +186,7 @@ function buildTodayBlocks(data: ControlAppData, today: string): WidgetBlock[] {
 }
 
 function sessionMinutes(s: ControlSession): number {
+  if (typeof s.actualWorkSeconds === 'number') return s.actualWorkSeconds / 60;
   if (typeof s.actualWorkMinutes === 'number') return s.actualWorkMinutes;
   if (typeof s.wallMinutes === 'number') return s.wallMinutes;
   return 0;
@@ -210,6 +211,8 @@ function buildStats(data: ControlAppData, today: string): WidgetStats {
       sessionsToday += 1;
     }
   }
+
+  focusMinutesToday = Math.round(focusMinutesToday);
 
   // Fold in the in-progress session so the widget isn't stale mid-session.
   if (data.activeSession && data.activeSession.countTowardStats !== false) {
@@ -268,7 +271,7 @@ export function buildWidgetState(data: ControlAppData): WidgetState {
       session.currentTask = taskTitle(task);
     } else if (data.activeSession?.taskIds?.length) {
       const remainingId = data.activeSession.taskIds.find(
-        (id) => !(data.activeSession?.completedTaskIds || []).includes(id)
+        (id) => data.tasks.some((t) => t.id === id && !t.completed)
       ) || data.activeSession.taskIds[0];
       const task = (data.tasks || []).find((t) => t.id === remainingId);
       session.currentTask = taskTitle(task);

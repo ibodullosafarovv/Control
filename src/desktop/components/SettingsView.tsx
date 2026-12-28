@@ -1,3 +1,4 @@
+import { formatDayTime } from '../services/formatDate';
 import SoftwareUpdates from './SoftwareUpdates';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect } from 'react';
@@ -30,7 +31,7 @@ interface SettingsViewProps {
   tasks?: TaskItem[];
   onSaveSettings: (settings: UserSettings) => void;
   onExportBackup: () => void;
-  onImportBackup: (data: ControlAppData) => void;
+  onImportBackup: (file: File) => Promise<void>;
   onBackToTasks: () => void;
   onEnableTelemetry: (enabled: boolean) => void;
   theme: ThemeId;
@@ -289,23 +290,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const parsed = JSON.parse(event.target?.result as string);
-        if (parsed.modes && parsed.settings) {
-          onImportBackup(parsed);
-          alert('Backup restored successfully!');
-        } else {
-          alert('Invalid backup file format.');
-        }
-      } catch (err) {
-        alert('Failed to read backup JSON file.');
-      }
-    };
-    reader.readAsText(file);
+    e.target.value = ''; // The same file can be chosen again.
+    if (file) void onImportBackup(file);
   };
 
   return (
@@ -635,7 +621,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   {obsidianConfig.lastSyncedAt && (
                     <span className="text-[11px] font-mono opacity-70" style={{ color: currentTheme.textSecondary }}>
-                      Last synced: {new Date(obsidianConfig.lastSyncedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                      Last synced: {formatDayTime(obsidianConfig.lastSyncedAt)}
                     </span>
                   )}
                 </div>
@@ -788,7 +774,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
                 {googleStatus.lastSyncedAt && (
                   <span style={{ color: currentTheme.textSecondary }}>
-                    Calendar last synced {new Date(googleStatus.lastSyncedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    Calendar last synced {formatDayTime(googleStatus.lastSyncedAt)}
                   </span>
                 )}
                 {googleStatus.pendingOps > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.pendingOps} pending</span>}
@@ -862,7 +848,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   )}
                   {taskSync.lastSyncedAt && !taskSync.error && (
-                    <p className="opacity-70">Tasks last synced {new Date(taskSync.lastSyncedAt).toLocaleString()}</p>
+                    <p className="opacity-70">Tasks last synced {formatDayTime(taskSync.lastSyncedAt)}</p>
                   )}
                   {taskSync.error && <p className="text-amber-500" role="status">{taskSync.error}</p>}
                 </fieldset>
@@ -1096,7 +1082,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button type="button" className="task-primary-button" onClick={onExportBackup}><Download size={15} /> Export backup</button>
             <label className="control-quiet-button"><Upload size={15} /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
           </div>
-          <p className="settings-backup-note">Restoring replaces your current data with the selected backup.</p>
+          <p className="settings-backup-note">
+            Restoring replaces your current data. Control asks first and saves a safety copy, without items synced from Google.
+          </p>
+          {window.controlAPI?.openBackupFolder && (
+            <button type="button" className="control-quiet-button" onClick={() => void window.controlAPI?.openBackupFolder()}>Show safety copies</button>
+          )}
           <p className="settings-backup-note">
             Backups are not encrypted and include events and tasks synced from Google. Store them somewhere you trust.
           </p>

@@ -1,3 +1,5 @@
+import { extraCyclesByTask } from '../services/sessionRecord';
+import { formatDay } from '../services/formatDate';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
@@ -129,11 +131,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
     const list = task.googleTask?.accountId === googleTasks?.accountId
       ? googleTasks?.lists.find(item => item.id === task.googleTask?.listId)?.title : undefined;
     const schedule = task.scheduledDate
-      ? `${task.scheduledDate} · ${task.scheduledTime ? formatTime12h(task.scheduledTime) : 'Date only'}` : undefined;
+      ? `${formatDay(task.scheduledDate)} · ${task.scheduledTime ? formatTime12h(task.scheduledTime) : 'Date only'}` : undefined;
     const details = [!task.completed && formatTiming(taskTiming(task, modes)), task.googleTask && (list || 'Google Tasks'), schedule, parent && `Subtask of ${parent.title}`].filter(Boolean).join(' · ');
     return details && <span className="block text-[11px] opacity-70">{details}</span>;
   };
 
+  const extraCycles = React.useMemo(() => extraCyclesByTask(sessions || []), [sessions]);
   const todayKey = localDayKey(new Date());
   const goalMinutes = dailyGoalMinutes && dailyGoalMinutes > 0 ? dailyGoalMinutes : 120;
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -517,15 +520,15 @@ export const TasksView: React.FC<TasksViewProps> = ({
                                 <Pencil size={14} aria-hidden="true" />
                               </button>
                             </div>
-                            {(task.cycles || 0) > 1 && (task.cyclesCompleted || 0) > 0 && (
+                            {(((task.cycles || 0) > 1 && (task.cyclesCompleted || 0) > 0) || extraCycles.has(task.id)) && (
                               <span
                                 className="inline-flex items-center px-2 py-0.5 ui-radius-control text-[10px] font-mono shrink-0 text-sky-400"
                                 style={{
                                   backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.12)',
                                 }}
-                                title={`${task.cyclesCompleted}/${task.cycles} control blocks done — starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}`}
+                                title={`${task.cyclesCompleted || 0} of ${task.cycles || 1} planned cycles done${extraCycles.has(task.id) ? `, plus ${extraCycles.get(task.id)} extra` : ''}. ${(task.cyclesCompleted || 0) >= (task.cycles || 1) ? 'Starting again runs an extra cycle.' : `Starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}.`}`}
                               >
-                                {`${task.cyclesCompleted}/${task.cycles} ✓`}
+                                {`${task.cyclesCompleted || 0}/${task.cycles || 1} ✓${extraCycles.has(task.id) ? ` +${extraCycles.get(task.id)} extra` : ''}`}
                               </span>
                             )}
                             {renderTime(task)}

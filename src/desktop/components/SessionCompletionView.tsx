@@ -24,6 +24,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
 
   const totalTasks = session.tasksTotal || 0;
   const completedTasks = session.tasksCompleted || 0;
+  const extraCycles = Object.values(session.extraCycles ?? {}).reduce((sum, count) => sum + count, 0);
   const remainingTasks = Math.max(0, totalTasks - completedTasks);
 
   // Mount celebration confetti cascade
@@ -102,9 +103,17 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
             Control Time
           </span>
           <span className="text-lg font-bold text-sky-500">
-            {session.actualWorkMinutes} min
+            {session.actualWorkMinutes || (session.actualWorkSeconds ? '<1' : 0)} min
           </span>
         </div>
+
+        {extraCycles > 0 && (
+          <div className="flex items-center justify-between border-b pb-3"
+            style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
+            <span className="text-xs uppercase font-mono" style={{ color: currentTheme.textSecondary }}>Extra Cycles</span>
+            <span className="text-sm font-bold" style={{ color: currentTheme.textPrimary }}>{extraCycles}</span>
+          </div>
+        )}
 
         {/* Tasks Completed */}
         {totalTasks > 0 && (

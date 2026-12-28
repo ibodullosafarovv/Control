@@ -240,3 +240,32 @@ export function sleepGapMs(lastTickAt: number, now: number): number {
   const gap = now - lastTickAt;
   return gap > SLEEP_GAP_MS ? gap : 0;
 }
+
+/** Where the timer is in the plan. Work past the plan is named as extra, never "4 of 4". */
+export function cycleLabel(position: number, planned: number): string {
+  if (position <= planned) return `Cycle ${position} of ${planned}`;
+  return position - planned === 1 ? 'Extra cycle' : `Extra cycle ${position - planned}`;
+}
+
+/** True when the next finished cycle of this task goes beyond its plan. */
+export function isExtraCycle(task: { cycles?: number; cyclesCompleted?: number } | null | undefined): boolean {
+  return !!task?.cycles && task.cycles > 0 && (task.cyclesCompleted ?? 0) >= task.cycles;
+}
+
+export function breakStartMessage(b: { skipped: boolean; label: string; minutes: number; long: boolean; waiting: boolean }): string {
+  const kind = b.long ? 'long break' : 'break';
+  return `${b.skipped ? 'Cycle skipped.' : `${b.label} done.`} ${b.waiting
+    ? `Your ${b.minutes}m ${kind} is ready. Press Resume to start it.` : `Take a ${b.minutes}m ${kind}.`}`;
+}
+
+export function breakEndMessage(b: { label: string; mode: string; waiting: boolean }): string {
+  return b.waiting ? `The timer is paused. Press Resume when you’re ready. Next: ${b.label} for ${b.mode}.`
+    : `${b.label} for ${b.mode} has started.`;
+}
+
+/** Why Finish, Skip or Exit is being held back, matching what the timer is doing right now. */
+export function leaveLockMessage(l: { onBreak: boolean; paused: boolean; label: string; locked: boolean }): string {
+  const state = l.onBreak ? 'You’re on a break' : `${l.label} is ${l.paused ? 'paused' : 'still running'}`;
+  if (l.locked) return `${state}. This session can’t be ended early.`;
+  return `${state}. You can ${l.onBreak ? 'skip it or finish' : 'end it early'} after a 15-second pause to think.`;
+}

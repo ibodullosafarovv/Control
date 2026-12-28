@@ -9,6 +9,14 @@ Control stores core workspace data locally. The documented default locations are
 
 A configured `CONTROL_DATA_DIR` overrides the default directory.
 
+## Restore from Settings
+
+**Settings → Restore backup** checks the file, lists what it will replace and asks before changing anything. It is unavailable during a focus session. Control first writes the current workspace to `backups/before-restore-*.json` in the data directory and keeps the ten newest copies. If any step fails, the current workspace stays in place.
+
+- Safety copies are plain JSON. They leave out items synced from Google, because Control never writes those unencrypted. Reconnecting or syncing brings them back.
+- The Google connection on this device is kept. Google Calendar items missing from the backup are imported again by the next sync, not deleted from Google.
+- A backup from a newer version may contain fields an older version rejects. Older versions rename such a file to `data.json.recovery-*` instead of opening it, so keep a copy before downgrading.
+
 ## Before an update or reinstall
 
 1. Quit Control completely so the app is not writing its data during the copy.

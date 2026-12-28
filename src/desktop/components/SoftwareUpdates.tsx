@@ -1,3 +1,4 @@
+import { formatDayTime } from '../services/formatDate';
 import { useEffect, useState } from 'react';
 import type { SoftwareUpdateStatus } from '../types/softwareUpdates';
 import type { IpcActionResult } from '../types';
@@ -32,7 +33,7 @@ export function SoftwareUpdatesPanel({ status, focusSessionActive, check, restar
         <span>
           <strong>{status.version ? `Control ${status.version}` : 'Control'}</strong>
           <small role="status">{updateMessage(status, focusSessionActive)}</small>
-          <small>Last checked: {status.lastCheck === null ? 'Never' : new Date(status.lastCheck).toLocaleString()}</small>
+          <small>Last checked: {status.lastCheck === null ? 'Never' : formatDayTime(status.lastCheck)}</small>
         </span>
         {status.phase === 'ready' ? (
           <button type="button" className="task-primary-button" disabled={focusSessionActive} onClick={restart}>

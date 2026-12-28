@@ -35,9 +35,14 @@ import { obsidianService } from './services/obsidian';
 import { useObsidianTasks } from './features/obsidian/useObsidianTasks';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { plannerMd } from './services/plannerMarkdown';
-import { allocateSessionMinutes } from './services/progress';
+import { isWorthSaving, recordSession, removeSessions, restoreSession as restoreDeletedSession, unfinishedSession } from './services/sessionRecord';
+import { restoreNote, restoreTask } from './services/undoDelete';
+import { prepareBackup, restoreQuestion } from './services/backup';
+import { NoticeToast, type Notice } from './components/NoticeToast';
 import { completePlannerBlock, creditTaskCycle, finishScheduledPlannerSession, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { taskTiming } from './services/taskTiming';
+import { stripDateSuffix } from './services/taskTitles';
+import { formatDayTime } from './services/formatDate';
 import { deleteMode, modeUsage } from './services/modeDeletion';
 import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
@@ -117,10 +122,19 @@ export const App: React.FC = () => {
     setActiveTab('timer');
   }, []);
   const workspace = useWorkspaceData(restoreSession);
-  const { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, commitSpazioData, googleStatus } = workspace;
+  const { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus } = workspace;
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace);
   const theme = data.settings.theme;
   const startInFlightRef = useRef(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const showNotice = useCallback((message: string, onUndo?: () => void) =>
+    setNotice(previous => ({ id: (previous?.id ?? 0) + 1, message, onUndo })), []);
+  const closeNotice = useCallback(() => setNotice(null), []);
+  // The timer saves its progress every 30 seconds; this holds the exact figure.
+  const liveWorkRef = useRef({ sessionId: '', seconds: 0 });
+  const handleWorkSeconds = useCallback((sessionId: string, seconds: number) => {
+    liveWorkRef.current = { sessionId, seconds };
+  }, []);
   const purposeRequestInFlightRef = useRef<string | null>(null);
 
   // 30-Second Lock-in Leave Modal state
@@ -418,6 +432,10 @@ export const App: React.FC = () => {
       window.alert(scheduleError);
       return false;
     }
+    if (expected.completed && !task.completed && task.sessionId && task.sessionId === activeSessionRef.current?.id) {
+      // Reopened during the session that finished it, so that session no longer did.
+      task = { ...task, sessionId: undefined };
+    }
     updateAndPersistData(prev => saveTaskWithPlannerLink(prev, task, googleStatus.calendarAccountId));
     syncToObsidianIfEnabled();
     return true;
@@ -429,12 +447,28 @@ export const App: React.FC = () => {
     if (!task) return;
     const current = dataRef.current;
     const next = deleteTasksFromData(current, item => item.id === taskId, { calendarAccountId: googleStatus.calendarAccountId });
-    const linked = [];
-    if (task.googleTask) linked.push('its Google Task');
-    if (next.plans !== current.plans) linked.push('its Planner blocks and any older copies Control created in Google Calendar');
-    if (linked.length && !confirm(`Delete “${task.title}” and ${linked.join(' and ')}?`)) return;
+    // Undo covers everything in Control. Only ask first when Google changes too.
+    const google = [];
+    if (task.googleTask) google.push('its Google Task');
+    if ((next.googleTaskCalendarDeletions?.length ?? 0) > (current.googleTaskCalendarDeletions?.length ?? 0)) {
+      google.push('any older copies Control created in Google Calendar');
+    }
+    if (google.length && !confirm(`Delete “${task.title}” and ${google.join(' and ')}?`)) return;
     updateAndPersistData(next);
     syncToObsidianIfEnabled();
+    showNotice(`Deleted “${stripDateSuffix(task.title)}”${next.plans !== current.plans ? ' and its Planner blocks' : ''}`, () => {
+      const restored = restoreTask(dataRef.current, current, next, taskId);
+      updateAndPersistData(restored.data);
+      const active = activeSessionRef.current;
+      if (active && restored.taskId !== taskId && active.taskIds.includes(taskId)) {
+        const swap = (id: string) => id === taskId ? restored.taskId : id;
+        handleUpdateSessionState({
+          ...active, taskIds: active.taskIds.map(swap), completedTaskIds: active.completedTaskIds.map(swap),
+          activeTaskId: active.activeTaskId && swap(active.activeTaskId),
+        });
+      }
+      syncToObsidianIfEnabled();
+    });
   };
 
   const handleReorderTasks = (sourceId: string, priority: 'high' | 'medium' | 'low', targetId?: string, after = false) => {
@@ -447,10 +481,13 @@ export const App: React.FC = () => {
   };
 
   const handleClearCompletedTasks = () => {
-    const linkedCount = dataRef.current.tasks.filter(task => task.completed && task.spazioProjectId).length;
-    if (linkedCount && !confirm(`Clear all completed tasks, including ${linkedCount} linked to Spazio?`)) return;
-    const googleCount = dataRef.current.tasks.filter(task => task.completed && task.googleTask).length;
-    if (googleCount && !confirm(`Clear all completed tasks, including ${googleCount} linked to Google Tasks?`)) return;
+    const completed = dataRef.current.tasks.filter(task => task.completed);
+    if (!completed.length) return;
+    const linked = [
+      [completed.filter(task => task.googleTask).length, 'Google Tasks'],
+      [completed.filter(task => task.spazioProjectId).length, 'Spazio'],
+    ].filter(([count]) => count).map(([count, name]) => `${count} linked to ${name}`);
+    if (!confirm(`Delete ${completed.length} completed task${completed.length === 1 ? '' : 's'}${linked.length ? `, including ${linked.join(' and ')}` : ''}?\n\nThis can’t be undone. Your focus time stays in Stats.`)) return;
     updateAndPersistData((prev) => deleteTasksFromData(prev, task => task.completed, { keepPlannerBlocks: true }));
     syncToObsidianIfEnabled();
   };
@@ -484,12 +521,15 @@ export const App: React.FC = () => {
     try {
     const spazio = overrides?.spazio;
     const requestedTask = overrides?.taskTitle?.trim();
+    // Without a task's own time, a session runs for the length set on Focus.
+    const focusLength = dataRef.current.settings.quickFocusMinutes;
     const newTask = requestedTask ? {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       title: requestedTask,
       completed: false,
       order: dataRef.current.tasks.length,
       modeId: mode.id,
+      ...(focusLength ? { workMinutes: focusLength, cycles: 1 } : {}),
       createdAt: new Date().toISOString(),
     } satisfies TaskItem : null;
     const taskIds = newTask ? [newTask.id, ...selectedTaskIds] : selectedTaskIds;
@@ -500,7 +540,7 @@ export const App: React.FC = () => {
       ? dataRef.current.tasks.find((t) => t.id === taskIds[0])
       : null;
     const timing = firstTask ? taskTiming(firstTask, dataRef.current.modes) : undefined;
-    const workMins = resolveTaskWorkMinutes(null, overrides?.workMins, timing?.work ?? mode.workDuration);
+    const workMins = resolveTaskWorkMinutes(null, overrides?.workMins, timing?.work ?? focusLength ?? mode.workDuration);
     const breakMins = resolveTaskBreakMinutes(null, overrides?.breakMins, timing?.rest ?? mode.breakDuration);
     const initialSecs = workMins * 60;
     // Cycles: explicit per-session override wins, then the strongest per-task
@@ -511,7 +551,7 @@ export const App: React.FC = () => {
     let totalCycles = resolveSessionCycles({
       tasks: dataRef.current.tasks,
       taskIds,
-      modeCycles: timing?.cycles ?? mode.cycles ?? DEFAULT_CYCLES,
+      modeCycles: timing?.cycles ?? (focusLength ? 1 : mode.cycles) ?? DEFAULT_CYCLES,
       overrideCycles: overrides?.cycles,
     });
     if (overrides?.cycles === undefined && taskIds.length > totalCycles) {
@@ -979,16 +1019,10 @@ export const App: React.FC = () => {
       return await storage.afterPendingSaves(() => {
         const active = activeSessionRef.current;
         if (active?.id !== sessionSummary.id) return false;
+        const keep = isWorthSaving(sessionSummary);
         const saved = commitWorkspaceUpdate(prev => {
-          const completed = finishScheduledPlannerSession(prev, active, sessionSummary);
-          return {
-            ...completed,
-            sessions: [sessionSummary, ...completed.sessions],
-            tasks: sessionSummary.countTowardStats
-              ? allocateSessionMinutes(sessionSummary, completed.tasks, active.taskDwellSeconds)
-              : completed.tasks,
-            activeSession: null,
-          };
+          const completed = { ...finishScheduledPlannerSession(prev, active, sessionSummary), activeSession: null };
+          return keep ? recordSession(completed, sessionSummary, active.taskDwellSeconds) : completed;
         });
         if (!saved) {
           setFailedSessionCompletion(sessionSummary);
@@ -997,7 +1031,8 @@ export const App: React.FC = () => {
         activeSessionRef.current = null;
         setActiveSession(null);
         setFailedSessionCompletion(null);
-        setCompletedSessionSummary(sessionSummary);
+        setCompletedSessionSummary(keep ? sessionSummary : null);
+        if (!keep) showNotice('Under a minute of focus, so this session was not saved.');
         autoExecEndWaiterRef.current?.();
         autoExecEndWaiterRef.current = null;
         return true;
@@ -1005,7 +1040,7 @@ export const App: React.FC = () => {
     } finally {
       finishingSessionRef.current = false;
     }
-  }, [commitWorkspaceUpdate]);
+  }, [commitWorkspaceUpdate, showNotice]);
 
   // Cancel session — B-05: never silently drop real work. Sessions with
   // ≥60s of accumulated control are recorded as cancelled so History/Stats
@@ -1018,46 +1053,17 @@ export const App: React.FC = () => {
     activeSessionRef.current = null;
     updateAndPersistData((prev) => {
       if (!active) return { ...prev, activeSession: null };
-      const accSecs = (active.accumulatedWorkSeconds || 0);
-      if (accSecs >= 60) {
-        const actualMins = Math.max(1, Math.round(accSecs / 60));
-        const cancelled: ControlSession = {
-          id: active.id,
-          modeId: active.modeId,
-          modeName: active.modeName,
-          modeIcon: active.modeIcon,
-          isChillMode: !!active.isChillMode,
-          startTime: active.startedAt,
-          endTime: new Date().toISOString(),
-          plannedWorkMinutes: active.totalCycles * active.workDurationMins,
-          actualWorkMinutes: actualMins,
-          plannedCycles: active.totalCycles,
-          completedCycles: active.completedCyclesCount || 0,
-          status: 'cancelled',
-          countTowardStats: active.countTowardStats,
-          tasksTotal: active.taskIds.length,
-          tasksCompleted: (active.completedTaskIds || []).length,
-          // B-19: carry attached task ids for minute attribution.
-          taskIds: [...active.taskIds],
-          finishedEarly: (active.completedCyclesCount || 0) < active.totalCycles,
-          skippedPhases: active.skippedPhases ?? 0,
-        };
-        return {
-          ...prev,
-          activeSession: null,
-          sessions: [...prev.sessions, cancelled],
-          tasks: cancelled.countTowardStats
-            ? allocateSessionMinutes(cancelled, prev.tasks, active.taskDwellSeconds)
-            : prev.tasks,
-        };
-      }
+      const live = liveWorkRef.current;
+      const seconds = Math.max(active.accumulatedWorkSeconds || 0, live.sessionId === active.id ? live.seconds : 0);
+      const cancelled = unfinishedSession(active, prev.tasks, seconds, Date.now());
+      if (isWorthSaving(cancelled)) return recordSession({ ...prev, activeSession: null }, cancelled, active.taskDwellSeconds);
       // S-17: explain the discard instead of silent loss.
-      window.controlAPI?.sendNotification?.('Session discarded', 'Under 60 seconds — nothing was saved.');
+      showNotice('Under a minute of focus, so this session was not saved.');
       return { ...prev, activeSession: null };
     });
     setCompletedSessionSummary(null);
     setActiveTab('tasks');
-  }, [updateAndPersistData]);
+  }, [updateAndPersistData, showNotice]);
 
   // Immediate exit app (no time restriction)
   const handleConfirmLeave = async () => {
@@ -1185,14 +1191,15 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteSession = (sessionId: string) => {
-    updateAndPersistData((prev) => ({
-      ...prev,
-      sessions: prev.sessions.filter((s) => s.id !== sessionId),
-    }));
+    const session = dataRef.current.sessions.find(item => item.id === sessionId);
+    if (!session) return;
+    updateAndPersistData(prev => removeSessions(prev, item => item.id === sessionId));
+    showNotice(`Deleted the ${formatDayTime(session.startTime)} session`,
+      () => updateAndPersistData(prev => restoreDeletedSession(prev, session)));
   };
 
   const handleClearAllSessions = () => {
-    updateAndPersistData((prev) => ({ ...prev, sessions: [] }));
+    updateAndPersistData(prev => removeSessions(prev, () => true));
   };
 
   const handleExportBackup = () => {
@@ -1206,9 +1213,36 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const handleImportBackup = (imported: ControlAppData) => {
-    const theme = normalizeThemeId(imported.settings.theme);
-    updateAndPersistData({ ...imported, settings: { ...imported.settings, theme } });
+  const handleImportBackup = async (file: File) => {
+    const sessionRunning = () => activeSessionRef.current || startInFlightRef.current || finishingSessionRef.current;
+    const finishFirst = 'Finish your focus session before restoring a backup. Nothing was changed.';
+    if (sessionRunning()) return alert(finishFirst);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await file.text());
+    } catch {
+      return alert('This file could not be read as a backup. Nothing was changed.');
+    }
+    const result = await storage.afterPendingSaves((): 'done' | 'busy' | 'invalid' | 'cancelled' | 'failed' => {
+      if (sessionRunning()) return 'busy';
+      const next = prepareBackup(raw, dataRef.current);
+      if (!next || !storage.restoreBackup(next, false)) return 'invalid';
+      if (!confirm(restoreQuestion(dataRef.current, next, file))) return 'cancelled';
+      return restoreWorkspace(next) ? 'done' : 'failed';
+    });
+    if (result === 'busy') alert(finishFirst);
+    if (result === 'invalid') alert('This is not a valid Control backup. Nothing was changed.');
+    if (result === 'failed') alert('Control could not restore this backup, so your current data was kept. If Google is syncing, try again in a moment.');
+    if (result !== 'done') return;
+    setCompletedSessionSummary(null);
+    showNotice('Backup restored. Your previous data is in the safety copies folder.');
+  };
+
+  const handleDeleteNote = (noteId: string) => {
+    const before = dataRef.current.notes ?? [];
+    if (!before.some(note => note.id === noteId)) return;
+    updateAndPersistData(prev => ({ ...prev, notes: (prev.notes ?? []).filter(note => note.id !== noteId) }));
+    showNotice('Note deleted', () => updateAndPersistData(prev => restoreNote(prev, before, noteId)));
   };
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)
@@ -1261,6 +1295,7 @@ export const App: React.FC = () => {
     modes: data.modes,
     obsidianConfig: data.settings.obsidian,
     onSaveNotes: handleSaveNotes,
+    onDeleteNote: handleDeleteNote,
     onSaveFolders: handleSaveNoteFolders,
     onSaveNotesAndFolders: handleSaveNotesAndFolders,
     theme,
@@ -1378,6 +1413,7 @@ export const App: React.FC = () => {
               theme={theme}
               settings={data.settings}
               onToggleSound={handleToggleSound}
+              onWorkSeconds={handleWorkSeconds}
               externalFinishSignal={autoExecFinishSignal}
               externalFinishSessionId={autoExecFinishSessionId}
             />
@@ -1538,10 +1574,17 @@ export const App: React.FC = () => {
         modes={data.modes}
         tasks={data.tasks}
         theme={theme}
-        onStartSession={handleStartSession}
+        focusMinutes={focusMinutes}
+        onStartSession={(mode) => void handleStartSession(mode, [], { workMins: focusMinutes, cycles: 1 })}
         onStartTask={startTask}
-        onAddTask={handleAddTask}
+        onOpenTask={(task) => { selectTab('tasks'); setTaskNavigation({ taskId: task.id }); }}
+        onAddTask={(title) => {
+          const task = handleAddTask(title);
+          showNotice(`Added “${task.title}” to Tasks`);
+        }}
       />
+
+      {notice && <NoticeToast notice={notice} theme={currentTheme} onClose={closeNotice} />}
 
       {/* Instant Control Exit / Reflection Modal */}
       <LeaveLockModal

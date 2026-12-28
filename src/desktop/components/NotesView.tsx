@@ -1,3 +1,4 @@
+import { formatClock, formatDay } from '../services/formatDate';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -32,11 +33,16 @@ interface NotesViewProps {
   modes: StudyMode[];
   obsidianConfig?: ObsidianConfig;
   onSaveNotes: (notes: Note[]) => void;
+  onDeleteNote: (noteId: string) => void;
   onSaveFolders: (folders: NoteFolder[]) => void;
   onSaveNotesAndFolders: (notes: Note[], folders: NoteFolder[]) => void;
   onOpenAll?: () => void;
   theme: ThemeId;
 }
+
+interface NoteDraft { noteId: string | null; content: string; folderId: string }
+/** Kept outside the view, which closes whenever another page opens. */
+let unsavedDraft: NoteDraft | null = null;
 
 const UNGROUPED_KEY = '__ungrouped__';
 const DRAG_MIME = 'text/note-id';
@@ -50,9 +56,9 @@ function formatDateTime(iso: string): string {
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
   if (sameDay) {
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return formatClock(d);
   }
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return formatDay(d);
 }
 
 export const NotesView: React.FC<NotesViewProps> = ({
@@ -61,6 +67,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   modes,
   obsidianConfig,
   onSaveNotes,
+  onDeleteNote,
   onSaveFolders,
   onSaveNotesAndFolders,
   onOpenAll,
@@ -84,10 +91,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   // Edit modal draft (null = closed). `noteId` null means creating.
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
-  const [draftContent, setDraftContent] = useState('');
-  const [draftFolderId, setDraftFolderId] = useState('');
+  // A draft whose note was deleted meanwhile comes back as a new note.
+  const [resumed] = useState(() => unsavedDraft && {
+    ...unsavedDraft, noteId: notes.some((n) => n.id === unsavedDraft?.noteId) ? unsavedDraft.noteId : null,
+  });
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(resumed ? resumed.noteId ?? '__new__' : null);
+  const [isCreating, setIsCreating] = useState(!!resumed && !resumed.noteId);
+  const [draftContent, setDraftContent] = useState(resumed?.content ?? '');
+  const [draftFolderId, setDraftFolderId] = useState(resumed && folders.some((f) => f.id === resumed.folderId) ? resumed.folderId : '');
+  useEffect(() => {
+    const saved = isCreating ? undefined : notes.find((n) => n.id === editingNoteId);
+    const changed = editingNoteId !== null && (draftContent !== (saved?.content ?? '') || draftFolderId !== (saved?.folderId ?? ''));
+    unsavedDraft = changed ? { noteId: isCreating ? null : editingNoteId, content: draftContent, folderId: draftFolderId } : null;
+  }, [editingNoteId, isCreating, draftContent, draftFolderId, notes]);
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
@@ -147,8 +163,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   };
 
   const handleDeleteNote = (noteId: string) => {
-    if (!confirm('Delete this note?')) return;
-    onSaveNotes(notes.filter((n) => n.id !== noteId));
+    onDeleteNote(noteId);
     if (editingNoteId === noteId) closeEditor();
   };
 

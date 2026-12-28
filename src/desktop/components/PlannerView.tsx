@@ -841,7 +841,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       key={col.dateStr}
                       role="button"
                       tabIndex={0}
-                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault();

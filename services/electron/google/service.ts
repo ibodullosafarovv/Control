@@ -793,6 +793,30 @@ export class GoogleSyncService {
   }
 
   /** Renderer saved data (user edit) — debounce a sync to push it. */
+  /**
+   * Run a backup restore without letting it reach Google as deletions. An item
+   * missing from the backup was not deleted by the user, so its link is dropped
+   * and the next sync, a full one, brings it back from Google.
+   */
+  restoring(data: ControlAppData, commit: () => boolean): boolean {
+    if (this.running || this.connecting) return false;
+    const previous = this.stateStore.load();
+    const next = structuredClone(previous);
+    const kept = new Set(Object.values(data.plans).flatMap(plan => plan.blocks.map(block => block.id)));
+    for (const mapping of Object.values(next.mappings)) {
+      if (mapping.taskBoundary || kept.has(mapping.localId)) continue;
+      delete next.mappings[mapping.localId];
+      if (next.googleToLocal[mapping.googleEventId] === mapping.localId) delete next.googleToLocal[mapping.googleEventId];
+    }
+    // Deletions already asked for still run, unless the backup brings the item back.
+    next.ops = next.ops.filter(op => kept.has(op.localId) !== (op.kind === 'delete'));
+    next.cursors = {};
+    this.stateStore.commit(next);
+    if (commit()) return true;
+    this.stateStore.commit(previous);
+    return false;
+  }
+
   onLocalDataSaved(): void {
     this.scheduleSync(LOCAL_SAVE_DEBOUNCE_MS);
   }

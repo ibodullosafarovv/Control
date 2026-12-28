@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { searchCommands } from '../services/commandSearch';
+import { stripDateSuffix } from '../services/taskTitles';
 import { shortcutLabel } from '../services/platform';
 import { NavTab } from './Header';
 import { shortcutForTab } from './navigation';
@@ -16,8 +18,10 @@ interface CommandPaletteProps {
   modes: StudyMode[];
   tasks: TaskItem[];
   theme: ThemeId;
-  onStartSession: (mode: StudyMode, taskIds: string[]) => void;
-  onAddTask: (title: string) => TaskItem;
+  focusMinutes: number;
+  onStartSession: (mode: StudyMode) => void;
+  onAddTask: (title: string) => void;
+  onOpenTask: (task: TaskItem) => void;
   onStartTask: (task: TaskItem) => void;
 }
 
@@ -28,6 +32,7 @@ interface PaletteItem {
   subtitle?: string;
   icon: React.ReactNode;
   action: () => void;
+  startsSession?: boolean;
   badge?: string;
 }
 
@@ -38,27 +43,31 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   modes,
   tasks,
   theme,
+  focusMinutes,
   onStartSession,
   onStartTask,
   onAddTask,
+  onOpenTask,
 }) => {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
 
   const [query, setQuery] = useState('');
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  // Null means nothing chosen by hand yet, so the safe default applies.
+  const [chosenIndex, setChosenIndex] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setQuery('');
-      setSelectedIndex(0);
+      setChosenIndex(null);
       inputRef.current?.focus();
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  const openTasks = tasks.filter((t) => !t.completed);
   // Build all searchable commands
   const allItems: PaletteItem[] = [
     // 1. Navigation (badges follow the header section order)
@@ -124,43 +133,46 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       id: `mode-${m.id}`,
       category: 'Modes' as const,
       title: `Start ${m.name}`,
-      subtitle: `${m.blocklist.length} sites · ${(m.blockedApps || []).length} apps blocked`,
+      startsSession: true,
+      subtitle: `${focusMinutes} min · ${m.blocklist.length} sites · ${(m.blockedApps || []).length} apps blocked`,
       icon: <Play className="w-4 h-4 text-emerald-500 fill-current" />,
       action: () => {
-        onStartSession(m, []);
+        onStartSession(m);
         onClose();
       },
       badge: 'Launch',
     })),
 
-    // 5. Existing Active Tasks
-    ...tasks.filter((t) => !t.completed).map((t) => ({
-      id: `task-${t.id}`,
+    // Tasks open first. Starting one is a separate, clearly named choice.
+    ...openTasks.map((t) => ({
+      id: `open-${t.id}`,
       category: 'Tasks' as const,
-      title: `Start: ${t.title}`,
+      title: stripDateSuffix(t.title),
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
+      action: () => { onOpenTask(t); onClose(); },
+      badge: 'Open',
+    })),
+    ...(query.trim() ? openTasks : []).map((t) => ({
+      id: `task-${t.id}`,
+      startsSession: true,
+      category: 'Tasks' as const,
+      title: `Start: ${stripDateSuffix(t.title)}`,
+      icon: <Play className="w-4 h-4 text-emerald-500 fill-current" />,
       action: () => {
         onStartTask(t);
         onClose();
       },
-      badge: 'Task',
+      badge: 'Start timer',
     })),
   ];
 
-  // Filter based on query
-  const filtered = allItems.filter((item) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      item.title.toLowerCase().includes(q) ||
-      item.category.toLowerCase().includes(q) ||
-      (item.subtitle && item.subtitle.toLowerCase().includes(q))
-    );
-  });
-
-  // Handle Quick Add if query doesn't match exactly
-  const hasExactMatch = filtered.some((f) => f.title.toLowerCase() === query.trim().toLowerCase());
-  const canQuickCreate = query.trim().length > 0 && !hasExactMatch;
+  const { results: filtered, selected } = searchCommands(allItems, query);
+  const newTitle = query.trim();
+  // Adding a task comes last and is never what Enter does by default.
+  const createIndex = newTitle ? filtered.length : -1;
+  const count = filtered.length + (newTitle ? 1 : 0);
+  const selectedIndex = chosenIndex ?? selected;
+  const addTask = () => { onAddTask(newTitle); onClose(); };
 
   // Keyboard navigation inside palette
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -169,22 +181,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       onClose();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev + 1) % (filtered.length + (canQuickCreate ? 1 : 0)));
+      if (count) setChosenIndex((selectedIndex + 1) % count);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + (filtered.length + (canQuickCreate ? 1 : 0))) % (filtered.length + (canQuickCreate ? 1 : 0)));
+      if (count) setChosenIndex(selectedIndex <= 0 ? count - 1 : selectedIndex - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (canQuickCreate && selectedIndex === 0) {
-        const newTask = onAddTask(query.trim());
-        onStartTask(newTask);
-        onClose();
-      } else {
-        const idx = canQuickCreate ? selectedIndex - 1 : selectedIndex;
-        if (filtered[idx]) {
-          filtered[idx].action();
-        }
-      }
+      // A held key must not run whatever the list shows next.
+      if (e.repeat || e.nativeEvent.isComposing) return;
+      if (selectedIndex === createIndex) addTask();
+      else filtered[selectedIndex]?.action();
     }
   };
 
@@ -216,7 +222,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setSelectedIndex(0);
+              setChosenIndex(null);
             }}
             onKeyDown={handleKeyDown}
             placeholder="Search commands or tasks…"
@@ -233,56 +239,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         {/* Results List */}
         <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {/* Quick Create Task Action if typing */}
-          {canQuickCreate && (
-            <div
-              onClick={() => {
-                const newTask = onAddTask(query.trim());
-                onStartTask(newTask);
-                onClose();
-              }}
-              className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
-                selectedIndex === 0
-                  ? isDark
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40 shadow-sm'
-                    : 'bg-sky-50 text-sky-900 border border-sky-300 shadow-sm'
-                  : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
-            >
-              <div className="flex items-center space-x-3">
-                <div className="p-2 ui-radius-control bg-sky-500 text-white shadow-md">
-                  <Plus className="w-4 h-4" />
-                </div>
-                <div>
-                  <span 
-                    className="text-sm font-bold block"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    Create & Control: "{query.trim()}"
-                  </span>
-                  <span 
-                    className="text-xs"
-                    style={{ color: currentTheme.textSecondary }}
-                  >
-                    Add a task and start now
-                  </span>
-                </div>
-              </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-500 font-bold">
-                ↵ Enter
-              </span>
-            </div>
-          )}
-
           {filtered.map((item, index) => {
-            const actualIndex = canQuickCreate ? index + 1 : index;
-            const isSelected = selectedIndex === actualIndex;
+            const isSelected = selectedIndex === index;
 
             return (
               <div
                 key={item.id}
                 onClick={item.action}
-                onMouseEnter={() => setSelectedIndex(actualIndex)}
+                onMouseMove={() => setChosenIndex(index)}
                 className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
                   isSelected
                     ? isDark
@@ -333,12 +297,41 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             );
           })}
 
-          {filtered.length === 0 && !canQuickCreate && (
-            <div 
-              className="py-12 text-center text-xs font-mono"
-              style={{ color: currentTheme.textMuted }}
+          {/* Adding a task, always last and always explicit */}
+          {newTitle && (
+            <div
+              onClick={addTask}
+              onMouseMove={() => setChosenIndex(createIndex)}
+              className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
+                selectedIndex === createIndex
+                  ? isDark
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40 shadow-sm'
+                    : 'bg-sky-50 text-sky-900 border border-sky-300 shadow-sm'
+                  : 'hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
             >
-              No matching commands or tasks found. Try typing a task name to create it.
+              <div className="flex items-center space-x-3">
+                <div className="p-2 ui-radius-control bg-sky-500 text-white shadow-md">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <span 
+                    className="text-sm font-bold block"
+                    style={{ color: currentTheme.textPrimary }}
+                  >
+                    Add task “{newTitle}”
+                  </span>
+                  <span 
+                    className="text-xs"
+                    style={{ color: currentTheme.textSecondary }}
+                  >
+                    Adds it to Tasks without starting a timer
+                  </span>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-500 font-bold">
+                Add
+              </span>
             </div>
           )}
         </div>
@@ -354,7 +347,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <div className="flex items-center space-x-3">
             <span>↑↓ Navigate</span>
             <span>·</span>
-            <span>↵ Select</span>
+            <span>{selectedIndex < 0 ? '↓ Choose first' : '↵ Select'}</span>
             <span>·</span>
             <span>ESC Close</span>
           </div>

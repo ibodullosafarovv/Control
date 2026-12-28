@@ -1,3 +1,4 @@
+import { newestFirst } from './sessionRecord';
 import { blockMirrorsTask } from './scheduleBlockKind';
 import type { SpazioDataChange } from '../types/spazio';
 import { ControlAppData, StudyMode, ActiveSessionState } from '../types';
@@ -216,6 +217,7 @@ function migrateActiveSession(session: ActiveSessionState | null | undefined): A
 }
 
 const LOCAL_STORAGE_KEY = 'control_system_app_data_v1';
+const SAFETY_COPY_KEY = 'control_system_before_restore';
 /** Pre-rename key — read once for migration, never written again. */
 const LEGACY_LOCAL_STORAGE_KEY = 'focus_system_app_data_v1';
 
@@ -284,7 +286,7 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
     return { ...current, workMinutes: Math.max(1, Math.min(1440, Math.round(estimateMinutes / cycles))) };
   });
   if (Array.isArray(raw.sessions)) {
-    normalized.sessions = migrateSessions(raw.sessions as ControlSession[]);
+    normalized.sessions = newestFirst(migrateSessions(raw.sessions as ControlSession[]));
   }
   // Finish migrating legacy profile defaults while preserving preferences
   // for profiles with a name or session history.
@@ -394,6 +396,38 @@ export class StorageService {
     } catch (error) {
       console.warn('Could not commit the workspace:', error);
       return false;
+    }
+  }
+
+  /** Check a backup, or replace the workspace with it after keeping a safety copy. */
+  restoreBackup(data: ControlAppData, replace: boolean): boolean {
+    try {
+      if (window.controlAPI) {
+        if (!window.controlAPI.restoreBackup(data, replace)) return false;
+        if (replace) this.retireLegacyCopy();
+        return true;
+      }
+      if (!replace) return true;
+      const current = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (current) localStorage.setItem(SAFETY_COPY_KEY, current);
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch (error) {
+      console.warn('Could not restore the backup:', error);
+      return false;
+    }
+  }
+
+  /** loadData prefers a fuller copy left by an old version, which would undo a restore on the next launch. */
+  private retireLegacyCopy(): void {
+    try {
+      const legacy = localStorage.getItem(LOCAL_STORAGE_KEY) ?? localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
+      if (!legacy) return;
+      localStorage.setItem(SAFETY_COPY_KEY, legacy);
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_LOCAL_STORAGE_KEY);
+    } catch (error) {
+      console.warn('Could not retire the old browser copy:', error);
     }
   }
 

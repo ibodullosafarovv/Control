@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('controlAPI', {
   getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
   saveData: (data: ControlAppData, durable?: boolean): Promise<boolean> => invoke('control:saveData', data, durable),
   commitWorkspace: (data: ControlAppData): boolean => ipcRenderer.sendSync('control:commitWorkspace', data) === true,
+  restoreBackup: (data: ControlAppData, replace: boolean): boolean => ipcRenderer.sendSync('control:restoreBackup', data, replace) === true,
+  openBackupFolder: (): Promise<boolean> => invoke('control:openBackupFolder'),
   saveSpazioData: (change: SpazioDataChange): boolean => ipcRenderer.sendSync('control:spazioSave', change) === true,
   spazioReady: () => invoke('control:spazioReady'),
   replyToSpazio: (id: string, reply: SpazioReply) => invoke('control:spazioReply', id, reply),

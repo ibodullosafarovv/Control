@@ -5,7 +5,9 @@ import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, 
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
 import { FocusHeatmap } from './FocusHeatmap';
-import { streakFromDays, computeWeeklyDigest, countsTowardStats, localDayKey, minutesByLocalDay } from '../services/progress';
+import { streakFromDays, computeWeeklyDigest, countsTowardStats, localDayKey, minutesByLocalDay, focusMinutes } from '../services/progress';
+import { formatDayTime } from '../services/formatDate';
+import { formatTime12h } from '../services/calendarGrid';
 import { attributeApp, timelineByDay, usageFromTimeline } from '../services/activity';
 
 interface HistoryViewProps {
@@ -42,7 +44,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const now = new Date();
   const validSessions = React.useMemo(() => sessions.filter(countsTowardStats), [sessions]);
 
-  const totalMinutesAllTime = validSessions.reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
+  const totalMinutesAllTime = Math.round(validSessions.reduce((acc, s) => acc + focusMinutes(s), 0));
 
   const last30Start = new Date(now);
   last30Start.setHours(0, 0, 0, 0);
@@ -135,7 +137,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {sessions.length > 0 && (
           <button
             onClick={() => {
-              if (confirm('Clear all session history records?')) {
+              if (confirm(`Delete all ${sessions.length} sessions from your history?\n\nThis can’t be undone. Focus time, streaks and the time shown on tasks change too. Sessions from older versions can’t be taken off task times.`)) {
                 onClearAllSessions();
               }
             }}
@@ -293,7 +295,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   flexBasis: 0,
                   backgroundColor: `hsl(${appHue(run.app)} 65% 55%)`,
                 }}
-                title={`${run.app} · ${run.start}–${run.end} (${run.minutes}m)`}
+                title={`${run.app} · ${formatTime12h(run.start)}–${formatTime12h(run.end)} (${run.minutes}m)`}
               />
             ))}
           </div>
@@ -418,9 +420,6 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
   const currentTheme = THEMES[theme];
   const batchSize = 100;
   const [limit, setLimit] = useState(0);
-  const dateFormat = new Intl.DateTimeFormat(undefined, {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
 
   return (
     <details
@@ -443,8 +442,8 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
 
       <div className="space-y-2 px-6 pb-6">
         {sessions.slice(0, limit).map((s) => {
-          const date = new Date(s.startTime);
-          const dateStr = Number.isNaN(date.getTime()) ? date.toString() : dateFormat.format(date);
+          const dateStr = formatDayTime(s.startTime) || 'Unknown date';
+          const extra = Object.values(s.extraCycles ?? {}).reduce((sum, count) => sum + count, 0);
 
           return (
             <div
@@ -477,9 +476,10 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
                     className="text-xs"
                     style={{ color: currentTheme.textSecondary }}
                   >
-                    {dateStr} · {s.actualWorkMinutes}m controlled
+                    {dateStr} · {s.actualWorkMinutes || (s.actualWorkSeconds ? '<1' : 0)}m controlled
                     {s.plannedWorkMinutes != null && s.actualWorkMinutes < s.plannedWorkMinutes ? ` / ${s.plannedWorkMinutes}m planned` : ''}
                     {s.finishedEarly ? ' · finished early' : ''}
+                    {extra ? ` · ${extra} extra ${extra === 1 ? 'cycle' : 'cycles'}` : ''}
                     {s.skippedPhases ? ` · ${s.skippedPhases} skipped` : ''}
                     {s.wallMinutes != null ? ` · ${s.wallMinutes}m wall` : ''}
                   </span>

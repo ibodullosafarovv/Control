@@ -53,6 +53,13 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     return true;
   }, [publishData]);
 
+  const restoreWorkspace = useCallback((next: ControlAppData) => {
+    if (!storage.restoreBackup(next, true)) return false;
+    plannerMd.setVaultPath(next.settings.obsidian?.vaultPath || '');
+    publishData(next);
+    return true;
+  }, [publishData]);
+
   const commitSpazioData = useCallback((change: SpazioDataChange) => {
     const next = { ...dataRef.current, ...change };
     if (!storage.saveSpazioData(change)) return false;
@@ -106,5 +113,5 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     });
   }, [connected, isLoaded, updateAndPersistData]);
 
-  return { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, commitSpazioData, googleStatus };
+  return { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus };
 }

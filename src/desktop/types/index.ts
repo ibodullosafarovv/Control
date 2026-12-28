@@ -241,6 +241,8 @@ export interface ActiveSessionState {
   phaseDurationSeconds: number; // Total seconds for this phase
   accumulatedWorkSeconds: number;
   completedCyclesCount: number;
+  /** Cycles finished here beyond a task's plan, per task. */
+  extraCycles?: Record<string, number>;
   skippedPhases?: number;
 
   isPaused: boolean;
@@ -316,6 +318,12 @@ export interface ControlSession {
   endTime: string;
   plannedWorkMinutes: number;
   actualWorkMinutes: number;
+  /** Exact focus time. Missing on sessions saved before it was recorded. */
+  actualWorkSeconds?: number;
+  /** Minutes this session added to each task, so deleting it can take them back. */
+  taskMinutes?: Record<string, number>;
+  /** Cycles run beyond a task's plan, per task. Included in `completedCycles`. */
+  extraCycles?: Record<string, number>;
   plannedCycles: number;
   completedCycles: number;
   status: 'completed' | 'cancelled' | 'paused';
@@ -1004,6 +1012,9 @@ declare global {
       getData: () => Promise<ControlAppData | null>;
       saveData: (data: ControlAppData, durable?: boolean) => Promise<boolean>;
       commitWorkspace: (data: ControlAppData) => boolean;
+      /** Checks a backup; with `replace`, saves a safety copy and swaps the workspace in one step. */
+      restoreBackup: (data: ControlAppData, replace: boolean) => boolean;
+      openBackupFolder: () => Promise<boolean>;
       startBlocking: (domains: string[], strategy: BlockingStrategy) => Promise<{ success: boolean; error?: string }>;
       stopBlocking: () => Promise<{ success: boolean; error?: string }>;
       getBlockerStatus: () => Promise<BlockerStatus>;

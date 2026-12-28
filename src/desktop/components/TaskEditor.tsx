@@ -1,3 +1,4 @@
+import { formatDay } from '../services/formatDate';
 import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
@@ -108,7 +109,7 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
           <div className="flex items-center justify-between gap-3 text-xs" style={{ color: colors.textSecondary }}>
             <span>
               {planned && task.scheduledDate
-                ? `Planned for ${new Date(`${task.scheduledDate}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${task.scheduledTime ? ` at ${formatTime12h(task.scheduledTime)}` : ''}. Move it in the Planner.`
+                ? `Planned for ${formatDay(task.scheduledDate)}${task.scheduledTime ? ` at ${formatTime12h(task.scheduledTime)}` : ''}. Move it in the Planner.`
                 : 'Not planned. Choose a day and time in the Planner.'}
             </span>
             {planned && <button className="control-quiet-button shrink-0" type="button" onClick={() => setPlanned(false)}>Clear date</button>}

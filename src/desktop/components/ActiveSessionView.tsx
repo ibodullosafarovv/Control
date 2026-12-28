@@ -1,4 +1,5 @@
 import { FocusTimerDisplay } from './FocusTimerDisplay';
+import { countExtraCycle, workedTime } from '../services/sessionRecord';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
@@ -9,7 +10,7 @@ import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSe
 import { THEMES } from '../styles/themes';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { sound } from '../services/sound';
-import { scheduledCyclesAtEnd, sleepGapMs, resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
+import { scheduledCyclesAtEnd, sleepGapMs, resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes, breakEndMessage, breakStartMessage, cycleLabel, isExtraCycle, leaveLockMessage } from '../services/sessionFlow';
 
 interface ActiveSessionViewProps {
   sessionState: ActiveSessionState;
@@ -40,6 +41,8 @@ interface ActiveSessionViewProps {
   theme: ThemeId;
   settings: UserSettings;
   onToggleSound: () => void;
+  /** Exact focus time so far, so ending from outside this view loses nothing. */
+  onWorkSeconds: (sessionId: string, seconds: number) => void;
   /**
    * Incremented by the app when the auto-execution scheduler asks this exact
    * session to end (scheduled end time). Triggers the normal completion path.
@@ -69,6 +72,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   theme,
   settings,
   onToggleSound,
+  onWorkSeconds,
   externalFinishSignal,
   externalFinishSessionId,
 }) => {
@@ -113,13 +117,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     else if (type === 'tick') sound.playTick(vol * 0.4);
   }, [isMuted]);
 
-  // Tasks in this session
+  // Tasks in this session. The task itself says whether it is done, so
+  // reopening it anywhere brings it back here.
   const sessionTasks = sessionState.taskIds
     .map((id) => allTasks.find((t) => t.id === id))
     .filter((t): t is TaskItem => !!t);
 
-  const completedSessionTasks = sessionTasks.filter((t) => t.completed || sessionState.completedTaskIds.includes(t.id));
-  const remainingSessionTasks = sessionTasks.filter((t) => !t.completed && !sessionState.completedTaskIds.includes(t.id));
+  const completedSessionTasks = sessionTasks.filter((t) => t.completed);
+  const remainingSessionTasks = sessionTasks.filter((t) => !t.completed);
 
   // Current active task: prefer explicit activeTaskId if still remaining, otherwise first remaining
   const currentTask =
@@ -129,7 +134,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
   // Backlog tasks (uncompleted tasks from allTasks not currently queued in this session)
   const backlogTasks = allTasks.filter(
-    (t) => !t.completed && !sessionState.taskIds.includes(t.id) && !sessionState.completedTaskIds.includes(t.id)
+    (t) => !t.completed && !sessionState.taskIds.includes(t.id)
   );
 
   // Blocking is owned by App/main. This view is display-only so unmounting or
@@ -188,15 +193,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     ) => {
       // App owns the single declarative stop path.
 
-      // B-05: honest yearbook — sub-minute work records 0, never a free minute.
-      const rawMins = Math.round(accumulatedWorkSecondsRef.current / 60);
-      const actualMins = accumulatedWorkSecondsRef.current < 30 ? 0 : Math.max(1, rawMins);
       const plannedMins = sessionState.isChillMode
         ? sessionState.workDurationMins
         : sessionState.totalCycles * sessionState.workDurationMins;
       const wallSecs = sessionState.startedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(sessionState.startedAt)) / 1000)) : accumulatedWorkSecondsRef.current;
       // D1: use override when completing the final work phase; D3: cumulative pause.
       const finalCompletedCycles = completedCyclesOverride ?? sessionState.completedCyclesCount;
+      const extraCycles = finalCompletedCycles > sessionState.completedCyclesCount
+        ? countExtraCycle(sessionState, allTasks) : sessionState.extraCycles;
       const livePause = sessionState.isPaused && sessionState.pauseStartedAt
         ? Math.max(0, Math.floor((Date.now() - sessionState.pauseStartedAt) / 1000)) : 0;
       const totalPauseAll = (sessionState.totalPauseSecondsAllPhases ?? 0) + sessionState.totalPauseSecondsThisPhase + livePause;
@@ -210,9 +214,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         startTime: sessionState.startedAt,
         endTime: new Date().toISOString(),
         plannedWorkMinutes: plannedMins,
-        actualWorkMinutes: actualMins,
+        ...workedTime(accumulatedWorkSecondsRef.current),
         plannedCycles: sessionState.totalCycles,
         completedCycles: finalCompletedCycles,
+        ...(extraCycles ? { extraCycles } : {}),
         status,
         countTowardStats: sessionState.countTowardStats,
         tasksTotal: sessionTasks.length,
@@ -230,19 +235,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
       return onFinishSession(summary);
     },
-    [sessionState, sessionTasks, completedSessionTasks, onFinishSession]
+    [sessionState, sessionTasks, completedSessionTasks, onFinishSession, allTasks]
   );
 
   // ── Overall task progress: "cycle x of z" across sittings ──────────────
   // A resumed task session only holds the REMAINING cycles, so the visible
   // position adds the pre-session offset (snapshot of task.cyclesCompleted).
   const progressTask = sessionTasks.length === 1 ? sessionTasks[0] : null;
-  const progressOffset = progressTask ? sessionState.taskCycleOffsets?.[progressTask.id] || 0 : 0;
-  const overallCurrent = progressOffset + sessionState.currentCycle;
-  const overallTotal =
-    progressTask && typeof progressTask.cycles === 'number' && progressTask.cycles > 0
-      ? Math.max(progressTask.cycles, overallCurrent)
-      : sessionState.totalCycles;
+  const plannedCycles = progressTask?.cycles && progressTask.cycles > 0 ? progressTask.cycles : undefined;
+  const progressOffset = progressTask && plannedCycles ? sessionState.taskCycleOffsets?.[progressTask.id] || 0 : 0;
+  const nameCycle = useCallback((cycle: number) => cycleLabel(progressOffset + cycle, plannedCycles ?? sessionState.totalCycles),
+    [progressOffset, plannedCycles, sessionState.totalCycles]);
+  const onExtraCycle = isExtraCycle(progressTask);
+  const currentCycleLabel = nameCycle(sessionState.currentCycle);
 
   // ── Cycle-boundary leave lock ──────────────────────────────────────────
   // Pausing is always allowed, but a task may not be LEFT mid-cycle: Finish
@@ -276,12 +281,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   // Finish, Skip and Exit share one rule. Sessions without a chosen strictness
   // (started from Tasks or the Planner) use the guarded cooldown mid-cycle.
   const needsPermission = strictness ? strictness !== 'open' : cycleInFlight;
-  const cycleRunning = `Cycle ${overallCurrent} of ${overallTotal} is still running`;
-  const cycleLockReason = !needsPermission
-    ? undefined
-    : noEarlyEnd
-      ? `Finish the current cycle first — ${cycleRunning}`
-      : `${cycleRunning} — you can end it early after a 15-second pause to think`;
+  const cycleLockReason = needsPermission ? leaveLockMessage({
+    onBreak: sessionState.phase === 'short_break' || sessionState.phase === 'long_break',
+    paused: sessionState.isPaused, label: currentCycleLabel, locked: noEarlyEnd,
+  }) : undefined;
   const [leaveBlockedFlash, setLeaveBlockedFlash] = useState<boolean>(false);
   const leaveFlashTimerRef = React.useRef<number | null>(null);
   React.useEffect(() => () => {
@@ -401,7 +404,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
           void window.controlAPI?.sendNotification(
             '🎯 Control Session Completed!',
-            `Great job! You completed ${nextCompletedCycles} of ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
+            onExtraCycle ? `Great job! You ran an extra cycle of ${sessionState.modeName}.`
+              : `Great job! You completed ${nextCompletedCycles} of ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
           );
         });
         return;
@@ -420,17 +424,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       playSound('break');
 
       if (window.controlAPI?.sendNotification) {
-        // Overall position across sittings: offset + this session's cycles.
-        const doneTask = cycleTaskId ? allTasks.find((t) => t.id === cycleTaskId) : null;
-        const doneBefore = (doneTask && sessionState.taskCycleOffsets?.[cycleTaskId || '']) || 0;
-        const doneOverall = doneBefore + nextCompletedCycles;
-        const doneTotal =
-          doneTask && typeof doneTask.cycles === 'number' && doneTask.cycles > 0
-            ? Math.max(doneTask.cycles, doneOverall)
-            : sessionState.totalCycles;
         window.controlAPI.sendNotification(
           isLong ? '☕ Time for a Long Break' : '☕ Time for a Break',
-          `${skipped ? 'Cycle skipped.' : `Cycle ${doneOverall} of ${doneTotal} done.`} Take a ${Math.round(breakSecs / 60)}m ${isLong ? 'long ' : ''}break.`
+          breakStartMessage({
+            skipped, label: nameCycle(sessionState.currentCycle), minutes: Math.round(breakSecs / 60),
+            long: isLong, waiting: !settings.autoStartBreaks,
+          })
         );
       }
 
@@ -439,6 +438,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         skippedPhases,
         phase: isLong ? 'long_break' : 'short_break',
         completedCyclesCount: nextCompletedCycles,
+        ...(skipped ? {} : { extraCycles: countExtraCycle(sessionState, allTasks) }),
         accumulatedWorkSeconds: accumulatedWorkSecondsRef.current,
         phaseStartTime: Date.now(),
         phaseDurationSeconds: breakSecs,
@@ -453,10 +453,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       playSound('work');
 
       const cycleTaskId = sessionState.taskIds[nextCycle - 1];
-      const isCycleTaskDone = cycleTaskId && (
-        sessionState.completedTaskIds.includes(cycleTaskId) ||
-        allTasks.find((t) => t.id === cycleTaskId)?.completed
-      );
+      const isCycleTaskDone = cycleTaskId && allTasks.find((t) => t.id === cycleTaskId)?.completed;
       const nextActiveId = (!isCycleTaskDone && cycleTaskId)
         ? cycleTaskId
         : (remainingSessionTasks.find((t) => t.id !== cycleTaskId)?.id || sessionState.activeTaskId);
@@ -465,16 +462,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       const workSecs = nextWorkMins * 60;
 
       if (window.controlAPI?.sendNotification) {
-        const upcomingTask = cycleTaskId ? allTasks.find((t) => t.id === cycleTaskId) : null;
-        const upcomingBefore = (upcomingTask && sessionState.taskCycleOffsets?.[cycleTaskId || '']) || 0;
-        const upcomingOverall = upcomingBefore + nextCycle;
-        const upcomingTotal =
-          upcomingTask && typeof upcomingTask.cycles === 'number' && upcomingTask.cycles > 0
-            ? Math.max(upcomingTask.cycles, upcomingOverall)
-            : sessionState.totalCycles;
         window.controlAPI.sendNotification(
           '🎯 Break Ended',
-          `Starting cycle ${upcomingOverall} of ${upcomingTotal} for ${sessionState.modeName}.`
+          breakEndMessage({ label: nameCycle(nextCycle), mode: sessionState.modeName, waiting: !settings.autoStartWork })
         );
       }
 
@@ -498,7 +488,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     } finally {
       transitioningRef.current = false;
     }
-  }, [sessionState, allTasks, remainingSessionTasks, settings.autoStartBreaks, settings.autoStartWork, playSound, completeSession, onUpdateSessionState, onCycleCompleted]);
+  }, [sessionState, allTasks, nameCycle, onExtraCycle, remainingSessionTasks, settings.autoStartBreaks, settings.autoStartWork, playSound, completeSession, onUpdateSessionState, onCycleCompleted]);
   const handleSkipPhase = useCallback(() => {
     if (needsPermission && !allowEarlyAction()) {
       showLeaveBlocked();
@@ -551,6 +541,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
       if (!sessionState.isPaused && (sessionState.phase === 'work' || sessionState.phase === 'chill') && delta > 0) {
         accumulatedWorkSecondsRef.current += delta;
+        onWorkSeconds(sessionState.id, accumulatedWorkSecondsRef.current);
 
         // Persist the live counter into session state periodically so the
         // accumulated control time survives tab switches / view remounts.
@@ -587,7 +578,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask, finishScheduledSession, onRetryCompletion, sessionState.currentCycle, sessionState.totalCycles, sessionState.phaseStartTime, sessionState.phaseDurationSeconds, sessionState.totalPauseSecondsThisPhase]);
+  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, onWorkSeconds, currentTask, finishScheduledSession, onRetryCompletion, sessionState.id, sessionState.currentCycle, sessionState.totalCycles, sessionState.phaseStartTime, sessionState.phaseDurationSeconds, sessionState.totalPauseSecondsThisPhase]);
 
   // Dwell is merged atomically in the main tick above (no second timer).
 
@@ -811,7 +802,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           {sessionTasks.length > 0 && <>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
-              {sessionState.isChillMode || overallTotal <= 1 ? 'Current task' : `Cycle ${Math.min(overallCurrent, overallTotal)} of ${overallTotal}`}
+              {sessionState.isChillMode || currentCycleLabel === 'Cycle 1 of 1' ? 'Current task' : currentCycleLabel}
             </span>
             <span 
               className="text-[11px] font-mono"
@@ -903,7 +894,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             <div className="pt-2 space-y-2 text-left">
               <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
                 {sessionTasks.map((t) => {
-                  const isDone = t.completed || sessionState.completedTaskIds.includes(t.id);
+                  const isDone = t.completed;
                   const isCurrent = t.id === currentTask?.id;
                   const cycleIdx = sessionState.taskIds.indexOf(t.id);
                   const cycleTag = cycleIdx !== -1 && cycleIdx < sessionState.totalCycles ? `Cycle ${cycleIdx + 1}` : 'Queue';
@@ -1009,7 +1000,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : 'Cycle running'}{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
+        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : sessionState.isPaused ? 'Cycle paused' : 'Cycle running'}{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
         {onRetryCompletion && (
           <div role="alert" className="focus-blocking-error">

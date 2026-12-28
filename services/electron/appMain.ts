@@ -5,7 +5,7 @@ import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
 import { SpazioBridge } from './spazioBridge';
 import { validatedHandle, validatedSyncHandle, bindRenderer } from './validatedIpc';
-import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, powerMonitor, screen, systemPreferences } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, powerMonitor, screen, systemPreferences, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -839,6 +839,11 @@ function setupIpc() {
     return true;
   };
   validatedSyncHandle('control:commitWorkspace', data => localStore.commit(data) && publishCommittedData());
+  validatedSyncHandle('control:restoreBackup', (data, replace) => {
+    if (localStore.get().activeSession) return false;
+    return !replace || (googleSync.restoring(data, () => localStore.restore(data)) && publishCommittedData());
+  });
+  validatedHandle('control:openBackupFolder', async () => (await shell.openPath(localStore.ensureBackupDir())) === '');
   validatedSyncHandle('control:google:saveApplied', (data, requestId) => {
     return googleSync.canSaveApplied(requestId) && localStore.commitGoogleChanges(data) && publishCommittedData();
   });

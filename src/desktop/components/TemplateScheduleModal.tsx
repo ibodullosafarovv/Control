@@ -1,3 +1,4 @@
+import { formatDay } from '../services/formatDate';
 import { formatTime12h } from '../services/calendarGrid';
 import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
@@ -364,7 +365,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
           <div className="flex items-start space-x-2 text-[11px] text-amber-500">
             <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>
-              This template was already applied to {date}. Generating again will add duplicate-titled
+              This template was already applied to {formatDay(date)}. Generating again will add duplicate-titled
               sessions unless that was your intent.
             </span>
           </div>
@@ -375,7 +376,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
           <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
               <AlertTriangle className="w-4 h-4" />
-              <span>Overlaps with existing events on {date}</span>
+              <span>Overlaps with existing events on {formatDay(date)}</span>
             </div>
             {result.conflicts.map((c) => (
               <p key={c.sessionIndex} className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
@@ -431,7 +432,7 @@ export const TemplateScheduleModal: React.FC<TemplateScheduleModalProps> = ({
             <Clock className="w-3.5 h-3.5" />
             <span>
               {result.blocks.length} session{result.blocks.length === 1 ? '' : 's'} · {result.totalMinutes} min
-              total · {formatTime12h(result.blocks[0].startTime)} → {formatTime12h(result.endTime ?? '')} on {date}
+              total · {formatTime12h(result.blocks[0].startTime)} → {formatTime12h(result.endTime ?? '')} on {formatDay(date)}
             </span>
           </div>
         )}

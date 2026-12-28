@@ -24,6 +24,8 @@ const LEGACY_STORE_DIR = legacyDataDir();
  */
 const SAVE_DEBOUNCE_MS = 1_500;
 const SAVE_MAX_WAIT_MS = 30_000;
+const SAFETY_COPY = 'before-restore-';
+const SAFETY_COPIES_KEPT = 10;
 const STORE_LIMIT = 64 * 1024 * 1024;
 const GOOGLE_FILES = ['google-data.json', 'google-data-next.json'] as const;
 type GoogleSlot = 0 | 1 | null;
@@ -298,6 +300,41 @@ export class LocalStore {
     } catch (error) {
       console.error('Failed to commit app data:', error);
       return false;
+    }
+  }
+
+  ensureBackupDir(): string {
+    const dir = path.join(this.dir, 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  /**
+   * Replace the workspace with a backup. The current one is copied first; if
+   * either write fails, the live data stays as it was. Google-derived records
+   * are never written unencrypted, so the copy leaves them to the next sync.
+   */
+  restore(data: ControlAppData): boolean {
+    if (this.writeBlocked || !bounded(data) || !controlAppData(data)) return false;
+    try {
+      const dir = this.ensureBackupDir();
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      atomicText(path.join(dir, `${SAFETY_COPY}${stamp}.json`), JSON.stringify(splitGoogleData(this.cache).base));
+      if (!this.commit(data, { requireGoogleEncryption: true })) return false;
+      this.pruneSafetyCopies(dir);
+      return true;
+    } catch (error) {
+      console.error('Failed to restore a backup:', error);
+      return false;
+    }
+  }
+
+  private pruneSafetyCopies(dir: string): void {
+    try {
+      const copies = fs.readdirSync(dir).filter(name => name.startsWith(SAFETY_COPY)).sort();
+      for (const name of copies.slice(0, -SAFETY_COPIES_KEPT)) fs.rmSync(path.join(dir, name), { force: true });
+    } catch (error) {
+      console.warn('Could not remove old safety copies:', error);
     }
   }
 

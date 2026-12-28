@@ -1,3 +1,4 @@
+import { formatDay } from '../services/formatDate';
 import { formatTime12h } from '../services/calendarGrid';
 import { TimePicker } from './TimePicker';
 import React, { useMemo, useState } from 'react';
@@ -353,7 +354,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
           <div className="flex items-start space-x-2 text-[11px] text-amber-500">
             <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>
-              This template was already applied to {date}. Applying again adds duplicates unless
+              This template was already applied to {formatDay(date)}. Applying again adds duplicates unless
               that is your intent (or use Replace below).
             </span>
           </div>
@@ -363,7 +364,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
           <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-1.5">
             <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
               <AlertTriangle className="w-4 h-4" />
-              <span>Overlaps with existing events on {date}</span>
+              <span>Overlaps with existing events on {formatDay(date)}</span>
             </div>
             {result.conflicts.map((c) => (
               <p key={c.taskIndex} className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
@@ -404,7 +405,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
         {/* Merge / replace strategy */}
         <div className="p-4 ui-radius-panel liquid-glass-card border space-y-2.5">
           <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>
-            If {date} already has events
+            If {formatDay(date)} already has events
           </span>
           <label className="flex items-start space-x-2 cursor-pointer">
             <input
@@ -427,7 +428,7 @@ export const AbsoluteScheduleModal: React.FC<AbsoluteScheduleModalProps> = ({
               className="mt-0.5 accent-rose-500"
             />
             <span className="text-[11px]" style={{ color: currentTheme.textPrimary }}>
-              Replace all events on {date}
+              Replace all events on {formatDay(date)}
             </span>
           </label>
           {applyMode === 'replace' && (

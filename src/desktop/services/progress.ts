@@ -8,18 +8,23 @@ export function localDayKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Focus minutes of a session, exact when its seconds were recorded. */
+export function focusMinutes(s: Pick<ControlSession, 'actualWorkMinutes' | 'actualWorkSeconds'>): number {
+  return s.actualWorkSeconds !== undefined ? s.actualWorkSeconds / 60 : s.actualWorkMinutes || 0;
+}
+
 /** Wall-clock span of a session; a missing or invalid end falls back to its focus length. */
 function sessionSpan(s: ControlSession): { start: number; end: number } | null {
   const start = Date.parse(s.startTime);
   if (Number.isNaN(start)) return null;
   const end = s.endTime ? Date.parse(s.endTime) : NaN;
-  return { start, end: end > start ? end : start + Math.max(1, (s.actualWorkMinutes || 0) * 60000) };
+  return { start, end: end > start ? end : start + Math.max(1, focusMinutes(s) * 60000) };
 }
 
 /** Share of a session's focus minutes that falls inside [from, to). Unrounded. */
 function minutesBetween(s: ControlSession, span: { start: number; end: number }, from: number, to: number): number {
   const overlap = Math.min(span.end, to) - Math.max(span.start, from);
-  return overlap > 0 ? (s.actualWorkMinutes || 0) * overlap / (span.end - span.start) : 0;
+  return overlap > 0 ? focusMinutes(s) * overlap / (span.end - span.start) : 0;
 }
 
 /** Unrounded minutes per local day, splitting cross-midnight sessions at midnight. */
@@ -27,7 +32,7 @@ function rawMinutesByLocalDay(sessions: ControlSession[]): Map<string, number> {
   const map = new Map<string, number>();
   for (const s of sessions) {
     const span = sessionSpan(s);
-    if (!span || (s.actualWorkMinutes || 0) <= 0) continue;
+    if (!span || focusMinutes(s) <= 0) continue;
     for (let cursor = span.start; cursor < span.end;) {
       const midnight = new Date(cursor);
       midnight.setHours(24, 0, 0, 0);
@@ -58,7 +63,7 @@ export function minutesOnDay(sessions: ControlSession[], dayKey: string): number
   const end = day.setHours(24, 0, 0, 0);
   let minutes = 0;
   for (const session of sessions) {
-    if (!(session.actualWorkMinutes > 0)) continue;
+    if (!(focusMinutes(session) > 0)) continue;
     const span = sessionSpan(session);
     if (span && span.start < end && span.end > start) {
       minutes += minutesBetween(session, span, start, end);
@@ -243,8 +248,23 @@ export function allocateSessionMinutes(
   tasks: TaskItem[],
   dwellSeconds?: Record<string, number>
 ): TaskItem[] {
+  const shares = sessionTaskMinutes(summary, tasks, dwellSeconds);
+  if (!shares.size) return tasks;
+  return tasks.map(task => {
+    const share = shares.get(task.id);
+    return share === undefined ? task : { ...task, controlMinutes: (task.controlMinutes || 0) + share };
+  });
+}
+
+/** Whole minutes a session gives each task. Empty when there is nothing to attribute. */
+export function sessionTaskMinutes(
+  summary: ControlSession,
+  tasks: TaskItem[],
+  dwellSeconds?: Record<string, number>
+): Map<string, number> {
   const mins = Math.max(0, Math.round(summary.actualWorkMinutes || 0));
-  if (mins === 0) return tasks;
+  const shares = new Map<string, number>();
+  if (mins === 0) return shares;
   const order = new Map<string, number>();
   summary.taskIds?.forEach((id, index) => {
     if (!order.has(id)) order.set(id, index);
@@ -256,7 +276,7 @@ export function allocateSessionMinutes(
   if (!targets.length) {
     // Too short for tracked time to be saved: the first task was the active one.
     const first = summary.taskIds?.map(id => tasks.find(t => t.id === id)).find(Boolean);
-    if (!first) return tasks;
+    if (!first) return shares;
     targets.push(first);
   }
 
@@ -266,7 +286,6 @@ export function allocateSessionMinutes(
   const rank = (task: TaskItem) => order.get(task.id) ?? unlisted;
   targets.sort((a, b) => rank(a) - rank(b));
 
-  const shares = new Map<string, number>();
   if (total > 0) {
     let remaining = mins;
     for (const task of targets.slice(0, -1)) {
@@ -280,8 +299,5 @@ export function allocateSessionMinutes(
     const extra = new Set(targets.slice(0, mins % targets.length).map(t => t.id));
     for (const task of targets) shares.set(task.id, share + (extra.has(task.id) ? 1 : 0));
   }
-  return tasks.map(task => {
-    const share = shares.get(task.id);
-    return share === undefined ? task : { ...task, controlMinutes: (task.controlMinutes || 0) + share };
-  });
+  return shares;
 }

@@ -209,6 +209,43 @@ describe('LocalStore encryption at rest', () => {
     expect(fs.existsSync(path.join(dir, 'google-data.json'))).toBe(false);
   });
 
+  it('restores a backup only after keeping a safety copy without Google data', () => {
+    const dir = tmp();
+    legacy(dir);
+    const store = new LocalStore(dir);
+    expect(store.unlock(cipher)).toBe('ok');
+    const next = { ...structuredClone(INITIAL_APP_DATA), tasks: [task('from-backup')] };
+    expect(store.restore(next)).toBe(true);
+    const copies = fs.readdirSync(path.join(dir, 'backups'));
+    expect(copies).toHaveLength(1);
+    const copy = fs.readFileSync(path.join(dir, 'backups', copies[0]), 'utf8');
+    for (const secret of SECRETS) expect(copy).not.toContain(secret);
+    expect(JSON.parse(copy).tasks.map((item: TaskItem) => item.id)).toContain('local-task');
+    const reopened = new LocalStore(dir);
+    reopened.unlock(cipher);
+    expect(reopened.get().tasks.map(item => item.id)).toEqual(['from-backup']);
+  });
+
+  it('leaves the workspace alone when a restore is invalid or cannot be written', () => {
+    const dir = tmp();
+    legacy(dir);
+    const store = new LocalStore(dir);
+    store.unlock(cipher);
+    const ids = store.get().tasks.map(item => item.id);
+    expect(store.restore({ tasks: 'broken' } as never)).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'backups'))).toBe(false);
+    failedWrite.file = path.join(dir, 'data.json');
+    try { expect(store.restore(structuredClone(INITIAL_APP_DATA))).toBe(false); }
+    finally { failedWrite.file = ''; }
+    fs.rmSync(path.join(dir, 'backups'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'backups'), 'not a folder');
+    expect(store.restore(structuredClone(INITIAL_APP_DATA))).toBe(false);
+    expect(store.get().tasks.map(item => item.id)).toEqual(ids);
+    const reopened = new LocalStore(dir);
+    reopened.unlock(cipher);
+    expect(reopened.get().tasks.map(item => item.id)).toEqual(ids);
+  });
+
   it('stops writing Google data if encryption fails, keeping the last encrypted copy', () => {
     const dir = tmp();
     legacy(dir);
@@ -402,6 +439,35 @@ describe('Google sync service: disconnect actions, revocation and isolation', ()
     expect(text).not.toContain('test@example.com');
     expect(new SyncStateStore(path.join(dir, 'google-sync', 'state.json'), { cipher }).load().userEmail).toBe('test@example.com');
     expect(fs.readFileSync(path.join(dir, 'google-tokens.json'), 'utf8')).not.toContain('fake-refresh');
+  });
+
+  it('unlinks events missing from a restored backup instead of deleting them in Google', async () => {
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(structuredClone(connection));
+    const { service, dir } = setup(INITIAL_APP_DATA);
+    await service.connect(false);
+    const states = (service as unknown as { stateStore: SyncStateStore }).stateStore;
+    const mapping = (localId: string) => ({ localId, googleEventId: `e-${localId}`, calendarId: 'primary', date: today, contentHash: 'h' });
+    const op = (localId: string, kind: 'update' | 'delete') => ({
+      id: `${kind}-${localId}`, kind, localId, attempts: 0, nextAttemptAt: 0, createdAt: today, updatedAt: today,
+    });
+    const linked = {
+      ...states.load(), cursors: { primary: { syncToken: 'token' } },
+      mappings: { kept: mapping('kept'), newer: mapping('newer') },
+      googleToLocal: { 'e-kept': 'kept', 'e-newer': 'newer' },
+      ops: [op('kept', 'delete'), op('newer', 'update'), op('asked', 'delete')],
+    };
+    states.commit(linked);
+    const backup = structuredClone(INITIAL_APP_DATA);
+    backup.plans = { [today]: { date: today, goals: [], timeWindows: [], isApproved: true, updatedAt: '', blocks: [block('kept')] } };
+
+    expect(service.restoring(backup, () => false)).toBe(false);
+    expect(states.load()).toEqual(linked);
+    expect(service.restoring(backup, () => true)).toBe(true);
+    const saved = new SyncStateStore(path.join(dir, 'google-sync', 'state.json'), { cipher }).load();
+    expect(Object.keys(saved.mappings)).toEqual(['kept']);
+    expect(saved.googleToLocal).toEqual({ 'e-kept': 'kept' });
+    expect(saved.ops.map(item => item.id)).toEqual(['delete-asked']);
+    expect(saved.cursors).toEqual({});
   });
 
   it('Disconnect revokes and keeps local data; nothing is written to Google', async () => {

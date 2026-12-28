@@ -1,3 +1,4 @@
+import { formatDay } from '../services/formatDate';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -762,7 +763,7 @@ export const DayPlanMarkdownView: React.FC<DayPlanMarkdownViewProps> = ({
                       </div>
                       <span className="text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
                         {t.taskCount} tasks · {t.sectionCount} sections ·{' '}
-                        {new Date(t.updatedAt).toLocaleDateString()}
+                        {formatDay(new Date(t.updatedAt))}
                       </span>
                     </div>
 
