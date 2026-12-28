@@ -1037,7 +1037,14 @@ export const App: React.FC = () => {
           finishedEarly: (active.completedCyclesCount || 0) < active.totalCycles,
           skippedPhases: active.skippedPhases ?? 0,
         };
-        return { ...prev, activeSession: null, sessions: [...prev.sessions, cancelled] };
+        return {
+          ...prev,
+          activeSession: null,
+          sessions: [...prev.sessions, cancelled],
+          tasks: cancelled.countTowardStats
+            ? allocateSessionMinutes(cancelled, prev.tasks, active.taskDwellSeconds)
+            : prev.tasks,
+        };
       }
       // S-17: explain the discard instead of silent loss.
       window.controlAPI?.sendNotification?.('Session discarded', 'Under 60 seconds — nothing was saved.');
@@ -1458,6 +1465,7 @@ export const App: React.FC = () => {
         {activeTab === 'history' && (
           <HistoryView
             sessions={data.sessions}
+            tasks={data.tasks}
             modes={data.modes}
             dailyGoalMinutes={data.settings.dailyGoalMinutes}
             activitySamples={data.activitySamples}

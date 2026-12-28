@@ -9,7 +9,7 @@ import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSe
 import { THEMES } from '../styles/themes';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { sound } from '../services/sound';
-import { scheduledCyclesAtEnd, resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
+import { scheduledCyclesAtEnd, sleepGapMs, resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes } from '../services/sessionFlow';
 
 interface ActiveSessionViewProps {
   sessionState: ActiveSessionState;
@@ -260,7 +260,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   }, [cooldownUntil]);
   const allowEarlyAction = useCallback(() => {
     if (noEarlyEnd) return false;
-    if (strictness !== 'guarded') return true;
+    if (strictness === 'open') return true;
     if (!cooldownUntil) {
       setCooldownUntil(Date.now() + 15000);
       setCooldownRemaining(15);
@@ -271,9 +271,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     return true;
   }, [noEarlyEnd, strictness, cooldownUntil]);
   const cycleInFlight = !sessionState.isChillMode && sessionState.phase === 'work';
-  const cycleLockReason = cycleInFlight
-    ? `Finish the current cycle first — Cycle ${overallCurrent} of ${overallTotal} is still running`
-    : undefined;
+  // Finish, Skip and Exit share one rule. Sessions without a chosen strictness
+  // (started from Tasks or the Planner) use the guarded cooldown mid-cycle.
+  const needsPermission = strictness ? strictness !== 'open' : cycleInFlight;
+  const cycleRunning = `Cycle ${overallCurrent} of ${overallTotal} is still running`;
+  const cycleLockReason = !needsPermission
+    ? undefined
+    : noEarlyEnd
+      ? `Finish the current cycle first — ${cycleRunning}`
+      : `${cycleRunning} — you can end it early after a 15-second pause to think`;
   const [leaveBlockedFlash, setLeaveBlockedFlash] = useState<boolean>(false);
   const leaveFlashTimerRef = React.useRef<number | null>(null);
   React.useEffect(() => () => {
@@ -285,32 +291,32 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     leaveFlashTimerRef.current = window.setTimeout(() => setLeaveBlockedFlash(false), 3200);
   }, []);
   const attemptLeave = useCallback(() => {
-    if (strictness && allowEarlyAction()) {
-      onRequestLeave();
-      return;
-    }
-    if (!strictness && !cycleInFlight) {
-      onRequestLeave();
-      return;
-    }
-    showLeaveBlocked();
-  }, [strictness, allowEarlyAction, cycleInFlight, onRequestLeave, showLeaveBlocked]);
+    if (!needsPermission || allowEarlyAction()) onRequestLeave();
+    else showLeaveBlocked();
+  }, [needsPermission, allowEarlyAction, onRequestLeave, showLeaveBlocked]);
   // Finish-early guard shared by the button, the [F] key and the tray.
   const attemptFinish = useCallback(() => {
-    if (strictness ? !allowEarlyAction() : cycleInFlight) {
+    if (needsPermission && !allowEarlyAction()) {
       showLeaveBlocked();
       return;
     }
     if (onRetryCompletion) onRetryCompletion();
     else void completeSession('completed');
-  }, [strictness, allowEarlyAction, cycleInFlight, completeSession, onRetryCompletion, showLeaveBlocked]);
+  }, [needsPermission, allowEarlyAction, completeSession, onRetryCompletion, showLeaveBlocked]);
 
+  const lastTickRef = React.useRef<number>(Date.now());
   const finishScheduledSession = useCallback(() => {
     if (onRetryCompletion) {
       onRetryCompletion();
       return;
     }
-    const cycles = scheduledCyclesAtEnd(sessionState);
+    // Time asleep is a pause: it must not complete the scheduled cycle.
+    const asleepMs = sessionState.isPaused ? 0
+      : sleepGapMs(lastTickRef.current, Math.min(Date.now(), sessionState.scheduledEndAt ?? Infinity));
+    const cycles = scheduledCyclesAtEnd({
+      ...sessionState,
+      totalPauseSecondsThisPhase: sessionState.totalPauseSecondsThisPhase + asleepMs / 1000,
+    });
     void completeSession('completed', cycles);
   }, [completeSession, onRetryCompletion, sessionState]);
 
@@ -377,22 +383,23 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     }
 
     if (sessionState.phase === 'work') {
-      const nextCompletedCycles = sessionState.completedCyclesCount + 1;
+      // A skipped cycle ends the phase but is not finished work.
+      const nextCompletedCycles = sessionState.completedCyclesCount + Number(!skipped);
 
       // Credit the finished cycle NOW, not at session end: tasks resume
       // across sittings, so a cycle done must survive a later cancel/quit.
       const cycleTaskId =
         sessionState.taskIds[sessionState.currentCycle - 1] || sessionState.activeTaskId || null;
-      onCycleCompleted?.(cycleTaskId);
+      if (!skipped) onCycleCompleted?.(cycleTaskId);
 
-      if (resolveWorkCompletion(sessionState.completedCyclesCount, sessionState.totalCycles) === 'complete') {
+      if (resolveWorkCompletion(sessionState.currentCycle - 1, sessionState.totalCycles) === 'complete') {
         void completeSession('completed', nextCompletedCycles, skippedPhases).then(saved => {
-          if (!saved) return;
+          if (!saved || skipped) return;
           playSound('complete');
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
           void window.controlAPI?.sendNotification(
             '🎯 Control Session Completed!',
-            `Great job! You completed all ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
+            `Great job! You completed ${nextCompletedCycles} of ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
           );
         });
         return;
@@ -401,13 +408,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       const completedTask = cycleTaskId ? allTasks.find((t) => t.id === cycleTaskId) : null;
       const breakMins = resolveTaskBreakMinutes(completedTask, undefined, sessionState.breakDurationMins);
       const breakSecs = isLongBreakCycle(
-        sessionState.completedCyclesCount + 1,
+        sessionState.currentCycle,
         sessionState.totalCycles,
         sessionState.longBreakInterval || 0,
         sessionState.longBreakDurationMins || 0,
         breakMins
       ) * 60;
-      const isLong = (sessionState.longBreakInterval || 0) > 0 && (sessionState.longBreakDurationMins || 0) > 0 && ((sessionState.completedCyclesCount + 1) % (sessionState.longBreakInterval || 1) === 0);
+      const isLong = (sessionState.longBreakInterval || 0) > 0 && (sessionState.longBreakDurationMins || 0) > 0 && (sessionState.currentCycle % (sessionState.longBreakInterval || 1) === 0);
       playSound('break');
 
       if (window.controlAPI?.sendNotification) {
@@ -421,7 +428,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             : sessionState.totalCycles;
         window.controlAPI.sendNotification(
           isLong ? '☕ Time for a Long Break' : '☕ Time for a Break',
-          `Cycle ${doneOverall} of ${doneTotal} done. Take a ${Math.round(breakSecs / 60)}m ${isLong ? 'long ' : ''}break.`
+          `${skipped ? 'Cycle skipped.' : `Cycle ${doneOverall} of ${doneTotal} done.`} Take a ${Math.round(breakSecs / 60)}m ${isLong ? 'long ' : ''}break.`
         );
       }
 
@@ -491,24 +498,52 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     }
   }, [sessionState, allTasks, remainingSessionTasks, settings.autoStartBreaks, settings.autoStartWork, playSound, completeSession, onUpdateSessionState, onCycleCompleted]);
   const handleSkipPhase = useCallback(() => {
-    if (strictness && !allowEarlyAction()) return;
+    if (needsPermission && !allowEarlyAction()) {
+      showLeaveBlocked();
+      return;
+    }
     handlePhaseComplete(true);
-  }, [strictness, allowEarlyAction, handlePhaseComplete]);
+  }, [needsPermission, allowEarlyAction, handlePhaseComplete, showLeaveBlocked]);
 
   // D5 fix: wall-clock accrual (no tick-count drift) + single atomic persist
   // covering both work counter and dwell. D2: chill accrues like work.
-  const lastTickRef = React.useRef<number>(Date.now());
   useEffect(() => { lastTickRef.current = Date.now(); }, [sessionState.phase, sessionState.phaseStartTime, sessionState.isPaused]);
   // Tick interval
   useEffect(() => {
+    // Re-renders restart this interval, so it must not reset lastTickRef: a
+    // render on wake would hide the sleep from the next tick.
     if (sessionState.isPaused && !scheduledEndAt) return;
-    lastTickRef.current = Date.now();
 
     const interval = setInterval(() => {
       const now = Date.now();
-      const tickEnd = scheduledEndAt ? Math.min(now, scheduledEndAt) : now;
-      const delta = Math.max(0, Math.floor((tickEnd - lastTickRef.current) / 1000));
-      lastTickRef.current = now;
+      const lastTick = lastTickRef.current;
+      const asleepMs = !sessionState.isPaused && sessionState.phase === 'work' ? sleepGapMs(lastTick, now) : 0;
+      if (asleepMs && !(scheduledEndAt && now >= scheduledEndAt)) {
+        // The computer slept mid-focus. Scheduled sessions must still end on
+        // time, so they carry on; others wait paused where the user left off.
+        lastTickRef.current = now;
+        const latest = sessionStateRef.current;
+        onUpdateSessionState({
+          ...latest,
+          accumulatedWorkSeconds: accumulatedWorkSecondsRef.current,
+          ...(scheduledEndAt
+            ? { totalPauseSecondsThisPhase: latest.totalPauseSecondsThisPhase + Math.round(asleepMs / 1000) }
+            : { isPaused: true, pauseStartedAt: lastTick }),
+        });
+        if (!scheduledEndAt) {
+          void window.controlAPI?.sendNotification?.(
+            'Session paused', 'Your computer was asleep, so that time was not counted. Resume when you are ready.'
+          );
+        }
+        return;
+      }
+      // Late ticks never credit more than the phase (or the schedule) allows.
+      const phaseEnd = sessionState.phaseStartTime
+        + (sessionState.totalPauseSecondsThisPhase + sessionState.phaseDurationSeconds) * 1000;
+      const tickEnd = Math.min(now, phaseEnd, scheduledEndAt ?? Infinity);
+      const delta = asleepMs ? 0 : Math.max(0, Math.floor((tickEnd - lastTick) / 1000));
+      // A scheduled end still needs the last awake moment to spot the sleep.
+      if (!asleepMs) lastTickRef.current = lastTick + delta * 1000;
       const remaining = calculateSecondsLeft();
       setSecondsLeft(remaining);
 
@@ -541,7 +576,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         clearInterval(interval);
         if (!onRetryCompletion) finishScheduledSession();
       } else if (remaining <= 0 && !sessionState.isPaused) {
-        const finalWorkPhase = sessionState.phase === 'work' && sessionState.completedCyclesCount + 1 >= sessionState.totalCycles;
+        const finalWorkPhase = sessionState.phase === 'work' && sessionState.currentCycle >= sessionState.totalCycles;
         if (!scheduledEndAt || !finalWorkPhase) {
           clearInterval(interval);
           handlePhaseComplete();
@@ -550,7 +585,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask, finishScheduledSession, onRetryCompletion, sessionState.completedCyclesCount, sessionState.totalCycles]);
+  }, [sessionState.isPaused, sessionState.phase, scheduledEndAt, calculateSecondsLeft, handlePhaseComplete, onUpdateSessionState, currentTask, finishScheduledSession, onRetryCompletion, sessionState.currentCycle, sessionState.totalCycles, sessionState.phaseStartTime, sessionState.phaseDurationSeconds, sessionState.totalPauseSecondsThisPhase]);
 
   // Dwell is merged atomically in the main tick above (no second timer).
 
@@ -972,7 +1007,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {strictness && <p role="status">{strictness[0].toUpperCase() + strictness.slice(1)} session{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
+        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : 'Cycle running'}{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
         {onRetryCompletion && (
           <div role="alert" className="focus-blocking-error">
@@ -1022,7 +1057,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           <button
             onClick={attemptFinish}
             disabled={noEarlyEnd}
-            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${cycleInFlight ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${noEarlyEnd ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             title={cycleLockReason || 'Finish Session Early [F]'}
           >
             <CheckCircle2 className="w-4 h-4" />

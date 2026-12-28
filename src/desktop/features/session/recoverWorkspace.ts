@@ -1,4 +1,5 @@
 import type { ControlAppData, ControlSession } from '../../types';
+import { allocateSessionMinutes } from '../../services/progress';
 
 export function recoverWorkspace(data: ControlAppData, now: number): ControlAppData {
   const active = data.activeSession;
@@ -32,5 +33,12 @@ export function recoverWorkspace(data: ControlAppData, now: number): ControlAppD
     skippedPhases: active.skippedPhases ?? 0,
     skipReason: 'app-restarted',
   };
-  return { ...data, activeSession: null, sessions: [cancelled, ...data.sessions] };
+  return {
+    ...data,
+    activeSession: null,
+    sessions: [cancelled, ...data.sessions],
+    tasks: cancelled.countTowardStats
+      ? allocateSessionMinutes(cancelled, data.tasks, active.taskDwellSeconds)
+      : data.tasks,
+  };
 }

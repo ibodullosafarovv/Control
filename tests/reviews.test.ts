@@ -14,8 +14,8 @@ function task(id: string, extra: Partial<TaskItem> = {}): TaskItem {
 }
 
 describe('gradeReview', () => {
-  it('grades a new card q5 as interval 1, reps 1, due tomorrow', () => {
-    expect(gradeReview(undefined, 5, '2026-10-14')).toEqual({
+  it('grades a new card q4 as interval 1, reps 1, due tomorrow', () => {
+    expect(gradeReview(undefined, 4, '2026-10-14')).toEqual({
       intervalDays: 1,
       dueDay: '2026-10-15',
       reps: 1,
@@ -32,7 +32,7 @@ describe('gradeReview', () => {
 
   it('grows the third success by round(prev * 2.2)', () => {
     // round(3 * 2.2) = 7
-    expect(gradeReview({ intervalDays: 3, reps: 2 }, 3, '2026-10-14')).toEqual({
+    expect(gradeReview({ intervalDays: 3, reps: 2 }, 4, '2026-10-14')).toEqual({
       intervalDays: 7,
       dueDay: '2026-10-21',
       reps: 3,
@@ -52,6 +52,16 @@ describe('gradeReview', () => {
     });
   });
 
+  it('spaces Hard, Good and Easy differently and always moves forward', () => {
+    const days = (prev: { intervalDays: number; reps: number } | undefined) =>
+      ([3, 4, 5] as const).map(q => gradeReview(prev, q, '2026-10-14').intervalDays);
+    expect(days(undefined)).toEqual([1, 1, 3]);
+    expect(days({ intervalDays: 1, reps: 1 })).toEqual([2, 3, 5]);
+    expect(days({ intervalDays: 3, reps: 1 })).toEqual([4, 7, 9]);
+    expect(days({ intervalDays: 3, reps: 2 })).toEqual([4, 7, 9]);
+    expect(days({ intervalDays: 10, reps: 4 })).toEqual([12, 22, 30]);
+  });
+
   it('clamps the interval to [1, 365]', () => {
     expect(gradeReview({ intervalDays: 300, reps: 5 }, 5, '2026-10-14').intervalDays).toBe(365);
     expect(
@@ -61,7 +71,7 @@ describe('gradeReview', () => {
   });
 
   it('carries dueDay across month boundaries', () => {
-    expect(gradeReview(undefined, 5, '2026-01-31').dueDay).toBe('2026-02-01');
+    expect(gradeReview(undefined, 4, '2026-01-31').dueDay).toBe('2026-02-01');
   });
 });
 

@@ -231,3 +231,12 @@ export function scheduledCyclesAtEnd(session: ActiveSessionState): number {
   // The phase is stored in whole seconds. A scheduled start may land between ticks.
   return elapsedMs >= session.phaseDurationSeconds * 1000 - 500 ? done + 1 : done;
 }
+
+/** Hidden windows may tick only once a minute; a longer silence means sleep. */
+export const SLEEP_GAP_MS = 120_000;
+
+/** Milliseconds between two timer ticks that the computer spent asleep. */
+export function sleepGapMs(lastTickAt: number, now: number): number {
+  const gap = now - lastTickAt;
+  return gap > SLEEP_GAP_MS ? gap : 0;
+}

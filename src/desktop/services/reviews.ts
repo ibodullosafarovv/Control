@@ -22,7 +22,8 @@ function clampInterval(n: number): number {
 
 /**
  * Grade a review with a 1-5 quality score (SM-2 lite).
- * Success (quality >= 3) advances reps and grows the interval;
+ * Success (quality >= 3) advances reps and grows the interval: slowly for
+ * Hard (3), normally for Good (4), faster for Easy (5);
  * failure resets reps and restores a 1-day interval.
  * Pure: never mutates its input.
  */
@@ -35,15 +36,18 @@ export function gradeReview(
     return { intervalDays: 1, dueDay: addDays(todayDayKey, 1), reps: 0 };
   }
   const repsAfter = (prev?.reps ?? 0) + 1;
-  let intervalDays: number;
-  if (repsAfter === 1) {
-    intervalDays = 1;
-  } else if (repsAfter === 2) {
-    intervalDays = 3;
-  } else {
-    intervalDays = clampInterval((prev?.intervalDays ?? 1) * 2.2);
-  }
-  intervalDays = clampInterval(intervalDays);
+  const { first, second, growth } = quality === 3
+    ? { first: 1, second: 2, growth: 1.2 }
+    : quality === 4
+      ? { first: 1, second: 3, growth: 2.2 }
+      : { first: 3, second: 5, growth: 3 };
+  const previous = prev?.intervalDays ?? 1;
+  let grown = Math.round(previous * growth);
+  // Short intervals round back to themselves; Hard should still move forward.
+  if (quality === 3) grown = Math.max(previous + 1, grown);
+  const intervalDays = clampInterval(
+    repsAfter === 1 ? first : repsAfter === 2 ? Math.max(second, grown) : grown
+  );
   return { intervalDays, dueDay: addDays(todayDayKey, intervalDays), reps: repsAfter };
 }
 

@@ -185,3 +185,43 @@ describe('allocation order for mixed session membership', () => {
     expect(tasks.every(t => t.controlMinutes === undefined)).toBe(true);
   });
 });
+
+describe('student-day consistency', () => {
+  const at = (day: number, h: number, m = 0) => new Date(2026, 9, day, h, m).toISOString();
+  const now = new Date(2026, 9, 12, 9, 0); // Monday 09:00
+
+  it('splits a session across Sunday midnight the same way in the digest and the day total', () => {
+    const late = session('2026-10-11', 120, { startTime: at(11, 23), endTime: at(12, 1) });
+    const digest = computeWeeklyDigest([late], now);
+    expect(digest.weekMinutes).toBe(60);
+    expect(digest.weekMinutes).toBe(minutesOnDay([late], '2026-10-12'));
+    expect(digest).toMatchObject({ sessionsCount: 1, activeDays: 1 });
+  });
+
+  it('compares with the same point last week, not the whole week', () => {
+    const sessions = [5, 6, 7, 8, 9, 10, 11, 12]
+      .map(day => session('', 60, { startTime: at(day, 7), endTime: at(day, 8) }));
+    expect(computeWeeklyDigest(sessions, now)).toMatchObject({ weekMinutes: 60, prevWeekMinutes: 60, deltaPct: 0 });
+  });
+
+  it('counts tasks ticked off outside a session once', () => {
+    const inSession = session('', 60, {
+      id: 's', startTime: at(12, 7), endTime: at(12, 8), taskIds: ['stamped', 'queue'], tasksCompleted: 2,
+    });
+    const tasks = [
+      task('stamped', { completed: true, completedAt: at(12, 7, 30), sessionId: 's' }),
+      task('queue', { completed: true, completedAt: at(12, 7, 40) }),
+      task('list', { completed: true, completedAt: at(12, 8, 30) }),
+      task('last-week', { completed: true, completedAt: at(9, 8) }),
+      task('open'),
+    ];
+    expect(computeWeeklyDigest([inSession], now, tasks).tasksCompleted).toBe(3);
+  });
+
+  it('keeps time on unfinished tasks', () => {
+    const summary = session('2026-10-12', 30, { taskIds: ['a', 'b', 'c'] });
+    const out = allocateSessionMinutes(summary, [task('a'), task('b', { completed: true }), task('c')], { a: 1200, b: 600 });
+    expect(out.map(t => t.controlMinutes)).toEqual([20, 10, undefined]);
+    expect(allocateSessionMinutes(summary, [task('a'), task('b')])[0].controlMinutes).toBe(30);
+  });
+});

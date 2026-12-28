@@ -1,17 +1,17 @@
 import { GoalPicker } from './TimePicker';
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert, Clock3, TrendingUp, Target } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert, Clock3, TrendingUp, Target, Flame } from 'lucide-react';
 import { ActivitySample, DistractionEvent, ControlSession, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { DynamicIcon } from './DynamicIcon';
 import { FocusHeatmap } from './FocusHeatmap';
-import { computeWeeklyDigest, countsTowardStats, localDayKey } from '../services/progress';
+import { computeStreak, computeWeeklyDigest, countsTowardStats, localDayKey, minutesByLocalDay } from '../services/progress';
 import { attributeApp, timelineByDay, usageFromTimeline } from '../services/activity';
 
 interface HistoryViewProps {
   sessions: ControlSession[];
   modes: StudyMode[];
-  tasks?: TaskItem[];
+  tasks: TaskItem[];
   dailyGoalMinutes?: number;
   activitySamples?: ActivitySample[];
   onChangeDailyGoal: (minutes: number) => void;
@@ -25,7 +25,7 @@ interface HistoryViewProps {
 export const HistoryView: React.FC<HistoryViewProps> = ({
   sessions,
   modes,
-  tasks = [],
+  tasks,
   dailyGoalMinutes,
   activitySamples,
   onChangeDailyGoal,
@@ -46,17 +46,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const last30Start = new Date();
   last30Start.setHours(0, 0, 0, 0);
   last30Start.setDate(last30Start.getDate() - 29);
-  const recentMinutes = validSessions.filter((s) => new Date(s.startTime) >= last30Start && new Date(s.startTime) <= new Date())
-    .reduce((sum, s) => sum + (s.actualWorkMinutes || 0), 0);
-  const activeDays = new Set(validSessions.filter((s) => (s.actualWorkMinutes || 0) > 0).map((s) => localDayKey(new Date(s.startTime)))).size;
+  const byDay = minutesByLocalDay(validSessions);
+  const last30Key = localDayKey(last30Start);
+  const recentMinutes = [...byDay].reduce((sum, [day, minutes]) => day >= last30Key ? sum + minutes : sum, 0);
+  const activeDays = [...byDay.values()].filter((minutes) => minutes > 0).length;
+  const streak = computeStreak(validSessions, goalMinutes);
 
   const todayDateStr = localDayKey(new Date());
-  const todayMinutes = validSessions
-    .filter((s) => localDayKey(new Date(s.startTime)) === todayDateStr)
-    .reduce((acc, s) => acc + (s.actualWorkMinutes || 0), 0);
+  const todayMinutes = byDay.get(todayDateStr) || 0;
 
   // Monday-to-Sunday review of the current week.
-  const digest = computeWeeklyDigest(validSessions);
+  const digest = computeWeeklyDigest(validSessions, new Date(), tasks);
 
   // ── App activity (automatic frontmost-app tracker) ──────────────────────
   const samples = activitySamples || [];
@@ -149,7 +149,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       <section className="p-5 ui-radius-panel liquid-glass-card border" aria-label="Focus overview">
         <h2 className="control-section-title mb-5">Overview</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-5">
           <div className="flex gap-3 min-w-0">
             <Clock3 className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
             <div className="min-w-0">
@@ -174,6 +174,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               <div className="text-xs" style={{ color: currentTheme.textMuted }}>Lifetime</div>
             </div>
           </div>
+          <div className="flex gap-3 min-w-0 sm:border-l sm:pl-5" style={{ borderColor: currentTheme.border }}>
+            <Flame className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
+            <div className="min-w-0">
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Current streak</div>
+              <div className="control-metric-value">{streak} {streak === 1 ? 'day' : 'days'}</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Daily goal met</div>
+            </div>
+          </div>
         </div>
         <div className="mt-5 pt-4 border-t space-y-2" style={{ borderColor: currentTheme.border }}>
           <div className="flex items-center justify-between gap-3 text-xs font-semibold">
@@ -196,7 +204,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       <FocusHeatmap sessions={sessions} goalMinutes={goalMinutes} />
 
       {/* Weekly Review Digest */}
-      {(digest.sessionsCount > 0 || digest.deltaPct !== null) && (
+      {(digest.sessionsCount > 0 || digest.tasksCompleted > 0 || digest.deltaPct !== null) && (
         <div className="p-6 ui-radius-panel liquid-glass border space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -216,7 +224,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     : 'bg-amber-500/15 text-amber-500'
                 }`}
               >
-                {digest.deltaPct >= 0 ? '+' : ''}{digest.deltaPct}% vs last week
+                {digest.deltaPct > 0 ? '+' : ''}{digest.deltaPct}% vs this time last week
               </span>
             )}
           </div>
@@ -233,7 +241,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </span>
           </div>
 
-          {digest.sessionsCount > 0 && (
+          {(digest.sessionsCount > 0 || digest.tasksCompleted > 0) && (
             <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { label: 'Tasks done', value: String(digest.tasksCompleted) },

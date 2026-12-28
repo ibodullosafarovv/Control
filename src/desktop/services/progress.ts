@@ -8,34 +8,42 @@ export function localDayKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Total controlled minutes per local day, splitting cross-midnight sessions at midnight. */
-export function minutesByLocalDay(sessions: ControlSession[]): Map<string, number> {
+/** Wall-clock span of a session; a missing or invalid end falls back to its focus length. */
+function sessionSpan(s: ControlSession): { start: number; end: number } | null {
+  const start = Date.parse(s.startTime);
+  if (Number.isNaN(start)) return null;
+  const end = s.endTime ? Date.parse(s.endTime) : NaN;
+  return { start, end: end > start ? end : start + Math.max(1, (s.actualWorkMinutes || 0) * 60000) };
+}
+
+/** Share of a session's focus minutes that falls inside [from, to). Unrounded. */
+function minutesBetween(s: ControlSession, from: number, to: number): number {
+  const span = sessionSpan(s);
+  if (!span) return 0;
+  const overlap = Math.min(span.end, to) - Math.max(span.start, from);
+  return overlap > 0 ? (s.actualWorkMinutes || 0) * overlap / (span.end - span.start) : 0;
+}
+
+/** Unrounded minutes per local day, splitting cross-midnight sessions at midnight. */
+function rawMinutesByLocalDay(sessions: ControlSession[]): Map<string, number> {
   const map = new Map<string, number>();
   for (const s of sessions) {
-    if (!s.startTime) continue;
-    const mins = s.actualWorkMinutes || 0;
-    if (mins <= 0) continue;
-    const start = new Date(s.startTime);
-    const end = s.endTime ? new Date(s.endTime) : new Date(start.getTime() + mins * 60000);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) {
-      const k = localDayKey(start);
-      map.set(k, (map.get(k) || 0) + mins);
-      continue;
-    }
-    // Split proportionally across local days at midnight boundaries.
-    let cursor = start.getTime();
-    const totalMs = Math.max(1, end.getTime() - start.getTime());
-    while (cursor < end.getTime()) {
-      const d = new Date(cursor);
-      const nextMidnight = new Date(d);
-      nextMidnight.setHours(24, 0, 0, 0);
-      const segEnd = Math.min(end.getTime(), nextMidnight.getTime());
-      const share = mins * ((segEnd - cursor) / totalMs);
-      const k = localDayKey(d);
-      map.set(k, (map.get(k) || 0) + share);
-      cursor = segEnd;
+    const span = sessionSpan(s);
+    if (!span || (s.actualWorkMinutes || 0) <= 0) continue;
+    for (let cursor = span.start; cursor < span.end;) {
+      const midnight = new Date(cursor);
+      midnight.setHours(24, 0, 0, 0);
+      const key = localDayKey(new Date(cursor));
+      map.set(key, (map.get(key) || 0) + minutesBetween(s, cursor, midnight.getTime()));
+      cursor = midnight.getTime();
     }
   }
+  return map;
+}
+
+/** Total controlled minutes per local day, splitting cross-midnight sessions at midnight. */
+export function minutesByLocalDay(sessions: ControlSession[]): Map<string, number> {
+  const map = rawMinutesByLocalDay(sessions);
   map.forEach((minutes, key) => map.set(key, Math.round(minutes)));
   return map;
 }
@@ -78,8 +86,9 @@ export interface WeeklyDigest {
   /** Local Monday of the reviewed week (YYYY-MM-DD). */
   weekStart: string;
   weekMinutes: number;
+  /** Previous week up to the same weekday and time as now. */
   prevWeekMinutes: number;
-  /** Percent change vs previous week, or null when last week was 0. */
+  /** Percent change vs that same span, or null when it was 0. */
   deltaPct: number | null;
   sessionsCount: number;
   tasksCompleted: number;
@@ -97,40 +106,59 @@ function startOfWeekMonday(d: Date): Date {
   return c;
 }
 
-/** Monday-to-Sunday review of the week containing `now`, vs the week before. */
+/**
+ * Monday-to-Sunday review of the week containing `now`, vs the previous week up
+ * to the same weekday and time (a full week would make every Monday look bad).
+ */
 export function computeWeeklyDigest(
   sessions: ControlSession[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  tasks: TaskItem[] = []
 ): WeeklyDigest {
   const start = startOfWeekMonday(now);
   const end = new Date(start);
   end.setDate(end.getDate() + 7);
   const prevStart = new Date(start);
   prevStart.setDate(prevStart.getDate() - 7);
-  const byDay = new Map<string, number>();
+  const prevNow = new Date(now);
+  prevNow.setDate(prevNow.getDate() - 7);
+  const inWeek = (time: number) => time >= start.getTime() && time < end.getTime();
+
   const byMode = new Map<string, number>();
-  let weekMinutes = 0;
-  let prevWeekMinutes = 0;
+  let weekRaw = 0;
+  let prevRaw = 0;
   let sessionsCount = 0;
   let tasksCompleted = 0;
   for (const session of sessions) {
-    if (!session.startTime) continue;
-    const date = new Date(session.startTime);
-    const time = date.getTime();
-    if (!(time >= prevStart.getTime() && time < end.getTime())) continue;
-    const minutes = session.actualWorkMinutes || 0;
-    if (time < start.getTime()) {
-      prevWeekMinutes += minutes;
-      continue;
-    }
-    sessionsCount++;
-    tasksCompleted += session.tasksCompleted || 0;
-    weekMinutes += minutes;
-    const day = localDayKey(date);
+    const span = sessionSpan(session);
+    if (!span) continue;
+    prevRaw += minutesBetween(session, prevStart.getTime(), prevNow.getTime());
+    if (span.end <= start.getTime() || span.start >= end.getTime()) continue;
+    const minutes = minutesBetween(session, start.getTime(), end.getTime());
     const mode = session.modeName || 'Unknown';
-    byDay.set(day, (byDay.get(day) || 0) + minutes);
+    sessionsCount++;
+    weekRaw += minutes;
     byMode.set(mode, (byMode.get(mode) || 0) + minutes);
+    if (inWeek(span.end)) tasksCompleted += session.tasksCompleted || 0;
   }
+  // Tasks ticked off outside a session. Session summaries already count theirs.
+  for (const task of tasks) {
+    const doneAt = task.completed && task.completedAt ? Date.parse(task.completedAt) : NaN;
+    if (!inWeek(doneAt)) continue;
+    const counted = sessions.some((session) => {
+      if (task.sessionId === session.id) return true;
+      const span = sessionSpan(session);
+      return !!span && !!session.taskIds?.includes(task.id) && doneAt >= span.start && doneAt <= span.end;
+    });
+    if (!counted) tasksCompleted++;
+  }
+  byMode.forEach((minutes, mode) => byMode.set(mode, Math.round(minutes)));
+  const weekMinutes = Math.round(weekRaw);
+  const prevWeekMinutes = Math.round(prevRaw);
+  const byDay = new Map([...minutesByLocalDay(sessions)].filter(([key, minutes]) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return minutes > 0 && inWeek(new Date(y, m - 1, d).getTime());
+  }));
   let bestDay: WeeklyDigest['bestDay'] = null;
   byDay.forEach((minutes, key) => {
     if (!bestDay || minutes > bestDay.minutes) {
@@ -165,8 +193,10 @@ export function computeWeeklyDigest(
 }
 
 /**
- * Attribute a finished session's minutes to the tasks completed in it,
- * split evenly (leftover minutes go to the earliest tasks first).
+ * Attribute a finished session's minutes to the tasks worked on in it: those
+ * completed in it, plus unfinished ones with tracked time, so a task ticked
+ * off later keeps its time. Without tracked time the split is even (leftover
+ * minutes go to the earliest tasks first).
  * Returns a new task array; no-ops when there is nothing to attribute.
  *
  * B-19: credit goes to completed tasks stamped with this session id OR
@@ -188,10 +218,17 @@ export function allocateSessionMinutes(
   summary.taskIds?.forEach((id, index) => {
     if (!order.has(id)) order.set(id, index);
   });
-  const targets = tasks.filter(t => t.completed && (t.sessionId === summary.id || order.has(t.id)));
-  if (!targets.length) return tasks;
-
   const dwell = (task: TaskItem) => Math.max(0, dwellSeconds?.[task.id] || 0);
+  const targets = tasks.filter(t => t.completed
+    ? t.sessionId === summary.id || order.has(t.id)
+    : order.has(t.id) && dwell(t) > 0);
+  if (!targets.length) {
+    // Too short for tracked time to be saved: the first task was the active one.
+    const first = summary.taskIds?.map(id => tasks.find(t => t.id === id)).find(Boolean);
+    if (!first) return tasks;
+    targets.push(first);
+  }
+
   const total = dwellSeconds ? targets.reduce((sum, task) => sum + dwell(task), 0) : 0;
   // Stamp-only tasks historically sort first for dwell and last for even splits.
   const unlisted = total > 0 ? -1 : Number.MAX_SAFE_INTEGER;

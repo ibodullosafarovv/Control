@@ -27,7 +27,9 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
   const remainingTasks = Math.max(0, totalTasks - completedTasks);
 
   // Mount celebration confetti cascade
+  const endedEarly = !!session.finishedEarly;
   useEffect(() => {
+    if (endedEarly) return;
     confetti({
       particleCount: 65,
       spread: 70,
@@ -49,7 +51,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
       });
     }, 280);
     return () => clearTimeout(t);
-  }, []);
+  }, [endedEarly]);
 
   // Keyboard shortcut listener
   useEffect(() => {
@@ -76,7 +78,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
         className="text-3xl sm:text-4xl font-bold tracking-tight uppercase mb-1"
         style={{ color: currentTheme.textPrimary }}
       >
-        SESSION COMPLETE
+        {endedEarly ? 'SESSION ENDED EARLY' : 'SESSION COMPLETE'}
       </h1>
 
       <p 
