@@ -85,6 +85,10 @@ export const App: React.FC = () => {
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
   const telemetryToggleRef = useRef(0);
   const [activeTab, setActiveTab] = useState<NavTab>('timer');
+  // Keep the current view visible while React loads the next tab's module.
+  const selectTab = useCallback((tab: NavTab) => {
+    React.startTransition(() => setActiveTab(tab));
+  }, []);
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
@@ -1206,19 +1210,19 @@ export const App: React.FC = () => {
         const tab = tabForShortcut(e.key);
         if (tab) {
           e.preventDefault();
-          setActiveTab(tab);
+          selectTab(tab);
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [selectTab]);
 
   useSectionSwipe(activeTab, (tab) => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
-    setActiveTab(tab);
+    selectTab(tab);
   }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (!isLoaded) return <WorkspaceLoading />;
@@ -1265,7 +1269,7 @@ export const App: React.FC = () => {
     >
       <Header
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={selectTab}
         activeSession={activeSession}
         reducedMotion={data.settings.reducedMotion}
         onOpenPreferences={setPreferencesSection}
@@ -1298,7 +1302,7 @@ export const App: React.FC = () => {
             onClearCompletedTasks={handleClearCompletedTasks}
             onStartControlWithTask={startTask}
             isStartingSession={isStartingSession}
-            onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); setActiveTab('planner'); }}
+            onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); selectTab('planner'); }}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1374,7 +1378,7 @@ export const App: React.FC = () => {
               }}
               onViewHistory={() => {
                 setCompletedSessionSummary(null);
-                setActiveTab('history');
+                selectTab('history');
               }}
               onViewTasks={() => {
                 setCompletedSessionSummary(null);
@@ -1398,7 +1402,7 @@ export const App: React.FC = () => {
               onStart={(minutes, taskId, strictness) => void handleStartSession(focusMode, taskId ? [taskId] : [], {
                 workMins: minutes, cycles: 1, blockingOverride: strictness === 'open' ? focusBlocking : true, strictness, silent: true,
               })}
-              onOpenModes={() => setActiveTab('modes')}
+              onOpenModes={() => selectTab('modes')}
             />
           ))}
 
@@ -1508,7 +1512,7 @@ export const App: React.FC = () => {
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
-        onSelectTab={setActiveTab}
+        onSelectTab={selectTab}
         modes={data.modes}
         tasks={data.tasks}
         theme={theme}

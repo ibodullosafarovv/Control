@@ -24,7 +24,7 @@ export default defineConfig({
         manualChunks(id) {
           const pkg = id.split('/node_modules/').at(-1)?.split('/')[0];
           if (pkg === 'react' || pkg === 'react-dom' || pkg === 'scheduler') return 'react';
-          if (pkg === 'lucide-react' || pkg === 'simple-icons') return 'icons';
+          if (pkg === 'simple-icons') return 'icons';
           if (pkg === 'date-fns') return 'calendar';
           return undefined;
         },

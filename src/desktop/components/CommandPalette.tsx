@@ -53,9 +53,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     if (isOpen) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      inputRef.current?.focus();
     }
   }, [isOpen]);
+
+  if (!isOpen) return null;
 
   // Build all searchable commands
   const allItems: PaletteItem[] = [
@@ -185,8 +187,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
   };
-
-  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 select-none">

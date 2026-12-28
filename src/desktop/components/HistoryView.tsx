@@ -393,104 +393,129 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       )}
 
-      <details className="group ui-radius-panel liquid-glass border">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-5">
-          <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-              Session Archive ({sessions.length})
-            </span>
-            {validSessions.length > 0 && (
-              <span className="text-xs" style={{ color: currentTheme.textSecondary }}>
-                {formatHoursMins(totalMinutesAllTime)} focused all time
-              </span>
-            )}
-          </span>
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" style={{ color: currentTheme.textSecondary }} />
-        </summary>
-
-        <div className="space-y-2 px-6 pb-6">
-          {sessions.map((s) => {
-            const dateStr = new Date(s.startTime).toLocaleDateString(undefined, {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            });
-
-            return (
-              <div
-                key={s.id}
-                className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between transition-all"
-              >
-                <div className="flex items-center space-x-3.5">
-                  <div className="p-2 ui-radius-control liquid-glass text-[var(--section-accent)]">
-                    <DynamicIcon name={s.modeIcon || 'Target'} className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="flex items-center space-x-2">
-                      <span 
-                        className="font-bold text-sm"
-                        style={{ color: currentTheme.textPrimary }}
-                      >
-                        {s.modeName}
-                      </span>
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                          s.status === 'completed'
-                            ? 'bg-emerald-500/20 text-emerald-600'
-                            : 'bg-rose-500/20 text-rose-600'
-                        }`}
-                      >
-                        {s.status.toUpperCase()}
-                      </span>
-                    </div>
-                    <span 
-                      className="text-xs"
-                      style={{ color: currentTheme.textSecondary }}
-                    >
-                      {dateStr} · {s.actualWorkMinutes}m controlled
-                      {s.plannedWorkMinutes != null && s.actualWorkMinutes < s.plannedWorkMinutes ? ` / ${s.plannedWorkMinutes}m planned` : ''}
-                      {s.finishedEarly ? ' · finished early' : ''}
-                      {s.skippedPhases ? ` · ${s.skippedPhases} skipped` : ''}
-                      {s.wallMinutes != null ? ` · ${s.wallMinutes}m wall` : ''}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-3">
-                  {s.tasksCompleted !== undefined && s.tasksCompleted > 0 && (
-                    <span 
-                      className="text-xs flex items-center space-x-1"
-                      style={{ color: currentTheme.textSecondary }}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>{s.tasksCompleted} tasks</span>
-                    </span>
-                  )}
-
-                  <button
-                    onClick={() => onDeleteSession(s.id)}
-                    className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
-                    style={{ color: currentTheme.textMuted }}
-                    title="Delete session"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-
-          {sessions.length === 0 && (
-            <div 
-              className="py-12 text-center text-xs"
-              style={{ color: currentTheme.textMuted }}
-            >
-              No control sessions recorded yet. Start your first session to build your streak!
-            </div>
-          )}
-        </div>
-      </details>
+      <SessionArchive
+        sessions={sessions}
+        totalLabel={validSessions.length ? `${formatHoursMins(totalMinutesAllTime)} focused all time` : undefined}
+        onDeleteSession={onDeleteSession}
+        theme={theme}
+      />
     </div>
   );
 };
+
+type ArchiveProps = Pick<HistoryViewProps, 'sessions' | 'theme' | 'onDeleteSession'> & { totalLabel?: string };
+
+function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: ArchiveProps) {
+  const currentTheme = THEMES[theme];
+  const batchSize = 100;
+  const [limit, setLimit] = useState(0);
+  const dateFormat = new Intl.DateTimeFormat(undefined, {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+
+  return (
+    <details
+      className="group ui-radius-panel liquid-glass border"
+      onToggle={event => setLimit(event.currentTarget.open ? batchSize : 0)}
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-5">
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
+            Session Archive ({sessions.length})
+          </span>
+          {totalLabel && (
+            <span className="text-xs" style={{ color: currentTheme.textSecondary }}>
+              {totalLabel}
+            </span>
+          )}
+        </span>
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" style={{ color: currentTheme.textSecondary }} />
+      </summary>
+
+      <div className="space-y-2 px-6 pb-6">
+        {sessions.slice(0, limit).map((s) => {
+          const date = new Date(s.startTime);
+          const dateStr = Number.isNaN(date.getTime()) ? date.toString() : dateFormat.format(date);
+
+          return (
+            <div
+              key={s.id}
+              className="p-4 ui-radius-panel liquid-glass-card border flex items-center justify-between transition-all"
+            >
+              <div className="flex items-center space-x-3.5">
+                <div className="p-2 ui-radius-control liquid-glass text-[var(--section-accent)]">
+                  <DynamicIcon name={s.modeIcon || 'Target'} className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <span
+                      className="font-bold text-sm"
+                      style={{ color: currentTheme.textPrimary }}
+                    >
+                      {s.modeName}
+                    </span>
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        s.status === 'completed'
+                          ? 'bg-emerald-500/20 text-emerald-600'
+                          : 'bg-rose-500/20 text-rose-600'
+                      }`}
+                    >
+                      {s.status.toUpperCase()}
+                    </span>
+                  </div>
+                  <span
+                    className="text-xs"
+                    style={{ color: currentTheme.textSecondary }}
+                  >
+                    {dateStr} · {s.actualWorkMinutes}m controlled
+                    {s.plannedWorkMinutes != null && s.actualWorkMinutes < s.plannedWorkMinutes ? ` / ${s.plannedWorkMinutes}m planned` : ''}
+                    {s.finishedEarly ? ' · finished early' : ''}
+                    {s.skippedPhases ? ` · ${s.skippedPhases} skipped` : ''}
+                    {s.wallMinutes != null ? ` · ${s.wallMinutes}m wall` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-3">
+                {s.tasksCompleted !== undefined && s.tasksCompleted > 0 && (
+                  <span
+                    className="text-xs flex items-center space-x-1"
+                    style={{ color: currentTheme.textSecondary }}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{s.tasksCompleted} tasks</span>
+                  </span>
+                )}
+
+                <button
+                  onClick={() => onDeleteSession(s.id)}
+                  className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
+                  style={{ color: currentTheme.textMuted }}
+                  title="Delete session"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {limit > 0 && limit < sessions.length && (
+          <button type="button" className="control-quiet-button" onClick={() => setLimit(count => count + batchSize)}>
+            Show more sessions
+          </button>
+        )}
+
+        {sessions.length === 0 && (
+          <div
+            className="py-12 text-center text-xs"
+            style={{ color: currentTheme.textMuted }}
+          >
+            No control sessions recorded yet. Start your first session to build your streak!
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}

@@ -16,6 +16,17 @@ npm run check
 
 The full check includes the application build, backend typecheck and analytics build. It does not replace the repository's native package requirement.
 
+## Desktop performance
+
+Run `npm run build` first. Use an external Playwright installation with Electron support, setting `NODE_PATH` to its `node_modules` directory if needed. Each run uses disposable data and a separate browser profile.
+
+```sh
+node scripts/performance/desktop.cjs 0 100
+node scripts/performance/desktop.cjs --busy 5000 5000 5000
+```
+
+The second command repeats the same workload three times with 200 queued tasks, 500 completed tasks and 5,000 sessions. Compare medians on the same machine and build type. The key timings include Playwright input dispatch and exclude saving. `statsMs` measures the Stats click through heatmap creation. Every run checks that typing leaves the store untouched and submitting saves exactly one task. The busy run also checks mode selection, search, reviews, completed tasks and the session archive.
+
 ## Documentation-only verification
 
 Run `npm run docs:test` and `npm run docs:check`. These verify the checker and its maintained link scope, not application runtime behavior. See [documentation checks](documentation-checks.md). The native package gate still applies before merging.

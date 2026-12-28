@@ -307,19 +307,18 @@ function getAppLogoPath(): string | undefined {
   return iconCandidates.find((p) => fs.existsSync(p));
 }
 
-function applyAppDockIcon() {
-  if (process.platform === 'darwin' && app.dock) {
-    const iconPath = getAppLogoPath();
-    if (iconPath) {
-      try {
-        const icon = nativeImage.createFromPath(iconPath);
-        if (!icon.isEmpty()) {
-          app.dock.setIcon(icon);
-        }
-      } catch (err) {
-        console.warn('Unable to set dock icon:', err);
-      }
-    }
+function loadAppIcon() {
+  const iconPath = getAppLogoPath();
+  return iconPath ? nativeImage.createFromPath(iconPath) : undefined;
+}
+
+function applyAppDockIcon(windowIcon?: Electron.NativeImage) {
+  if (!IS_MAC || !app.dock) return;
+  try {
+    const icon = windowIcon ?? loadAppIcon();
+    if (icon && !icon.isEmpty()) app.dock.setIcon(icon);
+  } catch (err) {
+    console.warn('Unable to set dock icon:', err);
   }
 }
 
@@ -335,9 +334,8 @@ function watchSystemAppearanceForDockIcon() {
 }
 
 function createMainWindow() {
-  applyAppDockIcon();
-  const appLogo = getAppLogoPath();
-  const appIcon = appLogo ? nativeImage.createFromPath(appLogo) : undefined;
+  const appIcon = loadAppIcon();
+  if (appIcon) applyAppDockIcon(appIcon);
 
   const target = captureTarget ?? resolveCaptureTarget();
 
@@ -1068,7 +1066,6 @@ app.whenReady().then(() => {
     localDataState: () => localStore.googleDataState,
     discardLocalData: () => localStore.discardGoogleData(),
   });
-  applyAppDockIcon();
   watchSystemAppearanceForDockIcon();
   captureTarget = resolveCaptureTarget();
   const quickNoteAccelerator = isolatedUiTest ? null : registerQuickNoteShortcut(openCapture);

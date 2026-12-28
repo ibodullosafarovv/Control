@@ -3,9 +3,54 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
 const ts = require('typescript');
 
-async function measure(size) {
+async function checkBusyWorkspace(page, tab, size, title) {
+  const archive = page.getByText('Session Archive ('+size+')', {exact:true});
+  const rows = page.getByTitle('Delete session', {exact:true});
+  assert.equal(await rows.count(), 0, 'closed archive mounted rows');
+  await archive.click();
+  if (size) {
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), Math.min(size, 100));
+    await page.locator('details .lucide-camera').first().waitFor();
+    if (size > 100) {
+      await page.getByRole('button', {name:'Show more sessions'}).click();
+      await rows.nth(100).waitFor();
+      assert.equal(await rows.count(), Math.min(size, 200));
+    }
+  } else {
+    await page.getByText('No control sessions recorded yet.', {exact:false}).waitFor();
+  }
+  await archive.click();
+  await rows.first().waitFor({state:'detached'});
+
+  await page.keyboard.press('ControlOrMeta+k');
+  const search = page.getByPlaceholder('Search commands or tasks…');
+  await search.waitFor();
+  assert(await search.evaluate(el => el === document.activeElement));
+  await search.fill(title);
+  await page.getByText('Start: '+title, {exact:true}).waitFor();
+  await search.press('Escape');
+
+  await tab('Tasks').click();
+  const reviews = page.getByText('Reviews due (1)', {exact:true});
+  await reviews.click();
+  await page.getByTitle('Grade: Good').waitFor();
+  await reviews.click();
+  await page.getByTitle('Grade: Good').waitFor({state:'detached'});
+  const completed = page.getByText('Completed (500)', {exact:true});
+  await completed.waitFor();
+  const last = page.getByText('Practice exercise 699', {exact:true});
+  assert.equal(await last.count(), 0, 'closed completed section mounted rows');
+  await completed.click();
+  await last.waitFor();
+  await completed.click();
+  await last.waitFor({state:'detached'});
+}
+
+async function measure(size, busy) {
   assert(Number.isSafeInteger(size) && size >= 0 && size <= 5000);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'control-bench-'));
   const file = path.join(dir, 'data.json');
@@ -14,12 +59,21 @@ async function measure(size) {
   new Function('exports', ts.transpile(source, {module: ts.ModuleKind.CommonJS}))(defaults);
   const data = defaults.INITIAL_APP_DATA;
   Object.assign(data.settings, {setupCompleted: true, launchAtLogin: false, blockingEnabled: false});
+  if (busy) {
+    data.tasks = Array.from({length:700}, (_,i) => ({
+      id:'task-'+i, title:'Practice exercise '+i, completed:i >= 200, order:i,
+      priority:['high', 'medium', 'low'][i % 3], createdAt:'2020-01-01T10:00:00Z',
+    }));
+    data.tasks[0].review = {intervalDays:1, dueDay:'2020-01-02', reps:0};
+  }
   data.sessions = Array.from({length:size}, (_,i) => ({
     id:'study-'+i, modeId:'study', modeName:'Study', modeIcon:'Brain', isChillMode:false,
     startTime:new Date(2020,0,1,10,i*30).toISOString(), endTime:new Date(2020,0,1,10,i*30+25).toISOString(),
     plannedWorkMinutes:25, actualWorkMinutes:25, plannedCycles:1, completedCycles:1,
     status:'completed', countTowardStats:true
   }));
+  // A saved icon outside the built-in picker exercises the lazy catalog.
+  if (busy && size) data.sessions[0].modeIcon = 'Camera';
   fs.writeFileSync(file, JSON.stringify(data));
   const packaged = process.env.CONTROL_TEST_EXECUTABLE;
   const launch = () => _electron.launch({
@@ -33,6 +87,8 @@ async function measure(size) {
     app = await launch();
     const page = await app.firstWindow();
     page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
     const tab = name => page.locator('.control-nav').getByText(name, {exact:true});
     await tab('Tasks').waitFor();
     const startup = performance.now()-start;
@@ -40,7 +96,7 @@ async function measure(size) {
     await tab('Tasks').click();
     const input = page.getByPlaceholder('Add a task…');
     await input.click();
-    await page.waitForTimeout(800);
+    if (busy) assert.equal(await page.locator('[data-queue-task-id]').count(), 200);
     const read = () => JSON.parse(fs.readFileSync(file));
     assert.equal(read().sessions.length,size);
     const client = await page.context().newCDPSession(page);
@@ -57,16 +113,39 @@ async function measure(size) {
     }
     const after = await metrics();
     assert.equal(await input.inputValue(),title);
-    const changed = fs.statSync(file).ino !== initial.ino;
+    const current = fs.statSync(file);
+    const changed = current.ino !== initial.ino || current.mtimeMs !== initial.mtimeMs;
     assert(!changed, 'unexpected store replacement during typing');
+    if (busy) {
+      await page.getByRole('button', {name:/Choose task mode/}).click();
+      const dialog = page.getByRole('dialog', {name:'Task settings'});
+      await dialog.getByText(title, {exact:true}).waitFor();
+      await page.keyboard.press('2');
+      await dialog.getByRole('button', {name:'Apply settings'}).click();
+      assert.equal(await input.inputValue(), title);
+    }
     await input.press('Enter');
-    for(let i=0;i<60 && !read().tasks.some(t=>t.title===title);i++) await page.waitForTimeout(100);
-    assert(read().tasks.some(t=>t.title===title));
     await page.getByText(title, {exact:true}).first().waitFor();
-    assert.equal(read().sessions.length,size);
+    assert.equal(await input.inputValue(), '');
+    const deadline = performance.now() + 6000;
+    let saved = read();
+    while (!saved.tasks.some(t=>t.title===title) && performance.now() < deadline) {
+      await delay(50);
+      const stat = fs.statSync(file);
+      if (stat.ino !== initial.ino || stat.mtimeMs !== initial.mtimeMs) saved = read();
+    }
+    const matches = saved.tasks.filter(t=>t.title===title);
+    assert.equal(matches.length, 1);
+    if (busy) assert.equal(matches[0].modeId, 'mode-study');
+    assert.equal(saved.sessions.length,size);
     times.sort((a,b)=>a-b);
-    if (size <= 100) {
+    const percentile = p => times[Math.ceil(times.length * p) - 1];
+    let statsMs;
+    if (size <= 100 || busy) {
+      const statsStart = performance.now();
       await tab('Stats').click();
+      await page.waitForFunction(() => document.querySelector('.focus-heatmap-day'));
+      statsMs = performance.now() - statsStart;
       await page.getByText('Session Archive ('+size+')').waitFor();
       const days = page.locator('[data-day]');
       await days.last().focus();
@@ -75,7 +154,9 @@ async function measure(size) {
       if (size) await page.getByLabel('Focus heatmap range').selectOption('2020');
       if (size) assert.equal(await days.count(), 366);
       else assert([365, 366].includes(await days.count()));
+      if (busy) await checkBusyWorkspace(page, tab, size, title);
     }
+    assert.deepEqual(errors, []);
     if (packaged) {
       assert.equal(await app.evaluate(({app}) => app.isPackaged), true);
       await app.close();
@@ -97,7 +178,7 @@ async function measure(size) {
         }), 'Second launch should restore the tray window');
       }
     }
-    console.log(JSON.stringify({size,startup,keyMedian:times[20],key95:times[38],
+    console.log(JSON.stringify({size,queued:busy ? 200 : 0,startup,keyMedian:percentile(0.5),key95:percentile(0.95),statsMs,
       cpuMs:1000*(after.TaskDuration-before.TaskDuration),scriptMs:1000*(after.ScriptDuration-before.ScriptDuration),
       layoutMs:1000*(after.LayoutDuration-before.LayoutDuration),heapMiB:after.JSHeapUsedSize/1048576,
       changed,persisted:true,packaged:!!packaged}));
@@ -107,8 +188,9 @@ async function measure(size) {
   }
 }
 async function main() {
-  const sizes = process.argv.slice(2);
-  for (const size of sizes.length ? sizes : [0, 100]) await measure(Number(size));
+  const args = process.argv.slice(2);
+  const sizes = args.filter(arg => arg !== '--busy');
+  for (const size of sizes.length ? sizes : [0, 100]) await measure(Number(size), args.includes('--busy'));
 }
 
 main().catch(error => {
