@@ -13,6 +13,9 @@ Press on an event card, move more than a few pixels, release:
 
 ## Resize an event
 
+Only events and reminders stretch. A task block's length comes from the task: change
+the time in **Tasks → Edit task** and its upcoming Planner blocks follow.
+
 Hover an event card and drag either edge (grip bar, `ns-resize` cursor): the
 **bottom** grip changes the end time and the **top** grip changes the start time.
 Both snap to 15 minutes with a 15-minute minimum duration. Overlaps are allowed,

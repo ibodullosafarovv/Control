@@ -12,7 +12,8 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 
 - [ ] A task can be placed on the Planner and started in Focus.
 - [ ] A calendar event remains an event, not an executable task.
-- [ ] Moving or resizing a block preserves its intended date and duration.
+- [ ] Moving a block preserves its duration; events can be resized and task blocks cannot.
+- [ ] Changing a task's time resizes its upcoming Planner blocks, and Focus shows the same time.
 - [ ] Timer controls respond, including after switching workspaces.
 - [ ] A completed session appears in history.
 

@@ -1,6 +1,7 @@
 import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
-import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, taskDestinationForList } from '../../services/googleTaskData';
+import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, scheduleAfterRemoval, taskDestinationForList } from '../../services/googleTaskData';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
+import { taskTiming, timingFromBlock } from '../../services/taskTiming';
 import { buildPlanWithBlocks } from './planBlocks';
 import type { PlannerSaveOptions } from './usePlannerBlocks';
 
@@ -82,7 +83,7 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
         if (update.cycleIndex != null) {
           const indices = occupiedCycles.get(task.id) ?? new Set<number>();
           if (update.cycleIndex <= (task.cyclesCompleted ?? 0) ||
-              update.cycleIndex > (task.cycles ?? 1) || indices.has(update.cycleIndex)) continue;
+              update.cycleIndex > taskTiming(task, prev.modes).cycles || indices.has(update.cycleIndex)) continue;
           indices.add(update.cycleIndex);
           occupiedCycles.set(task.id, indices);
         } else if (Object.values(prev.plans).some(plan => plan.blocks.some(block =>
@@ -157,13 +158,21 @@ export function savePlan(prev: ControlAppData, date: string, draft: DayPlan, opt
     // cleared. Only a new standalone task block can create a task.
     const id = `task-cal-${after.id}`;
     if (after.taskId || (before && blockMirrorsTask(before)) || tasks.has(id)) continue;
+    const timing = options?.newTaskTiming?.blockId === after.id ? options.newTaskTiming.timing : timingFromBlock(after);
     tasks.set(id, {
+      ...(timing ? { workMinutes: timing.work, breakMinutes: timing.rest, cycles: timing.cycles } : {}),
       id, title: blockTitle(after, prev.modes), description: after.description,
       completed: after.status === 'completed', order: tasks.size,
       modeId: after.modeId || undefined, createdAt: after.createdAt ?? draft.updatedAt,
       source: 'calendar', sourceId: after.id,
       scheduledDate: date, scheduledTime: blockTime(after),
     });
+  }
+
+  for (const [id, removed] of beforeById) {
+    if (nextById.has(id) || !removed.taskId || !blockMirrorsTask(removed)) continue;
+    const task = tasks.get(removed.taskId);
+    if (task) tasks.set(task.id, scheduleAfterRemoval(task, removed, { ...prev.plans, [date]: { ...draft, blocks } }));
   }
 
   const plan = buildPlanWithBlocks(date, blocks, currentPlan, [], draft.updatedAt, [...beforeById.values()]);

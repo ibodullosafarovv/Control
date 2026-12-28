@@ -168,7 +168,7 @@ export interface TaskItem {
    * "cycle x of z" against this number.
    */
   cyclesCompleted?: number;
-  /** Planned effort in minutes, set by the user. */
+  /** @deprecated Older data only. Loading folds it into `workMinutes`. */
   estimateMinutes?: number;
   /** Focus length for each control block, chosen when the task is written. */
   workMinutes?: number;

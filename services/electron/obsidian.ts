@@ -422,8 +422,8 @@ export class ObsidianManager {
         for (const task of tasksToSync) {
           const mode = task.modeId ? modeMap.get(task.modeId) : undefined;
           const modeName = mode ? mode.name : 'Control';
-          const workDuration = mode?.workDuration || 45;
-          const breakDuration = mode?.breakDuration || 10;
+          const workDuration = task.workMinutes || mode?.workDuration || 25;
+          const breakDuration = task.breakMinutes ?? mode?.breakDuration ?? 5;
 
           const fileName = desiredName.get(task.id)!;
           const filePath = path.join(targetDir, fileName);

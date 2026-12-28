@@ -8,6 +8,7 @@ import { isBreakTitle } from './scheduleTemplates';
 import type { ActivitySample, DistractionEvent, ControlSession, Note, NoteFolder } from '../types';
 import { migrateLegacyFieldNames } from './legacyFields';
 import { normalizeThemeId } from './themeId';
+import { timingFromBlock } from './taskTiming';
 
 const ACTIVITY_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ACTIVITY_SAMPLES = 3000;
@@ -268,6 +269,19 @@ export function normalizeData(raw: ControlAppData): ControlAppData {
     return block && block.status !== 'completed'
       ? { ...task, scheduledDate: block.date, scheduledTime: block.allDay ? undefined : block.startTime }
       : task;
+  });
+  // A task's length used to live in several places. Keep the one the user chose:
+  // the Planner block that created the task, then the old estimate.
+  normalized.tasks = normalized.tasks.map(task => {
+    const { estimateMinutes, ...rest } = task;
+    const current = estimateMinutes === undefined ? task : rest;
+    if (task.workMinutes !== undefined) return current;
+    const block = task.source === 'calendar' && !task.completed && task.sourceId ? taskBlocks.get(task.sourceId) : undefined;
+    const timing = block && timingFromBlock(block);
+    if (timing) return { ...current, workMinutes: timing.work, breakMinutes: timing.rest, cycles: timing.cycles };
+    if (!estimateMinutes || !(estimateMinutes > 0)) return current;
+    const cycles = Math.max(1, Math.floor(task.cycles || 1));
+    return { ...current, workMinutes: Math.max(1, Math.min(1440, Math.round(estimateMinutes / cycles))) };
   });
   if (Array.isArray(raw.sessions)) {
     normalized.sessions = migrateSessions(raw.sessions as ControlSession[]);

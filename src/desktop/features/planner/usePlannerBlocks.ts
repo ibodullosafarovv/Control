@@ -1,5 +1,6 @@
 import type { DayPlan, ScheduleBlock, TaskItem } from '../../types';
 import type { TaskDestination } from '../../services/googleTaskData';
+import type { TaskTiming } from '../../services/taskTiming';
 
 export interface PlannerSaveOptions {
   baseBlocks?: ScheduleBlock[];
@@ -7,6 +8,8 @@ export interface PlannerSaveOptions {
   editedBlock?: ScheduleBlock;
   expectedTask?: TaskItem;
   deletedTaskBlock?: ScheduleBlock;
+  /** Length chosen for a task being created in the Planner. */
+  newTaskTiming?: { blockId: string; timing: TaskTiming };
   movedFrom?: { date: string; blockId: string };
   googleTask?: { blockId: string; destination: TaskDestination };
 }

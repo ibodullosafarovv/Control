@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import type { DayPlan, ScheduleBlock, StudyMode, TaskItem } from '../../types';
+import type { DayPlan, ScheduleBlock } from '../../types';
 import {
   createRange, DRAG_THRESHOLD_PX, hhmmToMinutes, makeCopy, minutesToHHMM, moveRange,
   resizeRange, resizeStartRange, snapMinutes,
 } from '../../services/calendarGrid';
-import {
-  fitCyclesToDuration, resolveTaskBreakMinutes, resolveTaskWorkMinutes, sessionWallMinutes,
-} from '../../services/sessionFlow';
+import { blockMirrorsTask } from '../../services/scheduleBlockKind';
 import type { PlannerSaveOptions } from './usePlannerBlocks';
 
 interface DragPreviewState {
@@ -45,14 +43,12 @@ interface CalendarDragOptions {
   selectedDate: string;
   plans: Record<string, DayPlan>;
   blocks: ScheduleBlock[];
-  modes: StudyMode[];
-  tasks: TaskItem[];
   persistBlocksForDate: (date: string, blocks: ScheduleBlock[], options?: PlannerSaveOptions) => void;
   openRangeModal: (date: string, start: number, end: number) => void;
 }
 
 export function useCalendarDrag({
-  calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks, modes, tasks,
+  calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks,
   persistBlocksForDate, openRangeModal,
 }: CalendarDragOptions) {
   const dragRef = useRef<DragSession | null>(null);
@@ -107,38 +103,6 @@ export function useCalendarDrag({
     dragCleanupRef.current = () => {};
   };
 
-  // R-04: the calendar event is exactly the wall length the timer will run.
-  //  • Single-cycle blocks: work = wall, no trailing break (unchanged).
-  //  • Multi-cycle blocks: a resize snaps to the nearest whole number of mode
-  //    cycles and the event is re-laid to that exact wall, so a block can
-  //    never claim a length the session will not actually run.
-  const syncTimerWall = (b: ScheduleBlock, startTime: string, endTime: string): ScheduleBlock => {
-    // Free-form plan block (no mode) or a template's timer-off block: the event
-    // is just a time range — never derive a timer shape from it.
-    if (b.timerEnabled === false || !b.modeId) return { ...b, startTime, endTime };
-    const startMins = hhmmToMinutes(startTime);
-    const duration = hhmmToMinutes(endTime) - startMins;
-    if ((b.cycles || 1) <= 1) {
-      const wall = Math.max(15, duration);
-      return { ...b, startTime, endTime, workDuration: wall, breakDuration: 0 };
-    }
-    const mode = modes.find((m) => m.id === b.modeId);
-    const task = b.taskId ? tasks?.find((t) => t.id === b.taskId) : null;
-    const w = Math.max(1, b.workDuration || resolveTaskWorkMinutes(task, undefined, mode?.workDuration));
-    const brk = Math.max(0, b.breakDuration ?? resolveTaskBreakMinutes(task, undefined, mode?.breakDuration));
-    const dur = Math.max(0, duration);
-    const cycles = fitCyclesToDuration(dur, w, brk);
-    const wall = sessionWallMinutes(w, brk, cycles);
-    return {
-      ...b,
-      startTime,
-      endTime: minutesToHHMM(Math.min(24 * 60 - 1, startMins + wall)),
-      cycles,
-      workDuration: w,
-      breakDuration: brk,
-    };
-  };
-
   const commitMove = (
     block: ScheduleBlock,
     toDate: string,
@@ -162,10 +126,10 @@ export function useCalendarDrag({
         endTime,
         () => `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
       );
-      persist(toDate, [...target, syncTimerWall(copy, copy.startTime, copy.endTime)]);
+      persist(toDate, [...target, copy]);
       return;
     }
-    const moved = syncTimerWall({ ...source, date: toDate }, startTime, endTime);
+    const moved = { ...source, date: toDate, startTime, endTime };
     if (toDate === source.date) {
       persist(toDate, target.map(item => item.id === source.id ? moved : item));
     } else {
@@ -175,13 +139,14 @@ export function useCalendarDrag({
 
   const commitResize = (block: ScheduleBlock, mode: 'resize' | 'resize-start', edge: number) => {
     const list = plansRef.current[block.date]?.blocks || [];
-    if (!list.some(item => item.id === block.id)) return;
+    // A task's length is set on the task, so only events stretch.
+    if (blockMirrorsTask(block) || !list.some(item => item.id === block.id)) return;
     const time = minutesToHHMM(edge);
     persistRef.current(block.date, list.map(item => {
       if (item.id !== block.id) return item;
       return mode === 'resize'
-        ? syncTimerWall(item, item.startTime, time)
-        : syncTimerWall(item, time, item.endTime);
+        ? { ...item, endTime: time }
+        : { ...item, startTime: time };
     }));
   };
 

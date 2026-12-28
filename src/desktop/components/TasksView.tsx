@@ -9,6 +9,7 @@ import { stripDateSuffix } from '../services/taskTitles';
 import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
 import { checkQuestionDensity } from '../services/sessionFlow';
 import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
+import { formatTiming, taskTiming } from '../services/taskTiming';
 import { TaskEditor } from './TaskEditor';
 import { TaskComposer, type TaskComposerProps } from './TaskComposer';
 
@@ -128,7 +129,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       ? googleTasks?.lists.find(item => item.id === task.googleTask?.listId)?.title : undefined;
     const schedule = task.scheduledDate
       ? `${task.scheduledDate} · ${task.scheduledTime || 'Date only'}` : undefined;
-    const details = [task.googleTask && (list || 'Google Tasks'), schedule, parent && `Subtask of ${parent.title}`].filter(Boolean).join(' · ');
+    const details = [!task.completed && formatTiming(taskTiming(task, modes)), task.googleTask && (list || 'Google Tasks'), schedule, parent && `Subtask of ${parent.title}`].filter(Boolean).join(' · ');
     return details && <span className="block text-[11px] opacity-70">{details}</span>;
   };
 
@@ -142,32 +143,21 @@ export const TasksView: React.FC<TasksViewProps> = ({
     [sessions, todayKey, timeZone],
   );
 
-  // Estimated vs attributed-actual chip for a task row (+ question target).
-  const renderEstActual = (task: TaskItem) => {
-    const est = task.estimateMinutes;
+  // The task's own time next to what was actually controlled (+ question target).
+  const renderTime = (task: TaskItem) => {
+    const timing = taskTiming(task, modes);
+    const planned = timing.work * timing.cycles;
     const actual = task.controlMinutes || 0;
-    const density = task.targetCount != null && est ? checkQuestionDensity(task.targetCount, task.targetCountLabel, est) : null;
-    if (!est && actual <= 0 && task.targetCount == null) return null;
-    const over = !!est && actual > est;
+    const density = task.targetCount != null ? checkQuestionDensity(task.targetCount, task.targetCountLabel, planned) : null;
     return (
       <span
         className="inline-flex items-center font-mono text-[10px] shrink-0"
         style={{ color: currentTheme.textMuted }}
-        title={
-          est && actual > 0
-            ? `Estimated ${est}m · ${actual}m controlled so far`
-            : est
-              ? `Estimated ${est}m`
-              : `${actual}m controlled so far`
-        }
+        title={`Takes ${formatTiming(timing)}${actual > 0 ? ` · ${actual}m controlled so far` : ''}`}
       >
-        {task.targetCount != null ? <span className={density ? 'text-amber-500 font-bold' : ''}>{task.doneCount || 0}/{task.targetCount} {task.targetCountLabel || 'items'}</span> : null}
-        {task.targetCount != null && (est || actual > 0) ? <span className="opacity-50">&nbsp;·&nbsp;</span> : null}
-        {est ? <span>est {est}m</span> : null}
-        {est && actual > 0 ? <span className="opacity-50">&nbsp;·&nbsp;</span> : null}
-        {actual > 0 ? (
-          <span style={{ color: over ? '#f59e0b' : '#10b981' }}>{actual}m</span>
-        ) : null}
+        {task.targetCount != null && <><span className={density ? 'text-amber-500 font-bold' : ''}>{task.doneCount || 0}/{task.targetCount} {task.targetCountLabel || 'items'}</span><span className="opacity-50">&nbsp;·&nbsp;</span></>}
+        <span>{formatTiming(timing)}</span>
+        {actual > 0 && <><span className="opacity-50">&nbsp;·&nbsp;</span><span style={{ color: actual > planned ? '#f59e0b' : '#10b981' }}>{actual}m done</span></>}
         {density ? <span className="text-amber-500">&nbsp;⚠ dense</span> : null}
       </span>
     );
@@ -526,24 +516,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
                                 <Pencil size={14} aria-hidden="true" />
                               </button>
                             </div>
-                            {typeof task.cycles === 'number' && task.cycles > 1 && (
+                            {(task.cycles || 0) > 1 && (task.cyclesCompleted || 0) > 0 && (
                               <span
                                 className="inline-flex items-center px-2 py-0.5 ui-radius-control text-[10px] font-mono shrink-0 text-sky-400"
                                 style={{
                                   backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.12)',
                                 }}
-                                title={
-                                  (task.cyclesCompleted || 0) > 0
-                                    ? `${task.cyclesCompleted}/${task.cycles} control blocks done — starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}`
-                                    : `${task.cycles} control blocks — chosen when this task was created`
-                                }
+                                title={`${task.cyclesCompleted}/${task.cycles} control blocks done — starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}`}
                               >
-                                {(task.cyclesCompleted || 0) > 0
-                                  ? `${task.cyclesCompleted}/${task.cycles} ✓`
-                                  : `×${task.cycles}`}
+                                {`${task.cyclesCompleted}/${task.cycles} ✓`}
                               </span>
                             )}
-                            {renderEstActual(task)}
+                            {renderTime(task)}
                             <button
                               type="button"
                               onClick={() => onDeleteTask(task.id)}

@@ -37,6 +37,7 @@ import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { plannerMd } from './services/plannerMarkdown';
 import { allocateSessionMinutes } from './services/progress';
 import { completePlannerBlock, creditTaskCycle, finishScheduledPlannerSession, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
+import { taskTiming } from './services/taskTiming';
 import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
@@ -69,10 +70,12 @@ function resolveMode(data: ControlAppData): StudyMode {
 }
 
 function scheduleOverrides(block: ScheduleBlock) {
+  // A block without a timer has no length of its own to run; its task supplies it.
+  const timed = block.workDuration > 0;
   return {
-    workMins: block.workDuration,
-    breakMins: block.breakDuration,
-    cycles: block.cycleIndex != null ? 1 : block.cycles,
+    workMins: timed ? block.workDuration : undefined,
+    breakMins: timed ? block.breakDuration : undefined,
+    cycles: block.cycleIndex != null ? 1 : timed ? block.cycles : undefined,
     blockingOverride: block.controlMode,
     sourceBlock: { id: block.id, date: block.date },
   };
@@ -414,7 +417,7 @@ export const App: React.FC = () => {
       window.alert(scheduleError);
       return false;
     }
-    updateAndPersistData(prev => saveTaskWithPlannerLink(prev, task));
+    updateAndPersistData(prev => saveTaskWithPlannerLink(prev, task, googleStatus.calendarAccountId));
     syncToObsidianIfEnabled();
     return true;
   };
@@ -490,13 +493,14 @@ export const App: React.FC = () => {
     } satisfies TaskItem : null;
     const taskIds = newTask ? [newTask.id, ...selectedTaskIds] : selectedTaskIds;
 
-    // Timing lives on the task being written. Legacy modes may still carry
-    // durations from older stores, so they are read as a fallback.
+    // Timing lives on the task. A session without one uses the length typed on
+    // Focus, or the duration an older mode still carries.
     const firstTask = taskIds.length
       ? dataRef.current.tasks.find((t) => t.id === taskIds[0])
       : null;
-    const workMins = resolveTaskWorkMinutes(firstTask, overrides?.workMins, mode.workDuration);
-    const breakMins = resolveTaskBreakMinutes(firstTask, overrides?.breakMins, mode.breakDuration);
+    const timing = firstTask ? taskTiming(firstTask, dataRef.current.modes) : undefined;
+    const workMins = resolveTaskWorkMinutes(null, overrides?.workMins, timing?.work ?? mode.workDuration);
+    const breakMins = resolveTaskBreakMinutes(null, overrides?.breakMins, timing?.rest ?? mode.breakDuration);
     const initialSecs = workMins * 60;
     // Cycles: explicit per-session override wins, then the strongest per-task
     // choice among the attached tasks, then the mode fallback (for tasks and
@@ -506,7 +510,7 @@ export const App: React.FC = () => {
     let totalCycles = resolveSessionCycles({
       tasks: dataRef.current.tasks,
       taskIds,
-      modeCycles: mode.cycles ?? DEFAULT_CYCLES,
+      modeCycles: timing?.cycles ?? mode.cycles ?? DEFAULT_CYCLES,
       overrideCycles: overrides?.cycles,
     });
     if (overrides?.cycles === undefined && taskIds.length > totalCycles) {
@@ -1241,7 +1245,6 @@ export const App: React.FC = () => {
   const startTask = (task: TaskItem, presetOverride?: StudyMode) => {
     const preset = presetOverride ?? data.modes.find((mode) => mode.id === task.modeId);
     void handleStartSession(preset ?? focusMode, [task.id], preset ? undefined : {
-      workMins: task.workMinutes ?? focusMinutes,
       blockingOverride: focusBlocking,
     });
   };
@@ -1401,13 +1404,14 @@ export const App: React.FC = () => {
               blockingEnabled={data.settings.blockingEnabled !== false}
               mode={focusMode}
               tasks={data.tasks}
+              modes={data.modes}
               theme={theme}
               onSaveMode={handleSaveDefaultMode}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
               onStart={(minutes, taskId, strictness) => void handleStartSession(focusMode, taskId ? [taskId] : [], {
-                workMins: minutes, cycles: 1, blockingOverride: strictness === 'open' ? focusBlocking : true, strictness, silent: true,
+                ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: strictness === 'open' ? focusBlocking : true, strictness, silent: true,
               })}
               onOpenModes={() => selectTab('modes')}
             />

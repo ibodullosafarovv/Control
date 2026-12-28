@@ -5,7 +5,8 @@ import { THEMES } from '../styles/themes';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import { groupModesByFolder } from '../services/modeFolders';
-import { DEFAULT_WORK_MINUTES, DEFAULT_BREAK_MINUTES, DEFAULT_CYCLES } from '../services/sessionFlow';
+import { taskTiming, type TaskTiming } from '../services/taskTiming';
+import { TaskTimeFields } from './TaskTimeFields';
 import { DynamicIcon } from './DynamicIcon';
 import { ModeViewToggle } from './ModeViewToggle';
 import { useModeViewPref } from './useModeViewPref';
@@ -28,9 +29,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
   const [composerMode, setComposerMode] = useState<{
     // Undefined follows the default selection. Null is an explicit No Mode choice.
     modeId?: string | null;
-    cycles?: number;
-    workMinutes?: number;
-    breakMinutes?: number;
+    timing?: TaskTiming;
   }>({});
   const previousComposerModeId = useRef<string | undefined>(undefined);
   const [modePickerView, setModePickerView] = useModeViewPref();
@@ -40,13 +39,13 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
   const taskSettingsRef = useModalFocus(isModeModalOpen);
   const [modalSelectedModeId, setModalSelectedModeId] = useState<string>();
   // Time and cycles chosen for the task being written (per-task, not per-mode).
-  const [pendingTaskCycles, setPendingTaskCycles] = useState<number>(DEFAULT_CYCLES);
-  const [pendingTaskWorkMinutes, setPendingTaskWorkMinutes] = useState<number>(DEFAULT_WORK_MINUTES);
-  const [pendingTaskBreakMinutes, setPendingTaskBreakMinutes] = useState<number>(DEFAULT_BREAK_MINUTES);
+  const [pendingTiming, setPendingTiming] = useState<TaskTiming>(() => taskTiming({}, modes));
 
   const selectedMode = composerMode.modeId === null
     ? undefined
     : modes.find((m) => m.id === composerMode.modeId) ?? modes[0];
+  // Always written on the task, so what is shown here is what runs.
+  const composerTiming = composerMode.timing ?? taskTiming({ modeId: selectedMode?.id }, modes);
   const selectedModeName = selectedMode?.name ?? 'No Mode';
 
   // Folder-grouped mode ordering for the pickers (flat key order untouched).
@@ -71,25 +70,21 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    onAddTask(newTitle.trim(), selectedMode?.id, composerMode.cycles, composerMode.workMinutes, composerMode.breakMinutes, googleDestination);
+    onAddTask(newTitle.trim(), selectedMode?.id, composerTiming.cycles, composerTiming.work, composerTiming.rest, googleDestination);
     setNewTitle('');
     setComposerMode({ modeId: selectedMode?.id ?? composerMode.modeId });
   };
 
   const openTaskModes = () => {
     setModalSelectedModeId(selectedMode?.id);
-    setPendingTaskCycles(composerMode.cycles ?? DEFAULT_CYCLES);
-    setPendingTaskWorkMinutes(composerMode.workMinutes ?? DEFAULT_WORK_MINUTES);
-    setPendingTaskBreakMinutes(composerMode.breakMinutes ?? DEFAULT_BREAK_MINUTES);
+    setPendingTiming(composerTiming);
     setIsModeModalOpen(true);
   };
 
   const applyTaskMode = () => {
     setComposerMode({
       modeId: modalSelectedModeId ?? null,
-      cycles: pendingTaskCycles,
-      workMinutes: pendingTaskWorkMinutes,
-      breakMinutes: pendingTaskBreakMinutes,
+      timing: pendingTiming,
     });
     setIsModeModalOpen(false);
   };
@@ -101,9 +96,9 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
     const newTask = onAddTask(
       title,
       chosenMode?.id,
-      pendingTaskCycles,
-      pendingTaskWorkMinutes,
-      pendingTaskBreakMinutes,
+      pendingTiming.cycles,
+      pendingTiming.work,
+      pendingTiming.rest,
       googleDestination,
     );
     setNewTitle('');
@@ -113,7 +108,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
     if (action === 'start') {
       onStartControlWithTask(newTask, chosenMode);
     }
-  }, [googleDestination, modalSelectedModeId, modes, newTitle, onAddTask, onStartControlWithTask, pendingTaskBreakMinutes, pendingTaskCycles, pendingTaskWorkMinutes]);
+  }, [googleDestination, modalSelectedModeId, modes, newTitle, onAddTask, onStartControlWithTask, pendingTiming]);
 
   // Keyboard navigation inside the Mode Selection Modal
   useEffect(() => {
@@ -421,56 +416,8 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
             </div>
 
             {/* Time and cycles for this task (chosen here, stored on the task) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {([
-                { label: 'Focus', hint: 'Minutes per control block.', value: pendingTaskWorkMinutes, set: setPendingTaskWorkMinutes, min: 1, max: 180, fallback: DEFAULT_WORK_MINUTES },
-                { label: 'Break', hint: 'Minutes between blocks.', value: pendingTaskBreakMinutes, set: setPendingTaskBreakMinutes, min: 0, max: 60, fallback: DEFAULT_BREAK_MINUTES },
-                { label: 'Cycles', hint: 'How many blocks run.', value: pendingTaskCycles, set: setPendingTaskCycles, min: 1, max: 12, fallback: DEFAULT_CYCLES },
-              ] as const).map((field) => (
-                <div
-                  key={field.label}
-                  className="px-3 py-2.5 ui-radius-control liquid-glass border"
-                  style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-                >
-                  <span className="text-xs font-bold block" style={{ color: currentTheme.textPrimary }}>
-                    {field.label === 'Cycles' ? field.label : `${field.label} (min)`}
-                  </span>
-                  <span className="text-[11px] block mb-2" style={{ color: currentTheme.textSecondary }}>
-                    {field.hint}
-                  </span>
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => field.set((c) => Math.max(field.min, c - 1))}
-                      disabled={field.value <= field.min}
-                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-30"
-                      style={{ color: currentTheme.textPrimary }}
-                      title={`Less ${field.label.toLowerCase()}`}
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={field.min}
-                      max={field.max}
-                      value={field.value}
-                      onChange={(e) => field.set(Math.max(field.min, Math.min(field.max, parseInt(e.target.value, 10) || field.fallback)))}
-                      className="w-14 bg-transparent text-sm font-mono font-bold text-center outline-none"
-                      style={{ color: currentTheme.textPrimary }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => field.set((c) => Math.min(field.max, c + 1))}
-                      disabled={field.value >= field.max}
-                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-30"
-                      style={{ color: currentTheme.textPrimary }}
-                      title={`More ${field.label.toLowerCase()}`}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
+            <div style={{ color: currentTheme.textPrimary }}>
+              <TaskTimeFields value={pendingTiming} onChange={setPendingTiming} />
             </div>
 
             {/* Modal Bottom Actions */}

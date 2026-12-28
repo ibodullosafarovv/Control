@@ -1,10 +1,12 @@
-import { TimePicker } from './TimePicker';
 import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { preserveDateSuffix, stripDateSuffix } from '../services/taskTitles';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import type { GoogleTaskSyncStatus, StudyMode, TaskItem, TaskPriority, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { taskTiming } from '../services/taskTiming';
+import { formatTime12h } from '../services/calendarGrid';
+import { TaskTimeFields } from './TaskTimeFields';
 
 interface TaskEditorProps {
   task: TaskItem;
@@ -21,9 +23,8 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
   const [priority, setPriority] = useState<TaskPriority>(task.priority ?? 'none');
   const [modeId, setModeId] = useState(task.modeId ?? '');
   const [description, setDescription] = useState(task.description ?? '');
-  const [scheduledDate, setScheduledDate] = useState(task.scheduledDate ?? '');
-  const [scheduledTime, setScheduledTime] = useState(task.scheduledTime ?? '');
-  const [estimate, setEstimate] = useState(task.estimateMinutes?.toString() ?? '');
+  const [timing, setTiming] = useState(() => taskTiming(task, modes));
+  const [planned, setPlanned] = useState(!!task.scheduledDate);
   const [target, setTarget] = useState(task.targetCount?.toString() ?? '');
   const [parentId, setParentId] = useState(task.parentTaskId ?? '');
   const dialogRef = useModalFocus(true);
@@ -51,9 +52,11 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
       description: description || undefined,
       priority,
       modeId: modeId || undefined,
-      scheduledDate: scheduledDate || undefined,
-      scheduledTime: scheduledTime || undefined,
-      estimateMinutes: estimate ? Number(estimate) : undefined,
+      workMinutes: timing.work,
+      breakMinutes: timing.rest,
+      cycles: timing.cycles,
+      scheduledDate: planned ? task.scheduledDate : undefined,
+      scheduledTime: planned ? task.scheduledTime : undefined,
       targetCount: target ? Number(target) : undefined,
       targetCountLabel: target ? task.targetCountLabel || 'questions' : task.targetCountLabel,
       googleTask: link,
@@ -98,24 +101,22 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
             Description
             <textarea className={input} value={description} onChange={event => setDescription(event.target.value)} rows={3} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label>
-              Scheduled date
-              <input className={input} type="date" value={scheduledDate} onChange={event => setScheduledDate(event.target.value)} />
-            </label>
-            <div>
-              Time in Control
-              <TimePicker label="Time in Control" allowClear value={scheduledTime} onChange={event => setScheduledTime(event.target.value)} />
-            </div>
-            <label>
-              Estimated minutes
-              <input className={input} type="number" min="1" max="1440" value={estimate} onChange={event => setEstimate(event.target.value)} />
-            </label>
-            <label>
-              Question target
-              <input className={input} type="number" min="1" max="10000" value={target} onChange={event => setTarget(event.target.value)} />
-            </label>
+          <div>
+            How long it takes
+            <TaskTimeFields value={timing} onChange={setTiming} />
           </div>
+          <div className="flex items-center justify-between gap-3 text-xs" style={{ color: colors.textSecondary }}>
+            <span>
+              {planned && task.scheduledDate
+                ? `Planned for ${new Date(`${task.scheduledDate}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${task.scheduledTime ? ` at ${formatTime12h(task.scheduledTime)}` : ''}. Move it in the Planner.`
+                : 'Not planned. Choose a day and time in the Planner.'}
+            </span>
+            {planned && <button className="control-quiet-button shrink-0" type="button" onClick={() => setPlanned(false)}>Clear date</button>}
+          </div>
+          <label className="block">
+            Question target
+            <input className={input} type="number" min="1" max="10000" value={target} onChange={event => setTarget(event.target.value)} />
+          </label>
           {link && (
             <p className="text-xs" style={{ color: colors.textSecondary }}>
               {googleTasks?.accountId === link.accountId
@@ -133,7 +134,7 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
               </select>
             </label>
           )}
-          {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the scheduled date. The time stays in Control.</p>}
+          {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the date. The time stays in Control.</p>}
           <div className="flex justify-end gap-2">
             <button className="control-quiet-button" type="button" onClick={onClose}>Cancel</button>
             <button className="control-quiet-button" type="submit">Save task</button>

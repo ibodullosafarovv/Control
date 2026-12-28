@@ -5,6 +5,8 @@ import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
 import { ModeEditor } from './ModeEditor';
+import { remainingTaskCycles } from '../services/sessionFlow';
+import { taskTiming } from '../services/taskTiming';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
 const strictnessLevels = [
@@ -21,6 +23,7 @@ interface FocusLauncherProps {
   blockingEnabled: boolean;
   mode: StudyMode;
   tasks: TaskItem[];
+  modes: StudyMode[];
   theme: ThemeId;
   onSaveMode: (mode: StudyMode) => void;
   starting: boolean;
@@ -31,7 +34,7 @@ interface FocusLauncherProps {
 }
 
 export function FocusLauncher({
-  minutes, blocking, blockingAvailable, blockingEnabled, mode, tasks, theme, onSaveMode, starting,
+  minutes, blocking, blockingAvailable, blockingEnabled, mode, tasks, modes, theme, onSaveMode, starting,
   onMinutes, onBlocking, onStart, onOpenModes,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
@@ -39,7 +42,11 @@ export function FocusLauncher({
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [taskId, setTaskId] = useState('');
   const openTasks = tasks.filter((task) => !task.completed);
-  const selectedTaskId = openTasks.find((task) => task.id === taskId)?.id ?? '';
+  const selectedTask = openTasks.find((task) => task.id === taskId);
+  const selectedTaskId = selectedTask?.id ?? '';
+  // A task brings its own time; minutes are typed here only without one.
+  const timing = selectedTask && taskTiming(selectedTask, modes);
+  const cycles = timing ? remainingTaskCycles({ ...selectedTask, cycles: timing.cycles }) : 1;
   const durationText = durationDraft ?? String(minutes).padStart(2, '0');
   const enteredMinutes = Number(durationText);
   const validDuration = enteredMinutes >= 1 && enteredMinutes <= 1440;
@@ -65,7 +72,8 @@ export function FocusLauncher({
         <div className="focus-launcher-card">
           <div className="focus-timer-panel task-session-panel">
             <div className="focus-launcher-time control-display">
-              <input type="text" inputMode="numeric" className="focus-duration-digits" aria-label="Focus duration in minutes"
+              {timing ? <span role="text" aria-label={`${timing.work} minutes, set on the task`}>{String(timing.work).padStart(2, '0')}</span>
+              : <input type="text" inputMode="numeric" className="focus-duration-digits" aria-label="Focus duration in minutes"
                 title="Edit focus duration in minutes (1–1440)"
                 aria-invalid={durationDraft !== null && !validDuration}
                 value={durationText}
@@ -90,9 +98,14 @@ export function FocusLauncher({
                     event.stopPropagation();
                     setDurationDraft(null);
                   }
-                }} />
+                }} />}
               <span aria-hidden="true">:00</span>
             </div>
+            {timing && (
+              <p className="focus-task-time" role="status">
+                {cycles > 1 ? `${cycles} blocks of ${timing.work} min, ${timing.rest} min breaks. ` : ''}Set on the task. Change it in Tasks.
+              </p>
+            )}
             <div className="focus-launcher-actions">
               {openTasks.length > 0 && (
                 <div className="focus-task-picker">
@@ -106,7 +119,7 @@ export function FocusLauncher({
                   <ChevronDown size={13} aria-hidden="true" />
                 </div>
               )}
-              <button type="button" className="task-primary-button" onClick={() => onStart(commitDuration(), selectedTaskId || null, strictness)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>
+              <button type="button" className="task-primary-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, strictness)} disabled={starting || (strictness !== 'open' && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? 'Starting…' : 'Start Focus'}
               </button>

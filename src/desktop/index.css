@@ -1201,6 +1201,13 @@
 
 .focus-duration-digits[aria-invalid="true"] { color: var(--control-danger); }
 
+.focus-task-time {
+  margin: 0;
+  color: var(--control-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
 .focus-launcher-actions {
   display: grid;
   width: 100%;
