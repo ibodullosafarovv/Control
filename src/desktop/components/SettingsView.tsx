@@ -20,7 +20,10 @@ import {
 import { THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
+import { vaultFolderProblem } from '../services/limits';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
+import { StoreCopies } from './StoreCopies';
+import './StorageRecovery.css';
 import { WebsiteBlockingSetup } from './WebsiteBlockingSetup';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import { GoogleSyncDisclosure, LegalLinks } from './GoogleDisclosure';
@@ -30,6 +33,8 @@ interface SettingsViewProps {
   modes: StudyMode[];
   tasks?: TaskItem[];
   onSaveSettings: (settings: UserSettings) => void;
+  /** The workspace was replaced by an automatic copy and must be read again. */
+  onCopyRestored: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => Promise<void>;
   onBackToTasks: () => void;
@@ -45,6 +50,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   modes,
   tasks = [],
   onSaveSettings,
+  onCopyRestored,
   onExportBackup,
   onImportBackup,
   onBackToTasks,
@@ -72,6 +78,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     includeCompleted: true,
   };
 
+  const [folderDraft, setFolderDraft] = useState<string | null>(null);
+  const folderProblem = folderDraft === null ? undefined : vaultFolderProblem(folderDraft);
   const handleUpdateObsidian = (updates: Partial<ObsidianConfig>) => {
     const updated: ObsidianConfig = {
       ...obsidianConfig,
@@ -503,12 +511,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </label>
                     <input
                       type="text"
-                      value={obsidianConfig.folderName || ''}
-                      onChange={(e) => handleUpdateObsidian({ folderName: e.target.value })}
+                      value={folderDraft ?? (obsidianConfig.folderName || '')}
+                      onChange={(e) => {
+                        const folderName = e.target.value;
+                        // Keep an unusable name on screen, but never send it to the store.
+                        if (vaultFolderProblem(folderName)) return setFolderDraft(folderName);
+                        setFolderDraft(null);
+                        handleUpdateObsidian({ folderName });
+                      }}
+                      aria-invalid={!!folderProblem}
+                      aria-describedby={folderProblem ? 'vault-folder-problem' : undefined}
                       placeholder="e.g. Tasks"
                       className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
                       style={{ color: currentTheme.textPrimary }}
                     />
+                    {folderProblem && <p id="vault-folder-problem" role="alert" className="text-xs font-semibold text-amber-500 mt-1">{folderProblem} Until then, Control keeps using “{obsidianConfig.folderName || 'Tasks'}”.</p>}
                   </div>
 
                   <div className="flex flex-col justify-end">
@@ -1087,6 +1104,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
           {window.controlAPI?.openBackupFolder && (
             <button type="button" className="control-quiet-button" onClick={() => void window.controlAPI?.openBackupFolder()}>Show safety copies</button>
+          )}
+          {window.controlAPI?.storeCopies && (
+            <details className="settings-backup-copies">
+              <summary>Automatic copies</summary>
+              <p className="settings-backup-note">Control keeps one copy a day for 7 days and one before each new version. Restoring keeps your current data as another copy.</p>
+              <StoreCopies onRestored={onCopyRestored} disabled={focusSessionActive} />
+            </details>
           )}
           <p className="settings-backup-note">
             Backups are not encrypted and include events and tasks synced from Google. Store them somewhere you trust.

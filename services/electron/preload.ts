@@ -12,6 +12,7 @@ import type {
   FeedbackSubmitRequest, FeedbackSubmitResult, TelemetrySubmitRequest, TelemetrySubmitResult,
 } from '../../src/desktop/types';
 
+import type { SaveReply, StoreCopy, StoreHealth } from '../../src/desktop/types/storeHealth';
 import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../../src/desktop/types/spazio';
 import type { SoftwareUpdateStatus } from '../../src/desktop/types/softwareUpdates';
 import type { Args, Channel, Reply } from './ipcContracts';
@@ -37,7 +38,19 @@ contextBridge.exposeInMainWorld('controlAPI', {
   },
   timePickerHaptic: () => { void invoke('control:timePickerHaptic'); },
   getData: (): Promise<ControlAppData | null> => invoke('control:getData'),
-  saveData: (data: ControlAppData, durable?: boolean): Promise<boolean> => invoke('control:saveData', data, durable),
+  saveData: (data: ControlAppData, durable?: boolean): Promise<SaveReply> => invoke('control:saveData', data, durable),
+  storeHealth: (): Promise<StoreHealth | null> => invoke('control:storeHealth'),
+  onStoreHealth: (callback: (health: StoreHealth) => void) => {
+    const handler = (_: unknown, health: StoreHealth) => callback(health);
+    ipcRenderer.on('control:storeHealthChanged', handler);
+    return () => ipcRenderer.removeListener('control:storeHealthChanged', handler);
+  },
+  storeCopies: (): Promise<StoreCopy[]> => invoke('control:storeCopies'),
+  restoreCopy: (id: string): Promise<IpcActionResult> => invoke('control:restoreCopy', id),
+  startEmpty: (): Promise<IpcActionResult> => invoke('control:startEmpty'),
+  retryLoad: (): Promise<StoreHealth | null> => invoke('control:retryLoad'),
+  retrySave: (): Promise<boolean> => invoke('control:retrySave'),
+  confirmRecovery: (): Promise<IpcActionResult> => invoke('control:confirmRecovery'),
   commitWorkspace: (data: ControlAppData): boolean => ipcRenderer.sendSync('control:commitWorkspace', data) === true,
   restoreBackup: (data: ControlAppData, replace: boolean): boolean => ipcRenderer.sendSync('control:restoreBackup', data, replace) === true,
   openBackupFolder: (): Promise<boolean> => invoke('control:openBackupFolder'),
@@ -321,6 +334,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
       invoke('control:google:selectCalendar', calendarId),
     syncNow: (options?: { full?: boolean }): Promise<GoogleSyncNowResult> =>
       invoke('control:google:syncNow', options),
+    resolveRemovals: (deleteInGoogle: boolean): Promise<IpcActionResult> => invoke('control:google:resolveRemovals', deleteInGoogle),
     saveApplied: (data: ControlAppData, requestId: string): boolean => ipcRenderer.sendSync('control:google:saveApplied', data, requestId) === true,
     applyChanges: (result: GoogleApplyResult, requestId: string): Promise<boolean> =>
       invoke('control:google:applyChanges', result, requestId),

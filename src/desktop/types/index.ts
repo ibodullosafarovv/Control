@@ -1,4 +1,5 @@
 import type { SoftwareUpdateStatus } from './softwareUpdates';
+import type { SaveReply, StoreCopy, StoreHealth } from './storeHealth';
 export type IpcActionResult = { success: true } | { success: false; error: string };
 
 export type ThemeId = 'light' | 'dark';
@@ -1010,7 +1011,16 @@ declare global {
       onSystemResume?: (callback: () => void) => () => void;
       timePickerHaptic: () => void;
       getData: () => Promise<ControlAppData | null>;
-      saveData: (data: ControlAppData, durable?: boolean) => Promise<boolean>;
+      saveData: (data: ControlAppData, durable?: boolean) => Promise<SaveReply>;
+      /** How loading went, and whether the latest changes are safely on disk. */
+      storeHealth?: () => Promise<StoreHealth | null>;
+      onStoreHealth?: (callback: (health: StoreHealth) => void) => () => void;
+      storeCopies?: () => Promise<StoreCopy[]>;
+      restoreCopy?: (id: string) => Promise<IpcActionResult>;
+      startEmpty?: () => Promise<IpcActionResult>;
+      retryLoad?: () => Promise<StoreHealth | null>;
+      retrySave?: () => Promise<boolean>;
+      confirmRecovery?: () => Promise<IpcActionResult>;
       commitWorkspace: (data: ControlAppData) => boolean;
       /** Checks a backup; with `replace`, saves a safety copy and swaps the workspace in one step. */
       restoreBackup: (data: ControlAppData, replace: boolean) => boolean;
@@ -1157,6 +1167,8 @@ declare global {
         listCalendars: () => Promise<GoogleListCalendarsResult>;
         selectCalendar: (calendarId: string) => Promise<{ success: boolean; error?: string }>;
         syncNow: (options?: { full?: boolean }) => Promise<GoogleSyncNowResult>;
+        /** After most linked items vanished at once: delete them in Google too, or bring them back. */
+        resolveRemovals?: (deleteInGoogle: boolean) => Promise<IpcActionResult>;
         saveApplied: (data: ControlAppData, requestId: string) => boolean;
         applyChanges: (result: GoogleApplyResult, requestId: string) => Promise<boolean>;
         /** Tell the sync engine the renderer regained network connectivity. */

@@ -8,7 +8,7 @@ import { parseCompanionUrl, parseControlLink, isValidCompanionCommand } from '..
 import { decodeStore } from '../services/electron/decodeStore';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { canUseVault, localPath, openableVaultPath, readText, selectVault, vaultChild } from '../services/electron/safeFiles';
-import { sessionBlockingRequest } from '../services/electron/ipcModels';
+import { controlAppData, sessionBlockingRequest } from '../services/electron/ipcModels';
 
 const { handlers, syncHandlers } = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
@@ -132,8 +132,8 @@ describe('privileged payloads', () => {
     const data = decodeStore(saved);
     expect(data?.settings.theme).toBe(theme);
     expect(data?.tasks).toEqual(saved.tasks);
-    expect(contracts['control:saveData'].accepts([data])).toBe(true);
-    expect(contracts['control:saveData'].accepts([saved])).toBe(legacyTheme === theme);
+    expect(controlAppData(data)).toBe(true);
+    expect(controlAppData(saved)).toBe(legacyTheme === theme);
   });
 
   it('validates a snapshot after legacy migrations and before accepting a save', () => {

@@ -77,7 +77,7 @@ describe('Windows native boundaries', () => {
     const path = 'C:\\Program Files\\Example\\Example.exe';
     fake.run.mockImplementationOnce((_exe, _args, _options, done) => done(null, { stdout: JSON.stringify([
       { name: 'File Explorer', path: 'C:\\Windows\\explorer.exe' },
-      { name: 'Example: Desktop', path },
+      { name: 'Example/Desktop', path },
       { name: 'Блокнот', path: 'D:\\Tools\\Notes.exe' },
     ]) }));
     expect(await listWindowsInstalledApps()).toEqual([

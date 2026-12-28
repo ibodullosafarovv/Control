@@ -807,3 +807,51 @@ it('does not push changes that could not be saved to the sync outbox', async () 
   expect(harness.api.deleteEvent).not.toHaveBeenCalled();
   expect(harness.state.current.ops).toEqual([]);
 });
+
+describe('many linked items disappearing at once', () => {
+  const linked = (count: number) => {
+    const ids = Array.from({ length: count }, (_, i) => `b${i}`);
+    const blocks = ids.map(id => makeBlock(id, TODAY, { source: 'control', googleCalendarEventId: `g-${id}` }));
+    const plans = { [TODAY]: makePlan(TODAY, blocks) };
+    const state = emptyState({
+      mappings: Object.fromEntries(blocks.map(block => [block.id, {
+        localId: block.id, googleEventId: `g-${block.id}`, calendarId: 'primary', date: TODAY, contentHash: contentHash(block),
+      }])),
+      googleToLocal: Object.fromEntries(ids.map(id => [`g-${id}`, id])),
+      cursors: { primary: { syncToken: 'token', timeMin, timeMax } },
+    });
+    return { h: makeHarness({ plans, state }), plan: plans[TODAY] };
+  };
+
+  it('stops and deletes nothing in Google until someone confirms', async () => {
+    const { h, plan } = linked(6);
+    plan.blocks = plan.blocks.slice(0, 1);
+    for (let run = 0; run < 2; run++) {
+      expect(await h.engine.syncOnce()).toMatchObject({ success: false, errorCode: 'mass_deletion' });
+      expect(h.api.deleteEvent).not.toHaveBeenCalled();
+      expect(h.state.current.ops).toEqual([]);
+      expect(Object.keys(h.state.current.mappings)).toHaveLength(6);
+      expect(h.state.current.lastErrorCode).toBe('mass_deletion');
+    }
+    expect((await h.engine.syncOnce({ allowMassDeletion: true })).success).toBe(true);
+    expect(h.api.deleteEvent).toHaveBeenCalledTimes(5);
+    expect(h.state.current.lastErrorCode).toBeUndefined();
+  });
+
+  it('continues by itself when the items come back', async () => {
+    const { h, plan } = linked(6);
+    const blocks = plan.blocks;
+    plan.blocks = [];
+    expect((await h.engine.syncOnce()).errorCode).toBe('mass_deletion');
+    plan.blocks = blocks;
+    expect((await h.engine.syncOnce()).success).toBe(true);
+    expect(h.api.deleteEvent).not.toHaveBeenCalled();
+  });
+
+  it.each([[4, 0, 4], [12, 7, 5]])('still deletes ordinary amounts: %i linked, %i kept', async (count, kept, deleted) => {
+    const { h, plan } = linked(count);
+    plan.blocks = plan.blocks.slice(0, kept);
+    expect((await h.engine.syncOnce()).success).toBe(true);
+    expect(h.api.deleteEvent).toHaveBeenCalledTimes(deleted);
+  });
+});

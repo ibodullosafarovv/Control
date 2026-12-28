@@ -392,7 +392,7 @@ describe('removing local Google data', () => {
 });
 
 describe('Google sync service: disconnect actions, revocation and isolation', () => {
-  function setup(initial: ControlAppData, localDataState: () => 'ok' | 'unreadable' = () => 'ok') {
+  function setup(initial: ControlAppData, localDataState: () => 'ok' | 'unreadable' = () => 'ok', paused = () => false) {
     const dir = tmp();
     let data = structuredClone(initial);
     const discardLocalData = vi.fn(() => true);
@@ -419,7 +419,7 @@ describe('Google sync service: disconnect actions, revocation and isolation', ()
     service = new GoogleSyncService({
       getWindow: () => win as never, getData: () => structuredClone(data), dataDir: dir,
       env: { GOOGLE_OAUTH_CLIENT_ID: 'test.apps.googleusercontent.com' }, fetchFn: http as unknown as typeof fetch,
-      localDataState, discardLocalData,
+      localDataState, discardLocalData, paused,
     });
     return { service, http, dir, discardLocalData, data: () => data };
   }
@@ -468,6 +468,42 @@ describe('Google sync service: disconnect actions, revocation and isolation', ()
     expect(saved.googleToLocal).toEqual({ 'e-kept': 'kept' });
     expect(saved.ops.map(item => item.id)).toEqual(['delete-asked']);
     expect(saved.cursors).toEqual({});
+  });
+
+  it('contacts Google for nothing while recovered data is unconfirmed', async () => {
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(structuredClone(connection));
+    let paused = false;
+    const { service, http } = setup(INITIAL_APP_DATA, undefined, () => paused);
+    await service.connect(false);
+    http.mockClear();
+    paused = true;
+    expect((await service.syncNow()).success).toBe(false);
+    expect((await service.resolveRemovals(true)).success).toBe(false);
+    expect(http).not.toHaveBeenCalled();
+    paused = false;
+    expect((await service.syncNow()).success).toBe(true);
+  });
+
+  it('asks after many linked items disappear, and can bring them back without deleting', async () => {
+    vi.spyOn(OAuthFlow.prototype, 'authorize').mockResolvedValue(structuredClone(connection));
+    const { service, http } = setup(INITIAL_APP_DATA);
+    await service.connect(false);
+    await service.syncNow();
+    const states = (service as unknown as { stateStore: SyncStateStore }).stateStore;
+    const ids = ['1', '2', '3', '4', '5', '6'];
+    states.commit({
+      ...states.load(),
+      mappings: Object.fromEntries(ids.map(id => [id, { localId: id, googleEventId: `e-${id}`, calendarId: 'primary', date: today, contentHash: 'h' }])),
+      googleToLocal: Object.fromEntries(ids.map(id => [`e-${id}`, id])),
+    });
+    expect((await service.syncNow()).success).toBe(false);
+    expect(service.getStatus().lastErrorCode).toBe('mass_deletion');
+    http.mockClear();
+    expect(await service.resolveRemovals(false)).toEqual({ success: true });
+    expect(googleWrites(http)).toEqual([]);
+    // A full listing was requested, which brings the events back.
+    expect(http.mock.calls.some(([url]) => String(url).includes('/events') && !String(url).includes('syncToken'))).toBe(true);
+    expect(service.getStatus().lastErrorCode).toBeUndefined();
   });
 
   it('Disconnect revokes and keeps local data; nothing is written to Google', async () => {

@@ -78,7 +78,7 @@ export function createSoftwareUpdates(
   });
   validatedHandle('control:updates:restart', () => restart()
     ? { success: true as const }
-    : { success: false as const, error: 'Finish your focus session before restarting. An update must be ready to install.' });
+    : { success: false as const, error: 'Finish your focus session first, and make sure your changes are saved. An update must be ready to install.' });
 
   if (enabled) {
     autoUpdater.autoDownload = false;

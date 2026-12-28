@@ -14,7 +14,7 @@ function renderSettings(isPortable: boolean) {
   vi.stubGlobal('window', { controlAPI: { platform: 'win32', isPortable } });
   return renderToStaticMarkup(createElement(SettingsView, {
     settings: INITIAL_SETTINGS, modes: INITIAL_MODES, theme: 'light',
-    onSaveSettings: vi.fn(), onExportBackup: vi.fn(), onImportBackup: vi.fn(),
+    onSaveSettings: vi.fn(), onCopyRestored: vi.fn(), onExportBackup: vi.fn(), onImportBackup: vi.fn(),
     onBackToTasks: vi.fn(), onEnableTelemetry: vi.fn(),
   }));
 }

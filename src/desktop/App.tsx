@@ -38,6 +38,8 @@ import { plannerMd } from './services/plannerMarkdown';
 import { isWorthSaving, recordSession, removeSessions, restoreSession as restoreDeletedSession, unfinishedSession } from './services/sessionRecord';
 import { restoreNote, restoreTask } from './services/undoDelete';
 import { prepareBackup, restoreQuestion } from './services/backup';
+import { RecoveryScreen } from './components/RecoveryScreen';
+import { StorageBanner } from './components/StorageBanner';
 import { NoticeToast, type Notice } from './components/NoticeToast';
 import { completePlannerBlock, creditTaskCycle, finishScheduledPlannerSession, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { taskTiming } from './services/taskTiming';
@@ -122,7 +124,7 @@ export const App: React.FC = () => {
     setActiveTab('timer');
   }, []);
   const workspace = useWorkspaceData(restoreSession);
-  const { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus } = workspace;
+  const { data, dataRef, isLoaded, loadFailure, reloadWorkspace, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus } = workspace;
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace);
   const theme = data.settings.theme;
   const startInFlightRef = useRef(false);
@@ -1276,6 +1278,7 @@ export const App: React.FC = () => {
     selectTab(tab);
   }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
+  if (loadFailure && !isLoaded) return <RecoveryScreen health={loadFailure} onReload={reloadWorkspace} />;
   if (!isLoaded) return <WorkspaceLoading />;
 
   const focusMode = resolveMode(data);
@@ -1331,6 +1334,15 @@ export const App: React.FC = () => {
           settings: { ...current.settings, theme: current.settings.theme === 'dark' ? 'light' : 'dark' },
         }))}
         onOpenReport={() => setFeedbackOpen(true)}
+      />
+
+      <StorageBanner
+        theme={currentTheme}
+        massDeletion={googleStatus.lastErrorCode === 'mass_deletion' ? googleStatus.lastError : undefined}
+        onRetry={() => void storage.retrySave(dataRef.current)}
+        onSaveCopy={handleExportBackup}
+        onOpenModes={() => { setPreferencesSection(null); selectTab('modes'); }}
+        onReload={reloadWorkspace}
       />
 
       {/* Main Content Workspace */}
@@ -1537,6 +1549,7 @@ export const App: React.FC = () => {
             onSaveSettings={handleSaveSettings}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
+            onCopyRestored={reloadWorkspace}
             onBackToTasks={() => setActiveTab('tasks')}
             onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
@@ -1556,6 +1569,7 @@ export const App: React.FC = () => {
             <Suspense fallback={<WorkspaceLoading />}>
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
+                onCopyRestored={reloadWorkspace}
                 onBackToTasks={() => setPreferencesSection(null)}
                 onEnableTelemetry={handleEnableTelemetry}
                 theme={theme} section={preferencesSection}

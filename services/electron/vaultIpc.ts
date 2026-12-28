@@ -8,7 +8,10 @@ import { validatedHandle } from './validatedIpc';
 export function registerVaultIpc(
   getWindow: () => BrowserWindow | null,
   send: (channel: string, payload?: unknown) => void,
+  /** Vault files and tasks stay untouched while recovered data is unconfirmed. */
+  paused: () => boolean,
 ) {
+  const waiting = 'Obsidian sync is paused until you check the recovered data.';
   const ensureTasksWatch = (config: ObsidianConfig | undefined) => {
     if (config?.enabled && canUseVault(config.vaultPath)) {
       obsidianManager.ensureWatching(config, () => send('control:tasksFileChanged'));
@@ -28,6 +31,7 @@ export function registerVaultIpc(
   validatedHandle(
     'control:syncToObsidian',
     async (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig) => {
+      if (paused()) return { success: false, error: waiting, syncedCount: 0, createdCount: 0, updatedCount: 0, folder: '' };
       const result = await obsidianManager.syncTasks(tasks, modes, config);
       ensureTasksWatch(config);
       return result;
@@ -35,6 +39,7 @@ export function registerVaultIpc(
   );
 
   validatedHandle('control:tasksMdRead', async (config: ObsidianConfig) => {
+    if (paused()) return { success: false, error: waiting, folder: '', tasks: [] };
     ensureTasksWatch(config);
     return await obsidianManager.readTasks(config);
   });
@@ -42,6 +47,7 @@ export function registerVaultIpc(
   validatedHandle(
     'control:syncNotesToObsidian',
     async (notes: Note[], folders: NoteFolder[], config: ObsidianConfig) => {
+      if (paused()) return { success: false, error: waiting, syncedCount: 0, createdCount: 0, updatedCount: 0, folder: '' };
       return await obsidianManager.syncNotes(
         notes, folders,
         config

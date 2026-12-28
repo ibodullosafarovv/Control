@@ -6,8 +6,8 @@ const timeZoneTest = 'tests/plannerClock.test.ts';
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'unit', pool: 'threads', include: [...configDefaults.include, `!${timeZoneTest}`] } },
-      { test: { name: 'timezone', pool: 'forks', include: [timeZoneTest] } },
+      { test: { name: 'unit', pool: 'threads', setupFiles: ['tests/setup.ts'], include: [...configDefaults.include, `!${timeZoneTest}`] } },
+      { test: { name: 'timezone', pool: 'forks', setupFiles: ['tests/setup.ts'], include: [timeZoneTest] } },
     ],
   },
 });

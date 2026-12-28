@@ -61,6 +61,7 @@ export const GOOGLE_CHANNELS = {
   selectCalendar: 'control:google:selectCalendar',
   getDiagnostics: 'control:google:getDiagnostics',
   syncNow: 'control:google:syncNow',
+  resolveRemovals: 'control:google:resolveRemovals',
   applyChanges: 'control:google:applyChanges',
   notifyOnline: 'control:google:notifyOnline',
   statusPush: 'control:google:status',
@@ -82,6 +83,8 @@ export interface GoogleSyncServiceOptions {
   dataDir?: string;
   /** Protection state of Google-derived workspace data (see LocalStore). */
   localDataState?: () => GoogleDataState;
+  /** True while recovered data waits for the person to confirm it. */
+  paused?: () => boolean;
   /** Deletes the encrypted Google workspace file once its records are removed. */
   discardLocalData?: () => boolean;
   /** Pre-rename data folder whose leftover plaintext token copy is removed. */
@@ -198,6 +201,7 @@ export class GoogleSyncService {
   }
 
   private localDataBlocked(): string | undefined {
+    if (this.opts.paused?.()) return 'Sync is paused until you check the recovered data.';
     const state = this.opts.localDataState?.();
     if (state === 'locked' || this.stateStore.unreadable) {
       return 'Google data on this device cannot be unlocked because the operating system cannot decrypt it. Sync is paused.';
@@ -337,6 +341,8 @@ export class GoogleSyncService {
     validatedHandle(GOOGLE_CHANNELS.selectCalendar, (calendarId: string) =>
       this.selectCalendar(String(calendarId || ''))
     );
+
+    validatedHandle(GOOGLE_CHANNELS.resolveRemovals, (deleteInGoogle: boolean) => this.resolveRemovals(deleteInGoogle));
 
     validatedHandle(GOOGLE_CHANNELS.syncNow, (options?: { full?: boolean }) =>
       this.syncNow(options)
@@ -644,7 +650,7 @@ export class GoogleSyncService {
     return out;
   }
 
-  private async runSync(opts: { full?: boolean; calendar?: boolean } = {}) {
+  private async runSync(opts: { full?: boolean; calendar?: boolean; allowMassDeletion?: boolean } = {}) {
     const blocked = this.localDataBlocked();
     if (blocked) {
       return { success: false, created: 0, updated: 0, deleted: 0, imported: 0, error: blocked, errorCode: undefined };
@@ -730,6 +736,24 @@ export class GoogleSyncService {
           : 'Google Tasks changes could not be saved. Control will retry.';
       }
     }
+  }
+
+  /** Answer to the question asked when most linked Planner items disappeared at once. */
+  async resolveRemovals(deleteInGoogle: boolean): Promise<IpcActionResult> {
+    if (this.running || this.connecting) return { success: false, error: 'Google Calendar is syncing. Try again in a moment.' };
+    if (!this.isConnected()) return { success: false, error: 'Connect Google Calendar in Settings.' };
+    if (!deleteInGoogle && !this.keepMissingInGoogle()) return { success: false, error: 'Control could not save this choice. Nothing was deleted.' };
+    const result = await this.runSync({ full: !deleteInGoogle, allowMassDeletion: deleteInGoogle });
+    return result.success ? { success: true } : { success: false, error: result.error ?? 'Google Calendar could not sync. Control will retry.' };
+  }
+
+  /** Forget links to items that are missing here, so they are imported again instead of deleted in Google. */
+  keepMissingInGoogle(): boolean {
+    try { return this.restoring(this.opts.getData(), () => true); } catch { return false; }
+  }
+
+  get busy(): boolean {
+    return this.running || this.connecting;
   }
 
   canSaveApplied(requestId: string): boolean {

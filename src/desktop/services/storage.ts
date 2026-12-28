@@ -1,6 +1,8 @@
 import { newestFirst } from './sessionRecord';
 import { blockMirrorsTask } from './scheduleBlockKind';
 import type { SpazioDataChange } from '../types/spazio';
+import type { SaveProblem, StoreHealth } from '../types/storeHealth';
+import { reportSave } from './storeHealth';
 import { ControlAppData, StudyMode, ActiveSessionState } from '../types';
 import { DEFAULT_MODE_ID, INITIAL_APP_DATA } from './defaultData';
 import { dropOrphanFolderIds, sanitizeModeFolders } from './modeFolders';
@@ -10,6 +12,7 @@ import type { ActivitySample, DistractionEvent, ControlSession, Note, NoteFolder
 import { migrateLegacyFieldNames } from './legacyFields';
 import { normalizeThemeId } from './themeId';
 import { timingFromBlock } from './taskTiming';
+import { MAX_NOTE_LENGTH } from './limits';
 
 const ACTIVITY_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ACTIVITY_SAMPLES = 3000;
@@ -93,7 +96,7 @@ function sanitizeNotes(raw: unknown): Note[] {
     if (typeof rec.content !== 'string') continue;
     const note: Note = {
       id: rec.id,
-      content: rec.content.slice(0, 20000),
+      content: rec.content.slice(0, MAX_NOTE_LENGTH),
       createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : new Date().toISOString(),
       updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
     };
@@ -319,18 +322,36 @@ function richness(d: ControlAppData | null): number {
   return r;
 }
 
+/** The saved workspace exists but could not be opened. Nothing may be saved over it. */
+export class WorkspaceLoadError extends Error {
+  constructor(readonly health: StoreHealth) {
+    super(`The workspace could not be opened: ${health.failure ?? 'unreadable'}`);
+    this.name = 'WorkspaceLoadError';
+  }
+}
+
+const UNREADABLE: StoreHealth = { outcome: 'failed', failure: 'unreadable', earlierFile: false };
+
 export class StorageService {
   private saveQueue: Promise<boolean> = Promise.resolve(true);
 
   async loadData(): Promise<ControlAppData> {
     let apiData: ControlAppData | null = null;
+    let recovered = false;
     if (window.controlAPI) {
+      // "Could not read" must never look like "new user": that would save an
+      // empty workspace over the real one.
       try {
-        const data = await window.controlAPI.getData();
-        if (data && data.modes) apiData = data;
+        const health = await window.controlAPI.storeHealth?.();
+        if (health?.outcome === 'failed') throw new WorkspaceLoadError(health);
+        recovered = !!health?.recovery;
+        apiData = await window.controlAPI.getData();
       } catch (err) {
+        if (err instanceof WorkspaceLoadError) throw err;
         console.warn('Error loading from controlAPI', err);
       }
+      if (!apiData?.modes) throw new WorkspaceLoadError(UNREADABLE);
+      if (recovered) this.retireLegacyCopy();
     }
 
     let lsData: ControlAppData | null = null;
@@ -340,20 +361,21 @@ export class StorageService {
       const stored = localStorage.getItem(LOCAL_STORAGE_KEY) || localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed && parsed.modes) lsData = parsed;
+        // An incomplete copy from an old version must not stop the app from opening.
+        if (parsed && parsed.modes) lsData = normalizeData(parsed);
       }
     } catch (e) {
       console.warn('Failed to load from localStorage', e);
     }
 
     let chosen = apiData;
-    if (lsData && richness(lsData) > richness(apiData)) {
+    if (lsData && !recovered && richness(lsData) > richness(apiData)) {
       chosen = lsData;
     }
 
     const normalized = normalizeData(chosen ?? INITIAL_APP_DATA);
     // Persist the normalized (not raw) form so disk and memory converge.
-    if (chosen === lsData && window.controlAPI) {
+    if (lsData && chosen === lsData && window.controlAPI) {
       try {
         await window.controlAPI.saveData(normalized);
       } catch (err) {
@@ -370,9 +392,12 @@ export class StorageService {
       // and activity sample; localStorage is only the web-app fallback.
       if (window.controlAPI) {
         try {
-          return await window.controlAPI.saveData(data, durable);
+          const reply = await window.controlAPI.saveData(data, durable);
+          reportSave(reply.problem);
+          return reply.status !== 'failed';
         } catch (err) {
           console.warn('Error saving through controlAPI', err);
+          reportSave({ reason: 'disk' });
           return false;
         }
       }
@@ -381,11 +406,22 @@ export class StorageService {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
       } catch (error) {
         console.warn('Failed to save to localStorage', error);
+        const problem: SaveProblem = { reason: 'full' };
+        reportSave(problem);
+        return false;
       }
+      reportSave(undefined);
       return true;
     });
     this.saveQueue = task.then(() => true, () => true);
     return task;
+  }
+
+  /** Send the current workspace again and write it now. */
+  async retrySave(data: ControlAppData): Promise<boolean> {
+    const accepted = await this.saveData(data);
+    if (!accepted || !window.controlAPI?.retrySave) return accepted;
+    try { return await window.controlAPI.retrySave(); } catch { return false; }
   }
 
   commitWorkspace(data: ControlAppData): boolean {

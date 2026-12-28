@@ -54,6 +54,8 @@ export interface AutoExecServiceOptions {
   getData(): ControlAppData;
   /** Directory for the execution state file. Defaults to ~/.control-app. */
   dataDir?: string;
+  /** True while recovered data waits for the person to confirm it. */
+  paused?(): boolean;
   /** Bring the app to the foreground (notification click). */
   showWindow(): void;
 }
@@ -209,6 +211,7 @@ export class AutoExecService {
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer);
     this.reconcileTimer = setTimeout(() => {
       this.reconcileTimer = null;
+      if (this.opts.paused?.()) return;
       void this.reconcile().catch((err) => {
         log.warn('Reconcile crashed', err instanceof Error ? err.message : err);
       });

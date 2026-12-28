@@ -30,10 +30,18 @@ export function readText(file: string, max = 1_048_576): string {
   } finally { fs.closeSync(fd); }
 }
 
-export function atomicText(file: string, content: string | Buffer): void {
+/** `durable` also forces the bytes to the disk, so a power cut cannot leave an empty file behind. */
+export function atomicText(file: string, content: string | Buffer, durable = false): void {
   const tmp = path.join(path.dirname(file), '.control-' + randomUUID() + '.tmp');
-  fs.writeFileSync(tmp, content, { flag: 'wx', mode: 0o600 });
-  try { fs.renameSync(tmp, file); } finally { fs.rmSync(tmp, { force: true }); }
+  try {
+    fs.writeFileSync(tmp, content, { flag: 'wx', mode: 0o600, flush: durable });
+    fs.renameSync(tmp, file);
+  } finally { fs.rmSync(tmp, { force: true }); }
+  if (!durable || process.platform === 'win32') return;
+  try {
+    const dir = fs.openSync(path.dirname(file), 'r');
+    try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
+  } catch { /* Some file systems cannot sync a folder; the file itself is safe. */ }
 }
 
 // Authority comes only from the native picker. Persisted preferences name a vault,

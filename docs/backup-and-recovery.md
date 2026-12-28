@@ -15,7 +15,35 @@ A configured `CONTROL_DATA_DIR` overrides the default directory.
 
 - Safety copies are plain JSON. They leave out items synced from Google, because Control never writes those unencrypted. Reconnecting or syncing brings them back.
 - The Google connection on this device is kept. Google Calendar items missing from the backup are imported again by the next sync, not deleted from Google.
-- A backup from a newer version may contain fields an older version rejects. Older versions rename such a file to `data.json.recovery-*` instead of opening it, so keep a copy before downgrading.
+- A backup from a newer version may contain fields an older version rejects. Versions up to 1.1.0 rename such a file to `data.json.recovery-*` instead of opening it, so keep a copy before downgrading.
+
+## Automatic copies
+
+Control keeps these in `backups/` in the data directory. **Settings → Automatic copies** lists and restores them.
+
+| File | Made | Kept |
+| --- | --- | --- |
+| `auto-YYYY-MM-DD.json` | Once a day | 7 |
+| `before-update-<version>.json` | At the first launch of a version | 3 |
+| `before-restore-*.json` | Before restoring a backup file | 10 |
+| `set-aside-*.json` | Before Control repairs or replaces the current files; an exact copy | 10 |
+| `unsaved.json` | While a record is refused; removed when it is fixed | 1 |
+| `../data.previous.json` | At every launch that opened normally | 1 |
+
+An empty workspace is never copied. Google items are kept only in encrypted `*.google.json` files next to a copy, which only this user account on this device can open. **Disconnect and remove local data** deletes them.
+
+## When saving fails
+
+A message stays on screen until the changes are saved, with **Try again** and **Save a copy**. Control also keeps retrying. If one record can't be saved, everything else is saved, that record keeps its last saved version, and the message names it. Quitting asks first while something is unsaved.
+
+## When data can't be opened
+
+- **Some records are damaged:** Control sets the original file aside, opens the rest, and says how many records it left out.
+- **The whole file is damaged, unreadable, missing, or from a newer version:** Control changes nothing and shows a recovery screen with **Try again**, the available copies and **Start empty**. It never opens an empty workspace by itself, unless nothing was ever saved there.
+
+After a repair, a restored copy or an empty start, Google sync, Obsidian sync and automatic sessions stay paused until **Looks right, continue** is chosen. Items missing after the recovery are imported from Google again, not deleted there.
+
+Separately, if at least five linked Planner items, and more than half of them, disappear at once, Google Calendar sync stops and asks whether to delete them in Google or bring them back.
 
 ## Before an update or reinstall
 

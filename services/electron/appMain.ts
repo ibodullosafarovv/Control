@@ -5,12 +5,14 @@ import { purposeSessionRequest } from './ipcModels';
 import { parseControlLink } from './companion';
 import { SpazioBridge } from './spazioBridge';
 import { validatedHandle, validatedSyncHandle, bindRenderer } from './validatedIpc';
-import { app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, powerMonitor, screen, systemPreferences, shell } from 'electron';
+import { app, BrowserWindow, dialog, Tray, Menu, Notification, nativeImage, nativeTheme, powerMonitor, screen, systemPreferences, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { createSoftwareUpdates, supportsSoftwareUpdates } from './softwareUpdates';
 import { localStore } from './store';
+import type { SaveReply } from '../../src/desktop/types/storeHealth';
+import { confirmUnsaved } from './unsavedQuit';
 import { blocker, appBlocker } from './blocker';
 import { sessionBlocking } from './sessionBlocking';
 import { calendarManager } from './calendar';
@@ -37,7 +39,7 @@ import type { CompanionCommand } from './companion';
 import { IS_MAC, IS_WINDOWS, IS_WINDOWS_PORTABLE, dataPath } from './platform';
 import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { MAIN_WINDOW_MIN_SIZE, manageWindowState, readWindowState } from './windowState';
-import { ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../../src/desktop/types';
+import { IpcActionResult, ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../../src/desktop/types';
 
 let mainWindow: BrowserWindow | null = null;
 let mainWindowState: ReturnType<typeof manageWindowState> | null = null;
@@ -47,13 +49,15 @@ const spazioBridge = new SpazioBridge(() => mainWindow, () => mainWindowState?.s
 let tray: Tray | null = null;
 let isQuitting = false;
 let quitCleanupComplete = false;
+let checkingUnsaved = false;
 let softwareUpdates: ReturnType<typeof createSoftwareUpdates> | undefined;
 let stopPurposeRequestWatcher: (() => void) | null = null;
 let stopCompanionRequestWatcher: (() => void) | null = null;
 let widgetStatePoller: ReturnType<typeof setInterval> | null = null;
 /** Publish the current app state for the native macOS widgets (best-effort). */
 function publishWidgetState() {
-  if (!IS_MAC || isolatedUiTest) return;
+  // The widget keeps its last state while the workspace cannot be opened.
+  if (!IS_MAC || isolatedUiTest || localStore.health.outcome === 'failed') return;
   try {
     writeWidgetState(localStore.get());
   } catch (err) {
@@ -66,6 +70,7 @@ const autoExec = new AutoExecService({
   getWindow: () => mainWindow,
   getData: () => localStore.get(),
   showWindow: () => mainWindowState?.show(),
+  paused: () => localStore.paused,
 });
 
 function focusSessionActive(): boolean {
@@ -85,6 +90,15 @@ function requestQuit(confirmed = false): void {
     mainWindow.webContents.send('control:triggerLeaveModal');
     return;
   }
+  if (checkingUnsaved) return;
+  checkingUnsaved = true;
+  void confirmUnsaved(localStore, mainWindow, dialog).catch(error => {
+    console.warn('Could not ask about unsaved changes:', error);
+    return true;
+  }).then(leave => { if (leave) finishQuit(); }).finally(() => { checkingUnsaved = false; });
+}
+
+function finishQuit(): void {
   isQuitting = true;
   void prepareToQuit().catch(error => console.warn('Quit cleanup failed:', error)).finally(() => {
     softwareUpdates?.installOnQuit();
@@ -94,6 +108,8 @@ function requestQuit(confirmed = false): void {
 }
 
 function restartForUpdate(): boolean {
+  // An update can wait; changes that are not on disk cannot.
+  if (!localStore.flush() || localStore.problem) return false;
   if (isQuitting || !softwareUpdates?.beginInstall(focusSessionActive())) return false;
   const updates = softwareUpdates;
   isQuitting = true;
@@ -804,9 +820,54 @@ function playPickerHaptic(): boolean {
 }
 app.on('will-quit', () => { hapticProcess?.kill(); });
 
+/** Drop Google links to items a recovery left out, so sync never deletes them in Google. */
+function keepLinksAfterRecovery(): void {
+  if (localStore.needsLinkCheck && googleSync.keepMissingInGoogle()) localStore.markLinksKept();
+}
+
+/** Everything paused checks again by itself whether it may run. */
+function resumeAfterRecovery(): void {
+  keepLinksAfterRecovery();
+  googleSync.pushStatus();
+  googleSync.onLocalDataSaved();
+  autoExec.onLocalDataSaved();
+}
+
+function registerStoreIpc() {
+  validatedHandle('control:storeHealth', () => localStore.health);
+  validatedHandle('control:storeCopies', () => localStore.copies());
+  validatedHandle('control:retryLoad', () => {
+    const health = localStore.retry();
+    if (health.outcome !== 'failed') {
+      localStore.makeLaunchCopies(app.getVersion());
+      resumeAfterRecovery();
+    }
+    return health;
+  });
+  validatedHandle('control:retrySave', () => localStore.flush());
+  const replace = (change: () => boolean): IpcActionResult => {
+    if (localStore.get().activeSession) return { success: false, error: 'Finish your focus session first.' };
+    if (googleSync.busy) return { success: false, error: 'Google is syncing. Try again in a moment.' };
+    if (!change()) return { success: false, error: 'Control could not open this copy. Your files were not changed.' };
+    keepLinksAfterRecovery();
+    return { success: true };
+  };
+  validatedHandle('control:restoreCopy', id => replace(() => localStore.restoreCopy(id)));
+  validatedHandle('control:startEmpty', () => replace(() => localStore.startEmpty()));
+  validatedHandle('control:confirmRecovery', (): IpcActionResult => {
+    keepLinksAfterRecovery();
+    if (!localStore.confirmRecovery()) {
+      return { success: false, error: 'Control could not protect your Google items yet, so sync stays paused. Try again in a moment.' };
+    }
+    resumeAfterRecovery();
+    return { success: true };
+  });
+  localStore.onHealthChange = health => sendToRenderer('control:storeHealthChanged', health);
+}
+
 function setupIpc() {
   validatedHandle('control:timePickerHaptic', playPickerHaptic);
-  const refreshVaultWatchers = registerVaultIpc(() => mainWindow, sendToRenderer);
+  const refreshVaultWatchers = registerVaultIpc(() => mainWindow, sendToRenderer, () => localStore.paused);
   registerAccountIpc();
   registerLegalIpc();
   // Google Calendar sync (status, OAuth, sync-now, renderer apply round-trip)
@@ -816,8 +877,9 @@ function setupIpc() {
   // Automatic study-day execution (scheduler status, session round-trips)
   autoExec.registerIpc();
   validatedHandle('control:getData', async () => {
-    return localStore.get();
+    return localStore.readByWindow();
   });
+  registerStoreIpc();
 
   const onDataSaved = (data: ControlAppData) => {
     refreshVaultWatchers(data.settings.obsidian);
@@ -826,10 +888,15 @@ function setupIpc() {
     publishWidgetState();
   };
 
-  validatedHandle('control:saveData', (data, durable) => {
-    if (!(durable ? localStore.commit(data) : localStore.save(data))) return false;
-    onDataSaved(data);
-    return true;
+  validatedHandle('control:saveData', (data, durable): SaveReply => {
+    // A failed immediate write is still accepted and retried like any other.
+    if (!((durable && localStore.commit(data)) || localStore.save(data))) {
+      return { status: 'failed', problem: localStore.problem ?? { reason: 'blocked' } };
+    }
+    onDataSaved(localStore.get());
+    const problem = localStore.problem;
+    const status = localStore.hasUnwrittenChanges ? 'queued' : 'written';
+    return problem ? { status, problem } : { status };
   });
   const publishCommittedData = () => {
     setImmediate(() => {
@@ -1065,12 +1132,15 @@ app.whenReady().then(() => {
   // Initialize after Electron is ready so OAuth storage can use the OS key store.
   // Google-derived workspace data is encrypted with the OS key store, usable only after ready.
   localStore.unlock(makeSafeStorageCipher());
+  localStore.makeLaunchCopies(app.getVersion());
   googleSync = new GoogleSyncService({
     getWindow: () => mainWindow,
     getData: () => localStore.get(),
     localDataState: () => localStore.googleDataState,
     discardLocalData: () => localStore.discardGoogleData(),
+    paused: () => localStore.paused,
   });
+  keepLinksAfterRecovery();
   watchSystemAppearanceForDockIcon();
   captureTarget = resolveCaptureTarget();
   const quickNoteAccelerator = isolatedUiTest ? null : registerQuickNoteShortcut(openCapture);

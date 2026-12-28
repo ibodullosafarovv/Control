@@ -102,6 +102,24 @@ interface PullPlan {
 export interface SyncOnceOptions {
   /** Pull a fresh listing and verify existing links. */
   full?: boolean;
+  /** The person confirmed that the items missing from the Planner should be deleted in Google. */
+  allowMassDeletion?: boolean;
+}
+
+/** Fewer missing items than this are always treated as ordinary deletions. */
+const MASS_DELETION_MIN = 5;
+
+/**
+ * Linked items in the sync window that are gone from the Planner and not yet
+ * queued for deletion, when they are most of what was linked. Losing that much
+ * at once looks like lost data, so Google is left alone until someone confirms.
+ */
+export function unconfirmedRemovals(state: SyncState, hasLocal: (id: string) => boolean, window: { includes(date: string | undefined): boolean }): number {
+  const queued = new Set(state.ops.filter(op => op.kind === 'delete').map(op => op.localId));
+  const linked = Object.values(state.mappings).filter(mapping => !mapping.taskBoundary && (!mapping.date || window.includes(mapping.date)) &&
+    !queued.has(mapping.localId));
+  const gone = linked.filter(mapping => !hasLocal(mapping.localId)).length;
+  return gone >= MASS_DELETION_MIN && gone * 2 > linked.length ? gone : 0;
 }
 
 export class SyncEngine {
@@ -133,6 +151,10 @@ export class SyncEngine {
         if (!local.has(id)) state.tombstones.local[id] = new Date(this.ports.now()).toISOString();
       }
       state.ops = state.ops.filter(op => !taskDeletionIds.has(op.localId));
+      const removals = opts.allowMassDeletion ? 0 : unconfirmedRemovals(state, id => local.has(id), window);
+      if (removals) {
+        throw new FatalSyncError(`${removals} items linked to Google Calendar disappeared from the Planner. Sync is waiting for you to choose what to do.`, 'mass_deletion');
+      }
       await this.reconcile(state, local, window);
       this.save(state);
 

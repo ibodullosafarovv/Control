@@ -1,6 +1,8 @@
 import { localPath } from './safeFiles';
 import type * as T from '../../src/desktop/types';
-import { apps, bool, calendarId, date, dictionary, domains, endTime, id, integer, leaf, line, list, literal, nullable, num, optional, shape, str, stringOf, time } from './validation';
+import type * as H from '../../src/desktop/types/storeHealth';
+import { isVaultTasksFolder } from '../../src/desktop/services/limits';
+import { allowedApps, apps, bool, calendarId, date, dictionary, domains, endTime, id, integer, line, list, literal, nullable, num, optional, shape, str, stringOf, time } from './validation';
 
 export const restrictionMode = literal('blocklist', 'allowlist');
 
@@ -30,7 +32,7 @@ export const studyMode = shape<T.StudyMode>({
   blocklist: domains,
   blockedApps: apps,
   allowlist: domains,
-  allowedApps: optional(apps),
+  allowedApps: optional(allowedApps),
   websiteRestrictionMode: optional(restrictionMode),
   appRestrictionMode: optional(restrictionMode),
   blockingStrategy,
@@ -141,10 +143,10 @@ const googleTaskLink = shape<T.GoogleTaskLink>({
   })),
 });
 
-const googleTaskCalendarDeletion = shape<T.GoogleTaskCalendarDeletion>({
+export const googleTaskCalendarDeletion = shape<T.GoogleTaskCalendarDeletion>({
   accountId: id, blockId: id, eventId: optional(calendarId), calendarId: optional(calendarId),
 });
-const googleTaskDeletion = shape<T.GoogleTaskDeletion>({ localId: id, link: googleTaskLink });
+export const googleTaskDeletion = shape<T.GoogleTaskDeletion>({ localId: id, link: googleTaskLink });
 export const googleTaskListOption = shape<T.GoogleTaskListOption>({ id: calendarId, title: str });
 
 export const taskItem = shape<T.TaskItem>({
@@ -209,7 +211,7 @@ export const activeSessionState = shape<T.ActiveSessionState>({
   blocklist: domains,
   blockedApps: apps,
   allowlist: optional(domains),
-  allowedApps: optional(apps),
+  allowedApps: optional(allowedApps),
   websiteRestrictionMode: optional(restrictionMode),
   appRestrictionMode: optional(restrictionMode),
   blockingStrategy,
@@ -245,7 +247,7 @@ export const obsidianSyncFormat = literal('individual', 'consolidated', 'both');
 export const obsidianConfig = shape<T.ObsidianConfig>({
   enabled: bool,
   vaultPath: (v): v is string => v === '' || localPath(v),
-  folderName: (v): v is string => v === '' || (leaf(v) && !/^(days|templates|notes|control)$/i.test(v)),
+  folderName: isVaultTasksFolder,
   syncFormat: obsidianSyncFormat,
   autoSync: bool,
   includeCompleted: bool,
@@ -375,7 +377,7 @@ export const sessionBlockingRequest = shape<T.SessionBlockingRequest>({
   blocklist: domains,
   blockedApps: apps,
   allowlist: optional(domains),
-  allowedApps: optional(apps),
+  allowedApps: optional(allowedApps),
   websiteRestrictionMode: optional(restrictionMode),
   appRestrictionMode: optional(restrictionMode),
   strategy: blockingStrategy,
@@ -693,4 +695,26 @@ export const telemetrySubmitRequest = shape<T.TelemetrySubmitRequest>({
 export const telemetrySubmitResult = shape<T.TelemetrySubmitResult>({
   success: bool,
   error: optional(stringOf(500)),
+});
+
+const affectedRecord = shape<H.AffectedRecord>({ kind: line, label: optional(str) });
+export const saveProblem = shape<H.SaveProblem>({
+  reason: literal('invalid', 'full', 'denied', 'disk', 'size', 'blocked'),
+  records: optional(list(affectedRecord)),
+});
+export const recoveryNotice = shape<H.RecoveryNotice>({
+  at: line, reason: literal('repaired', 'restored', 'empty'), count: integer(0, Number.MAX_SAFE_INTEGER),
+  records: list(affectedRecord), from: optional(line),
+});
+export const storeHealth = shape<H.StoreHealth>({
+  outcome: literal('fresh', 'ok', 'repaired', 'restored', 'failed'),
+  failure: optional(literal('damaged', 'unreadable', 'newer', 'missing')),
+  recovery: optional(recoveryNotice), earlierFile: bool, problem: optional(saveProblem),
+});
+export const storeCopy = shape<H.StoreCopy>({
+  id: line, kind: literal('automatic', 'previous', 'before-update', 'before-restore', 'set-aside', 'current'), savedAt: line,
+  tasks: num, sessions: num, plannerItems: num, notes: num, modes: num, damaged: num,
+});
+export const saveReply = shape<H.SaveReply>({
+  status: literal('written', 'queued', 'failed'), problem: optional(saveProblem),
 });

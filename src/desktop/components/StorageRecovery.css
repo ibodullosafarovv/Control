@@ -1,0 +1,33 @@
+.storage-banner {
+  position: relative;
+  width: min(1080px, calc(100% - 32px));
+  max-height: 50vh;
+  /* The toolbar floats over the top of the window. */
+  margin: calc(var(--control-toolbar-height) + 12px) auto 0;
+  padding: 4px 16px;
+  overflow-y: auto;
+  flex: none;
+  border: 1px solid;
+  border-radius: var(--control-radius-panel, 16px);
+  font-size: 14px;
+}
+/* The message already keeps the page clear of the toolbar. */
+.storage-banner + .control-workspace { --control-toolbar-height: 0px; }
+.storage-banner-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 10px 0; }
+.storage-banner-row + .storage-banner-row { border-top: 1px solid var(--control-border); }
+.storage-banner-row > p { flex: 1 1 340px; margin: 0; line-height: 1.45; }
+.storage-banner-row > span { display: flex; flex-wrap: wrap; gap: 8px; }
+.storage-banner-row[data-tone='danger'] strong { color: var(--control-danger); }
+
+.store-copies { display: grid; gap: 0; margin: 8px 0; padding: 0; list-style: none; }
+.store-copies li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--control-border); }
+.store-copies li > span { display: grid; gap: 2px; min-width: 0; }
+.store-copies small { color: var(--control-secondary); font-size: 13px; }
+.store-copies-error { margin: 8px 0; color: var(--control-danger); font-weight: 600; }
+
+.recovery-screen { --control-control-height: 34px; display: grid; height: 100vh; padding: 48px 24px; overflow-y: auto; place-items: start center; }
+.recovery-card { width: min(640px, 100%); padding: 32px; border: 1px solid var(--control-border); border-radius: 20px; background: var(--recovery-card); line-height: 1.5; }
+.recovery-card h1 { margin: 0 0 10px; font-size: 28px; font-weight: 800; line-height: 1.15; }
+.recovery-card h2 { margin: 28px 0 4px; font-size: 17px; font-weight: 700; }
+.recovery-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.recovery-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 24px; color: var(--control-secondary); font-size: 14px; }

@@ -41,6 +41,12 @@ export function sidecarIsEmpty(s: GoogleSidecar): boolean {
     !s.fields?.notes?.length && !s.fields?.blocks?.length && !s.fields?.sessions?.length;
 }
 
+/** True when there is nothing of the user's own to lose. */
+export function isEmptyWorkspace(data: ControlAppData): boolean {
+  return !data.tasks.length && !data.sessions.length && !data.notes?.length &&
+    !Object.values(data.plans).some(plan => plan.blocks.length);
+}
+
 /**
  * Synced Google records (events, tasks, queued Google changes), excluding
  * titles copied into Control's own history and notes.

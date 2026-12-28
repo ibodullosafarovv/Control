@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import type { ModeFolder, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
-import { isValidDomain } from '../services/domains';
+import { isValidDomain, normalizeBlockDomain } from '../services/domains';
+import { modeProblem } from '../services/limits';
 import { appendBlockRules } from '../services/appSearch';
 import { IS_WINDOWS } from '../services/platform';
 import { AppSearchInput } from './AppSearchInput';
@@ -36,8 +37,10 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
   const usesBlocklists = editingMode.websiteRestrictionMode !== 'allowlist' &&
     editingMode.appRestrictionMode !== 'allowlist';
 
+  const problem = modeProblem(editingMode);
+
   const handleAddAllowedDomain = (domain: string) => {
-    const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    const d = normalizeBlockDomain(domain);
     if (d && !(editingMode.allowlist || []).includes(d)) {
       setEditingMode({ ...editingMode, allowlist: [...(editingMode.allowlist || []), d] });
     }
@@ -276,6 +279,8 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
           </div>
         </div>
 
+        {problem && <p role="alert" className="text-xs font-semibold text-amber-500">{problem}</p>}
+
         {/* Save Actions */}
         <div
           className="flex items-center justify-end space-x-2 pt-4 border-t"
@@ -292,7 +297,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
           <button
             type="button"
             onClick={() => onSave({ ...editingMode, name: editingMode.name.trim() })}
-            disabled={!editingMode.name.trim()}
+            disabled={!editingMode.name.trim() || !!problem}
             className="task-primary-button"
             style={{
               backgroundColor: currentTheme.accent,

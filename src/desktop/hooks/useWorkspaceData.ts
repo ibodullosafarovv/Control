@@ -5,13 +5,16 @@ import { INITIAL_APP_DATA } from '../services/defaultData';
 import { applyMutationsToData, googleSync, useGoogleSyncStatus } from '../services/googleSync';
 import { applyGoogleTaskChanges } from '../services/googleTaskData';
 import { plannerMd } from '../services/plannerMarkdown';
-import { storage } from '../services/storage';
+import { storage, WorkspaceLoadError } from '../services/storage';
+import type { StoreHealth } from '../types/storeHealth';
 import { recoverWorkspace } from '../features/session/recoverWorkspace';
 
 export function useWorkspaceData(restoreSession: (session: ActiveSessionState) => void) {
   const [data, setData] = useState<ControlAppData>(INITIAL_APP_DATA);
   const dataRef = useRef(data);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<StoreHealth | null>(null);
+  const [loadCount, setLoadCount] = useState(0);
 
   const publishData = useCallback((next: ControlAppData) => {
     dataRef.current = next;
@@ -27,10 +30,21 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
       publishData(recovered);
       if (recovered.activeSession) restoreSession(recovered.activeSession);
       if (recovered !== stored) void storage.saveData(recovered);
+      setLoadFailure(null);
       setIsLoaded(true);
+    }).catch(error => {
+      if (cancelled) return;
+      console.error('The workspace could not be opened:', error);
+      setLoadFailure(error instanceof WorkspaceLoadError ? error.health : { outcome: 'failed', failure: 'unreadable', earlierFile: false });
     });
     return () => { cancelled = true; };
-  }, [publishData, restoreSession]);
+  }, [publishData, restoreSession, loadCount]);
+
+  /** Read the workspace again after a retry or a restored copy. */
+  const reloadWorkspace = useCallback(() => {
+    setIsLoaded(false);
+    setLoadCount(count => count + 1);
+  }, []);
 
   const updateAndPersistData = useCallback(
     (updater: ControlAppData | ((prev: ControlAppData) => ControlAppData)) => {
@@ -113,5 +127,5 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     });
   }, [connected, isLoaded, updateAndPersistData]);
 
-  return { data, dataRef, isLoaded, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus };
+  return { data, dataRef, isLoaded, loadFailure, reloadWorkspace, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus };
 }

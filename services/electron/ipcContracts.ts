@@ -1,5 +1,5 @@
 import * as m from './ipcModels';
-import { apps, bool, bounded, calendarId, date, dictionary, domains, id, integer, leaf, line, literal, num,
+import { apps, bool, bounded, isRecord, calendarId, date, dictionary, domains, id, integer, leaf, line, literal, num,
   list, nullable, optional, shape, str, stringOf, type Guard } from './validation';
 import { canUseVault, localPath } from './safeFiles';
 import type { SpazioDataChange } from '../../src/desktop/types/spazio';
@@ -66,12 +66,26 @@ const telemetryFailure = (error: string) => ({ success: false, error });
 const installationIdReply = (v: unknown): v is string => v === '' ||
   stringOf(36, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)(v);
 
+/**
+ * Saves are only checked for their outer type here. The store checks every
+ * record, so one bad record is reported instead of refusing the whole save.
+ */
+const workspaceInput: Guard<object> = (value): value is object => isRecord(value);
+
 /** Wire inventory. Every registration and every preload invoke must use a key here. */
 export const contracts = {
   'control:timePickerHaptic': flag(),
   'control:getData': endpoint([], nullable(m.controlAppData), () => null),
-  'control:saveData': flag(m.controlAppData, optional(bool)),
-  'control:commitWorkspace': flag(m.controlAppData),
+  'control:saveData': endpoint([workspaceInput, optional(bool)], m.saveReply,
+    error => ({ status: 'failed' as const, problem: { reason: error === 'Invalid request.' ? 'size' as const : 'disk' as const } })),
+  'control:commitWorkspace': flag(workspaceInput),
+  'control:storeHealth': endpoint([], nullable(m.storeHealth), () => null),
+  'control:storeCopies': endpoint([], list(m.storeCopy), () => []),
+  'control:restoreCopy': action(id),
+  'control:startEmpty': action(),
+  'control:retryLoad': endpoint([], nullable(m.storeHealth), () => null),
+  'control:retrySave': flag(),
+  'control:confirmRecovery': action(),
   'control:restoreBackup': flag(m.controlAppData, bool),
   'control:openBackupFolder': flag(),
   'control:spazioSave': flag(spazioDataChange),
@@ -149,7 +163,8 @@ export const contracts = {
   'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
   'control:google:selectCalendar': op(calendarId),
   'control:google:syncNow': endpoint([optional(shape({ full: optional(bool) }))], m.googleSyncNowResult, fail),
-  'control:google:saveApplied': flag(m.controlAppData, id),
+  'control:google:resolveRemovals': action(bool),
+  'control:google:saveApplied': flag(workspaceInput, id),
   'control:google:applyChanges': flag(m.googleApplyResult, id),
   'control:google:notifyOnline': flag(),
   'control:google:getDiagnostics': endpoint([], diagnostics, error => ({

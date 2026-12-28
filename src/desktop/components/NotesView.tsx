@@ -1,3 +1,4 @@
+import { MAX_NOTE_LENGTH } from '../services/limits';
 import { formatClock, formatDay } from '../services/formatDate';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -139,7 +140,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
     if (isCreating) {
       const note: Note = {
         id: `note-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        content: content.slice(0, 20000),
+        content: content.slice(0, MAX_NOTE_LENGTH),
         ...(draftFolderId ? { folderId: draftFolderId } : {}),
         createdAt: now,
         updatedAt: now,
@@ -151,7 +152,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           n.id === editingNoteId
             ? {
                 ...n,
-                content: content.slice(0, 20000),
+                content: content.slice(0, MAX_NOTE_LENGTH),
                 folderId: draftFolderId || undefined,
                 updatedAt: now,
               }
