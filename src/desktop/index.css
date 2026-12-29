@@ -205,7 +205,23 @@
   .control-glass-action:hover .control-glass-action__surface::before { opacity: .12; }
 }
 
-.control-glass-action:active .control-glass-action__surface::before { opacity: .22; }
+/* Acknowledge even short presses immediately. Fade back on release without
+   resizing the hit area or replacing component-specific transitions. */
+@layer base {
+  :where(button, summary) {
+    transition: opacity 120ms ease;
+  }
+}
+
+:is(button:enabled, summary):not(.control-glass-action, [aria-disabled="true"]):active {
+  opacity: .72;
+  transition-duration: 0s;
+}
+
+.control-glass-action:active .control-glass-action__surface::before {
+  opacity: .22;
+  transition-duration: 0s;
+}
 
 /* The glass already stretches on press. Give only the targeted glyph its own motion. */
 @media (prefers-reduced-motion: no-preference) {
@@ -214,7 +230,7 @@
       transition: transform 160ms cubic-bezier(.2, .8, .3, 1.12), scale 100ms ease;
     }
 
-    .control-glass-action:active svg { scale: .84; }
+    .control-glass-action:active svg { scale: .84; transition-duration: 0s; }
 
     @media (hover: hover) and (pointer: fine) {
       .control-glass-action:hover {

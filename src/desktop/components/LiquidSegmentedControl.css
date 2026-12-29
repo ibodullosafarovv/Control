@@ -216,7 +216,10 @@
 .liquid-segmented:not([data-motion-reduced]) .liquid-segmented__option > span {
   transition: transform 160ms cubic-bezier(.2, .8, .3, 1.12);
 }
-.liquid-segmented:not([data-dragging], [data-motion-reduced]) .liquid-segmented__option:active > span { transform: scale(.92); }
+.liquid-segmented:not([data-dragging], [data-motion-reduced]) .liquid-segmented__option:active > span {
+  transform: scale(.92);
+  transition-duration: 0s;
+}
 
 @media (prefers-reduced-transparency: reduce) {
   .liquid-segmented { --liquid-toolbar-surface: var(--control-surface); }
