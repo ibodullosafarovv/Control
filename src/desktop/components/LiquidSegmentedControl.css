@@ -122,7 +122,8 @@
 }
 
 .liquid-segmented[data-dragging]:not([data-motion-reduced]) .liquid-segmented__blob {
-  scale: 1.04 1;
+  scale: 1.12 1;
+  transition-duration: 85ms;
 }
 
 .liquid-segmented {
