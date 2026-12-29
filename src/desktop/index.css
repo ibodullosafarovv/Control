@@ -196,11 +196,56 @@
   pointer-events: none;
 }
 
+/* Keep the tint inside the glass edge, including on the standalone circles. */
+.control-glass-action__surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.control-header-action-circle .control-glass-action__surface::before {
+  inset: var(--control-pill-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .control-glass-action:hover .control-glass-action__surface::before { opacity: .12; }
+}
+
+.control-glass-action:active .control-glass-action__surface::before { opacity: .22; }
+
+/* The glass already stretches on press. Give only the targeted glyph its own motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .control-header {
+    .control-glass-action__surface > svg {
+      transition: transform 160ms cubic-bezier(.2, .8, .3, 1.12), scale 100ms ease;
+    }
+
+    .control-glass-action:active svg { scale: .84; }
+
+    @media (hover: hover) and (pointer: fine) {
+      .control-glass-action:hover {
+        .lucide-search { transform: scale(1.16) rotate(-8deg); }
+        .lucide-settings { transform: rotate(30deg) scale(1.08); }
+        .lucide-sun { transform: rotate(22.5deg) scale(1.1); }
+        .lucide-moon { transform: rotate(-15deg) scale(1.1); }
+        .lucide-message-square { transform: translateY(-1px) rotate(-8deg) scale(1.08); }
+      }
+
+      .control-nav:not([data-dragging]) .liquid-segmented__option:hover:not(:active) .liquid-segmented__icon {
+        transform: translateY(-1px) scale(1.08);
+      }
+    }
+  }
+}
+
 @media (hover: hover) {
-  .control-header-action-group button:hover, .planner-all-day > button[aria-expanded]:enabled:hover {
+  .planner-all-day > button[aria-expanded]:enabled:hover {
     background: color-mix(in srgb, var(--action-tint, currentColor) 12%, transparent);
   }
-  .control-header-action-circle:hover .control-glass-action__surface,
   .planner-action:enabled:hover, .planner-all-day > button:enabled:hover {
     filter: brightness(1.1);
   }
