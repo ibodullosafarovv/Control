@@ -102,8 +102,33 @@ function rejectedInsert(error: unknown): boolean {
     && ![408, 409, 499].includes(error.status);
 }
 
+/** Google can take a moment to list a new task, so one empty look proves nothing. */
+const CHECKS_BEFORE_RESEND = 3;
+const WAIT_BEFORE_RESEND_MS = 2 * 60_000;
+
+const uploadUnknown = (link?: GoogleTaskLink) => !!link?.createAttempted && !link.remoteId;
+
 export class TaskSyncEngine {
+  /** Complete checks that did not find a task whose upload was cut off. */
+  private readonly missing = new Map<string, { checks: number; since: number }>();
+  /** Tasks the person asked to send again. Used by one sync only. */
+  private readonly approved = new Set<string>();
+
   constructor(private readonly ports: TaskSyncPorts) {}
+
+  unconfirmed(accountId: string | undefined): { id: string; title: string }[] {
+    return this.ports.getData().tasks.filter(task => {
+      const seen = this.missing.get(task.id);
+      return task.googleTask?.accountId === accountId && uploadUnknown(task.googleTask) && !!seen &&
+        seen.checks >= CHECKS_BEFORE_RESEND && Date.now() - seen.since >= WAIT_BEFORE_RESEND_MS;
+    }).slice(0, 20).map(({ id, title }) => ({ id, title }));
+  }
+
+  /** The next sync looks for the task once more and sends it only if it is still not there. */
+  approveResend(localId: string): void { this.approved.add(localId); }
+
+  /** The sync may have stopped before it reached the task. Do not send it later unasked. */
+  forgetResend(): void { this.approved.clear(); }
 
   private async apply(changes: TaskChange[], acknowledged: Deletions = []): Promise<void> {
     if (!changes.length && !acknowledged.length) return;
@@ -115,6 +140,10 @@ export class TaskSyncEngine {
   }
 
   async syncLists(accountId: string, listIds: string[]): Promise<string | undefined> {
+    try { return await this.reconcileLists(accountId, listIds); } finally { this.approved.clear(); }
+  }
+
+  private async reconcileLists(accountId: string, listIds: string[]): Promise<string | undefined> {
     const listings = new Map<string, GoogleTaskResource[]>();
     for (const listId of listIds) listings.set(listId, await this.ports.api.listTasks(listId));
 
@@ -349,7 +378,12 @@ export class TaskSyncEngine {
     for (const local of linked) {
       const link = local.googleTask!;
       if (remoteForLink(local.id, link)) continue;
-      if (link.remoteId || link.createAttempted) {
+      const resend = uploadUnknown(link) && this.approved.has(local.id);
+      if (uploadUnknown(link) && !resend) {
+        const seen = this.missing.get(local.id);
+        this.missing.set(local.id, { checks: (seen?.checks ?? 0) + 1, since: seen?.since ?? Date.now() });
+      }
+      if (link.remoteId || (link.createAttempted && !resend)) {
         warning ??= link.remoteId
           ? 'A linked task is missing from its Google list. Control kept the local copy.'
           : 'Google has not confirmed a task upload. Control is checking for it without uploading a duplicate.';
@@ -368,7 +402,10 @@ export class TaskSyncEngine {
         continue;
       }
       const marker = createMarker(accountId, listId, local.id);
-      const claimed = { ...local, googleTask: { ...link, createAttempted: true } };
+      const unclaimed = { ...link };
+      delete unclaimed.createAttempted;
+      const claimed = { ...local, googleTask: { ...unclaimed, createAttempted: true } };
+      this.missing.delete(local.id);
       await this.apply([{ localId: local.id, expected: local, task: claimed }]);
       const claimedLink = JSON.stringify(claimed.googleTask);
       const current = this.ports.getData();
@@ -387,7 +424,7 @@ export class TaskSyncEngine {
           const current = this.ports.getData();
           const latest = current.tasks.find(task => task.id === local.id);
           if (latest && JSON.stringify(latest.googleTask) === JSON.stringify(claimed.googleTask)) {
-            await this.apply([{ localId: local.id, expected: latest, task: { ...latest, googleTask: link } }]);
+            await this.apply([{ localId: local.id, expected: latest, task: { ...latest, googleTask: unclaimed } }]);
           } else {
             const removed = current.googleTaskDeletions?.find(entry => entry.localId === local.id &&
               JSON.stringify(entry.link) === JSON.stringify(claimed.googleTask));

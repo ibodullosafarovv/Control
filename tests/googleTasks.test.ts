@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GoogleApiError } from '../services/electron/google/api';
 import { GOOGLE_TASKS_SCOPE, type AuthTokens } from '../services/electron/google/credentials';
 import { TaskSyncEngine } from '../services/electron/google/taskSync';
@@ -79,6 +79,8 @@ function harness(initial: TaskItem[] = []) {
       data = { ...data, tasks: data.tasks.map(task => task.id === id ? { ...task, ...fields } : task) };
     },
     remove: (id = data.tasks[0].id) => { data = deleteTasksFromData(data, task => task.id === id); },
+    unconfirmed: () => engine.unconfirmed(account),
+    approveResend: (id = 'local') => engine.approveResend(id),
     restart: () => {
       data = JSON.parse(JSON.stringify(data));
       engine = new TaskSyncEngine({ api, getData: () => data, apply });
@@ -264,6 +266,65 @@ describe('native Google Tasks reconciliation', () => {
     expect(await h.sync()).toContain('without uploading a duplicate');
     expect(h.api.insertTask).toHaveBeenCalledTimes(1);
     expect(h.data.tasks[0].title).toBe('Edited offline');
+  });
+
+  describe('send again', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const cutOff = async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const h = harness([localTask()]);
+      let arrive = () => {};
+      h.api.insertTask.mockImplementationOnce(async (_list, fields) => {
+        arrive = () => h.remote.set('late', { id: 'late', etag: 'late', notes: fields.description, title: fields.title, due: `${day}T00:00:00Z` });
+        throw new GoogleApiError('Network failure', 0, 'transient');
+      });
+      await expect(h.sync()).rejects.toMatchObject({ kind: 'transient' });
+      return { h, arrive: () => arrive() };
+    };
+    const checkRepeatedly = async (h: ReturnType<typeof harness>) => {
+      for (let i = 0; i < 3; i++) { await h.sync(); vi.setSystemTime(Date.now() + 5 * 60_000); }
+    };
+
+    it('offers the task only after repeated checks, then sends it once', async () => {
+      const { h } = await cutOff();
+      await h.sync();
+      expect(h.unconfirmed()).toEqual([]);
+      await checkRepeatedly(h);
+      expect(h.unconfirmed()).toEqual([{ id: 'local', title: 'Native task' }]);
+      expect(h.api.insertTask).toHaveBeenCalledTimes(1);
+      h.approveResend();
+      expect(await h.sync()).toBeUndefined();
+      expect(h.api.insertTask).toHaveBeenCalledTimes(2);
+      expect(h.data.tasks[0].googleTask?.remoteId).toBeDefined();
+      expect(h.unconfirmed()).toEqual([]);
+      await h.sync();
+      expect(h.remote.size).toBe(1);
+      expect([...h.remote.values()][0].notes).toBe('Local notes');
+    });
+
+    it('links the first copy instead of sending another when it turns up after all', async () => {
+      const { h, arrive } = await cutOff();
+      await checkRepeatedly(h);
+      arrive();
+      h.approveResend();
+      await h.sync();
+      expect(h.api.insertTask).toHaveBeenCalledTimes(1);
+      expect(h.data.tasks).toHaveLength(1);
+      expect(h.data.tasks[0].googleTask?.remoteId).toBe('late');
+    });
+
+    it('waits again when the second attempt is cut off too', async () => {
+      const { h } = await cutOff();
+      await checkRepeatedly(h);
+      h.api.insertTask.mockRejectedValueOnce(new GoogleApiError('Network failure', 0, 'transient'));
+      h.approveResend();
+      await expect(h.sync()).rejects.toMatchObject({ kind: 'transient' });
+      expect(h.unconfirmed()).toEqual([]);
+      await h.sync();
+      expect(h.api.insertTask).toHaveBeenCalledTimes(2);
+      await checkRepeatedly(h);
+      expect(h.unconfirmed()).toHaveLength(1);
+    });
   });
 
   it('retries a definitively rejected, rate-limited insert', async () => {

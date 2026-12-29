@@ -134,6 +134,8 @@ export interface GoogleTaskSyncStatus {
   selectedListIds: string[];
   error?: string;
   lastSyncedAt?: string;
+  /** Tasks that repeated checks did not find in Google after their upload was cut off. */
+  unconfirmed?: { id: string; title: string }[];
 }
 
 export type TaskPriority = 'high' | 'medium' | 'low' | 'none';
@@ -203,9 +205,9 @@ export interface TaskReviewState {
 
 /** One frontmost-app sample captured by the optional activity tracker. */
 export interface ActivitySample {
-  /** Epoch ms, floored to the minute. */
+  /** Epoch ms. */
   t: number;
-  /** Frontmost application name, e.g. "Xcode". */
+  /** Frontmost application name, e.g. "Xcode". Empty while nobody was at the computer. */
   app: string;
 }
 
@@ -663,7 +665,7 @@ export interface UserSettings {
   blockingStrategy: BlockingStrategy;
   /** Daily control target in minutes. Powers the goal ring and goal-based streak. */
   dailyGoalMinutes: number;
-  /** Legacy tracking preference retained for existing data and backups. */
+  /** App activity in Stats. On unless it was turned off. */
   activityTracking?: { enabled: boolean };
   googleCalendar: GoogleCalendarConfig;
   obsidian?: ObsidianConfig;
@@ -1176,6 +1178,8 @@ declare global {
         listCalendars: () => Promise<GoogleListCalendarsResult>;
         selectCalendar: (calendarId: string) => Promise<{ success: boolean; error?: string }>;
         syncNow: (options?: { full?: boolean }) => Promise<GoogleSyncNowResult>;
+        /** Check once more for a task whose upload was cut off, and send it again if it is not there. */
+        resendTask: (taskId: string) => Promise<IpcActionResult>;
         /** After most linked items vanished at once: delete them in Google too, or bring them back. */
         resolveRemovals?: (deleteInGoogle: boolean) => Promise<IpcActionResult>;
         saveApplied: (data: ControlAppData, requestId: string) => boolean;

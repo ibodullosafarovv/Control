@@ -61,6 +61,7 @@ export const GOOGLE_CHANNELS = {
   selectCalendar: 'control:google:selectCalendar',
   getDiagnostics: 'control:google:getDiagnostics',
   syncNow: 'control:google:syncNow',
+  resendTask: 'control:google:resendTask',
   resolveRemovals: 'control:google:resolveRemovals',
   applyChanges: 'control:google:applyChanges',
   notifyOnline: 'control:google:notifyOnline',
@@ -290,6 +291,7 @@ export class GoogleSyncService {
         lists: this.taskLists ?? state.taskLists ?? [],
         selectedListIds: state.taskListIds ?? [],
         error: this.taskError,
+        unconfirmed: this.taskEngine.unconfirmed(state.accountId),
         lastSyncedAt: state.lastTasksSyncedAt,
       };
     }
@@ -347,6 +349,8 @@ export class GoogleSyncService {
     validatedHandle(GOOGLE_CHANNELS.syncNow, (options?: { full?: boolean }) =>
       this.syncNow(options)
     );
+
+    validatedHandle(GOOGLE_CHANNELS.resendTask, (taskId: string) => this.resendTask(taskId));
 
     // Sanitized snapshot for troubleshooting: status + event log, never tokens
     // or credential values (see diagnostics.ts redaction).
@@ -648,6 +652,17 @@ export class GoogleSyncService {
     const out: GoogleSyncNowResult = { success: false, error: result.error };
     if (code) out.code = code;
     return out;
+  }
+
+  private async resendTask(taskId: string): Promise<IpcActionResult> {
+    if (this.busy) return { success: false, error: 'Google is syncing. Try again in a moment.' };
+    if (!this.taskEngine.unconfirmed(this.stateStore.load().accountId).some(task => task.id === taskId)) {
+      return { success: false, error: 'This task does not need to be sent again.' };
+    }
+    this.taskEngine.approveResend(taskId);
+    const result = await this.syncNow().finally(() => this.taskEngine.forgetResend());
+    if (this.opts.getData().tasks.find(task => task.id === taskId)?.googleTask?.remoteId) return { success: true };
+    return { success: false, error: result.error ?? 'Google did not confirm the task. Try again later.' };
   }
 
   private async runSync(opts: { full?: boolean; calendar?: boolean; allowMassDeletion?: boolean; retryRefused?: boolean } = {}) {

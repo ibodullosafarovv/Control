@@ -336,6 +336,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
       invoke('control:google:selectCalendar', calendarId),
     syncNow: (options?: { full?: boolean }): Promise<GoogleSyncNowResult> =>
       invoke('control:google:syncNow', options),
+    resendTask: (taskId: string): Promise<IpcActionResult> => invoke('control:google:resendTask', taskId),
     resolveRemovals: (deleteInGoogle: boolean): Promise<IpcActionResult> => invoke('control:google:resolveRemovals', deleteInGoogle),
     saveApplied: (data: ControlAppData, requestId: string): boolean => ipcRenderer.sendSync('control:google:saveApplied', data, requestId) === true,
     applyChanges: (result: GoogleApplyResult, requestId: string): Promise<boolean> =>

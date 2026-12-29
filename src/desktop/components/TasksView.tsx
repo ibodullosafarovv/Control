@@ -11,6 +11,7 @@ import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progre
 import { TaskDetails, TaskQueueRow, type QueueActions } from './TaskQueueRow';
 import { QueueMotion } from './QueueMotion';
 import { dueReviews, gradeReview } from '../services/reviews';
+import { UnsentGoogleTasks } from './UnsentGoogleTasks';
 import { TaskEditor } from './TaskEditor';
 import { TaskComposer, type TaskComposerProps } from './TaskComposer';
 
@@ -336,6 +337,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
               onAddTask={onAddTask}
               onStartControlWithTask={onStartControlWithTask}
             />
+
+            <UnsentGoogleTasks status={googleTasks} />
 
             {/* SECTION 1b: DUE FOR REVIEW (spaced repetition) */}
             {dueForReview.length > 0 && (

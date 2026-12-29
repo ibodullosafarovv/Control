@@ -1,6 +1,11 @@
 import type { ActivitySample, StudyMode, TaskItem } from '../types';
 import { localDayKey } from './progress';
 
+/** While the same app stays in front, the tracker repeats its point this often. */
+export const ACTIVITY_REPEAT_MS = 5 * 60_000;
+/** A longer gap means the tracker was not running, so that time is unknown. */
+const MAX_GAP_MS = ACTIVITY_REPEAT_MS + 2 * 60_000;
+
 export interface AppUsage {
   app: string;
   minutes: number;
@@ -32,15 +37,22 @@ function floorToMinute(t: number): number {
 }
 
 /**
- * One entry per occupied minute of the local day: samples are floored to
- * the minute with last-sample-wins dedupe, sorted ascending.
+ * One entry per occupied minute of the local day, sorted ascending. An app
+ * stays in front until the next sample; an empty name ends the time. When the
+ * next sample is missing or too far away, only the sample's own minute counts.
+ * The app that was in front last wins a shared minute.
  */
-export function timelineByDay(samples: ActivitySample[], dayKey: string): DayTimelineBucket[] {
+export function timelineByDay(samples: ActivitySample[], dayKey: string, now = Date.now()): DayTimelineBucket[] {
   const byMinute = new Map<number, string>();
-  for (const s of samples) {
-    if (localDayKey(new Date(s.t)) !== dayKey) continue;
-    byMinute.set(floorToMinute(s.t), s.app);
-  }
+  const ordered = [...samples].sort((a, b) => a.t - b.t);
+  ordered.forEach((sample, index) => {
+    if (!sample.app) return;
+    const next = ordered[index + 1]?.t ?? now;
+    const end = next > sample.t && next - sample.t <= MAX_GAP_MS ? next : sample.t + 1;
+    for (let minute = floorToMinute(sample.t); minute < end; minute += 60_000) {
+      if (localDayKey(new Date(minute)) === dayKey) byMinute.set(minute, sample.app);
+    }
+  });
   return [...byMinute.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([minute, app]) => ({ start: formatTime(new Date(minute)), app }));

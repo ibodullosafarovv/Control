@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { attributeApp, timelineByDay, usageByApp } from '../src/desktop/services/activity';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACTIVITY_REPEAT_MS, attributeApp, timelineByDay, usageByApp } from '../src/desktop/services/activity';
 import { normalizeData } from '../src/desktop/services/storage';
-import { parseMacAppName } from '../services/electron/activity';
+import { ActivityTracker, parseMacAppName } from '../services/electron/activity';
 import type { ActivitySample, ControlAppData, StudyMode, TaskItem } from '../src/desktop/types';
 
 function task(id: string, extra: Partial<TaskItem> = {}): TaskItem {
@@ -51,7 +51,7 @@ function sample(t: number, app: string): ActivitySample {
 }
 
 describe('timelineByDay', () => {
-  it('dedupes to one entry per minute with last-wins and sorts ascending', () => {
+  it('fills the minutes between switches, with last-wins and ascending order', () => {
     const samples = [
       sample(T_0903, 'Xcode'),
       sample(T_0900, 'Safari'),
@@ -61,6 +61,7 @@ describe('timelineByDay', () => {
     expect(timelineByDay(samples, '2026-10-14')).toEqual([
       { start: '09:00', app: 'Xcode' },
       { start: '09:01', app: 'Notes' },
+      { start: '09:02', app: 'Notes' },
       { start: '09:03', app: 'Xcode' },
     ]);
   });
@@ -69,6 +70,30 @@ describe('timelineByDay', () => {
     const samples = [sample(T_OTHER_DAY, 'Xcode'), sample(T_0900, 'Safari')];
     expect(timelineByDay(samples, '2026-10-14')).toEqual([{ start: '09:00', app: 'Safari' }]);
     expect(timelineByDay(samples, '2026-10-13')).toEqual([{ start: '09:00', app: 'Xcode' }]);
+  });
+
+  it('counts a long stretch in one app, and stops when the person leaves', () => {
+    const start = new Date(2026, 9, 14, 9, 0).getTime();
+    const stretch = Array.from({ length: 12 }, (_, i) => sample(start + i * ACTIVITY_REPEAT_MS, 'Xcode'));
+    const left = sample(start + 60 * 60_000, '');
+    const back = sample(start + 90 * 60_000, 'Safari');
+    const usage = usageByApp([...stretch, left, back, sample(back.t + 60_000, '')], '2026-10-14');
+    expect(usage).toEqual([{ app: 'Xcode', minutes: 60 }, { app: 'Safari', minutes: 1 }]);
+  });
+
+  it('does not guess when the tracker was not running', () => {
+    const start = new Date(2026, 9, 14, 9, 0).getTime();
+    // Data from older versions: only the switches were saved.
+    const usage = usageByApp([sample(start, 'Xcode'), sample(start + 3 * 3_600_000, 'Safari')], '2026-10-14');
+    expect(usage).toEqual([{ app: 'Safari', minutes: 1 }, { app: 'Xcode', minutes: 1 }]);
+  });
+
+  it('counts the app in front up to now, and splits time at midnight', () => {
+    const late = new Date(2026, 9, 14, 23, 58).getTime();
+    const samples = [sample(late, 'Xcode')];
+    const now = late + 4 * 60_000;
+    expect(timelineByDay(samples, '2026-10-14', now)).toHaveLength(2);
+    expect(timelineByDay(samples, '2026-10-15', now).map(b => b.start)).toEqual(['00:00', '00:01']);
   });
 
   it('returns an empty timeline without samples', () => {
@@ -86,7 +111,7 @@ describe('usageByApp', () => {
       sample(T_OTHER_DAY, 'Safari'),
     ];
     expect(usageByApp(samples, '2026-10-14')).toEqual([
-      { app: 'Xcode', minutes: 2 },
+      { app: 'Xcode', minutes: 3 },
       { app: 'Safari', minutes: 1 },
     ]);
   });
@@ -165,4 +190,66 @@ describe('unnamed macOS apps', () => {
     } as unknown as ControlAppData);
     expect(data.activitySamples).toEqual([sample(now - 1000, 'Finder')]);
   });
+});
+
+describe('ActivityTracker', () => {
+  // Real readings come from the operating system, so the tests hand them in.
+  let tracker: ActivityTracker;
+  let points: string[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    tracker = new ActivityTracker();
+    vi.spyOn(tracker as unknown as { sampleMac(): Promise<void> }, 'sampleMac')
+      .mockImplementation(async () => {});
+    vi.spyOn(tracker as unknown as { startWindowsStream(): void }, 'startWindowsStream').mockImplementation(() => {});
+    points = [];
+    tracker.setListener(point => points.push(point.app));
+  });
+  afterEach(() => { tracker.stop(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it('repeats the same app so a long stretch is not mistaken for a gap', () => {
+    tracker.start();
+    tracker.observe('Xcode');
+    tracker.observe('Xcode');
+    expect(points).toEqual(['Xcode']);
+    vi.advanceTimersByTime(ACTIVITY_REPEAT_MS);
+    expect(points).toEqual(['Xcode', 'Xcode']);
+  });
+
+  it('ends the time when the person leaves and resumes when they return', () => {
+    let away = false;
+    tracker.setAwayCheck(() => away);
+    tracker.start();
+    tracker.observe('Xcode');
+    away = true;
+    vi.advanceTimersByTime(10 * 60_000);
+    tracker.observe('Safari');
+    expect(points).toEqual(['Xcode', '']);
+    away = false;
+    vi.advanceTimersByTime(30_000);
+    expect(points).toEqual(['Xcode', '', 'Safari']);
+  });
+
+  it('ends the time at once on lock or sleep', () => {
+    tracker.start();
+    tracker.observe('Xcode');
+    tracker.pause();
+    tracker.pause();
+    expect(points).toEqual(['Xcode', '']);
+  });
+
+  it('records nothing after it is turned off, even from a reading already under way', () => {
+    tracker.start();
+    tracker.observe('Xcode');
+    tracker.stop();
+    tracker.observe('Safari');
+    vi.advanceTimersByTime(3_600_000);
+    expect(points).toEqual(['Xcode', '']);
+  });
+});
+
+it('keeps the marks for time away when data is loaded', () => {
+  const now = Date.now();
+  const samples = [sample(now - 2000, 'Finder'), sample(now - 1000, '')];
+  expect(normalizeData({ activitySamples: samples } as unknown as ControlAppData).activitySamples).toEqual(samples);
 });

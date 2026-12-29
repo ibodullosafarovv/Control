@@ -1,12 +1,16 @@
 import { execFile, spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
+import { ACTIVITY_REPEAT_MS } from '../../src/desktop/services/activity';
 import { IS_WINDOWS, WINDOWS_POWERSHELL } from './platform';
 
 /**
- * Optional frontmost-app tracker (feature 1: automatic time tracking).
+ * Frontmost-app tracker behind "App activity" in Stats. It runs unless the
+ * person turned it off in Settings, and pauses while nobody is at the computer.
  *
- * Off by default. When enabled it reports change-points to a listener. The
- * renderer owns persistence (caps + retention live in storage.ts).
+ * A point says which app is in front from that moment on. While the app stays
+ * the same, the point is repeated, so a gap means the tracker was not running.
+ * An empty name means nobody was there. The renderer owns persistence (caps
+ * and retention live in storage.ts).
  *
  * macOS reads the frontmost app with one `osascript` call every 30 s. Windows
  * starts a single long-lived PowerShell helper that reads the foreground
@@ -17,11 +21,11 @@ import { IS_WINDOWS, WINDOWS_POWERSHELL } from './platform';
 export interface ActivityPoint {
   /** Epoch ms of the sample. */
   t: number;
-  /** Frontmost application name, e.g. "Xcode". */
+  /** Frontmost application name, e.g. "Xcode". Empty while nobody is at the computer. */
   app: string;
 }
 
-const MAC_SAMPLE_INTERVAL_MS = 30_000;
+const CHECK_INTERVAL_MS = 30_000;
 const OSASCRIPT_TIMEOUT_MS = 8_000;
 const WINDOWS_SAMPLE_INTERVAL_MS = 5_000;
 const WINDOWS_RESTART_DELAY_MS = 15_000;
@@ -88,11 +92,16 @@ function readFrontmostAppMac(): Promise<string | null> {
 }
 
 export class ActivityTracker {
-  private macTimer: ReturnType<typeof setInterval> | null = null;
+  private checkTimer: ReturnType<typeof setInterval> | null = null;
   private windowsChild: ChildProcess | null = null;
   private windowsRestartTimer: ReturnType<typeof setTimeout> | null = null;
   private started = false;
+  /** The app in front, and the last one reported. */
+  private current: string | null = null;
   private lastApp: string | null = null;
+  private lastEmit = 0;
+  private away = false;
+  private isAway: () => boolean = () => false;
   private listener: ((point: ActivityPoint) => void) | null = null;
 
   get running(): boolean {
@@ -103,28 +112,52 @@ export class ActivityTracker {
     this.listener = listener;
   }
 
+  setAwayCheck(isAway: () => boolean): void {
+    this.isAway = isAway;
+  }
+
   start(): void {
     if (this.started) return;
     this.started = true;
+    this.away = false;
+    this.checkTimer = setInterval(() => this.check(), CHECK_INTERVAL_MS);
+    (this.checkTimer as unknown as { unref?: () => void }).unref?.();
     if (IS_WINDOWS) {
       this.startWindowsStream();
       return;
     }
 
     void this.sampleMac();
-    this.macTimer = setInterval(() => {
-      void this.sampleMac();
-    }, MAC_SAMPLE_INTERVAL_MS);
-    if (typeof this.macTimer === 'object' && this.macTimer !== null) {
-      (this.macTimer as unknown as { unref?: () => void }).unref?.();
+  }
+
+  /** The computer was locked, went to sleep or was left alone. The next check resumes. */
+  pause(): void {
+    if (!this.started || this.away) return;
+    this.away = true;
+    this.endRun();
+  }
+
+  private endRun(): void {
+    if (this.lastApp) this.emit('');
+    this.lastApp = null;
+  }
+
+  private check(): void {
+    if (this.isAway()) return this.pause();
+    this.away = false;
+    if (this.current && (this.current !== this.lastApp || Date.now() - this.lastEmit >= ACTIVITY_REPEAT_MS)) {
+      this.lastApp = this.current;
+      this.emit(this.current);
     }
+    if (!IS_WINDOWS) void this.sampleMac();
   }
 
   stop(): void {
+    if (this.started) this.endRun();
     this.started = false;
-    if (this.macTimer) {
-      clearInterval(this.macTimer);
-      this.macTimer = null;
+    if (this.checkTimer) {
+      clearInterval(this.checkTimer);
+      this.checkTimer = null;
     }
     if (this.windowsRestartTimer) {
       clearTimeout(this.windowsRestartTimer);
@@ -138,18 +171,25 @@ export class ActivityTracker {
       }
       this.windowsChild = null;
     }
-    this.lastApp = null;
+    this.current = null;
   }
 
   private async sampleMac(): Promise<void> {
     const app = await readFrontmostAppMac().catch(() => null);
-    this.emitIfChanged(app);
+    this.observe(app);
   }
 
-  private emitIfChanged(app: string | null | undefined): void {
-    if (!app) return;
-    if (app === this.lastApp) return;
+  /** A reading that arrives after a stop or while away must not start a new run. */
+  observe(app: string | null | undefined): void {
+    if (!app || !this.started) return;
+    this.current = app;
+    if (this.away || app === this.lastApp) return;
     this.lastApp = app;
+    this.emit(app);
+  }
+
+  private emit(app: string): void {
+    this.lastEmit = Date.now();
     try {
       this.listener?.({ t: Date.now(), app });
     } catch {
@@ -185,7 +225,7 @@ export class ActivityTracker {
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() || '';
       for (const line of lines) {
-        this.emitIfChanged(line.trim());
+        this.observe(line.trim());
       }
     });
 

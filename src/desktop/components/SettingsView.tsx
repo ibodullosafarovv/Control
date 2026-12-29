@@ -20,6 +20,7 @@ import {
 import { THEMES } from '../styles/themes';
 import { obsidianService, resolveTasksFolder } from '../services/obsidian';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
+import { UnsentGoogleTasks } from './UnsentGoogleTasks';
 import { vaultFolderProblem } from '../services/limits';
 import { IS_WINDOWS, PLATFORM_NAME } from '../services/platform';
 import { StoreCopies } from './StoreCopies';
@@ -880,6 +881,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <p className="opacity-70">Tasks last synced {formatDayTime(taskSync.lastSyncedAt)}</p>
                   )}
                   {taskSync.error && <p className="text-amber-500" role="status">{taskSync.error}</p>}
+                  <UnsentGoogleTasks status={taskSync} />
                 </fieldset>
               )}
 
@@ -1083,6 +1085,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
           <h3>Privacy</h3>
+          <label className="settings-row">
+            <span><strong>App activity</strong><small>Records which app is in front, so Stats can show where your time went. It stays on this computer. Turning it off keeps what was already recorded.</small></span>
+            <input type="checkbox" checked={settings.activityTracking?.enabled !== false}
+              onChange={(event) => handleUpdate({ activityTracking: { enabled: event.target.checked } })} role="switch" className="settings-switch" />
+          </label>
           <label className="settings-row">
             <span>
               <strong>Anonymous usage telemetry</strong>

@@ -164,6 +164,7 @@ export const contracts = {
   'control:google:listCalendars': endpoint([], m.googleListCalendarsResult, error => ({ ...fail(error), calendars: [] })),
   'control:google:selectCalendar': op(calendarId),
   'control:google:syncNow': endpoint([optional(shape({ full: optional(bool) }))], m.googleSyncNowResult, fail),
+  'control:google:resendTask': action(id),
   'control:google:resolveRemovals': action(bool),
   'control:google:saveApplied': flag(workspaceInput, id),
   'control:google:applyChanges': flag(m.googleApplyResult, id),

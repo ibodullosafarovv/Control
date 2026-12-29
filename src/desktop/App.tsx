@@ -242,7 +242,7 @@ export const App: React.FC = () => {
     const api = window.controlAPI;
     if (!api?.onActivitySample || !api?.onDistractionBlocked) return;
     const stopSamples = api.onActivitySample((sample) => {
-      if (!sample || typeof sample.t !== 'number' || !sample.app) return;
+      if (!sample || typeof sample.t !== 'number' || typeof sample.app !== 'string') return;
       updateAndPersistData((prev) => ({
         ...prev,
         activitySamples: [...(prev.activitySamples || []), { t: sample.t, app: sample.app }].slice(-3000),
@@ -270,11 +270,12 @@ export const App: React.FC = () => {
     };
   }, [updateAndPersistData]);
 
-  // Start activity tracking automatically once data is loaded.
+  // Track app activity once data is loaded, unless it is turned off in Settings.
+  const activityTracking = data.settings.activityTracking?.enabled !== false;
   useEffect(() => {
     if (!isLoaded) return;
-    window.controlAPI?.setActivityTrackingEnabled(true).catch(() => undefined);
-  }, [isLoaded]);
+    window.controlAPI?.setActivityTrackingEnabled(activityTracking).catch(() => undefined);
+  }, [isLoaded, activityTracking]);
 
   // ── Quick notes captured from anywhere (global shortcut / menu bar) ──
   // The main process appends to the file store; fold the same note objects

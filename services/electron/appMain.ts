@@ -1223,7 +1223,11 @@ app.whenReady().then(() => {
   appBlocker.setKillListener((appName) => {
     sendToRenderer('control:distractionBlocked', { t: Date.now(), kind: 'app', name: appName });
   });
-  // The renderer starts automatic time tracking once it is ready to receive samples.
+  // The renderer starts time tracking, unless it is turned off, once it can receive samples.
+  // Five minutes without a key press or mouse move counts as being away.
+  activityTracker.setAwayCheck(() => ['idle', 'locked'].includes(powerMonitor.getSystemIdleState(300)));
+  powerMonitor.on('suspend', () => activityTracker.pause());
+  powerMonitor.on('lock-screen', () => activityTracker.pause());
   activityTracker.setListener((point) => {
     sendToRenderer('control:activitySample', point);
   });

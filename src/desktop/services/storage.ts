@@ -29,7 +29,7 @@ function collapseRedundantDomainVariants(domains: string[]): string[] {
   });
 }
 
-/** Keep well-formed recent samples; the tracker logs change-points only. */
+/** Keep well-formed recent samples. */
 function sanitizeActivitySamples(raw: unknown): ActivitySample[] {
   if (!Array.isArray(raw)) return [];
   const cutoff = Date.now() - ACTIVITY_RETENTION_MS;
@@ -38,7 +38,8 @@ function sanitizeActivitySamples(raw: unknown): ActivitySample[] {
     if (!item || typeof item !== 'object') continue;
     const { t, app } = item as Record<string, unknown>;
     if (typeof t !== 'number' || !Number.isFinite(t) || t < cutoff) continue;
-    if (typeof app !== 'string' || !app.trim()) continue;
+    // An empty name marks the time nobody was at the computer.
+    if (typeof app !== 'string') continue;
     // Older versions saved AppleScript's null as if it were an app name.
     if (app.trim() === 'missing value') continue;
     out.push({ t, app: app.trim().slice(0, 120) });
