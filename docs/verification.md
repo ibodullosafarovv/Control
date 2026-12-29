@@ -23,13 +23,17 @@ Run `npm run build` first. Use an external Playwright installation with Electron
 ```sh
 node scripts/performance/desktop.cjs 0 100
 node scripts/performance/desktop.cjs --busy 5000 5000 5000
+node scripts/performance/desktop.cjs --queued=1000 5000 5000 5000
 node scripts/performance/domain.cjs
 ```
 
 The second command repeats the same workload three times with 200 queued tasks, 500 tasks completed this week and 5,000 sessions. Compare medians on the same machine and build type. The key timings include Playwright input dispatch and exclude saving. Every run checks that typing leaves the store untouched and submitting saves exactly one task. The busy run also checks mode selection, search, reviews, completed tasks, the weekly count and the session archive.
 
+Use `--queued=N` to vary the number of open tasks while keeping 500 completed tasks. The third command exercises a 1,000-task queue. Check that only the opened row mounts its options menu. Compare the same queue sizes across builds.
+
 | Metric | Measurement in milliseconds |
 | --- | --- |
+| `tasksReadyMs` | Tasks click through clicking the composer input |
 | `submitMs` | Enter to visible task |
 | `persistedMs` | Enter to observing the saved task on disk, sampled after the task appears and then every 50 ms |
 | `statsMs` | Stats click to heatmap creation |

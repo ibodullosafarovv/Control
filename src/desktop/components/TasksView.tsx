@@ -1,18 +1,15 @@
 import { extraCyclesByTask } from '../services/sessionRecord';
-import { formatDay } from '../services/formatDate';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { Calendar, Check, CheckCircle2, Flag, FolderSync, GripVertical, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Calendar, CheckCircle2, Flag, FolderSync, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { TaskItem, ObsidianConfig, ControlSession } from '../types';
 import { THEMES } from '../styles/themes';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
 import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
-import { checkQuestionDensity } from '../services/sessionFlow';
-import { dueReviews, gradeReview, startReviewing } from '../services/reviews';
-import { formatTime12h } from '../services/calendarGrid';
-import { formatTiming, taskTiming } from '../services/taskTiming';
+import { TaskDetails, TaskQueueRow, type QueueActions } from './TaskQueueRow';
+import { dueReviews, gradeReview } from '../services/reviews';
 import { TaskEditor } from './TaskEditor';
 import { TaskComposer, type TaskComposerProps } from './TaskComposer';
 
@@ -95,6 +92,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [dropGroup, setDropGroup] = useState<string | null>(null);
   const [queueAnnouncement, setQueueAnnouncement] = useState('');
+  const queueSection = useRef<HTMLElement>(null);
   const previousPositions = useRef(new Map<string, number>());
   const cancelTaskDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelTaskDrag.current?.(), []);
@@ -126,15 +124,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const tasksById = React.useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
-  const taskDetails = (task: TaskItem) => {
-    const parent = task.parentTaskId ? tasksById.get(task.parentTaskId) : undefined;
-    const list = task.googleTask?.accountId === googleTasks?.accountId
-      ? googleTasks?.lists.find(item => item.id === task.googleTask?.listId)?.title : undefined;
-    const schedule = task.scheduledDate
-      ? `${formatDay(task.scheduledDate)} · ${task.scheduledTime ? formatTime12h(task.scheduledTime) : 'Date only'}` : undefined;
-    const details = [!task.completed && formatTiming(taskTiming(task, modes)), task.googleTask && (list || 'Google Tasks'), schedule, parent && `Subtask of ${parent.title}`].filter(Boolean).join(' · ');
-    return details && <span className="block text-[11px] opacity-70">{details}</span>;
-  };
+  const parentOf = (task: TaskItem) => task.parentTaskId ? tasksById.get(task.parentTaskId) : undefined;
+  const listOf = (task: TaskItem) => task.googleTask && task.googleTask.accountId === googleTasks?.accountId
+    ? googleTasks?.lists.find(item => item.id === task.googleTask?.listId)?.title : undefined;
 
   const extraCycles = React.useMemo(() => extraCyclesByTask(sessions || []), [sessions]);
   const todayKey = localDayKey(new Date());
@@ -147,29 +139,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     [sessions, todayKey, timeZone],
   );
 
-  // The task's own time next to what was actually controlled (+ question target).
-  const renderTime = (task: TaskItem) => {
-    const timing = taskTiming(task, modes);
-    const planned = timing.work * timing.cycles;
-    const actual = task.controlMinutes || 0;
-    const density = task.targetCount != null ? checkQuestionDensity(task.targetCount, task.targetCountLabel, planned) : null;
-    return (
-      <span
-        className="inline-flex items-center font-mono text-[10px] shrink-0"
-        style={{ color: currentTheme.textMuted }}
-        title={`Takes ${formatTiming(timing)}${actual > 0 ? ` · ${actual}m controlled so far` : ''}`}
-      >
-        {task.targetCount != null && <><span className={density ? 'text-amber-500 font-bold' : ''}>{task.doneCount || 0}/{task.targetCount} {task.targetCountLabel || 'items'}</span><span className="opacity-50">&nbsp;·&nbsp;</span></>}
-        <span>{formatTiming(timing)}</span>
-        {actual > 0 && <><span className="opacity-50">&nbsp;·&nbsp;</span><span style={{ color: actual > planned ? '#f59e0b' : '#10b981' }}>{actual}m done</span></>}
-        {density ? <span className="text-amber-500">&nbsp;⚠ dense</span> : null}
-      </span>
-    );
-  };
-
   // Split tasks
-  const uncompleted = tasks.filter((t) => !t.completed);
-  const completed = tasks.filter((t) => t.completed);
+  const completed = React.useMemo(() => tasks.filter(task => task.completed), [tasks]);
 
   const priorities = queuePriorities;
   const groupOf = taskQueuePriority;
@@ -179,30 +150,45 @@ export const TasksView: React.FC<TasksViewProps> = ({
     return () => window.clearInterval(timer);
   }, []);
   const timeKey = `${String(queueClock.getHours()).padStart(2, '0')}:${String(queueClock.getMinutes()).padStart(2, '0')}`;
-  const { ordered: upNextTasks, main: mainTask } = priorityQueue(tasks, localDayKey(queueClock), timeKey);
-  const queueOrder = JSON.stringify(upNextTasks.map(task => [groupOf(task), task.id]));
+  const dayKey = localDayKey(queueClock);
+  const { ordered: upNextTasks, main: mainTask } = React.useMemo(
+    () => priorityQueue(tasks, dayKey, timeKey), [tasks, dayKey, timeKey],
+  );
 
   useLayoutEffect(() => {
-    const previous = previousPositions.current;
+    const section = queueSection.current;
+    if (!section || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      previousPositions.current.clear();
+      return;
+    }
+
+    // Measure relative to the list so scrolling never looks like a reorder.
+    // Finish all geometry reads before starting any animations.
+    const origin = section.getBoundingClientRect().top;
     const next = new Map<string, number>();
-    for (const [, id] of JSON.parse(queueOrder) as [string, string][]) {
-      const row = document.getElementById(`control-task-${id}`);
-      if (!row) continue;
-      if (draggedTaskId) row.getAnimations().forEach(animation => animation.cancel());
-      const top = row.getBoundingClientRect().top;
+    const moves: [HTMLElement, number][] = [];
+    for (const row of section.querySelectorAll<HTMLElement>('[data-queue-task-id]')) {
+      const rect = row.getBoundingClientRect();
+      if (!rect.height) continue;
+      const id = row.dataset.queueTaskId!;
+      const top = rect.top - origin;
       next.set(id, top);
-      const old = previous.get(id);
-      if (!draggedTaskId && old !== undefined && old !== top && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        row.getAnimations().forEach(animation => animation.cancel());
-        row.animate([{ transform: `translateY(${old - top}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' });
+      const old = previousPositions.current.get(id);
+      if (!draggedTaskId && old !== undefined && old !== top && rect.bottom > 0 && rect.top < window.innerHeight) {
+        moves.push([row, old - top]);
       }
     }
     previousPositions.current = next;
-  }, [queueOrder, draggedTaskId]);
+    const animations = moves.map(([row, delta]) => row.animate(
+      [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+      { duration: 180, easing: 'ease-out' },
+    ));
+    return () => animations.forEach(animation => animation.cancel());
+  }, [upNextTasks, draggedTaskId]);
 
   // Spaced-repetition reviews due today or earlier.
-  const dueForReview = dueReviews(tasks, todayKey);
-  const dueIds = new Set(dueForReview.map(task => task.id));
+  const dueForReview = React.useMemo(() => dueReviews(tasks, todayKey), [tasks, todayKey]);
+  const dueIds = React.useMemo(() => new Set(dueForReview.map(task => task.id)), [dueForReview]);
   const GRADES: { label: string; quality: 1 | 3 | 4 | 5 }[] = [
     { label: 'Again', quality: 1 },
     { label: 'Hard', quality: 3 },
@@ -323,38 +309,38 @@ export const TasksView: React.FC<TasksViewProps> = ({
     row.addEventListener('lostpointercapture', cancel);
   };
 
-  const dragHandle = (task: TaskItem) => (
-    <button type="button" data-task-drag-handle className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
-      style={{ color: currentTheme.textMuted }} title="Drag to move; use up and down to reorder, left and right to change priority"
-      aria-describedby="task-queue-keyboard-help"
-      aria-label={`Reorder ${stripDateSuffix(task.title)}`}
-      onKeyDown={event => {
-        const group = uncompleted.filter(item => groupOf(item) === groupOf(task));
-        const index = group.findIndex(item => item.id === task.id);
-        const target = event.key === 'ArrowUp' ? group[index - 1] : event.key === 'ArrowDown' ? group[index + 1] : undefined;
-        if (target) {
-          event.preventDefault();
-          reorderTask(task.id, groupOf(task), target.id, event.key === 'ArrowDown');
-          setQueueAnnouncement(`${stripDateSuffix(task.title)} moved ${event.key === 'ArrowDown' ? 'down' : 'up'} in ${groupOf(task)} priority`);
-        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-          const priority = priorities[priorities.indexOf(groupOf(task)) + (event.key === 'ArrowLeft' ? -1 : 1)];
-          if (!priority) return;
-          event.preventDefault();
-          reorderTask(task.id, priority);
-          setQueueAnnouncement(`${stripDateSuffix(task.title)} moved to ${priority} priority`);
-          requestAnimationFrame(() => {
-            const row = document.getElementById(`control-task-${task.id}`);
-            const section = row?.closest('details');
-            if (section) section.open = true;
-            row?.querySelector<HTMLButtonElement>('[data-task-drag-handle]')?.focus();
-          });
-        }
-      }}><GripVertical className="w-4 h-4" /></button>
-  );
+  const moveFromKeyboard = (event: React.KeyboardEvent<HTMLButtonElement>, task: TaskItem) => {
+    if (!event.key.startsWith('Arrow')) return;
+    const group = upNextTasks.filter(item => groupOf(item) === groupOf(task));
+    const index = group.findIndex(item => item.id === task.id);
+    const target = event.key === 'ArrowUp' ? group[index - 1] : event.key === 'ArrowDown' ? group[index + 1] : undefined;
+    if (target) {
+      event.preventDefault();
+      reorderTask(task.id, groupOf(task), target.id, event.key === 'ArrowDown');
+      setQueueAnnouncement(`${stripDateSuffix(task.title)} moved ${event.key === 'ArrowDown' ? 'down' : 'up'} in ${groupOf(task)} priority`);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const priority = priorities[priorities.indexOf(groupOf(task)) + (event.key === 'ArrowLeft' ? -1 : 1)];
+      if (!priority) return;
+      event.preventDefault();
+      reorderTask(task.id, priority);
+      setQueueAnnouncement(`${stripDateSuffix(task.title)} moved to ${priority} priority`);
+      requestAnimationFrame(() => {
+        const row = document.getElementById(`control-task-${task.id}`);
+        const section = row?.closest('details');
+        if (section) section.open = true;
+        row?.querySelector<HTMLButtonElement>('[data-task-drag-handle]')?.focus();
+      });
+    }
+  };
 
-  const dropStyle = (id: string) => dropTarget?.id === id
-    ? { boxShadow: `inset 0 ${dropTarget.after ? '-3px' : '3px'} 0 ${currentTheme.accent}` }
-    : undefined;
+  // Keep event handlers current without invalidating unchanged rows when App
+  // supplies fresh callbacks. Only read this ref in event handlers.
+  const actions: QueueActions = {
+    startTaskDrag, moveFromKeyboard, handleToggle, setEditingTask, removeSpazioLink,
+    onStartControlWithTask, onOpenPlanner, onUpdateTask, onDeleteTask,
+  };
+  const rowActions = useRef(actions);
+  useLayoutEffect(() => { rowActions.current = actions; });
 
   return (
     <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
@@ -442,7 +428,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               )}</TaskDisclosure>
             )}
 
-            <section aria-labelledby="task-queue-heading" className="task-queue-section">
+            <section ref={queueSection} aria-labelledby="task-queue-heading" className="task-queue-section">
                 <h2 id="task-queue-heading" className="task-section-heading control-section-title">
                   Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
@@ -455,98 +441,26 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   return <details key={priority} open data-task-priority={priority} className={`task-priority-group task-priority-${priority} ${dropGroup === priority ? 'task-priority-drop' : ''}`}>
                     <summary className="control-task-disclosure"><Flag className="task-priority-flag" size={15} fill="currentColor" aria-hidden="true" />{priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
                     <div className="task-queue-list task-priority-list">
-                  {group.map((task) => (
-                    <div
-                      key={task.id}
-                      id={`control-task-${task.id}`}
-                      tabIndex={-1}
-                      data-queue-task-id={task.id}
-                      onPointerDown={event => startTaskDrag(event, task)}
-                      className={`task-queue-row liquid-glass-card group cursor-grab active:cursor-grabbing ${mainTask?.id === task.id ? 'task-main-priority' : ''}`}
-                      style={{ ...dropStyle(task.id), opacity: draggedTaskId === task.id ? 0.5 : 1 }}
-                    >
-                      <div className="flex items-center space-x-3 flex-1 min-w-0">
-                        {dragHandle(task)}
-                        <button
-                          onClick={() => handleToggle(task)}
-                          className="task-check"
-                          aria-label={`Complete ${stripDateSuffix(task.title)}`}
-                          title="Mark done"
-                        >
-                          <Check size={12} aria-hidden="true" />
-                        </button>
-
-                        <div className="flex items-center space-x-2 flex-1 min-w-0">
-                          <div className="min-w-0">
-                            <span
-                              onDoubleClick={() => setEditingTask(task)}
-                              className="task-row-title min-w-0 wrap-anywhere cursor-pointer hover:opacity-80"
-                              style={{ color: currentTheme.textPrimary }}
-                              title="Double click to edit"
-                            >
-                              {stripDateSuffix(task.title) || 'Untitled task'}
-                            </span>
-                            {taskDetails(task)}
-                          </div>
-
-                            {dueIds.has(task.id) && <span className="text-xs text-violet-500 shrink-0">Review due</span>}
-
-                        </div>
-                      </div>
-
-                      {/* Task actions */}
-                      <div className="task-row-actions">
-
-                        {mainTask?.id === task.id && <button type="button" className="task-primary-button" disabled={isStartingSession} onClick={() => onStartControlWithTask(task)}><Play size={14} fill="currentColor" /> Start focus</button>}
-                        {onOpenPlanner && task.source !== 'calendar' && <button type="button" onClick={() => onOpenPlanner(task.id)} className="control-quiet-button" aria-label={`Schedule ${stripDateSuffix(task.title)} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
-
-                        <details className="task-row-options relative">
-                          <summary aria-label={`More options for ${stripDateSuffix(task.title)}`} title="More task options">···</summary>
-                          <div className="task-row-menu">
-                            {task.spazioProjectId && (
-                              <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
-                            )}
-                            <div className="flex items-center gap-2">
-                              {task.review ? (
-                                <span className="control-quiet-button" title={`Repeats every ${task.review.intervalDays}d`}>
-                                  <RotateCcw size={14} aria-hidden="true" /><span>Review</span>
-                                </span>
-                              ) : (
-                                <button type="button" className="control-quiet-button" onClick={() => onUpdateTask(startReviewing(task, todayKey), task)} title="Repeat as a review task (spaced repetition)">
-                                  <RotateCcw size={14} aria-hidden="true" /><span>Review</span>
-                                </button>
-                              )}
-                              <button type="button" className="control-icon-button" onClick={() => setEditingTask(task)} aria-label="Edit task" title="Edit task">
-                                <Pencil size={14} aria-hidden="true" />
-                              </button>
-                            </div>
-                            {(((task.cycles || 0) > 1 && (task.cyclesCompleted || 0) > 0) || extraCycles.has(task.id)) && (
-                              <span
-                                className="inline-flex items-center px-2 py-0.5 ui-radius-control text-[10px] font-mono shrink-0 text-sky-400"
-                                style={{
-                                  backgroundColor: isDark ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.12)',
-                                }}
-                                title={`${task.cyclesCompleted || 0} of ${task.cycles || 1} planned cycles done${extraCycles.has(task.id) ? `, plus ${extraCycles.get(task.id)} extra` : ''}. ${(task.cyclesCompleted || 0) >= (task.cycles || 1) ? 'Starting again runs an extra cycle.' : `Starting resumes at cycle ${(task.cyclesCompleted || 0) + 1}.`}`}
-                              >
-                                {`${task.cyclesCompleted || 0}/${task.cycles || 1} ✓${extraCycles.has(task.id) ? ` +${extraCycles.get(task.id)} extra` : ''}`}
-                              </span>
-                            )}
-                            {renderTime(task)}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteTask(task.id)}
-                              className="control-quiet-button hover:text-rose-500 hover:bg-rose-500/10"
-                              aria-label={`Delete ${stripDateSuffix(task.title)}`}
-                            >
-                              <Trash2 size={14} aria-hidden="true" /><span>Delete</span>
-                            </button>
-                          </div>
-                        </details>
-                      </div>
-                    </div>
-                  ))}
-
-                  {group.length === 0 && <div className="task-priority-empty">Drop a task here</div>}
+                      {group.map(task => (
+                        <TaskQueueRow
+                          key={task.id}
+                          task={task}
+                          actions={rowActions}
+                          theme={theme}
+                          modes={modes}
+                          parent={parentOf(task)}
+                          list={listOf(task)}
+                          todayKey={todayKey}
+                          main={mainTask?.id === task.id}
+                          due={dueIds.has(task.id)}
+                          extraCycles={extraCycles.get(task.id)}
+                          canSchedule={!!onOpenPlanner && task.source !== 'calendar'}
+                          starting={isStartingSession && mainTask?.id === task.id}
+                          dragging={draggedTaskId === task.id}
+                          dropAfter={dropTarget?.id === task.id ? dropTarget.after : undefined}
+                        />
+                      ))}
+                      {group.length === 0 && <div className="task-priority-empty">Drop a task here</div>}
                     </div>
                   </details>;
                 })}
@@ -585,7 +499,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         </span>
                       </div>
 
-                      {taskDetails(task)}
+                      <TaskDetails task={task} modes={modes} parent={parentOf(task)} list={listOf(task)} />
                       <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>Edit task</button>
                       {task.spazioProjectId && (
                         <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>

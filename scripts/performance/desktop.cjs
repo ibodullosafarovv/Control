@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const ts = require('typescript');
 
-async function checkBusyWorkspace(page, tab, size, title) {
+async function checkBusyWorkspace(page, tab, size, title, queued) {
   assert.equal(await page.locator('dt').filter({hasText:'Tasks done'}).locator('+ dd').textContent(), '500');
   const archive = page.getByText('Session Archive ('+size+')', {exact:true});
   const rows = page.getByTitle('Delete session', {exact:true});
@@ -43,15 +43,25 @@ async function checkBusyWorkspace(page, tab, size, title) {
   await page.getByTitle('Grade: Good').waitFor({state:'detached'});
   const completed = page.getByText('Completed (500)', {exact:true});
   await completed.waitFor();
-  const last = page.getByText('Practice exercise 699', {exact:true});
+  const last = page.getByText('Practice exercise '+(queued+499), {exact:true});
   assert.equal(await last.count(), 0, 'closed completed section mounted rows');
   await completed.click();
   await last.waitFor();
   await completed.click();
   await last.waitFor({state:'detached'});
+
+  const menus = page.locator('.task-row-menu');
+  assert.equal(await menus.count(), 0, 'closed task menus mounted controls');
+  const options = page.locator('[data-queue-task-id="task-0"] summary');
+  await options.click();
+  await menus.getByTitle('Edit task', {exact:true}).waitFor();
+  assert.equal(await menus.count(), 1);
+  await options.click();
+  await menus.waitFor({state:'detached'});
 }
 
-async function measure(size, busy) {
+async function measure(size, queued) {
+  const busy = queued > 0;
   assert(Number.isSafeInteger(size) && size >= 0 && size <= 5000);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'control-bench-'));
   const file = path.join(dir, 'data.json');
@@ -62,9 +72,9 @@ async function measure(size, busy) {
   Object.assign(data.settings, {setupCompleted: true, launchAtLogin: false, blockingEnabled: false});
   if (busy) {
     const completedAt = new Date().toISOString();
-    data.tasks = Array.from({length:700}, (_,i) => ({
-      id:'task-'+i, title:'Practice exercise '+i, completed:i >= 200, order:i,
-      completedAt:i >= 200 ? completedAt : undefined,
+    data.tasks = Array.from({length:queued+500}, (_,i) => ({
+      id:'task-'+i, title:'Practice exercise '+i, completed:i >= queued, order:i,
+      completedAt:i >= queued ? completedAt : undefined,
       priority:['high', 'medium', 'low'][i % 3], createdAt:'2020-01-01T10:00:00Z',
     }));
     data.tasks[0].review = {intervalDays:1, dueDay:'2020-01-02', reps:0};
@@ -75,8 +85,8 @@ async function measure(size, busy) {
     plannedWorkMinutes:25, actualWorkMinutes:25, plannedCycles:1, completedCycles:1,
     status:'completed', countTowardStats:true
   }));
-  // A saved icon outside the built-in picker exercises the lazy catalog.
-  if (busy && size) data.sessions[0].modeIcon = 'Camera';
+  // The archive shows newest first. Exercise the lazy catalog on its first page.
+  if (busy && size) data.sessions[size > 1 ? 1 : 0].modeIcon = 'Camera';
   if (busy && size > 1) {
     const today = new Date();
     today.setHours(10, 0, 0, 0);
@@ -103,10 +113,12 @@ async function measure(size, busy) {
     await tab('Tasks').waitFor();
     const startup = performance.now()-start;
     assert.equal(await page.evaluate(() => window.controlAPI?.platform), process.platform);
+    const tasksStart = performance.now();
     await tab('Tasks').click();
     const input = page.getByPlaceholder('Add a task…');
     await input.click();
-    if (busy) assert.equal(await page.locator('[data-queue-task-id]').count(), 200);
+    const tasksReadyMs = performance.now() - tasksStart;
+    if (busy) assert.equal(await page.locator('[data-queue-task-id]').count(), queued);
     const read = () => JSON.parse(fs.readFileSync(file));
     assert.equal(read().sessions.length,size);
     const client = await page.context().newCDPSession(page);
@@ -168,7 +180,7 @@ async function measure(size, busy) {
       if (size) assert.equal(await days.count(), 366);
       else assert([365, 366].includes(await days.count()));
       if (busy) {
-        await checkBusyWorkspace(page, tab, size, title);
+        await checkBusyWorkspace(page, tab, size, title, queued);
         const plannerStart = performance.now();
         await tab('Planner').click();
         await page.waitForFunction(() => document.querySelector('[aria-label="Planner view"]'));
@@ -208,7 +220,7 @@ async function measure(size, busy) {
         }), 'Second launch should restore the tray window');
       }
     }
-    console.log(JSON.stringify({size,queued:busy ? 200 : 0,startup,keyMedian:percentile(0.5),key95:percentile(0.95),submitMs,persistedMs,statsMs,plannerMs,zoomCpuMs,
+    console.log(JSON.stringify({size,queued,startup,tasksReadyMs,keyMedian:percentile(0.5),key95:percentile(0.95),submitMs,persistedMs,statsMs,plannerMs,zoomCpuMs,
       cpuMs:1000*(after.TaskDuration-before.TaskDuration),scriptMs:1000*(after.ScriptDuration-before.ScriptDuration),
       layoutMs:1000*(after.LayoutDuration-before.LayoutDuration),heapMiB:after.JSHeapUsedSize/1048576,
       changed,persisted:true,packaged:!!packaged}));
@@ -219,8 +231,11 @@ async function measure(size, busy) {
 }
 async function main() {
   const args = process.argv.slice(2);
-  const sizes = args.filter(arg => arg !== '--busy');
-  for (const size of sizes.length ? sizes : [0, 100]) await measure(Number(size), args.includes('--busy'));
+  const count = args.find(arg => arg.startsWith('--queued='));
+  const queued = count ? Number(count.slice('--queued='.length)) : args.includes('--busy') ? 200 : 0;
+  assert(Number.isSafeInteger(queued) && queued >= 0 && queued <= 5000);
+  const sizes = args.filter(arg => arg !== '--busy' && arg !== count);
+  for (const size of sizes.length ? sizes : [0, 100]) await measure(Number(size), queued);
 }
 
 main().catch(error => {

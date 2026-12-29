@@ -11,7 +11,9 @@ class SoundService {
   }
 
   private setupUnlockListeners() {
-    if (typeof window === 'undefined') return;
+    // Electron permits autoplay. Let ensureActive create the context on the
+    // first cue instead of blocking an unrelated click on audio device setup.
+    if (typeof window === 'undefined' || window.controlAPI) return;
     const unlock = () => {
       this.unlock();
       window.removeEventListener('pointerdown', unlock);
