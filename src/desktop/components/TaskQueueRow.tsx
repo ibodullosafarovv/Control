@@ -12,7 +12,7 @@ import { formatTiming, taskTiming } from '../services/taskTiming';
 export interface QueueActions {
   startTaskDrag: (event: React.PointerEvent<HTMLDivElement>, task: TaskItem) => void;
   moveFromKeyboard: (event: React.KeyboardEvent<HTMLButtonElement>, task: TaskItem) => void;
-  handleToggle: (task: TaskItem) => void;
+  handleToggle: (task: TaskItem, button: HTMLButtonElement) => void;
   setEditingTask: (task: TaskItem) => void;
   removeSpazioLink: (task: TaskItem) => void;
   onStartControlWithTask: (task: TaskItem) => void;
@@ -81,7 +81,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
           onKeyDown={event => actions.current.moveFromKeyboard(event, task)}
         ><GripVertical className="w-4 h-4" /></button>
         <button
-          onClick={() => actions.current.handleToggle(task)}
+          onClick={event => actions.current.handleToggle(task, event.currentTarget)}
           className="task-check"
           aria-label={`Complete ${title}`}
           title="Mark done"
@@ -106,7 +106,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
       </div>
 
       <div className="task-row-actions">
-        {main && <button type="button" className="task-primary-button" disabled={starting} onClick={() => actions.current.onStartControlWithTask(task)}><Play size={14} fill="currentColor" /> Start focus</button>}
+        {main && <button type="button" className="task-primary-button task-start-button" disabled={starting} onClick={() => actions.current.onStartControlWithTask(task)}><Play size={14} fill="currentColor" /> Start focus</button>}
         {canSchedule && <button type="button" onClick={() => actions.current.onOpenPlanner?.(task.id)} className="control-quiet-button" aria-label={`Schedule ${title} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
 
         <details className="task-row-options relative" onToggle={event => setMenuOpen(event.currentTarget.open)}>

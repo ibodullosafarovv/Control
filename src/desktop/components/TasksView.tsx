@@ -2,6 +2,7 @@ import { extraCyclesByTask } from '../services/sessionRecord';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { Calendar, CheckCircle2, Flag, FolderSync, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { TaskItem, ObsidianConfig, ControlSession } from '../types';
 import { THEMES } from '../styles/themes';
@@ -97,13 +98,18 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const cancelTaskDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelTaskDrag.current?.(), []);
 
-  const handleToggle = (task: TaskItem) => {
+  const reducedMotion = useReducedMotion();
+  const handleToggle = (task: TaskItem, button: HTMLButtonElement) => {
     const isNowCompleted = !task.completed;
-    if (isNowCompleted) {
+    if (isNowCompleted && !reducedMotion) {
+      const rect = button.getBoundingClientRect();
       confetti({
         particleCount: 24,
         spread: 50,
-        origin: { y: 0.75 },
+        origin: {
+          x: (rect.left + rect.width / 2) / window.innerWidth,
+          y: (rect.top + rect.height / 2) / window.innerHeight,
+        },
         colors: ['#38bdf8', '#34d399', '#facc15', '#a855f7'],
         ticks: 120,
         gravity: 1.2,
@@ -456,7 +462,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     >
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
                         <button
-                          onClick={() => handleToggle(task)}
+                          onClick={event => handleToggle(task, event.currentTarget)}
                           className="text-emerald-500 hover:opacity-50 transition-opacity cursor-pointer shrink-0"
                           title="Reopen task"
                         >

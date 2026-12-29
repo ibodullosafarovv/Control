@@ -125,7 +125,7 @@ export function FocusLauncher({
                   <ChevronDown size={13} aria-hidden="true" />
                 </div>
               )}
-              <button type="button" className="task-primary-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, mode)} disabled={starting || (needsBlocking && !blockingAvailable)}>
+              <button type="button" className="task-primary-button task-start-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, mode)} disabled={starting || (needsBlocking && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? 'Starting…' : 'Start Focus'}
               </button>
