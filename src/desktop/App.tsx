@@ -335,7 +335,7 @@ export const App: React.FC = () => {
             updatedAt: now,
             ...(command.note?.folderId ? { folderId: command.note.folderId } : {}),
           };
-          return { ...prev, notes: [...notes, note].slice(-2000) };
+          return { ...prev, notes: [...notes, note] };
         });
       } else if (command.action === 'note.delete' && command.note.id) {
         updateAndPersistData((prev) => ({

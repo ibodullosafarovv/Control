@@ -17,7 +17,6 @@ import { MAX_NOTE_LENGTH } from './limits';
 const ACTIVITY_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ACTIVITY_SAMPLES = 3000;
 const MAX_DISTRACTIONS = 1000;
-const MAX_NOTES = 2000;
 
 /** Runtime blocking expands common subdomains from an apex domain, so keeping
  * both entries only makes mode configuration noisy. Preserve a subdomain when
@@ -107,7 +106,7 @@ function sanitizeNotes(raw: unknown): Note[] {
     if (typeof rec.folderId === 'string') note.folderId = rec.folderId;
     out.push(note);
   }
-  return out.slice(-MAX_NOTES);
+  return out;
 }
 
 function migrateModes(modes: StudyMode[]): StudyMode[] {

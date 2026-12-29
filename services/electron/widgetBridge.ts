@@ -130,19 +130,17 @@ function buildSession(session: ActiveSessionState | null): WidgetSession {
   };
   if (!session) return empty;
 
-  const now = Date.now();
   const phaseMs = Math.max(0, (session.phaseDurationSeconds || 0) * 1000);
   const pausedMs = Math.max(0, (session.totalPauseSecondsThisPhase || 0) * 1000);
   let endsAt: number | null = null;
+  // The widget counts down to endsAt by itself. Seconds here would rewrite its file all the time.
   let remainingSeconds = 0;
 
   if (session.isPaused && session.pauseStartedAt) {
     const elapsedBeforePause = session.pauseStartedAt - session.phaseStartTime - pausedMs;
     remainingSeconds = Math.max(0, Math.round((phaseMs - elapsedBeforePause) / 1000));
   } else {
-    const end = session.phaseStartTime + phaseMs + pausedMs;
-    endsAt = end;
-    remainingSeconds = Math.max(0, Math.round((end - now) / 1000));
+    endsAt = session.phaseStartTime + phaseMs + pausedMs;
   }
 
   return {

@@ -15,7 +15,6 @@ export interface QuickNoteStore {
   save: (data: ControlAppData) => boolean;
 }
 
-const MAX_NOTES = 2000;
 const ACCELERATORS = ['CommandOrControl+Shift+N', 'Alt+Shift+N'];
 
 let captureWindow: BrowserWindow | null = null;
@@ -142,7 +141,7 @@ export function registerQuickNoteIpc(deps: QuickNoteIpcDeps): void {
       const note = buildQuickNote(deps.store, typeof content === 'string' ? content : '');
       if (!note) return { success: false, error: 'Empty note.' };
       const data = deps.store.get();
-      if (!deps.store.save({ ...data, notes: [...(data.notes || []), note].slice(-MAX_NOTES) })) {
+      if (!deps.store.save({ ...data, notes: [...(data.notes || []), note] })) {
         return { success: false, error: 'The note could not be saved.' };
       }
       deps.notifyNotesChanged([note]);

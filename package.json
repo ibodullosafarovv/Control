@@ -36,6 +36,11 @@
     "docs:test": "node --test scripts/docs/*.test.cjs",
     "docs:check": "node scripts/docs/check.cjs"
   },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  },
   "build": {
     "appId": "com.control.studyapp",
     "productName": "Control",

@@ -15,6 +15,11 @@ describe('load migrations (user-testing round)', () => {
     expect(fresh.settings.setupCompleted).toBe(true);
   });
 
+  it('keeps every note, however many there are', () => {
+    const notes = Array.from({ length: 2005 }, (_, i) => ({ id: `n${i}`, content: `Note ${i}`, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }));
+    expect(normalizeData(store({ notes })).notes).toHaveLength(2005);
+  });
+
   it('keeps the selected mode from existing profiles', () => {
     const mode = { ...INITIAL_APP_DATA.modes[0], id: 'mode-deep-work', name: 'Deep Work' };
     const saved = normalizeData(store({

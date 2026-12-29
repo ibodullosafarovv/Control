@@ -855,3 +855,65 @@ describe('many linked items disappearing at once', () => {
     expect(h.api.deleteEvent).toHaveBeenCalledTimes(deleted);
   });
 });
+
+describe('Google problems that must not cost anyone their plans', () => {
+  const pendingMove = () => {
+    const block = makeBlock('b1', TODAY, { startTime: '11:00', endTime: '12:00' });
+    return makeHarness({
+      plans: { [TODAY]: makePlan(TODAY, [block]) },
+      state: emptyState({
+        mappings: { b1: { localId: 'b1', googleEventId: 'g1', calendarId: 'primary', date: TODAY, contentHash: 'old', etag: '"e"' } },
+        googleToLocal: { g1: 'b1' },
+      }),
+    });
+  };
+
+  it.each([[503, 'transient'], [403, 'permanent'], [404, 'not_found']] as const)('keeps an item when Google cannot be asked whether it was deleted (%i)', async (status, kind) => {
+    const h = pendingMove();
+    h.api.patchEvent.mockRejectedValueOnce(new GoogleApiError('missing', 404, 'not_found'));
+    h.api.findEventByControlBlockId.mockRejectedValueOnce(new GoogleApiError('no answer', status, kind));
+    expect((await h.engine.syncOnce()).success).toBe(false);
+    expect(h.applied.flatMap(change => change.removals)).toEqual([]);
+    expect(h.state.current.ops).toHaveLength(1);
+  });
+
+  it('still removes an item that Google confirms is gone', async () => {
+    const h = pendingMove();
+    h.api.patchEvent.mockRejectedValueOnce(new GoogleApiError('missing', 404, 'not_found'));
+    await h.engine.syncOnce();
+    expect(h.applied.flatMap(change => change.removals)).toEqual([{ localId: 'b1', date: TODAY }]);
+  });
+
+  it('does not add a second copy when the search for the first one fails', async () => {
+    const h = makeHarness({ plans: { [TODAY]: makePlan(TODAY, [makeBlock('b1', TODAY)]) } });
+    h.api.findEventByControlBlockId.mockRejectedValueOnce(new GoogleApiError('busy', 503, 'transient'));
+    await h.engine.syncOnce();
+    expect(h.api.insertEvent).not.toHaveBeenCalled();
+    h.advanceTime(60_000);
+    expect(await h.engine.syncOnce()).toMatchObject({ success: true, created: 1 });
+  });
+
+  it('tries a refused change again when asked to, and not by itself', async () => {
+    const h = pendingMove();
+    h.api.patchEvent.mockRejectedValueOnce(new GoogleApiError('No access.', 403, 'permanent'));
+    expect((await h.engine.syncOnce()).success).toBe(false);
+    h.advanceTime(3_600_000);
+    expect((await h.engine.syncOnce()).success).toBe(false);
+    expect(h.api.patchEvent).toHaveBeenCalledTimes(1);
+    expect(await h.engine.syncOnce({ retryRefused: true })).toMatchObject({ success: true, updated: 1 });
+  });
+
+  it('sends what the item looked like along with a change from Google', async () => {
+    const block = makeBlock('b1', TODAY);
+    const h = makeHarness({
+      plans: { [TODAY]: makePlan(TODAY, [block]) },
+      state: emptyState({
+        mappings: { b1: { localId: 'b1', googleEventId: 'g1', calendarId: 'primary', date: TODAY, contentHash: contentHash(block) } },
+        googleToLocal: { g1: 'b1' },
+      }),
+      listEventsImpl: async () => ({ items: [timedEvent('g1', TODAY, '15:00', '16:00')], nextSyncToken: 't' }),
+    });
+    await h.engine.syncOnce();
+    expect(h.applied[0].upserts[0].expected).toEqual(block);
+  });
+});

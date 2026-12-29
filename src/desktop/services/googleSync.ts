@@ -136,6 +136,17 @@ function emptyPlan(date: string): DayPlan {
   };
 }
 
+const PLACEMENT = ['date', 'startTime', 'endTime', 'allDay', 'workDuration', 'breakDuration', 'cycles'] as const;
+
+/** Combine a change from Google with edits made here since the sync read the block. */
+function keepLocalEdits(expected: ScheduleBlock, current: ScheduleBlock, incoming: ScheduleBlock): ScheduleBlock {
+  const edited = (key: keyof ScheduleBlock) => JSON.stringify(expected[key]) !== JSON.stringify(current[key]);
+  const keys = new Set((Object.keys({ ...expected, ...current }) as (keyof ScheduleBlock)[]).filter(edited));
+  // Half of one time and half of another would be a time nobody chose.
+  if (PLACEMENT.some(key => keys.has(key))) PLACEMENT.forEach(key => keys.add(key));
+  return { ...incoming, ...Object.fromEntries([...keys].map(key => [key, current[key]])) };
+}
+
 /**
  * Apply sync mutations to ControlAppData (immutable).
  *
@@ -157,7 +168,20 @@ export function applyMutationsToData(
   }
 
   const removalIds = new Set((mutations.removals || []).map((r) => r.localId));
-  const upserts = mutations.upserts || [];
+  const expected = new Map((mutations.upserts || []).flatMap(u => u.expected ? [[u.localId, u.expected]] : []));
+  const current = new Map<string, ScheduleBlock>();
+  if (expected.size) {
+    for (const [date, plan] of Object.entries(data.plans || {})) {
+      for (const block of plan.blocks || []) if (expected.has(block.id)) current.set(block.id, { ...block, date });
+    }
+  }
+  const upserts = (mutations.upserts || []).map(u => {
+    const before = expected.get(u.localId);
+    const now = current.get(u.localId);
+    if (!before || !now) return u;
+    const block = keepLocalEdits(before, now, { ...u.block, date: u.date || u.block.date });
+    return { ...u, block, date: block.date };
+  });
   const upsertById = new Map<string, { date: string; block: ScheduleBlock }>();
   for (const u of upserts) {
     upsertById.set(u.localId, { date: u.date || u.block.date, block: u.block });

@@ -104,6 +104,8 @@ export interface SyncOnceOptions {
   full?: boolean;
   /** The person confirmed that the items missing from the Planner should be deleted in Google. */
   allowMassDeletion?: boolean;
+  /** Try changes that Google refused before once more, for example after access was restored. */
+  retryRefused?: boolean;
 }
 
 /** Fewer missing items than this are always treated as ordinary deletions. */
@@ -136,6 +138,13 @@ export class SyncEngine {
     };
     const state = structuredClone(this.ports.stateStore.load());
     const window = calendarSyncWindow(this.ports.now());
+    if (opts.retryRefused) {
+      for (const op of state.ops) {
+        if (!op.permanent) continue;
+        delete op.permanent;
+        op.nextAttemptAt = 0;
+      }
+    }
 
     const local = this.snapshotLocal(state);
     const taskDeletions = (this.ports.localData.getTaskCalendarDeletions?.() ?? [])
@@ -707,7 +716,11 @@ export class SyncEngine {
     let gid = op.googleEventId || mapping?.googleEventId;
 
     if (!gid) {
-      const found = await this.findOwnedEvent(state, calId, op.localId);
+      const found = await this.findOwnedEvent(state, calId, op.localId).catch(err => {
+        // A calendar that is gone has nothing left to delete.
+        if (isNotFoundError(err)) return null;
+        throw err;
+      });
       if (!found) {
         // Nothing remote to delete — state is already consistent.
         if (mapping) {
@@ -1011,7 +1024,11 @@ export class SyncEngine {
         return;
       }
 
-      plan.upserts.push({ localId: existing.block.id, date: block.date, block, expectedExisting: true });
+      plan.upserts.push({
+        localId: existing.block.id, date: block.date, block, expectedExisting: true,
+        // What the merge started from, so that edits made since then are not lost.
+        expected: { ...existing.block, date: existing.date },
+      });
       plan.events.set(existing.block.id, { calendarId, event });
       return;
     }
@@ -1104,6 +1121,7 @@ export class SyncEngine {
     }
   }
 
+  /** Null only when every calendar answered. "Could not check" must never look like "deleted". */
   private async findOwnedEvent(
     state: SyncState,
     preferredCalendar: string,
@@ -1112,18 +1130,21 @@ export class SyncEngine {
     const calendars = Array.from(
       new Set([preferredCalendar, state.targetCalendarId])
     ).filter((c) => !!c);
+    let failure: unknown;
     for (const cal of calendars) {
       try {
         const found = await this.ports.api.findEventByControlBlockId(cal, blockId);
         if (found) return found;
       } catch (err) {
         if (isAuthError(err)) throw err;
+        failure ??= err;
         this.ports.logger.warn('Lookup by controlBlockId failed', {
           calendarId: cal,
           error: err instanceof Error ? err.message : String(err),
         });
       }
     }
+    if (failure) throw failure;
     return null;
   }
 

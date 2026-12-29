@@ -1,10 +1,31 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 
+// The app window holds private data, so the packaged page may only run its own
+// code and only talk to Google Fonts. Development needs Vite's inline scripts.
+const contentPolicy: Plugin = {
+  name: 'content-policy',
+  apply: 'build',
+  transformIndexHtml: () => [{
+    tag: 'meta',
+    injectTo: 'head-prepend',
+    attrs: {
+      'http-equiv': 'Content-Security-Policy',
+      content: [
+        "default-src 'none'", "script-src 'self'", "connect-src 'self'", "media-src 'self'",
+        "img-src 'self' data: blob:", 'worker-src blob:',
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "base-uri 'none'", "form-action 'none'",
+      ].join('; '),
+    },
+  }],
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), contentPolicy],
   base: './',
   publicDir: 'src/desktop/public',
   resolve: {

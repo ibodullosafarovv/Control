@@ -422,3 +422,43 @@ describe('AutoExecService scheduling', () => {
     second.stop();
   });
 });
+
+describe('planned sessions that used to be skipped', () => {
+  const starts = () => sentMessages.filter(message => message.channel === 'control:autoExec:start').length;
+
+  it('starts late, within the grace period, when the window was not there on time', async () => {
+    vi.setSystemTime(atToday(13, 59));
+    const h = setup([makeBlock('a', '14:00', '15:00')]);
+    const opts = (h.service as unknown as { opts: { getWindow: () => unknown } }).opts;
+    const getWindow = opts.getWindow;
+    opts.getWindow = () => null;
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(starts()).toBe(0);
+    opts.getWindow = getWindow;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(starts()).toBe(1);
+    await h.ackStart();
+    h.service.stop();
+  });
+
+  it('gives up after the grace period', async () => {
+    vi.setSystemTime(atToday(13, 59));
+    const h = setup([makeBlock('a', '14:00', '15:00')]);
+    const opts = (h.service as unknown as { opts: { getWindow: () => unknown } }).opts;
+    const getWindow = opts.getWindow;
+    opts.getWindow = () => null;
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    opts.getWindow = getWindow;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(starts()).toBe(0);
+    h.service.stop();
+  });
+
+  it('starts one that ends at midnight', async () => {
+    vi.setSystemTime(atToday(22, 59));
+    const h = setup([makeBlock('late', '23:00', '24:00')]);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(starts()).toBe(1);
+    h.service.stop();
+  });
+});

@@ -661,7 +661,7 @@ export const googleApplyMutations = shape<T.GoogleApplyMutations>({
   taskChanges: optional(list(shape({ localId: id, expected: nullable(taskItem), task: nullable(taskItem), mergeEdits: optional(bool) }), 100)),
   acknowledgedTaskDeletions: optional(list(googleTaskDeletion, 100)),
   acknowledgedTaskCalendarDeletions: optional(list(googleTaskCalendarDeletion, 100)),
-  upserts: list(shape({ localId: id, date, block: scheduleBlock, expectedExisting: optional(bool) })),
+  upserts: list(shape({ localId: id, date, block: scheduleBlock, expectedExisting: optional(bool), expected: optional(scheduleBlock) })),
   removals: list(shape({ localId: id, date: optional(date) })),
 });
 

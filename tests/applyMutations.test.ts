@@ -178,3 +178,40 @@ describe('countMutationTargets', () => {
     expect(countMutationTargets(mutations({}))).toBe(0);
   });
 });
+
+describe('a change from Google that meets an edit made during the sync', () => {
+  const day = '2026-10-09', next = '2026-10-10';
+  const read = makeBlock('b1', day);
+  const apply = (now: ScheduleBlock, incoming: Partial<ScheduleBlock>, date = day) => {
+    const plans = applyMutationsToData(makeData({ [now.date]: makePlan(now.date, [now]) }), mutations({
+      upserts: [{ localId: 'b1', date, block: { ...read, ...incoming, date }, expectedExisting: true, expected: read }],
+    })).plans;
+    const found = Object.entries(plans).flatMap(([planDate, plan]) => plan.blocks.map(block => ({ planDate, block })));
+    expect(found).toHaveLength(1);
+    return found[0];
+  };
+
+  it('keeps both when they touch different things', () => {
+    const { block } = apply({ ...read, description: 'Bring the book' }, { startTime: '15:00', endTime: '16:00' });
+    expect(block).toMatchObject({ description: 'Bring the book', startTime: '15:00', endTime: '16:00' });
+  });
+
+  it('keeps the new time chosen here whole, and still takes the new name', () => {
+    const { block } = apply({ ...read, endTime: '11:30' }, { startTime: '15:00', endTime: '16:00', modeName: 'Renamed' });
+    expect(block).toMatchObject({ startTime: '09:00', endTime: '11:30', modeName: 'Renamed' });
+  });
+
+  it('keeps the day chosen here, and follows Google to another day otherwise', () => {
+    expect(apply({ ...read, date: next }, { startTime: '15:00', endTime: '16:00' })).toMatchObject({ planDate: next, block: { startTime: '09:00' } });
+    expect(apply(read, {}, next).planDate).toBe(next);
+  });
+
+  it('keeps something cleared here cleared', () => {
+    const before = { ...read, description: 'Old' };
+    const { blocks } = applyMutationsToData(makeData({ [day]: makePlan(day, [read]) }), mutations({
+      upserts: [{ localId: 'b1', date: day, block: { ...before, startTime: '08:00' }, expected: before }],
+    })).plans[day];
+    expect(blocks[0].description).toBeUndefined();
+    expect(blocks[0].startTime).toBe('08:00');
+  });
+});

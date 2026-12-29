@@ -627,7 +627,7 @@ export class GoogleSyncService {
     if (!this.isConnected()) return { success: false, code: 'not_connected', error: 'Connect Google Calendar in Settings.' };
     if (this.authBroken()) return { success: false, code: 'auth_required', error: 'Reconnect Google Calendar in Settings.' };
 
-    const result = await this.runSync({ full: !!options?.full });
+    const result = await this.runSync({ full: !!options?.full, retryRefused: true });
     if (result.success) {
       return {
         success: true,
@@ -650,7 +650,7 @@ export class GoogleSyncService {
     return out;
   }
 
-  private async runSync(opts: { full?: boolean; calendar?: boolean; allowMassDeletion?: boolean } = {}) {
+  private async runSync(opts: { full?: boolean; calendar?: boolean; allowMassDeletion?: boolean; retryRefused?: boolean } = {}) {
     const blocked = this.localDataBlocked();
     if (blocked) {
       return { success: false, created: 0, updated: 0, deleted: 0, imported: 0, error: blocked, errorCode: undefined };
@@ -871,7 +871,7 @@ export class GoogleSyncService {
         this.forceScheduledSync ||= forceCalendar;
         return;
       }
-      void this.runSync({ calendar }).catch((err) => {
+      void this.runSync({ calendar, retryRefused: forceCalendar }).catch((err) => {
         gcalLogger.error('Scheduled sync crashed', {
           error: err instanceof Error ? err.message : String(err),
         });

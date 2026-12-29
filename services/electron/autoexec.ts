@@ -78,6 +78,8 @@ const log = {
  * Explicitly NOT covered: fully-terminated execution (macOS cannot wake a
  * quit app without a login item, and even that only launches on login).
  */
+const WINDOW_UNAVAILABLE = 'The app window is not available.';
+
 export class AutoExecService {
   private readonly dataDir: string;
   private ipcRegistered = false;
@@ -351,6 +353,7 @@ export class AutoExecService {
       const due = occs.filter(occ => dueActions(occ, current[occ.key], Date.now()).includes('start'));
       for (const [index, occ] of due.entries()) {
         const result = await this.executeStart(occ);
+        if (result.error === WINDOW_UNAVAILABLE) break;
         if (result.success && !result.started && result.reason !== 'session-active') continue;
         const latest = this.loadRecords();
         for (const skipped of due.slice(index + 1)) {
@@ -451,7 +454,7 @@ export class AutoExecService {
     timeoutMs: number
   ): Promise<AutoExecStartResult | AutoExecEndResult> {
     const win = this.opts.getWindow();
-    const unavailable = { success: false, error: 'The app window is not available.' };
+    const unavailable = { success: false, error: WINDOW_UNAVAILABLE };
     if (!win || win.isDestroyed()) {
       return Promise.resolve(unavailable);
     }
@@ -503,6 +506,10 @@ export class AutoExecService {
           blockingError: result.blockingError,
         };
         log.info('Auto-started session', { key: occ.key });
+      } else if (result.error === WINDOW_UNAVAILABLE) {
+        // Nothing was asked yet, so the next check may still start it within the grace period.
+        log.warn('Auto-start is waiting for the app window', { key: occ.key });
+        return result;
       } else if (!result.success) {
         records[occ.key] = { ...(records[occ.key] || {}), error: result.error || 'Start request failed.' };
         log.warn('Auto-start failed', { key: occ.key, error: result.error });

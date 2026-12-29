@@ -581,7 +581,7 @@ export interface GoogleApplyMutations {
   taskChanges?: Array<{ localId: string; expected: TaskItem | null; task: TaskItem | null; mergeEdits?: boolean }>;
   acknowledgedTaskDeletions?: GoogleTaskDeletion[];
   acknowledgedTaskCalendarDeletions?: GoogleTaskCalendarDeletion[];
-  upserts: Array<{ localId: string; date: string; block: ScheduleBlock; expectedExisting?: boolean }>;
+  upserts: Array<{ localId: string; date: string; block: ScheduleBlock; expectedExisting?: boolean; expected?: ScheduleBlock }>;
   removals: Array<{ localId: string; date?: string }>;
 }
 

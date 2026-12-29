@@ -67,7 +67,8 @@ export interface StoredOccurrence {
 /** Machine-local absolute timestamp (handles DST like the rest of Control). */
 export function localDayMs(date: string, time: string): number | null {
   if (!DATE_RE.test(date)) return null;
-  const tm = time.match(TIME_RE);
+  // Midnight at the end of the day, which templates and long blocks can use.
+  const tm = time === '24:00' ? ['', '24', '00'] : time.match(TIME_RE);
   if (!tm) return null;
   const [y, mo, d] = date.split('-').map(Number);
   return new Date(y, mo - 1, d, parseInt(tm[1], 10), parseInt(tm[2], 10), 0, 0).getTime();
@@ -103,7 +104,7 @@ export function getAutoExecSettings(data: ControlAppData): {
 function isEligible(block: ScheduleBlock, modes: StudyMode[]): boolean {
   if (block.allDay) return false;
   if (block.status !== 'proposed' && block.status !== 'approved' && block.status !== 'synced') return false;
-  if (!TIME_RE.test(block.startTime || '') || !TIME_RE.test(block.endTime || '')) return false;
+  if (!TIME_RE.test(block.startTime || '') || !(block.endTime === '24:00' || TIME_RE.test(block.endTime || ''))) return false;
 
   const kind = blockKindOf(block);
   // Events are calendar-only: no session, no notification.
