@@ -11,7 +11,7 @@
 .settings-row + .settings-row { border-top: 1px solid var(--control-border); }
 .settings-row strong, .settings-row span.block { font-size: 13px; }
 .settings-row small, .settings-row div > span + span { display: block; margin-top: 4px; color: var(--control-secondary); font-size: 12px; line-height: 1.5; }
-.settings-switch { appearance: none; position: relative; flex: none; width: 40px; height: 23px; border-radius: 20px; background: color-mix(in srgb, var(--control-secondary) 55%, var(--control-surface)); border: 1px solid color-mix(in srgb, var(--control-secondary) 55%, transparent); cursor: pointer; transition: background 150ms ease; }
+.settings-switch { appearance: none; position: relative; flex: none; width: 40px; height: 23px; border-radius: var(--control-radius-pill); background: color-mix(in srgb, var(--control-secondary) 55%, var(--control-surface)); border: 1px solid color-mix(in srgb, var(--control-secondary) 55%, transparent); cursor: pointer; transition: background 150ms ease; }
 .settings-switch::after { content: ''; position: absolute; width: 19px; height: 19px; top: 1px; left: 1px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0004; transition: transform 150ms ease; }
 .settings-switch:checked { background: var(--control-accent); }
 .settings-switch:checked::after { transform: translateX(17px); }

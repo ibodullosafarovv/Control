@@ -13,8 +13,6 @@
 
 .feedback-dialog {
   --control-border-width: 1px;
-  --control-radius-control: 10px;
-  --control-radius-panel: 16px;
   --control-duration-normal: 180ms;
   --control-ease-standard: cubic-bezier(.2, .8, .2, 1);
   --control-shadow-dialog: 0 24px 64px rgb(15 23 42 / 22%);

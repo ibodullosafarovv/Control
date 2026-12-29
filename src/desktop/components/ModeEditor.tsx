@@ -113,7 +113,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
               type="color"
               value={/^#[0-9a-f]{6}$/i.test(editingMode.color || '') ? editingMode.color : '#38bdf8'}
               onChange={(e) => setEditingMode({ ...editingMode, color: e.target.value })}
-              className="h-10 w-16 cursor-pointer rounded border"
+              className="h-10 w-16 cursor-pointer ui-radius-control overflow-hidden border"
               style={{ borderColor: currentTheme.border, backgroundColor: currentTheme.bgCard }}
             />
           </div>

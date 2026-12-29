@@ -70,7 +70,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
         </button>
         <div id={panelId} hidden={!open} className="absolute bottom-full left-1/2 w-max max-w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 pb-1.5">
           <div
-            className="max-h-[min(18rem,40vh)] space-y-0.5 overflow-y-auto rounded-xl border p-1 shadow-lg"
+            className="max-h-[min(18rem,40vh)] space-y-0.5 overflow-y-auto ui-radius-panel border p-1 shadow-lg"
             style={{ backgroundColor: theme.bgSecondary, borderColor: theme.border }}
           >
             {open && items.map(({ block, dayLabel }) => {
@@ -83,7 +83,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
                   type="button"
                   title={title}
                   onClick={event => { setShowItems(false); onEdit(block, event); }}
-                  className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
+                  className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 ui-radius-control px-2 py-1.5 text-left text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
                   style={{ color: theme.textPrimary }}
                 >
                   <Icon aria-hidden="true" className="h-3 w-3 shrink-0" style={{ color }} />

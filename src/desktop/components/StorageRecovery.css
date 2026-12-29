@@ -8,7 +8,7 @@
   overflow-y: auto;
   flex: none;
   border: 1px solid;
-  border-radius: var(--control-radius-panel, 16px);
+  border-radius: var(--control-radius-panel);
   font-size: 14px;
 }
 /* The message already keeps the page clear of the toolbar. */
@@ -25,8 +25,8 @@
 .store-copies small { color: var(--control-secondary); font-size: 13px; }
 .store-copies-error { margin: 8px 0; color: var(--control-danger); font-weight: 600; }
 
-.recovery-screen { --control-control-height: 34px; display: grid; height: 100vh; padding: 48px 24px; overflow-y: auto; place-items: start center; }
-.recovery-card { width: min(640px, 100%); padding: 32px; border: 1px solid var(--control-border); border-radius: 20px; background: var(--recovery-card); line-height: 1.5; }
+.recovery-screen { display: grid; height: 100vh; padding: 48px 24px; overflow-y: auto; place-items: start center; }
+.recovery-card { width: min(640px, 100%); padding: 32px; border: 1px solid var(--control-border); border-radius: var(--control-radius-panel); background: var(--recovery-card); line-height: 1.5; }
 .recovery-card h1 { margin: 0 0 10px; font-size: 28px; font-weight: 800; line-height: 1.15; }
 .recovery-card h2 { margin: 28px 0 4px; font-size: 17px; font-weight: 700; }
 .recovery-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }

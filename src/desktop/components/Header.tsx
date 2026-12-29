@@ -62,8 +62,8 @@ export function Header({
           { label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
           { label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
         ]} />
-        <GlassAction className="control-header-action-circle" label={colorModeLabel} title={colorModeLabel} color="#e5a83d" onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
-        <GlassAction className="control-header-action-circle" label="Open report form" title="Report" color="#e77d83" onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
+        <GlassAction label={colorModeLabel} title={colorModeLabel} color="#e5a83d" onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
+        <GlassAction label="Open report form" title="Report" color="#e77d83" onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
       </div>
     </header>
   );
