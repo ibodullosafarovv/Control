@@ -131,6 +131,33 @@ describe('blockToGoogleBody', () => {
   });
 });
 
+describe('the end of an event that runs past midnight', () => {
+  const at = (date: string, time: string) => localDateTime(date, time).toISOString();
+  const night = makeBlock('n', '2026-10-07', { startTime: '22:00', endTime: '23:59', googleStart: at('2026-10-07', '22:00'), googleEnd: at('2026-10-08', '06:00') });
+  const sent = (change: Partial<ScheduleBlock>) => {
+    const { start, end } = blockToGoogleBody({ ...night, ...change }, { timeZone: 'UTC' });
+    return [start?.dateTime ?? start?.date, end?.dateTime ?? end?.date];
+  };
+
+  it('stays when something else changes, and moves with the event', () => {
+    expect(sent({ modeName: 'Shift' })).toEqual([at('2026-10-07', '22:00'), at('2026-10-08', '06:00')]);
+    expect(sent({ startTime: '21:00' })).toEqual([at('2026-10-07', '21:00'), at('2026-10-08', '06:00')]);
+    expect(sent({ date: '2026-10-05' })).toEqual([at('2026-10-05', '22:00'), at('2026-10-06', '06:00')]);
+    expect(sent({ date: '2026-10-10' })).toEqual([at('2026-10-10', '22:00'), at('2026-10-11', '06:00')]);
+  });
+
+  it('gives way to an end chosen in Control', () => {
+    expect(sent({ endTime: '23:00' })).toEqual([at('2026-10-07', '22:00'), at('2026-10-07', '23:00')]);
+    expect(sent({ startTime: '20:00', endTime: '21:00' })).toEqual([at('2026-10-07', '20:00'), at('2026-10-07', '21:00')]);
+  });
+
+  it('keeps the length of an all-day event that moves', () => {
+    const trip = { allDay: true, startTime: '00:00', googleStart: '2026-10-07', googleEnd: '2026-10-10' };
+    expect(sent({ ...trip, date: '2026-10-05' })).toEqual(['2026-10-05', '2026-10-08']);
+    expect(sent({ ...trip, date: '2026-10-12' })).toEqual(['2026-10-12', '2026-10-15']);
+  });
+});
+
 describe('googleEventToBlock', () => {
   it('round-trips a same-day timed event', () => {
     const start = localDateTime('2026-03-10', '14:00').toISOString();

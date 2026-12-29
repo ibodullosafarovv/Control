@@ -246,6 +246,15 @@ describe('GoogleCalendarApi', () => {
     await expect(api.listCalendars()).rejects.toMatchObject({ kind: 'permanent', status: 403 });
   });
 
+  it.each([['forbiddenForNonOrganizer', 'permanent'], ['forbidden', 'permanent'], ['insufficientPermissions', 'auth']])(
+    'treats 403 %s as %s', async (reason, kind) => {
+      const refused = { status: 403, body: { error: { message: 'No', errors: [{ reason }] } } };
+      const onAuthLost = vi.fn();
+      const api = apiWithFetch([refused, refused], { getClientConfig: () => null, onAuthLost });
+      await expect(api.patchEvent('c', 'e', {})).rejects.toMatchObject({ kind });
+      if (kind === 'permanent') expect(onAuthLost).not.toHaveBeenCalled();
+    });
+
   it('treats 410 as gone', async () => {
     const api = apiWithFetch([{ status: 410, body: { error: { message: 'Gone' } } }]);
     try {

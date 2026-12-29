@@ -118,28 +118,39 @@ export interface BlockToEventOptions {
   mode?: { id: string; cycles: number; workDuration: number; breakDuration: number } | null;
 }
 
+/**
+ * The true end of an event that runs past the day it is shown on, or undefined
+ * when the block's own end counts. The Planner shows such an event until 23:59,
+ * so any other end was chosen by the person. Moved to another day, the event
+ * keeps running as many days as before.
+ */
+function preservedEnd(block: ScheduleBlock): string | undefined {
+  if (!block.googleEnd || (!block.allDay && block.endTime !== '23:59')) return undefined;
+  const startDate = googleEventDate({ id: '', start: block.googleStart?.includes('T')
+    ? { dateTime: block.googleStart } : { date: block.googleStart } }) ?? block.date;
+  const days = Math.round((localDateTime(block.date, '12:00').getTime() - localDateTime(startDate, '12:00').getTime()) / 86_400_000);
+  if (block.allDay) return addDays(block.googleEnd.slice(0, 10), days);
+  const end = new Date(block.googleEnd);
+  if (Number.isNaN(end.getTime())) return undefined;
+  return days ? localDateTime(addDays(fmtLocalDate(end), days), fmtLocalTime(end)).toISOString() : block.googleEnd;
+}
+
 export function blockToGoogleBody(block: ScheduleBlock, opts: BlockToEventOptions): Partial<GoogleEventResource> {
   const allDay = !!block.allDay;
   let start: { date?: string; dateTime?: string; timeZone?: string };
   let end: { date?: string; dateTime?: string; timeZone?: string };
 
+  const trueEnd = preservedEnd(block);
+
   if (allDay) {
-    const exclusiveEnd = block.googleEnd && block.googleEnd > block.date ? block.googleEnd : addDays(block.date, 1);
+    const exclusiveEnd = trueEnd && trueEnd > block.date ? trueEnd : addDays(block.date, 1);
     start = { date: block.date };
     end = { date: exclusiveEnd };
   } else {
     const startDt = localDateTime(block.date, block.startTime);
-    let endDt: Date;
-    if (block.googleEnd && !block.allDay) {
-      const parsed = new Date(block.googleEnd);
-      endDt = !isNaN(parsed.getTime()) && parsed.getTime() > startDt.getTime() ? parsed : localDateTime(block.date, block.endTime);
-      if (endDt.getTime() <= startDt.getTime()) endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
-    } else {
-      endDt = localDateTime(block.date, block.endTime);
-      if (endDt.getTime() <= startDt.getTime()) {
-        endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
-      }
-    }
+    let endDt = trueEnd ? new Date(trueEnd) : localDateTime(block.date, block.endTime);
+    if (endDt.getTime() <= startDt.getTime()) endDt = localDateTime(block.date, block.endTime);
+    if (endDt.getTime() <= startDt.getTime()) endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
     start = { dateTime: startDt.toISOString(), timeZone: opts.timeZone };
     end = { dateTime: endDt.toISOString(), timeZone: opts.timeZone };
   }
@@ -313,7 +324,8 @@ export function googleEventToBlock(event: GoogleEventResource, opts: GoogleToBlo
 
   // Overnight / repaired ends are flagged (S-15), never silent.
   const block: ScheduleBlock = {
-    id: existing?.id || controlBlockIdOf(event) || `gcal-${event.id}`,
+    // Every repeat of an event carries the id of the block it was made from.
+    id: existing?.id || (!isRecurringInstance(event) && controlBlockIdOf(event)) || `gcal-${event.id}`,
     date,
     kind: existing?.kind ?? 'event',
     startTime,
@@ -363,6 +375,12 @@ export function googleEventToBlock(event: GoogleEventResource, opts: GoogleToBlo
 
 function eventHasField(event: GoogleEventResource, key: string): boolean {
   return event[key] !== undefined && event[key] !== null;
+}
+
+/** True when Google has another end for an event that runs past its day, which the Planner's times do not show. */
+export function trueEndDiffers(block: ScheduleBlock, remote: ScheduleBlock): boolean {
+  if (block.allDay && !block.googleEnd) return false;
+  return (block.googleEnd ?? '') !== (remote.googleEnd ?? '');
 }
 
 /** True when the mirrored fields of an event differ from a block. */

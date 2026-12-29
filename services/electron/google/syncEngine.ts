@@ -23,6 +23,7 @@ import {
   controlBlockIdOf,
   googleEventDate,
   googleEventToBlock,
+  trueEndDiffers,
   managedPatchBody,
 } from './mapping';
 import { pruneTombstones } from './state';
@@ -904,6 +905,7 @@ export class SyncEngine {
       if (full && (opts.full || cursor.syncToken)) {
         fullListings.set(calendarId, new Set(fetched.items.map(({ event }) => event.id)));
       }
+      this.followSeries(state, local, fetched.items.map(({ event }) => event));
       for (const tagged of fetched.items) {
         this.classifyEvent(state, local, pendingLocalIds, defaultMode, tagged, plan, window);
       }
@@ -957,6 +959,39 @@ export class SyncEngine {
     return { items, nextSyncToken };
   }
 
+  /**
+   * An event that starts repeating in Google is replaced by one event per
+   * repeat, all naming the same block. The block follows the repeat on its own
+   * day; the others are imported as events of their own. When the event stops
+   * repeating, the block follows the original again.
+   */
+  private followSeries(state: SyncState, local: Map<string, BlockRef>, events: GoogleEventResource[]): void {
+    const follow = (blockId: string, eventId: string) => {
+      const mapping = state.mappings[blockId];
+      if (mapping) {
+        if (state.googleToLocal[mapping.googleEventId] === blockId) delete state.googleToLocal[mapping.googleEventId];
+        mapping.googleEventId = eventId;
+        delete mapping.etag;
+      }
+      state.googleToLocal[eventId] = blockId;
+    };
+    const repeats = new Map<string, GoogleEventResource[]>();
+    for (const event of events) {
+      const blockId = controlBlockIdOf(event);
+      const ref = blockId ? local.get(blockId) : undefined;
+      if (!blockId || !ref || isTaskBlock(ref.block) || event.status === 'cancelled') continue;
+      const mapped = state.mappings[blockId]?.googleEventId;
+      if (event.recurringEventId) {
+        if (!mapped || mapped === event.recurringEventId) repeats.set(blockId, [...(repeats.get(blockId) ?? []), event]);
+      } else if (mapped?.startsWith(`${event.id}_`)) follow(blockId, event.id);
+    }
+    for (const [blockId, found] of repeats) {
+      const date = local.get(blockId)!.date;
+      const byDate = found.sort((a, b) => (googleEventDate(a) ?? '').localeCompare(googleEventDate(b) ?? ''));
+      follow(blockId, (byDate.find(event => googleEventDate(event) === date) ?? byDate[0]).id);
+    }
+  }
+
   private classifyEvent(
     state: SyncState,
     local: Map<string, BlockRef>,
@@ -970,8 +1005,16 @@ export class SyncEngine {
     if (!event?.id) return;
     if (state.tombstones.google[event.id]) return;
 
-    const controlId = controlBlockIdOf(event);
-    const knownId = state.googleToLocal[event.id];
+    let controlId = controlBlockIdOf(event);
+    let knownId: string | undefined = state.googleToLocal[event.id];
+    const owner = controlId ? state.mappings[controlId] : undefined;
+    const ownerBlock = controlId ? local.get(controlId)?.block : undefined;
+    if (controlId && !owner?.taskBoundary && !(ownerBlock && isTaskBlock(ownerBlock))) {
+      // Another repeat of the same event, or the original it was split from.
+      const elsewhere = owner && owner.googleEventId !== event.id;
+      if (event.recurringEventId && knownId === controlId && elsewhere) knownId = undefined;
+      if (event.recurringEventId || (event.status === 'cancelled' && elsewhere)) controlId = undefined;
+    }
     const localId = knownId || (controlId && !state.excludedCalendarBlocks?.includes(controlId) ? controlId : undefined);
     const mapping = localId ? state.mappings[localId] : undefined;
     const existing = localId ? local.get(localId) : undefined;
@@ -1006,7 +1049,8 @@ export class SyncEngine {
       }
       return;
     }
-    if (!window.includes(googleEventDate(event))) return;
+    // An event that Control already shows is followed to any day it moves to.
+    if (!existing && !window.includes(googleEventDate(event))) return;
 
     // A local op is pending for this block → local wins; the remote change is
     // superseded by our outgoing push (documented conflict policy).
@@ -1017,7 +1061,8 @@ export class SyncEngine {
       const block = googleEventToBlock(event, { defaultMode, existing: existing.block });
       const rebuiltHash = contentHash(block);
 
-      if (mapping && mapping.contentHash === rebuiltHash) {
+      const endMoved = mapping?.contentHash === contentHash(existing.block) && trueEndDiffers(existing.block, block);
+      if (mapping && mapping.contentHash === rebuiltHash && !endMoved) {
         // Mirrored content already in sync (any etag drift is cosmetic).
         mapping.etag = event.etag ?? mapping.etag;
         mapping.lastPulledAt = new Date(this.ports.now()).toISOString();

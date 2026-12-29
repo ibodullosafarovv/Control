@@ -57,17 +57,16 @@ function classifyStatus(status: number, body: { error?: { status?: string; messa
     if (
       reasons.includes('rateLimitExceeded') ||
       reasons.includes('userRateLimitExceeded') ||
-      reasons.includes('quotaExceeded')
+      reasons.includes('quotaExceeded') ||
+      reasons.includes('dailyLimitExceeded')
     ) {
       return 'rate_limit';
     }
-    // 403 with authError reason ⇒ scope revoked / insufficient permission.
-    if (reasons.includes('authError') || reasons.includes('forbidden')) return 'auth';
-    // The Cloud project never enabled the Calendar API (or it was disabled):
-    // re-authenticating cannot fix this, so never report it as an auth error
-    // (which used to trap users in a pointless reconnect loop).
-    if (reasons.includes('accessNotConfigured')) return 'permanent';
-    return 'auth';
+    // Only a revoked or missing scope is fixed by connecting again. Every other
+    // reason is about one event or calendar (someone else's meeting), or about
+    // the Cloud project (accessNotConfigured), and must not stop all syncing.
+    if (!reasons.some(Boolean) || reasons.includes('authError') || reasons.includes('insufficientPermissions')) return 'auth';
+    return 'permanent';
   }
   if (status === 404) return 'not_found';
   if (status === 410) return 'gone';

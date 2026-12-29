@@ -743,7 +743,7 @@ export class GoogleSyncService {
         }
         this.offline ||= error.kind === 'transient';
         this.taskError = 'Google Tasks is temporarily unavailable. Control will retry.';
-      } else if (error instanceof GoogleApiError && error.kind === 'auth') {
+      } else if (error instanceof GoogleApiError && (error.kind === 'auth' || (error.status === 403 && !error.detail?.includes('accessNotConfigured')))) {
         this.taskError = 'Google Tasks access was denied. Check Google permissions or authorize Tasks again.';
       } else {
         this.taskError = error instanceof GoogleApiError
