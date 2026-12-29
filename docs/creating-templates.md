@@ -21,7 +21,13 @@ Choose an Obsidian vault in **Settings → Obsidian**. Control uses these folder
 
 Control remembers the folder after a restart. If the folder is moved, replaced or out of reach, sync stops and Settings asks for it again. A restored backup or another computer needs the folder chosen once more.
 
-A task note edited in Obsidian updates its task. A note nobody edited since the last sync never overwrites newer work in Control.
+A task note edited in Obsidian updates its task and its upcoming Planner blocks. A note nobody edited since the last sync never overwrites newer work in Control.
+
+In a task note, Control only changes the lines it wrote: its own properties, the title, the first checkbox and the list under **Control Details**. Your headings, text, properties and other checkboxes stay as they are. In a note you made yourself, it adds an `id` and keeps the first checkbox current.
+
+Each task keeps its own note, also when two tasks have the same name. Renaming a task renames its note, unless you gave the file another name.
+
+Deleting a task note in Obsidian deletes its task, and Control offers **Undo**. Choosing another folder, or notes that can’t be read or are still in iCloud, never deletes tasks.
 
 Save templates directly in `Control/Templates` with a `.md` extension. Subfolders are not scanned.
 

@@ -48,6 +48,11 @@ function apiWithFetch(
 }
 
 describe('GoogleCalendarApi', () => {
+  it('sends a new event only once, because Google may have saved it before the answer got lost', async () => {
+    const answers = [{ status: 503, body: {} }, { status: 200, body: { id: 'second' } }];
+    await expect(apiWithFetch(answers).insertEvent('primary', { summary: 'Maths' })).rejects.toMatchObject({ kind: 'transient' });
+  });
+
   it('attaches Authorization header and parses successful responses', async () => {
     const api = apiWithFetch([
       { status: 200, body: { items: [{ id: 'cal1', summary: 'Primary', primary: true }] } },

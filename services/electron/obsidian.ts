@@ -1,5 +1,6 @@
 import { atomicText as atomicWriteFile, vaultChild, readText, selectVault, openableVaultPath } from './safeFiles';
-import { isSameNote, readNoteRecords, saveNoteRecords } from './noteRecords';
+import { isSameNote, readNoteRecords, saveNoteRecords, type NoteRecords } from './noteRecords';
+import { CHECKBOX_RE, newTaskNote, readFrontmatter, splitTaskText, updateTaskNote, type TaskNote } from './taskNote';
 import { dialog, BrowserWindow, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -38,39 +39,6 @@ function formatDate(isoString?: string): string {
     return isoString;
   }
 }
-
-// ── Minimal local frontmatter reader (avoids a circular import with
-//    plannerMarkdown.ts, which imports sanitizeFilename from this file) ──────
-function readFrontmatter(raw: string): { data: Record<string, string>; body: string } {
-  const data: Record<string, string> = Object.create(null);
-  if (!raw.startsWith('---')) return { data, body: raw };
-  const lines = raw.split('\n');
-  let i = 1;
-  for (; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.trim() === '---') {
-      i++;
-      break;
-    }
-    const idx = line.indexOf(':');
-    if (idx <= 0) continue;
-    const key = line.slice(0, idx).trim();
-    let value = line.slice(idx + 1).trim();
-    if (value.startsWith('"')) {
-      try {
-        const decoded: unknown = JSON.parse(value);
-        if (typeof decoded !== 'string') continue;
-        value = decoded;
-      } catch {
-        value = value.replace(/^"|"$/g, '');
-      }
-    }
-    data[key] = value;
-  }
-  return { data, body: lines.slice(i).join('\n') };
-}
-
-const CHECKBOX_RE = /^(\s*[-*]\s+)\[( |x|X)\]\s*(.*)$/;
 
 /**
  * Stable task id derived from a note's filename. Used for hand-made notes
@@ -243,6 +211,98 @@ function returnArchivedNotes(tasksDir: string, ids: Set<string>): Map<string, st
   return returned;
 }
 
+// ── Which file belongs to which task ────────────────────────────────────────
+interface NoteFile {
+  name: string;
+  /** Missing for a note that does not exist yet. */
+  raw?: string;
+}
+
+const INDEX_NOTE = 'Control Tasks.md';
+/** Names that the file system may treat as the same file. */
+const nameKey = (name: string) => name.normalize('NFC').toLowerCase();
+
+/** Preferred file names. Tasks with the same title are told apart by creation date, then by id. */
+function noteNames(task: Pick<TaskItem, 'id' | 'createdAt'>, title: string): string[] {
+  const base = (sanitizeFilename(title).slice(0, 70) || sanitizeFilename(task.id) || 'task').slice(0, 70);
+  const suffix = hasDateSuffix(title) ? '' : formatDateSuffix(task.createdAt);
+  const dated = suffix && `${base.slice(0, Math.max(0, 69 - suffix.length))} ${suffix}`.trim();
+  const id = sanitizeFilename(task.id.slice(-6));
+  return [base, ...(dated ? [dated] : []), `${base.slice(0, 58)}-${id}`,
+    ...Array.from({ length: 20 }, (_, i) => `${base.slice(0, 54)}-${id}-${i + 2}`)].map(name => `${name}.md`);
+}
+
+/**
+ * A task keeps the note that carries its id. A new note never takes the name of
+ * an existing file, so two tasks with one title cannot end up in each other's.
+ */
+function assignNotes(dir: string, tasks: TaskItem[]): Map<string, NoteFile> {
+  type Found = Required<NoteFile> & { title?: string; made: boolean; modified: number };
+  const byId = new Map<string, Found[]>();
+  const taken = new Set([nameKey(INDEX_NOTE)]);
+  const unreadable = new Set<string>();
+  const add = (name: string) => {
+    taken.add(nameKey(name));
+    if (!name.toLowerCase().endsWith('.md')) return;
+    try {
+      const file = path.join(dir, name);
+      const raw = readText(file);
+      const { data, body } = readFrontmatter(raw);
+      if (data.type === 'control/index') return;
+      const made = raw.slice(0, 1500).includes('control/task');
+      const id = data.id || (made || body.split('\n').some(line => CHECKBOX_RE.test(line)) ? taskIdFromFileName(name) : undefined);
+      if (!id) return;
+      byId.set(id, [...(byId.get(id) ?? []), { name, raw, title: data.title, made, modified: fs.statSync(file).mtimeMs }]);
+    } catch {
+      unreadable.add(nameKey(name));
+    }
+  };
+  for (const name of fs.readdirSync(dir).sort()) {
+    add(name);
+    const waiting = /^\.(.+\.md)\.icloud$/i.exec(name)?.[1];
+    if (waiting) { taken.add(nameKey(waiting)); unreadable.add(nameKey(waiting)); }
+  }
+  // A deletion that was undone gets its note back, with whatever was written in it.
+  const missing = new Set(tasks.map(task => task.id).filter(id => !byId.has(id)));
+  for (const file of returnArchivedNotes(dir, missing).values()) add(path.basename(file));
+
+  const files = new Map<string, NoteFile>();
+  for (const task of tasks) {
+    const names = noteNames(task, task.title);
+    const wanted = new Set(names.map(nameKey));
+    const found = byId.get(task.id) ?? [];
+    // Older versions left a second note behind after a rename.
+    const current = found.find(note => wanted.has(nameKey(note.name))) ?? found.sort((a, b) => b.modified - a.modified)[0];
+    // This may be the task's own note. Writing a second one would split it.
+    if (!current && names.some(name => unreadable.has(nameKey(name)))) continue;
+    // The file follows a new title, unless the person chose the file name.
+    const follows = current?.made && !wanted.has(nameKey(current.name)) &&
+      noteNames(task, current.title ?? '').some(name => nameKey(name) === nameKey(current.name));
+    if (current && !follows) {
+      files.set(task.id, current);
+      continue;
+    }
+    const name = names.find(option => !taken.has(nameKey(option)));
+    if (!name) {
+      if (current) files.set(task.id, current);
+      continue;
+    }
+    if (current) {
+      try {
+        fs.renameSync(path.join(dir, current.name), path.join(dir, name));
+      } catch (err) {
+        console.warn('Could not rename a task note:', err);
+        files.set(task.id, current);
+        continue;
+      }
+      taken.delete(nameKey(current.name));
+    }
+    taken.add(nameKey(name));
+    files.set(task.id, { name, raw: current?.raw });
+  }
+  return files;
+}
+
 export class ObsidianManager {
   private watcher: fs.FSWatcher | null = null;
   private watchingKey = '';
@@ -347,13 +407,18 @@ export class ObsidianManager {
         return { success: false, folder: '', tasks: [], error: 'No Obsidian vault or folder path selected.' };
       }
       if (!fs.existsSync(dir)) {
-        return { success: true, folder: dir, tasks: [] };
+        // The folder is gone, which is not the same as every note being deleted.
+        return { success: true, folder: dir, tasks: [], incomplete: true };
       }
       const out: ObsidianTaskFile[] = [];
       const records = readNoteRecords(dir);
       const contents = new Map<string, string>();
+      const unread: NoteRecords = {};
+      let incomplete = false;
       const lastSync = config.lastSyncedAt ? Date.parse(config.lastSyncedAt) : NaN;
       for (const f of fs.readdirSync(dir).sort()) {
+        // iCloud leaves this in place of a note that is not on this computer.
+        if (/^\..+\.md\.icloud$/i.test(f)) incomplete = true;
         if (!f.toLowerCase().endsWith('.md')) continue;
         const fp = path.join(dir, f);
         let raw: string;
@@ -362,6 +427,8 @@ export class ObsidianManager {
           raw = readText(fp);
           modified = fs.statSync(fp).mtimeMs;
         } catch {
+          incomplete = true;
+          if (records[f] !== undefined) unread[f] = records[f];
           continue;
         }
         const { data, body } = readFrontmatter(raw);
@@ -373,16 +440,14 @@ export class ObsidianManager {
           const m = CHECKBOX_RE.exec(line);
           if (m) {
             completed = m[2].toLowerCase() === 'x';
-            checkboxTitle = m[3].trim();
+            checkboxTitle = splitTaskText(m[3]).title;
             break;
           }
         }
         const isAppNote = Boolean(data.id) || raw.slice(0, 1500).includes('control/task');
         if (completed === null && !isAppNote) continue; // unrelated note in the folder
 
-        const title = (checkboxTitle || data.title || f.replace(/\.md$/i, ''))
-          .replace(/\s+#task$/i, '')
-          .trim();
+        const title = checkboxTitle || splitTaskText(data.title || f.replace(/\.md$/i, '')).title;
         if (!title) continue;
 
         contents.set(f, raw);
@@ -401,8 +466,8 @@ export class ObsidianManager {
           completedAt: data.completed_at && data.completed_at !== 'null' ? data.completed_at : undefined,
         });
       }
-      saveNoteRecords(dir, contents);
-      return { success: true, folder: dir, tasks: out };
+      saveNoteRecords(dir, contents, unread);
+      return { success: true, folder: dir, tasks: out, incomplete: incomplete || undefined };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error('Failed to read tasks from Obsidian:', err);
@@ -442,143 +507,43 @@ export class ObsidianManager {
       let createdCount = 0;
       let updatedCount = 0;
 
-      // Unique desired filenames (titles can collide after sanitizing).
-      // Genuine duplicates across tasks are disambiguated with the task's own
-      // creation date ("Name 12.10.2026") — stable across syncs and never
-      // doubled (titles already carrying a valid suffix skip this).
-      const desiredName = new Map<string, string>();
-      const usedNames = new Set<string>();
-      for (const task of tasksToSync) {
-        const base = (sanitizeFilename(task.title).slice(0, 70) || sanitizeFilename(task.id) || 'task').slice(0, 70);
-        let name = `${base}.md`;
-        if (usedNames.has(name.toLowerCase()) && !hasDateSuffix(task.title)) {
-          const suffix = formatDateSuffix(task.createdAt);
-          if (suffix) {
-            const dated = `${base.slice(0, Math.max(0, 69 - suffix.length))} ${suffix}`.trim();
-            if (dated) name = `${dated}.md`;
-          }
-        }
-        if (usedNames.has(name.toLowerCase())) {
-          name = `${base.slice(0, 58)}-${sanitizeFilename(task.id.slice(-6))}.md`;
-        }
-        let bump = 2;
-        while (usedNames.has(name.toLowerCase())) {
-          name = `${base.slice(0, 54)}-${sanitizeFilename(task.id.slice(-6))}-${bump}.md`;
-          bump++;
-        }
-        usedNames.add(name.toLowerCase());
-        desiredName.set(task.id, name);
-      }
-
-      // 1. Individual markdown file per task
-
-      // Pre-scan existing notes by task id so user Notes survive renames:
-      // when the desired filename differs from what is on disk, the old file
-      // is still the source of the "## Notes" section.
-      const existingById = new Map<string, string>();
-      if (wantsIndividual) {
-        for (const f of fs.readdirSync(targetDir)) {
-          if (!f.toLowerCase().endsWith('.md')) continue;
-          const fp = path.join(targetDir, f);
-          try {
-            const raw = readText(fp);
-            const fm = readFrontmatter(raw.slice(0, 3000));
-            if (fm.data.type === 'control/index') continue;
-            const hasCheckbox = raw.split('\n').some((line) => CHECKBOX_RE.test(line));
-            const id =
-              fm.data.id ||
-              (hasCheckbox || raw.slice(0, 1500).includes('control/task') ? taskIdFromFileName(f) : undefined);
-            if (id && !existingById.has(id)) existingById.set(id, fp);
-          } catch {
-            /* unreadable note — skip */
-          }
-        }
-      }
-
       const written = new Map<string, string>();
-      if (wantsIndividual) {
-        // A deletion that was undone gets its note back, with whatever was written in it.
-        const missing = new Set(tasksToSync.map(task => task.id).filter(id => !existingById.has(id)));
-        for (const [id, file] of returnArchivedNotes(targetDir, missing)) existingById.set(id, file);
-        for (const task of tasksToSync) {
-          const mode = task.modeId ? modeMap.get(task.modeId) : undefined;
-          const modeName = mode ? mode.name : 'Control';
-          const workDuration = task.workMinutes || mode?.workDuration || 25;
-          const breakDuration = task.breakMinutes ?? mode?.breakDuration ?? 5;
-
-          const fileName = desiredName.get(task.id)!;
-          const filePath = path.join(targetDir, fileName);
-          const isExisting = fs.existsSync(filePath);
-          const notesSourcePath = isExisting ? filePath : existingById.get(task.id);
-
-          // Preserve any existing notes the user wrote under "## Notes" in Obsidian
-          let existingUserNotes = '';
-          if (notesSourcePath) {
-            try {
-              const existingContent = readText(notesSourcePath);
-              const notesIdx = existingContent.indexOf('## Notes\n');
-              if (notesIdx !== -1) {
-                existingUserNotes = existingContent.substring(notesIdx + 9).trim();
-              }
-            } catch (readErr) {
-              console.warn('Could not read existing user notes:', readErr);
-            }
-          }
-
-          const frontmatter = [
-            '---',
-            `id: ${JSON.stringify(task.id)}`,
-            `title: ${JSON.stringify(task.title)}`,
-            `status: ${task.completed ? 'completed' : 'pending'}`,
-            `mode: ${JSON.stringify(modeName)}`,
-            `created_at: ${JSON.stringify(task.createdAt)}`,
-            `completed_at: ${task.completedAt ? JSON.stringify(task.completedAt) : 'null'}`,
-            `order: ${task.order}`,
-            'tags:',
-            '  - control/task',
-            `  - ${task.completed ? 'control/completed' : 'control/pending'}`,
-            `  - mode/${sanitizeFilename(modeName).toLowerCase()}`,
-            '---',
-          ].join('\n');
-
-          const body = [
-            frontmatter,
-            '',
-            `# ${task.title}`,
-            '',
-            `- [${task.completed ? 'x' : ' '}] ${task.title} #task`,
-            '',
-            '## Control Details',
+      const files = wantsIndividual ? assignNotes(targetDir, tasksToSync) : new Map<string, NoteFile>();
+      for (const task of tasksToSync) {
+        const file = files.get(task.id);
+        if (!file) continue;
+        const mode = task.modeId ? modeMap.get(task.modeId) : undefined;
+        const modeName = mode?.name ?? 'Control';
+        const note: TaskNote = {
+          id: task.id,
+          title: task.title,
+          completed: task.completed,
+          modeName: mode?.name,
+          modeTag: sanitizeFilename(modeName).toLowerCase(),
+          createdAt: task.createdAt,
+          completedAt: task.completedAt,
+          order: task.order,
+          details: [
             `- **Mode**: ${modeName}`,
-            `- **Interval**: ${workDuration}m control / ${breakDuration}m break`,
+            `- **Interval**: ${task.workMinutes || mode?.workDuration || 25}m control / ${task.breakMinutes ?? mode?.breakDuration ?? 5}m break`,
             `- **Status**: ${task.completed ? '✅ Completed' : '⏳ In Progress'}`,
             `- **Created**: ${formatDate(task.createdAt)}`,
-            task.completedAt ? `- **Completed At**: ${formatDate(task.completedAt)}` : '',
+            ...(task.completedAt ? [`- **Completed At**: ${formatDate(task.completedAt)}`] : []),
             `- **Source**: Control for ${APP_PLATFORM_LABEL}`,
-            '',
-            '## Notes',
-            existingUserNotes || '<!-- Write your thoughts or task notes here in Obsidian -->',
-            '',
-          ]
-            .filter((line) => line !== undefined)
-            .join('\n');
-
-          atomicWriteFile(filePath, body);
-          written.set(fileName, body);
-
-          if (isExisting) {
-            updatedCount++;
-          } else {
-            createdCount++;
-          }
-        }
+          ],
+        };
+        const content = file.raw === undefined ? newTaskNote(note) : updateTaskNote(file.raw, note);
+        if (content !== file.raw) atomicWriteFile(path.join(targetDir, file.name), content);
+        written.set(file.name, content);
+        if (file.raw === undefined) createdCount++;
+        else updatedCount++;
       }
 
       if (wantsIndividual) saveNoteRecords(targetDir, written, readNoteRecords(targetDir));
 
       // 2. Consolidated master note if requested
       if (wantsConsolidated) {
-        const consolidatedFilePath = path.join(targetDir, 'Control Tasks.md');
+        const consolidatedFilePath = path.join(targetDir, INDEX_NOTE);
         const pendingTasks = tasks.filter((t) => !t.completed);
         const completedTasks = config.includeCompleted ? tasks.filter((t) => t.completed) : [];
 
@@ -608,9 +573,8 @@ export class ObsidianManager {
           for (const t of pendingTasks) {
             const mode = t.modeId ? modeMap.get(t.modeId) : undefined;
             const modeName = mode ? `(${mode.name})` : '';
-            const safeName = sanitizeFilename(t.title).slice(0, 70) || t.id;
-            // Link target stays the full-title filename; only the visible text is cleaned.
-            const link = config.syncFormat === 'both' ? `[[${safeName}|${stripDateSuffix(t.title)}]]` : stripDateSuffix(t.title);
+            const file = files.get(t.id)?.name.replace(/\.md$/i, '');
+            const link = file ? `[[${file}|${stripDateSuffix(t.title)}]]` : stripDateSuffix(t.title);
             masterLines.push(`- [ ] ${link} ${modeName} #task`);
           }
         }
@@ -620,8 +584,8 @@ export class ObsidianManager {
           masterLines.push('_No completed tasks yet._');
         } else {
           for (const t of completedTasks) {
-            const safeName = sanitizeFilename(t.title).slice(0, 70) || t.id;
-            const link = config.syncFormat === 'both' ? `[[${safeName}|${stripDateSuffix(t.title)}]]` : stripDateSuffix(t.title);
+            const file = files.get(t.id)?.name.replace(/\.md$/i, '');
+            const link = file ? `[[${file}|${stripDateSuffix(t.title)}]]` : stripDateSuffix(t.title);
             const compDate = t.completedAt ? `(done: ${formatDate(t.completedAt)})` : '';
             masterLines.push(`- [x] ${link} ${compDate} #task`);
           }

@@ -338,6 +338,7 @@ export class StorageService {
   async loadData(): Promise<ControlAppData> {
     let apiData: ControlAppData | null = null;
     let recovered = false;
+    let fresh = false;
     if (window.controlAPI) {
       // "Could not read" must never look like "new user": that would save an
       // empty workspace over the real one.
@@ -346,6 +347,8 @@ export class StorageService {
         if (health?.outcome === 'failed') throw new WorkspaceLoadError(health);
         recovered = !!health?.recovery;
         apiData = await window.controlAPI.getData();
+        // Only a file without anything in it yet may take over an old browser copy.
+        fresh = health?.outcome === 'fresh' || (richness(apiData) === 0 && apiData?.settings?.setupCompleted !== true);
       } catch (err) {
         if (err instanceof WorkspaceLoadError) throw err;
         console.warn('Error loading from controlAPI', err);
@@ -369,7 +372,7 @@ export class StorageService {
     }
 
     let chosen = apiData;
-    if (lsData && !recovered && richness(lsData) > richness(apiData)) {
+    if (lsData && !recovered && (fresh || !window.controlAPI) && richness(lsData) > richness(apiData)) {
       chosen = lsData;
     }
 
@@ -377,10 +380,13 @@ export class StorageService {
     // Persist the normalized (not raw) form so disk and memory converge.
     if (lsData && chosen === lsData && window.controlAPI) {
       try {
-        await window.controlAPI.saveData(normalized);
+        const reply = await window.controlAPI.saveData(normalized);
+        if (reply?.status !== 'failed') this.retireLegacyCopy();
       } catch (err) {
         console.warn('Failed to migrate localStorage data to file store', err);
       }
+    } else if (lsData && window.controlAPI) {
+      this.retireLegacyCopy();
     }
     return normalized;
   }

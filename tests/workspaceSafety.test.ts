@@ -78,6 +78,35 @@ describe('restoring in the app', () => {
   });
 });
 
+describe('a copy left in the browser storage by an old version', () => {
+  const open = async (file: ControlAppData, outcome: string) => {
+    const values = new Map([['control_system_app_data_v1', JSON.stringify(store({ tasks: [task('old1'), task('old2')] }))]]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    });
+    const saveData = vi.fn(async () => ({ status: 'written' }));
+    vi.stubGlobal('window', { controlAPI: { storeHealth: async () => ({ outcome, earlierFile: false }), getData: async () => file, saveData } });
+    return { tasks: (await storage.loadData()).tasks.map(item => item.id), saveData, values };
+  };
+
+  it('never replaces the saved workspace, even when it holds more', async () => {
+    const { tasks, saveData, values } = await open(store({ tasks: [task('mine')] }), 'ok');
+    expect(tasks).toEqual(['mine']);
+    expect(saveData).not.toHaveBeenCalled();
+    expect(values.has('control_system_app_data_v1')).toBe(false);
+    expect(values.get('control_system_before_restore')).toContain('old1');
+  });
+
+  it('is still brought in when there is no saved workspace yet, once', async () => {
+    const { tasks, saveData, values } = await open(store(), 'fresh');
+    expect(tasks).toEqual(['old1', 'old2']);
+    expect(saveData).toHaveBeenCalledOnce();
+    expect(values.has('control_system_app_data_v1')).toBe(false);
+  });
+});
+
 describe('undoing a deletion', () => {
   it('returns a task and its Planner blocks without losing later edits', () => {
     const before = store({

@@ -77,10 +77,13 @@ describe('notes read after a restart', () => {
     expect((await boot([task('a', 'Essay')]))[0].completed).toBe(false);
   });
 
-  it('do not undo a rename, although the old note stays in the folder', async () => {
+  it('do not undo a rename, although an older version left the old note in the folder', async () => {
     await obsidianManager.syncTasks([task('a', 'Essay')], [], config);
+    const old = fs.readFileSync(note, 'utf8');
     await obsidianManager.syncTasks([task('a', 'Better essay')], [], config);
-    expect(fs.existsSync(note)).toBe(true);
+    expect(fs.existsSync(note)).toBe(false);
+    fs.writeFileSync(note, old);
+    await obsidianManager.syncTasks([task('a', 'Better essay')], [], config);
     expect((await boot([task('a', 'Better essay')])).map(item => item.title)).toEqual(['Better essay']);
   });
 

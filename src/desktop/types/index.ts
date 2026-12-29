@@ -642,6 +642,8 @@ export interface TasksMdReadResult {
   success: boolean;
   folder: string;
   tasks: ObsidianTaskFile[];
+  /** Some notes could not be read, so a missing note does not mean a deleted one. */
+  incomplete?: boolean;
   error?: string;
 }
 

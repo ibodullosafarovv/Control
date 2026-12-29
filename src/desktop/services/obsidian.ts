@@ -5,6 +5,8 @@ import { isGoogleTask } from './googleDataScope';
 // Used to tell "file deleted in Obsidian" (propagate) apart from "file never
 // exported" (keep the task).
 let lastExportedIds: string[] = [];
+// They say nothing about another folder, whose missing notes were never there.
+let lastExportedFolder = '';
 let syncing = false;
 
 /**
@@ -45,19 +47,22 @@ export interface TaskMergeResult {
   changed: boolean;
   /** True when an imported note has no frontmatter id yet — trigger one export so the app writes its id in. */
   needsIdBackfill: boolean;
+  /** Tasks whose note was deleted in Obsidian. */
+  removedIds: string[];
 }
 
 /**
  * Reconcile the app's task list with notes parsed from the vault.
  * A note edited in Obsidian wins for title/completion/timestamps, while a note
  * nobody touched since the last sync never overwrites newer work in the app; a task is removed only when its note disappeared after we know we
- * had exported it (expectedIds).
+ * had exported it (expectedIds) and every note could be read (complete).
  */
 export function mergeImportedTasks(
   current: TaskItem[],
   imported: ObsidianTaskFile[],
   expectedIds: string[],
-  modes: StudyMode[]
+  modes: StudyMode[],
+  complete = true,
 ): TaskMergeResult {
   const expected = new Set(expectedIds);
   const modeByName = new Map(modes.map((m) => [m.name, m]));
@@ -117,10 +122,11 @@ export function mergeImportedTasks(
   }
 
   // Deletions: only when we previously exported the file and it is now gone.
-  const kept = next.filter((t) => t.googleTask || !(expected.has(t.id) && !importedIds.has(t.id)));
-  if (kept.length !== next.length) changed = true;
+  const removedIds = complete
+    ? next.filter((t) => !t.googleTask && expected.has(t.id) && !importedIds.has(t.id)).map((t) => t.id) : [];
+  const removed = new Set(removedIds);
 
-  return { tasks: kept, changed, needsIdBackfill };
+  return { tasks: next.filter((t) => !removed.has(t.id)), changed: changed || removed.size > 0, needsIdBackfill, removedIds };
 }
 
 export class ObsidianService {
@@ -155,8 +161,8 @@ export class ObsidianService {
     return syncing;
   }
 
-  getLastExportedIds(): string[] {
-    return lastExportedIds;
+  getLastExportedIds(folder: string): string[] {
+    return folder === lastExportedFolder ? lastExportedIds : [];
   }
 
   async syncTasks(
@@ -169,6 +175,7 @@ export class ObsidianService {
       try {
         const res = await window.controlAPI.syncTasksToObsidian(tasks.filter(task => !isGoogleTask(task)), modes, config, this.archive?.pending() ?? []);
         if (res.archivedIds?.length) this.archive?.done(res.archivedIds);
+        if (res.success) lastExportedFolder = res.folder;
         if (res.success && config.syncFormat !== 'consolidated') {
           lastExportedIds = res.fileIds || [];
         } else if (res.success) {

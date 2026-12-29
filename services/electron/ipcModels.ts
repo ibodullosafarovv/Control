@@ -626,6 +626,7 @@ export const tasksMdReadResult = shape<T.TasksMdReadResult>({
   success: bool,
   folder: str,
   tasks: list(obsidianTaskFile),
+  incomplete: optional(bool),
   error: optional(str),
 });
 

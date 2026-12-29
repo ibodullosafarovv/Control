@@ -360,6 +360,8 @@ export class GoogleCalendarApi implements CalendarApiPort {
     return this.request(eventResource, 'POST', `/calendars/${encodeSegment(calendarId)}/events`, {
       body,
       allowAuthRetry: false,
+      // The next sync looks for the event before it creates another one.
+      singleAttempt: true,
     });
   }
 

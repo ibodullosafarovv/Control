@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { useWorkspaceData } from '../../hooks/useWorkspaceData';
-import { obsidianService, mergeImportedTasks, taskIdFromFileName } from '../../services/obsidian';
+import { obsidianService } from '../../services/obsidian';
+import { stripDateSuffix } from '../../services/taskTitles';
+import { restoreTask } from '../../services/undoDelete';
+import { applyImport } from './applyImport';
 
 export function useObsidianTasks(
-  { dataRef, isLoaded, updateAndPersistData }:
-    Pick<ReturnType<typeof useWorkspaceData>, 'dataRef' | 'isLoaded' | 'updateAndPersistData'>,
-  onUnavailable: (message: string) => void,
+  { dataRef, isLoaded, updateAndPersistData, googleStatus }:
+    Pick<ReturnType<typeof useWorkspaceData>, 'dataRef' | 'isLoaded' | 'updateAndPersistData' | 'googleStatus'>,
+  onNotice: (message: string, onUndo?: () => void) => void,
 ) {
   // Debounced so rapid changes (reorder bursts, StrictMode double-invoke)
   // coalesce into one export. Always reads the latest state at fire time.
@@ -40,6 +43,10 @@ export function useObsidianTasks(
   // Two-way import: read every note back and reconcile. Returns true when
   // hand-made notes still need an id, which one export writes in.
   const importedRef = useRef(false);
+  const exportRef = useRef(() => {});
+  // A ref, so that a Google status change does not start the reconciliation again.
+  const calendarAccountRef = useRef(googleStatus.calendarAccountId);
+  useEffect(() => { calendarAccountRef.current = googleStatus.calendarAccountId; }, [googleStatus.calendarAccountId]);
   const importNotes = useCallback(async (): Promise<boolean> => {
     const cfg = dataRef.current.settings.obsidian;
     if (!cfg?.enabled || !cfg.vaultPath) return false;
@@ -48,21 +55,25 @@ export function useObsidianTasks(
       const res = await obsidianService.readTasks(cfg);
       if (!res.success) return false;
       importedRef.current = true;
-      // The note of a deleted task may wait for its move, for example after a restart.
-      const deleted = new Set(dataRef.current.obsidianNoteArchive ?? []);
-      const merged = mergeImportedTasks(
-        dataRef.current.tasks,
-        res.tasks.filter(file => !deleted.has(file.id || taskIdFromFileName(file.fileName))),
-        obsidianService.getLastExportedIds(),
-        dataRef.current.modes
-      );
-      if (merged.changed) updateAndPersistData((prev) => ({ ...prev, tasks: merged.tasks }));
-      return merged.changed && merged.needsIdBackfill;
+      const before = dataRef.current;
+      const result = applyImport(before, res, obsidianService.getLastExportedIds(res.folder), calendarAccountRef.current);
+      updateAndPersistData(result.data);
+      if (result.removed.length) {
+        const [first] = result.removed;
+        onNotice(result.removed.length === 1
+          ? `Deleted “${stripDateSuffix(first.title)}”, because its note was deleted in Obsidian`
+          : `Deleted ${result.removed.length} tasks, because their notes were deleted in Obsidian`, () => {
+          updateAndPersistData(prev => result.removed.reduce(
+            (data, task) => restoreTask(data, before, result.data, task.id).data, prev));
+          exportRef.current();
+        });
+      }
+      return result.needsIdBackfill;
     } catch (err) {
       console.warn('Obsidian tasks import failed:', err);
       return false;
     }
-  }, [dataRef, updateAndPersistData]);
+  }, [dataRef, onNotice, updateAndPersistData]);
 
   const syncToObsidianIfEnabled = useCallback(
     () => {
@@ -92,6 +103,8 @@ export function useObsidianTasks(
     [dataRef, handleObsidianSynced, importNotes]
   );
 
+  useEffect(() => { exportRef.current = syncToObsidianIfEnabled; }, [syncToObsidianIfEnabled]);
+
   const handleObsidianTasksChanged = useCallback(async () => {
     if (await importNotes()) syncToObsidianIfEnabled();
   }, [importNotes, syncToObsidianIfEnabled]);
@@ -118,9 +131,9 @@ export function useObsidianTasks(
     const cfg = dataRef.current.settings.obsidian;
     if (!cfg?.enabled || !cfg.vaultPath) return;
     void obsidianService.vaultReady(cfg.vaultPath).then(ready => {
-      if (!ready) onUnavailable('Obsidian sync is off because Control can’t open your vault. Choose it again in Settings.');
+      if (!ready) onNotice('Obsidian sync is off because Control can’t open your vault. Choose it again in Settings.');
     });
-  }, [dataRef, isLoaded, reconcile, onUnavailable]);
+  }, [dataRef, isLoaded, reconcile, onNotice]);
 
   return { handleObsidianSynced, syncToObsidianIfEnabled };
 }

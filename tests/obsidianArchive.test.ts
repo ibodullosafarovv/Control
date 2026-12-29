@@ -75,14 +75,15 @@ describe('the Obsidian note of a deleted task', () => {
       await sync([task('next', 'Essay')], [id]);
       await sync([], ['next']);
     }
-    expect(notes(archive())).toEqual(['Essay 2.md', 'Essay 3.md', 'Essay 4.md', 'Essay.md']);
+    expect(notes(archive())).toEqual(['Essay 2.md', 'Essay 3.md', 'Essay.md']);
     const kept = notes(archive()).filter(name => fs.readFileSync(path.join(archive(), name), 'utf8').includes('My own words'));
     expect(kept).toHaveLength(2);
   });
 
   it('also archives leftovers of a renamed task, and works for the single-note format', async () => {
     await sync([task('a', 'Old name')]);
-    await sync([task('a', 'New name')]);
+    // Older versions left the old note behind.
+    fs.copyFileSync(path.join(tasksDir, 'Old name.md'), path.join(tasksDir, 'New name.md'));
     expect(notes()).toEqual(['New name.md', 'Old name.md']);
     await sync([], ['a'], { syncFormat: 'consolidated' });
     expect(notes(archive())).toEqual(['New name.md', 'Old name.md']);
