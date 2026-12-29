@@ -611,6 +611,7 @@ export const obsidianSyncResult = shape<T.ObsidianSyncResult>({
 export const obsidianTaskFile = shape<T.ObsidianTaskFile>({
   id: optional(id),
   fileName: str,
+  unchanged: optional(bool),
   title: str,
   completed: bool,
   order: optional(num),

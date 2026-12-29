@@ -55,6 +55,9 @@ export function registerVaultIpc(
     }
   );
 
+  // The contract itself checks the folder, so an unusable one answers false.
+  validatedHandle('control:vaultReady', async (_vaultPath: string) => true);
+
   validatedHandle('control:openPath', async (targetPath: string) => {
     return await obsidianManager.openPath(targetPath);
   });

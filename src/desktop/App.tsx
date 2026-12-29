@@ -127,12 +127,12 @@ export const App: React.FC = () => {
   }, []);
   const workspace = useWorkspaceData(restoreSession);
   const { data, dataRef, isLoaded, loadFailure, reloadWorkspace, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus } = workspace;
-  const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace);
-  const theme = data.settings.theme;
-  const startInFlightRef = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const showNotice = useCallback((message: string, onUndo?: () => void) =>
     setNotice(previous => ({ id: (previous?.id ?? 0) + 1, message, onUndo })), []);
+  const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace, showNotice);
+  const theme = data.settings.theme;
+  const startInFlightRef = useRef(false);
   const closeNotice = useCallback(() => setNotice(null), []);
   // The timer saves its progress every 30 seconds; this holds the exact figure.
   const liveWorkRef = useRef({ sessionId: '', seconds: 0 });

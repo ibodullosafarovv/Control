@@ -78,6 +78,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     includeCompleted: true,
   };
 
+  const [vaultLost, setVaultLost] = useState(false);
+  useEffect(() => {
+    let current = true;
+    if (!obsidianConfig.enabled || !obsidianConfig.vaultPath) setVaultLost(false);
+    else void obsidianService.vaultReady(obsidianConfig.vaultPath).then(ready => { if (current) setVaultLost(!ready); });
+    return () => { current = false; };
+  }, [obsidianConfig.enabled, obsidianConfig.vaultPath]);
+
   const [folderDraft, setFolderDraft] = useState<string | null>(null);
   const folderProblem = folderDraft === null ? undefined : vaultFolderProblem(folderDraft);
   const handleUpdateObsidian = (updates: Partial<ObsidianConfig>) => {
@@ -92,6 +100,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const res = await obsidianService.selectDirectory();
     if (!res.canceled && res.filePaths.length > 0) {
       handleUpdateObsidian({ vaultPath: res.filePaths[0] });
+      setVaultLost(false);
+      obsidianService.announceFolder();
       setObsidianFeedback({
         type: 'success',
         message: `Selected folder: ${res.filePaths[0]}`,
@@ -435,7 +445,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Obsidian
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold border border-purple-500/30">
-                    {obsidianConfig.enabled && obsidianConfig.vaultPath ? 'Enabled' : 'Not connected'}
+                    {!obsidianConfig.enabled || !obsidianConfig.vaultPath ? 'Not connected' : vaultLost ? 'Choose the vault again' : 'Enabled'}
                   </span>
                 </div>
                 <p 
@@ -499,6 +509,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   {obsidianConfig.vaultPath || 'No vault selected.'}
                 </div>
+
+                {vaultLost && <p role="alert" className="text-xs font-semibold text-amber-500">Control can’t open this folder, so nothing is syncing. If it’s on another disk, connect the disk. Otherwise choose the folder again.</p>}
 
                 {/* Subfolder Name Option */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

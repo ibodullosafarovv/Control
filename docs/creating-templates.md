@@ -19,6 +19,10 @@ Choose an Obsidian vault in **Settings → Obsidian**. Control uses these folder
 └── Tasks/         Synced task notes
 ```
 
+Control remembers the folder after a restart. If the folder is moved, replaced or out of reach, sync stops and Settings asks for it again. A restored backup or another computer needs the folder chosen once more.
+
+A task note edited in Obsidian updates its task. A note nobody edited since the last sync never overwrites newer work in Control.
+
 Save templates directly in `Control/Templates` with a `.md` extension. Subfolders are not scanned.
 
 You can also create and edit templates from **Day Planner → Plan → Templates**. The in-app editor saves the Markdown exactly as written.

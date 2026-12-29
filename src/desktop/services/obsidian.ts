@@ -49,8 +49,8 @@ export interface TaskMergeResult {
 
 /**
  * Reconcile the app's task list with notes parsed from the vault.
- * The file wins for title/completion/timestamps (Obsidian is the source of
- * truth); a task is removed only when its note disappeared after we know we
+ * A note edited in Obsidian wins for title/completion/timestamps, while a note
+ * nobody touched since the last sync never overwrites newer work in the app; a task is removed only when its note disappeared after we know we
  * had exported it (expectedIds).
  */
 export function mergeImportedTasks(
@@ -79,6 +79,7 @@ export function mergeImportedTasks(
     // the next export. Importing that same ID would undo the deletion.
     if (existing?.googleTask || (!existing && (expected.has(id) || id.startsWith('gtask-')))) continue;
     if (existing) {
+      if (file.unchanged) continue;
       const completedAt = file.completed
         ? file.completedAt || existing.completedAt || new Date().toISOString()
         : undefined;
@@ -129,6 +130,19 @@ export class ObsidianService {
     }
     return { canceled: true, filePaths: [] };
   }
+
+  /** Whether Control may use the folder now. Outside the desktop app there is nothing to check. */
+  async vaultReady(vaultPath: string): Promise<boolean> {
+    return window.controlAPI?.vaultReady ? window.controlAPI.vaultReady(vaultPath) : true;
+  }
+
+  private folderChosen: (() => void) | null = null;
+  onFolderChosen(listener: () => void): () => void {
+    this.folderChosen = listener;
+    return () => { if (this.folderChosen === listener) this.folderChosen = null; };
+  }
+  /** Call once the chosen folder is in the settings. */
+  announceFolder(): void { this.folderChosen?.(); }
 
   private archive: { pending: () => string[]; done: (ids: string[]) => void } | null = null;
 

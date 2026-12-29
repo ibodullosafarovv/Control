@@ -1,4 +1,5 @@
 import { atomicText as atomicWriteFile, vaultChild, readText, selectVault, openableVaultPath } from './safeFiles';
+import { isSameNote, readNoteRecords, saveNoteRecords } from './noteRecords';
 import { dialog, BrowserWindow, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -349,12 +350,17 @@ export class ObsidianManager {
         return { success: true, folder: dir, tasks: [] };
       }
       const out: ObsidianTaskFile[] = [];
+      const records = readNoteRecords(dir);
+      const contents = new Map<string, string>();
+      const lastSync = config.lastSyncedAt ? Date.parse(config.lastSyncedAt) : NaN;
       for (const f of fs.readdirSync(dir).sort()) {
         if (!f.toLowerCase().endsWith('.md')) continue;
         const fp = path.join(dir, f);
         let raw: string;
+        let modified: number;
         try {
           raw = readText(fp);
+          modified = fs.statSync(fp).mtimeMs;
         } catch {
           continue;
         }
@@ -379,10 +385,14 @@ export class ObsidianManager {
           .trim();
         if (!title) continue;
 
+        contents.set(f, raw);
+        // Notes from before the records existed: only the last sync time can tell.
+        const unchanged = isSameNote(records, f, raw) ?? modified <= lastSync;
         const orderNum = Number(data.order);
         out.push({
           id: data.id || undefined,
           fileName: f,
+          unchanged: unchanged || undefined,
           title,
           completed: completed ?? data.status === 'completed',
           order: data.order !== undefined && data.order !== '' && Number.isFinite(orderNum) ? orderNum : undefined,
@@ -391,6 +401,7 @@ export class ObsidianManager {
           completedAt: data.completed_at && data.completed_at !== 'null' ? data.completed_at : undefined,
         });
       }
+      saveNoteRecords(dir, contents);
       return { success: true, folder: dir, tasks: out };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -484,6 +495,7 @@ export class ObsidianManager {
         }
       }
 
+      const written = new Map<string, string>();
       if (wantsIndividual) {
         // A deletion that was undone gets its note back, with whatever was written in it.
         const missing = new Set(tasksToSync.map(task => task.id).filter(id => !existingById.has(id)));
@@ -552,6 +564,7 @@ export class ObsidianManager {
             .join('\n');
 
           atomicWriteFile(filePath, body);
+          written.set(fileName, body);
 
           if (isExisting) {
             updatedCount++;
@@ -560,6 +573,8 @@ export class ObsidianManager {
           }
         }
       }
+
+      if (wantsIndividual) saveNoteRecords(targetDir, written, readNoteRecords(targetDir));
 
       // 2. Consolidated master note if requested
       if (wantsConsolidated) {

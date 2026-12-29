@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { useWorkspaceData } from '../../hooks/useWorkspaceData';
 import { obsidianService, mergeImportedTasks, taskIdFromFileName } from '../../services/obsidian';
 
-export function useObsidianTasks({
-  dataRef, isLoaded, updateAndPersistData,
-}: Pick<ReturnType<typeof useWorkspaceData>, 'dataRef' | 'isLoaded' | 'updateAndPersistData'>) {
+export function useObsidianTasks(
+  { dataRef, isLoaded, updateAndPersistData }:
+    Pick<ReturnType<typeof useWorkspaceData>, 'dataRef' | 'isLoaded' | 'updateAndPersistData'>,
+  onUnavailable: (message: string) => void,
+) {
   // Debounced so rapid changes (reorder bursts, StrictMode double-invoke)
   // coalesce into one export. Always reads the latest state at fire time.
   const syncTimerRef = useRef<number | null>(null);
@@ -35,39 +37,17 @@ export function useObsidianTasks({
     },
   }), [dataRef, updateAndPersistData]);
 
-  const syncToObsidianIfEnabled = useCallback(
-    () => {
-      if (syncTimerRef.current) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-      syncTimerRef.current = window.setTimeout(() => {
-        syncTimerRef.current = null;
-        const cfg = dataRef.current.settings.obsidian;
-        if (!cfg?.enabled || !cfg.autoSync || !cfg.vaultPath) return;
-        obsidianService
-          .syncTasks(dataRef.current.tasks, dataRef.current.modes, cfg)
-          .then(result => {
-            if (result.success) handleObsidianSynced();
-          })
-          .catch((err) => {
-            console.warn('Auto-sync to Obsidian notice:', err);
-          });
-      }, 900);
-    },
-    [dataRef, handleObsidianSynced]
-  );
-
-  // Two-way import: whenever a note under Control/Tasks changes on disk,
-  // read everything back and reconcile. The file wins; the app never
-  // re-exports here (the files are already the newer state).
-  const handleObsidianTasksChanged = useCallback(async () => {
+  // Two-way import: read every note back and reconcile. Returns true when
+  // hand-made notes still need an id, which one export writes in.
+  const importedRef = useRef(false);
+  const importNotes = useCallback(async (): Promise<boolean> => {
     const cfg = dataRef.current.settings.obsidian;
-    if (!cfg?.enabled || !cfg.vaultPath) return;
-    if (obsidianService.isSyncing()) return;
+    if (!cfg?.enabled || !cfg.vaultPath) return false;
+    if (obsidianService.isSyncing()) return false;
     try {
       const res = await obsidianService.readTasks(cfg);
-      if (!res.success) return;
+      if (!res.success) return false;
+      importedRef.current = true;
       // The note of a deleted task may wait for its move, for example after a restart.
       const deleted = new Set(dataRef.current.obsidianNoteArchive ?? []);
       const merged = mergeImportedTasks(
@@ -76,15 +56,45 @@ export function useObsidianTasks({
         obsidianService.getLastExportedIds(),
         dataRef.current.modes
       );
-      if (merged.changed) {
-        updateAndPersistData((prev) => ({ ...prev, tasks: merged.tasks }));
-        // Hand-made notes without an id get one written by a single export.
-        if (merged.needsIdBackfill) syncToObsidianIfEnabled();
-      }
+      if (merged.changed) updateAndPersistData((prev) => ({ ...prev, tasks: merged.tasks }));
+      return merged.changed && merged.needsIdBackfill;
     } catch (err) {
       console.warn('Obsidian tasks import failed:', err);
+      return false;
     }
-  }, [dataRef, updateAndPersistData, syncToObsidianIfEnabled]);
+  }, [dataRef, updateAndPersistData]);
+
+  const syncToObsidianIfEnabled = useCallback(
+    () => {
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      syncTimerRef.current = window.setTimeout(async () => {
+        syncTimerRef.current = null;
+        const enabled = () => {
+          const cfg = dataRef.current.settings.obsidian;
+          return cfg?.enabled && cfg.autoSync && cfg.vaultPath ? cfg : null;
+        };
+        if (!enabled()) return;
+        try {
+          // Edits made while the folder was out of reach come in before anything is written over them.
+          if (!importedRef.current) await importNotes();
+          const cfg = enabled();
+          if (!cfg || !importedRef.current) return;
+          const result = await obsidianService.syncTasks(dataRef.current.tasks, dataRef.current.modes, cfg);
+          if (result.success) handleObsidianSynced();
+        } catch (err) {
+          console.warn('Auto-sync to Obsidian notice:', err);
+        }
+      }, 900);
+    },
+    [dataRef, handleObsidianSynced, importNotes]
+  );
+
+  const handleObsidianTasksChanged = useCallback(async () => {
+    if (await importNotes()) syncToObsidianIfEnabled();
+  }, [importNotes, syncToObsidianIfEnabled]);
 
   useEffect(() => {
     if (!window.controlAPI?.onTasksFileChanged) return;
@@ -93,12 +103,24 @@ export function useObsidianTasks({
     });
   }, [handleObsidianTasksChanged]);
 
-  // Reconcile once after boot so edits made while the app was closed land too.
+  // Bring both sides together after boot and whenever a folder is chosen.
+  const reconcile = useCallback(async () => {
+    importedRef.current = false;
+    await importNotes();
+    syncToObsidianIfEnabled();
+  }, [importNotes, syncToObsidianIfEnabled]);
+
+  useEffect(() => obsidianService.onFolderChosen(() => void reconcile()), [reconcile]);
+
   useEffect(() => {
     if (!isLoaded) return;
-    void handleObsidianTasksChanged();
-    if (dataRef.current.obsidianNoteArchive?.length) syncToObsidianIfEnabled();
-  }, [dataRef, isLoaded, handleObsidianTasksChanged, syncToObsidianIfEnabled]);
+    void reconcile();
+    const cfg = dataRef.current.settings.obsidian;
+    if (!cfg?.enabled || !cfg.vaultPath) return;
+    void obsidianService.vaultReady(cfg.vaultPath).then(ready => {
+      if (!ready) onUnavailable('Obsidian sync is off because Control can’t open your vault. Choose it again in Settings.');
+    });
+  }, [dataRef, isLoaded, reconcile, onUnavailable]);
 
   return { handleObsidianSynced, syncToObsidianIfEnabled };
 }

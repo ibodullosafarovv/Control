@@ -626,6 +626,8 @@ export interface ObsidianTaskFile {
   /** Frontmatter id; undefined for hand-made notes. */
   id?: string;
   fileName: string;
+  /** Nobody edited the note since Control last wrote or read it. */
+  unchanged?: boolean;
   title: string;
   completed: boolean;
   order?: number;
@@ -1048,6 +1050,7 @@ declare global {
       setDockIconAppearance: (isDark: boolean) => Promise<IpcActionResult>;
       exportToIcs: (blocks: ScheduleBlock[]) => Promise<{ success: boolean; filePath?: string; error?: string }>;
       selectDirectory: () => Promise<{ canceled: boolean; filePaths: string[] }>;
+      vaultReady: (vaultPath: string) => Promise<boolean>;
       syncTasksToObsidian: (tasks: TaskItem[], modes: StudyMode[], config: ObsidianConfig, deletedIds?: string[]) => Promise<ObsidianSyncResult>;
       readTasksFromObsidian: (config: ObsidianConfig) => Promise<TasksMdReadResult>;
       onTasksFileChanged: (callback: () => void) => () => void;

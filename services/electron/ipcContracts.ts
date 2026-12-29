@@ -116,6 +116,7 @@ export const contracts = {
   'control:syncToObsidian': endpoint([list(m.taskItem), list(m.studyMode), config, optional(list(id))], m.obsidianSyncResult, syncFailure),
   'control:tasksMdRead': endpoint([config], m.tasksMdReadResult, error => ({ ...fail(error), folder: '', tasks: [] })),
   'control:syncNotesToObsidian': endpoint([list(m.note), list(m.noteFolder), config], m.obsidianSyncResult, syncFailure),
+  'control:vaultReady': flag(vault),
   'control:openPath': op(localPath),
   'control:getCompanionCommand': endpoint([], nullable(isValidCompanionCommand), () => null),
   'control:acknowledgeCompanionCommand': flag(id),
