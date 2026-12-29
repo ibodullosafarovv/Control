@@ -82,14 +82,14 @@ private struct FocusTimerView: View {
             }
             .foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            if let next = WidgetFormat.nextBlock(in: blocks) {
+            if let next = WidgetFormat.nextBlock(in: blocks, now: entry.date) {
                 Text("Next").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
                 Text(next.title).font(.caption).fontWeight(.semibold).lineLimit(2)
                 Text("\(WidgetFormat.clock(next.startTime)) – \(WidgetFormat.clock(next.endTime))")
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
                 Image(systemName: "checkmark.circle").font(.title2).foregroundStyle(.secondary)
-                Text("Nothing planned").font(.caption2).foregroundStyle(.secondary)
+                Text("Nothing else planned").font(.caption2).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

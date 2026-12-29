@@ -6,6 +6,7 @@ import { DynamicIcon } from './DynamicIcon';
 import { ModeEditor } from './ModeEditor';
 import { DEFAULT_BLOCKLIST } from '../services/defaultData';
 import { groupModesByFolder } from '../services/modeFolders';
+import { useModalFocus } from '../hooks/useModalFocus';
 
 const FOLDER_COLORS = [
   '#38bdf8',
@@ -67,6 +68,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
+  const folderDialogRef = useModalFocus(editingFolderId !== null);
   const [draggingModeId, setDraggingModeId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
@@ -443,7 +445,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                         >
                           <Palette className="w-3 h-3" />
                         </button>
-                        <span className="flex items-center opacity-0 group-hover/header:opacity-100 control-within:opacity-100 transition-opacity">
+                        <span className="flex items-center opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity">
                           <button
                             onClick={() => {
                               setRenamingFolderId(group.folder!.id);
@@ -496,6 +498,12 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
             <div onClick={() => setEditingFolderId(null)} className="absolute inset-0 bg-transparent transition-opacity" />
             <div
+              ref={folderDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Customize folder"
+              onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setEditingFolderId(null); } }}
               className="relative w-full max-w-md p-6 ui-radius-panel border animate-modal-in shadow-2xl z-10 space-y-5"
               style={{
                 backgroundColor: isDark ? '#0c0e16' : '#ffffff',
@@ -506,7 +514,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                 <h2 className="text-lg font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
                   Customize Folder
                 </h2>
-                <button onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
+                <button type="button" aria-label="Close" onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -544,6 +552,8 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                       key={c}
                       type="button"
                       onClick={() => updateFolder(folder.id, { color: c })}
+                      aria-label={`Color ${FOLDER_COLORS.indexOf(c) + 1}`}
+                      aria-pressed={folder.color === c}
                       className={`w-7 h-7 rounded-full border transition-all cursor-pointer ${folder.color === c ? 'scale-110 border-white' : 'border-transparent opacity-70 hover:opacity-100'}`}
                       style={{ backgroundColor: c }}
                     />
@@ -559,6 +569,8 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                       key={icon}
                       type="button"
                       onClick={() => updateFolder(folder.id, { icon })}
+                      aria-label={`${icon} icon`}
+                      aria-pressed={folder.icon === icon}
                       className={`p-2 ui-radius-control border transition-all cursor-pointer ${folder.icon === icon ? 'bg-current/10' : 'opacity-70 hover:opacity-100'}`}
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)', color: folder.icon === icon ? (folder.color || currentTheme.accent) : currentTheme.textSecondary }}
                     >

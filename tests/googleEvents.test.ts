@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GoogleApiError } from '../services/electron/google/api';
 import { localDateTime } from '../services/electron/google/mapping';
 import { SyncEngine } from '../services/electron/google/syncEngine';
-import { emptySyncState, type GoogleEventResource, type SyncState } from '../services/electron/google/types';
+import { emptySyncState, type GoogleEventPatch, type GoogleEventResource, type SyncState } from '../services/electron/google/types';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { applyMutationsToData } from '../src/desktop/services/googleSync';
 import type { ControlAppData, ScheduleBlock } from '../src/desktop/types';
@@ -31,7 +31,16 @@ function world(blocks: ScheduleBlock[] = []) {
     if (!found) throw new GoogleApiError('missing', 404, 'not_found');
     return found;
   };
-  const patchEvent = async (_calendar: string, id: string, body: Partial<GoogleEventResource>) => put({ ...get(id), ...body, etag: `"${++count}"` });
+  // Like Google: a patch keeps what it leaves out, null clears, and a time is either a date or a dateTime.
+  const merge = (old: GoogleEventResource['start'], patch: GoogleEventPatch['start']) => {
+    const time = Object.fromEntries(Object.entries({ ...old, ...patch }).filter(([, value]) => value !== null));
+    if (time.date && time.dateTime) throw new GoogleApiError('Invalid start time.', 400, 'permanent');
+    return time;
+  };
+  const patchEvent = async (_calendar: string, id: string, { start, end, ...body }: GoogleEventPatch) => {
+    const old = get(id);
+    return put({ ...old, ...body, start: merge(old.start, start), end: merge(old.end, end), etag: `"${++count}"` });
+  };
   const api = {
     listCalendars: async () => [], getUserEmail: async () => '',
     getEvent: async (_calendar: string, id: string) => get(id),
@@ -75,6 +84,17 @@ it.each([false, true])('an event moved to another week in Google leaves its old 
   w.put(event('m', '2026-10-13', '16:00', '17:00'));
   await w.sync(full);
   expect(w.shown()).toEqual(['13 16:00 gcal-m']);
+});
+
+it('switching an event to all day and back reaches Google', async () => {
+  const w = world([block('b', WEDNESDAY)]);
+  await w.sync();
+  w.edit('b', { allDay: true, startTime: '00:00', endTime: '23:59' });
+  expect(await w.sync()).toMatchObject({ success: true, updated: 1 });
+  expect(w.get('g1')).toMatchObject({ start: { date: WEDNESDAY }, end: { date: '2026-10-08' } });
+  w.edit('b', { allDay: undefined, startTime: '09:00', endTime: '10:00', googleStart: undefined, googleEnd: undefined });
+  expect(await w.sync()).toMatchObject({ success: true, updated: 1 });
+  expect(w.get('g1').start).toEqual({ dateTime: localDateTime(WEDNESDAY, '09:00').toISOString(), timeZone: 'UTC' });
 });
 
 it('one event that may not be edited does not stop the others', async () => {

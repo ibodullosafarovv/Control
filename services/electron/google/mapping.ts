@@ -1,6 +1,7 @@
 import { minimizeGoogleRaw } from '../googleLocalData';
 import { id as validId } from '../validation';
 import {
+  GoogleEventPatch,
   GoogleEventResource,
   ManagedBlockFields,
 } from './types';
@@ -183,12 +184,15 @@ export function blockToGoogleBody(block: ScheduleBlock, opts: BlockToEventOption
   return body;
 }
 
-/** Fields managed by Control — sent on every push so edits propagate. */
-export function managedPatchBody(block: ScheduleBlock, opts: BlockToEventOptions): Partial<GoogleEventResource> {
-  const body = blockToGoogleBody(block, opts);
-  // Never carry the id over in a patch body.
-  delete body.id;
-  return body;
+/**
+ * Fields managed by Control — sent on every push so edits propagate. Google
+ * keeps what a patch leaves out, and refuses an event with both a date and a
+ * time, so switching to or from all day has to clear the other one.
+ */
+export function managedPatchBody(block: ScheduleBlock, opts: BlockToEventOptions): GoogleEventPatch {
+  const { id: _id, start, end, ...body } = blockToGoogleBody(block, opts);
+  const blank = { date: null, dateTime: null, timeZone: null };
+  return { ...body, start: { ...blank, ...start }, end: { ...blank, ...end } };
 }
 
 export function controlBlockIdOf(event: GoogleEventResource): string | undefined {

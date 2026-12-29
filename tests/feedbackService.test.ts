@@ -91,6 +91,24 @@ describe('feedback endpoint validation', () => {
 });
 
 describe('FeedbackService payloads', () => {
+  it('gives a screenshot more time than a plain message', async () => {
+    vi.useFakeTimers();
+    try {
+      const slow: FeedbackFetch = (_url, init) => new Promise((resolve, reject) => {
+        const done = setTimeout(() => resolve(new Response('{"id":"r-1"}')), 60_000);
+        init.signal!.addEventListener('abort', () => { clearTimeout(done); reject(new Error('aborted')); });
+      });
+      const service = new FeedbackService(slow);
+      const plain = service.submit(feedbackRequest);
+      const withShot = service.submit({ ...feedbackRequest, screenshotBase64: 'cG5n', screenshotMimeType: 'image/png' });
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect((await plain).success).toBe(false);
+      expect(await withShot).toEqual({ success: true, id: 'r-1' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends only whitelisted feedback fields and a fixed attachment name', async () => {
     setEndpoint('https://unit.test');
     const { fetch, calls } = fakeFetch({ id: 'r-42' });

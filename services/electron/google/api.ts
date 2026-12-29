@@ -1,7 +1,7 @@
 import { checkedResponse, eventResource, calendarsPage, eventsPage, apiError } from './responses';
 import { empty, type Guard } from '../validation';
 import { calendarId as validSegment } from '../validation';
-import { CalendarApiPort, GoogleCalendarListEntry, GoogleEventResource } from './types';
+import { CalendarApiPort, GoogleCalendarListEntry, GoogleEventPatch, GoogleEventResource } from './types';
 import { OAuthClientConfig, AuthTokens } from './credentials';
 import { refreshTokens } from './oauth';
 
@@ -367,7 +367,7 @@ export class GoogleCalendarApi implements CalendarApiPort {
   async patchEvent(
     calendarId: string,
     eventId: string,
-    body: Partial<GoogleEventResource>,
+    body: GoogleEventPatch,
     ifMatch?: string
   ): Promise<GoogleEventResource> {
     return this.request(eventResource,

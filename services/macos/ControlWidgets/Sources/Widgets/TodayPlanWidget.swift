@@ -20,7 +20,11 @@ private struct TodayPlanView: View {
 
     var body: some View {
         if let state = entry.state {
-            content(state.today.blocks)
+            if state.isOutdated(at: entry.date) {
+                WidgetOfflineView(title: "New day", message: "Open Control to see today's plan")
+            } else {
+                content(state.today.blocks)
+            }
         } else {
             WidgetOfflineView()
         }
@@ -43,8 +47,8 @@ private struct TodayPlanView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 let limit = family == .systemSmall ? 2 : (family == .systemMedium ? 3 : 6)
-                let next = WidgetFormat.nextBlock(in: blocks)
-                ForEach(Array(blocks.prefix(limit))) { block in
+                let next = WidgetFormat.nextBlock(in: blocks, now: entry.date)
+                ForEach(WidgetFormat.visible(blocks, limit: limit, now: entry.date)) { block in
                     row(block, isNext: block.id == next?.id)
                 }
                 Spacer(minLength: 0)

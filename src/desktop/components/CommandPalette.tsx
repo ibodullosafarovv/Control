@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { searchCommands } from '../services/commandSearch';
 import { stripDateSuffix } from '../services/taskTitles';
 import { shortcutLabel } from '../services/platform';
@@ -56,6 +57,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   // Null means nothing chosen by hand yet, so the safe default applies.
   const [chosenIndex, setChosenIndex] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalFocus(isOpen);
 
   useEffect(() => {
     if (isOpen) {
@@ -204,6 +206,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
       {/* Palette Card */}
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Commands"
         className="relative w-full max-w-2xl ui-radius-panel border shadow-2xl z-10 overflow-hidden flex flex-col animate-modal-in max-h-[75vh]"
         style={{
           backgroundColor: isDark ? '#0e101a' : '#ffffff',
@@ -219,6 +226,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-label="Search commands or tasks"
+            aria-expanded={count > 0}
+            aria-controls="command-palette-results"
+            aria-autocomplete="list"
+            aria-activedescendant={selectedIndex >= 0 && selectedIndex < count ? `command-option-${selectedIndex}` : undefined}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -238,13 +251,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
+        <div id="command-palette-results" role="listbox" aria-label="Results" className="flex-1 overflow-y-auto p-3 space-y-1">
           {filtered.map((item, index) => {
             const isSelected = selectedIndex === index;
 
             return (
               <div
                 key={item.id}
+                id={`command-option-${index}`}
+                role="option"
+                aria-selected={isSelected}
                 onClick={item.action}
                 onMouseMove={() => setChosenIndex(index)}
                 className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
@@ -300,6 +316,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           {/* Adding a task, always last and always explicit */}
           {newTitle && (
             <div
+              id={`command-option-${createIndex}`}
+              role="option"
+              aria-selected={selectedIndex === createIndex}
               onClick={addTask}
               onMouseMove={() => setChosenIndex(createIndex)}
               className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${

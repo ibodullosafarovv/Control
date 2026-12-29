@@ -5,6 +5,7 @@ import { todayLocal, addDays, calendarSyncWindow, localDateTime, contentHash } f
 import {
   CalendarApiPort,
   EnginePorts,
+  GoogleEventPatch,
   GoogleEventResource,
   SyncOp,
   SyncState,
@@ -126,7 +127,7 @@ function makeHarness(opts: {
       ...body,
     })),
     patchEvent: vi.fn(
-      async (_cal: string, id: string, _body: Partial<GoogleEventResource>, _ifMatch?: string) => ({
+      async (_cal: string, id: string, _body: GoogleEventPatch, _ifMatch?: string) => ({
         id,
         etag: '"patched-etag"',
         status: 'confirmed',

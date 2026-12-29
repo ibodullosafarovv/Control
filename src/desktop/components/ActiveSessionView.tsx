@@ -906,6 +906,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                   return (
                     <div
                       key={t.id}
+                      role="button"
+                      tabIndex={isDone ? -1 : 0}
+                      aria-disabled={isDone || undefined}
+                      aria-pressed={isCurrent}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        event.currentTarget.click();
+                      }}
                       onClick={() => {
                         if (!isDone && t.id !== sessionState.activeTaskId) {
                           onUpdateSessionState({ ...sessionState, activeTaskId: t.id });

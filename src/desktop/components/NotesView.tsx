@@ -8,9 +8,10 @@ import {
 } from 'lucide-react';
 import { Note, NoteFolder, ObsidianConfig, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
-import { dropOrphanNoteFolderIds, groupNotesByFolder, notePreview } from '../services/notes';
+import { dropOrphanNoteFolderIds, groupNotesByFolder, noteDraftToKeep, notePreview } from '../services/notes';
 import { shortcutLabel } from '../services/platform';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { TemporaryNotification } from './TemporaryNotification';
 import { DynamicIcon } from './DynamicIcon';
 
@@ -105,6 +106,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
     unsavedDraft = changed ? { noteId: isCreating ? null : editingNoteId, content: draftContent, folderId: draftFolderId } : null;
   }, [editingNoteId, isCreating, draftContent, draftFolderId, notes]);
 
+  const editorRef = useModalFocus(editingNoteId !== null);
+  const folderDialogRef = useModalFocus(editingFolderId !== null);
+
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useTemporaryMessage();
   const syncLabel = 'Sync to Obsidian';
@@ -156,6 +160,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
       );
     }
     closeEditor();
+  };
+
+  /** Leaving the editor any way but Cancel keeps what was typed. */
+  const leaveEditor = () => {
+    const saved = isCreating ? undefined : notes.find((n) => n.id === editingNoteId);
+    if (noteDraftToKeep({ content: draftContent, folderId: draftFolderId }, saved)) saveEditor();
+    else closeEditor();
   };
 
   const handleDeleteNote = (noteId: string) => {
@@ -533,7 +544,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           >
                             <Palette className="w-3 h-3" />
                           </button>
-                          <span className="flex items-center opacity-0 group-hover/header:opacity-100 control-within:opacity-100 transition-opacity">
+                          <span className="flex items-center opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity">
                             <button
                               onClick={() => setLinkingFolderId(group.folder!.id)}
                               className="p-1.5 ui-radius-control cursor-pointer"
@@ -598,6 +609,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
             <div onClick={() => setEditingFolderId(null)} className="absolute inset-0 bg-transparent transition-opacity" />
             <div
+              ref={folderDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Customize folder"
+              onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setEditingFolderId(null); } }}
               className="relative w-full max-w-md p-6 ui-radius-panel border animate-modal-in shadow-2xl z-10 space-y-5"
               style={{
                 backgroundColor: isDark ? '#0c0e16' : '#ffffff',
@@ -608,7 +625,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 <h2 className="text-lg font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
                   Customize Folder
                 </h2>
-                <button onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
+                <button type="button" aria-label="Close" onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -646,6 +663,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       key={c}
                       type="button"
                       onClick={() => updateFolder(folder.id, { color: c })}
+                      aria-label={`Color ${FOLDER_COLORS.indexOf(c) + 1}`}
+                      aria-pressed={folder.color === c}
                       className={`w-7 h-7 rounded-full border transition-all cursor-pointer ${folder.color === c ? 'scale-110 border-white' : 'border-transparent opacity-70 hover:opacity-100'}`}
                       style={{ backgroundColor: c }}
                     />
@@ -661,6 +680,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       key={icon}
                       type="button"
                       onClick={() => updateFolder(folder.id, { icon })}
+                      aria-label={`${icon} icon`}
+                      aria-pressed={folder.icon === icon}
                       className={`p-2 ui-radius-control border transition-all cursor-pointer ${folder.icon === icon ? 'bg-current/10' : 'opacity-70 hover:opacity-100'}`}
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)', color: folder.icon === icon ? (folder.color || currentTheme.accent) : currentTheme.textSecondary }}
                     >
@@ -692,8 +713,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none"
       data-theme-mode={isDark ? 'dark' : 'light'}
     >
-      <div onClick={closeEditor} className="absolute inset-0 bg-transparent transition-opacity" />
+      <div onClick={leaveEditor} className="absolute inset-0 bg-transparent transition-opacity" />
       <div
+        ref={editorRef}
+        tabIndex={-1}
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); leaveEditor(); } }}
         role="dialog"
         aria-modal="true"
         aria-label={isCreating ? 'New note' : 'Edit note'}
@@ -707,7 +731,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500">
             {isCreating ? 'New note' : 'Edit note'}
           </span>
-          <button onClick={closeEditor} aria-label="Close note editor" className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
+          <button onClick={leaveEditor} aria-label="Close note editor" className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -721,13 +745,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
         )}
 
         <textarea
-          autoFocus
+          data-dialog-initial-focus
           aria-label="Note content"
           value={draftContent}
           onChange={(e) => setDraftContent(e.target.value)}
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveEditor();
-            if (e.key === 'Escape') closeEditor();
           }}
           placeholder="Write it down… (Markdown supported)"
           rows={10}
@@ -779,7 +802,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           </button>
         </div>
         <p className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
-          {shortcutLabel('↵')} saves · markdown supported · origin YAML is added on Obsidian export
+          {shortcutLabel('↵')} or closing saves · Cancel discards · markdown supported · origin YAML is added on Obsidian export
         </p>
       </div>
     </div>

@@ -27,12 +27,19 @@ public struct ControlProvider: TimelineProvider {
     }
 
     public func getSnapshot(in context: Context, completion: @escaping (ControlEntry) -> Void) {
-        completion(ControlEntry(date: Date(), state: WidgetStore.load()))
+        let now = Date()
+        completion(ControlEntry(date: now, state: WidgetStore.load()?.current(at: now)))
     }
 
     public func getTimeline(in context: Context, completion: @escaping (Timeline<ControlEntry>) -> Void) {
-        let entry = ControlEntry(date: Date(), state: WidgetStore.load())
-        let next = Date().addingTimeInterval(Self.refreshInterval)
-        completion(Timeline(entries: [entry], policy: .after(next)))
+        let now = Date()
+        let state = WidgetStore.load()
+        // The system can put a refresh off for a long time, so also plan how the
+        // widget changes by itself: when a block ends, and at midnight.
+        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
+        let ends = (state?.current(at: now).today.blocks ?? []).compactMap { WidgetFormat.time($0.endTime, on: now) }
+        let changes = Set(ends + [midnight].compactMap { $0 }).filter { $0 > now }.sorted()
+        let entries = ([now] + changes).map { ControlEntry(date: $0, state: state?.current(at: $0)) }
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(Self.refreshInterval))))
     }
 }

@@ -553,8 +553,7 @@ export class SyncEngine {
     let event: GoogleEventResource;
 
     if (existingRemote) {
-      const patchBody = { ...body };
-      delete patchBody.id;
+      const patchBody = managedPatchBody(block, { timeZone: this.ports.timeZone, mode: this.modeMetaFor(block) });
       try {
         event = await this.ports.api.patchEvent(calId, existingRemote.id, patchBody, existingRemote.etag);
       } catch (err) {

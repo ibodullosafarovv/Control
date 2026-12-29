@@ -149,7 +149,6 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
         ...(screenshot ? {
           screenshotBase64: screenshot.base64,
           screenshotMimeType: screenshot.mimeType,
-          screenshotName: screenshot.name,
         } : {}),
       });
       setResult(response);

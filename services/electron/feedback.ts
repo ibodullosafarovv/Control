@@ -11,6 +11,9 @@ import { validatedHandle } from './validatedIpc';
  */
 const DEFAULT_ENDPOINT = 'https://api.control.ibodullo.dev';
 
+/** A screenshot can be 5 MB, which needs a few minutes on a slow connection. */
+const SCREENSHOT_TIMEOUT = 180_000;
+
 /** Small, injectable seam so payload construction can be tested offline. */
 export type FeedbackFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -46,9 +49,9 @@ async function errorFrom(response: Response, fallback: string): Promise<string> 
 export class FeedbackService {
   constructor(private readonly fetchFn: FeedbackFetch = (url, init) => fetch(url, init)) {}
 
-  private async post(url: string, body: BodyInit, headers: Record<string, string>): Promise<Response> {
+  private async post(url: string, body: BodyInit, headers: Record<string, string>, limit = 12_000): Promise<Response> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12_000);
+    const timeout = setTimeout(() => controller.abort(), limit);
     try {
       return await this.fetchFn(url, { method: 'POST', headers, body, signal: controller.signal });
     } finally {
@@ -85,6 +88,7 @@ export class FeedbackService {
         installationId: request.installationId,
       }));
     }
+    const hasScreenshot = !!(request.screenshotBase64 && request.screenshotMimeType);
     if (request.screenshotBase64 && request.screenshotMimeType) {
       const bytes = Buffer.from(request.screenshotBase64, 'base64');
       if (bytes.length > 5 * 1024 * 1024) {
@@ -97,7 +101,7 @@ export class FeedbackService {
     }
 
     try {
-      const response = await this.post(feedbackEndpoint('/v1/feedback'), form, {});
+      const response = await this.post(feedbackEndpoint('/v1/feedback'), form, {}, hasScreenshot ? SCREENSHOT_TIMEOUT : undefined);
       if (!response.ok) {
         return {
           success: false,
@@ -108,7 +112,9 @@ export class FeedbackService {
       const body = await response.json() as { id?: string };
       return { success: true, id: body?.id };
     } catch {
-      return { success: false, error: 'Feedback could not be sent. Check your connection and try again.' };
+      return { success: false, error: hasScreenshot
+        ? 'Feedback could not be sent. Check your connection and try again, or send it without the screenshot.'
+        : 'Feedback could not be sent. Check your connection and try again.' };
     }
   }
 

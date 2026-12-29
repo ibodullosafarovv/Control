@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Sparkles, LogOut, ArrowLeft, Minimize2, Compass, Shield } from 'lucide-react';
 import { ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { IS_WINDOWS } from '../services/platform';
 
 interface LeaveLockModalProps {
@@ -31,6 +32,8 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
 }) => {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
+
+  const dialogRef = useModalFocus(isOpen);
 
   // Random quote per opening
   const [quoteIndex, setQuoteIndex] = React.useState(0);
@@ -71,6 +74,11 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
 
       {/* Modal Dialog Card */}
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={activeSessionName ? `Exit ${activeSessionName}?` : 'Exit Control?'}
         className="relative w-full max-w-md p-7 ui-radius-panel border text-center animate-modal-in shadow-2xl z-10 space-y-5"
         style={{
           backgroundColor: isDark ? '#0c0e16' : '#ffffff',

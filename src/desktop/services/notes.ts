@@ -112,3 +112,9 @@ export function notePreview(note: Note, max = 120): string {
   const flat = note.content.replace(/\s+/g, ' ').trim();
   return flat.length > max ? `${flat.slice(0, max - 1).trim()}…` : flat;
 }
+
+/** Whether a closed editor holds changes worth saving. An emptied note is left as it was. */
+export function noteDraftToKeep(draft: { content: string; folderId: string }, saved?: Pick<Note, 'content' | 'folderId'>): boolean {
+  if (!draft.content.trim()) return false;
+  return draft.content !== (saved?.content ?? '') || draft.folderId !== (saved?.folderId ?? '');
+}

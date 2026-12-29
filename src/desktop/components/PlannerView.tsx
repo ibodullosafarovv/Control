@@ -14,6 +14,7 @@ import { PlannerAllDay } from './PlannerAllDay';
 import { DynamicIcon } from './DynamicIcon';
 import { stripDateSuffix } from '../services/taskTitles';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
+import { useModalFocus } from '../hooks/useModalFocus';
 import {
   formatTime12h,
   hhmmToMinutes,
@@ -32,6 +33,7 @@ import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/sch
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
 import { useCalendarDrag } from '../features/planner/useCalendarDrag';
 import { useCalendarViewport } from '../features/planner/useCalendarViewport';
+import { endsTooEarly } from '../features/planner/eventTimes';
 import { usePlannerClock } from '../features/planner/usePlannerClock';
 import { getTaskCyclePlan } from '../features/planner/taskCyclePlan';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
@@ -206,6 +208,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // individually movable, each linked back to the task.
   const [cycleModalTaskId, setCycleModalTaskId] = useState<string | null>(null);
   const cycleModalTask = tasks.find(task => task.id === cycleModalTaskId && !task.completed);
+  const cycleDialogRef = useModalFocus(!!cycleModalTask);
+  const editDialogRef = useModalFocus(isEditModalOpen);
   const [cycleModalModeId, setCycleModalModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
   const [cycleModalCount, setCycleModalCount] = useState<number>(1);
   const [cycleModalGap, setCycleModalGap] = useState<number>(7);
@@ -393,6 +397,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const editorLength = editingBlock?.cycleIndex != null ? editorTiming.work : timingWall(editorTiming);
   const editorEnd = hhmmToMinutes(blockStartTime) + editorLength;
   const editorOverflow = blockKind === 'task' && !blockAllDay && editorEnd > 24 * 60 - 1;
+  const editorEndsTooEarly = blockKind !== 'task' && endsTooEarly(
+    { startTime: blockStartTime, endTime: blockEndTime, allDay: blockAllDay },
+    editingBlock && blockKindOf(editingBlock) !== 'task' ? editingBlock : undefined,
+  );
 
   const handleEditorKindChange = (kind: ScheduleBlockKind) => {
     if (kind === blockKind) return;
@@ -901,14 +909,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {miniCalendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                 </span>
                 <div className="flex items-center space-x-1">
-                  <button 
+                  <button
+                    type="button"
+                    aria-label="Previous month"
                     onClick={handlePrevMiniMonth}
                     className="p-1 ui-radius-control hover:bg-white/10 active:scale-90 cursor-pointer"
                     style={{ color: currentTheme.textSecondary }}
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
-                  <button 
+                  <button
+                    type="button"
+                    aria-label="Next month"
                     onClick={handleNextMiniMonth}
                     className="p-1 ui-radius-control hover:bg-white/10 active:scale-90 cursor-pointer"
                     style={{ color: currentTheme.textSecondary }}
@@ -935,6 +947,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <button
                       key={idx}
                       onClick={() => setSelectedDate(cell.dateStr)}
+                      aria-label={new Date(`${cell.dateStr}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                      aria-current={cell.isSelected ? 'date' : undefined}
                       className={`h-6 w-6 mx-auto rounded-full flex flex-col items-center justify-center relative transition-all cursor-pointer ${
                         cell.isToday
                           ? 'bg-[#ff3b30] text-white font-bold shadow-sm'
@@ -1164,6 +1178,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   return (
                     <div
                       key={block.id}
+                      role="group"
+                      aria-label={stripDateSuffix(block.modeName)}
                       onClick={(e) => handleEditBlock(block, e)}
                       onPointerDown={(e) => startCardDrag(e, block, 'move')}
                       className={`absolute ui-radius-control border ${compact ? 'px-1.5 py-0.5' : narrow ? 'p-1.5' : 'p-2.5'} pointer-events-auto transition-transform duration-200 hover:scale-[1.008] hover:z-20 cursor-grab active:cursor-grabbing shadow-lg group flex flex-col justify-between overflow-hidden`}
@@ -1179,6 +1195,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       }}
                       title={cycleDone ? 'Done — click to edit' : 'Drag to move · Alt-drag to copy · edit on click'}
                     >
+                      {/* Mouse clicks and drags use the card; this is its keyboard target. */}
+                      <button type="button" aria-label={`Edit ${stripDateSuffix(block.modeName)}, ${formatTimeRange12h(block.startTime, block.endTime)}`}
+                        className="absolute inset-0 z-10 ui-radius-control pointer-events-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--control-accent)" />
                       {compact ? (
                         <>
                           {/* Compact single line: time stays visible on short events */}
@@ -1548,6 +1567,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                   : 'Drag to move · Alt-drag to copy · edit on click'
                               }
                             >
+                              <button type="button" aria-label={`Edit ${stripDateSuffix(block.modeName)}, ${col.dayName} ${col.dayNum}, ${formatTimeRange12h(block.startTime, block.endTime)}`}
+                                className="absolute inset-0 z-10 ui-radius-control pointer-events-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--control-accent)" />
                               {compactWeek ? (
                                 <div className="flex items-center gap-1 h-full min-w-0">
                                   <span
@@ -1681,6 +1702,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
             <div onClick={() => setCycleModalTaskId(null)} className="absolute inset-0 bg-black/40" />
             <div
+              ref={cycleDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-label={noMode ? 'Schedule time in the day' : 'Arrange cycles in the day'}
+              onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setCycleModalTaskId(null); } }}
               className="relative w-full max-w-md p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
               style={{
                 backgroundColor: isDark ? '#0e111a' : '#ffffff',
@@ -1700,6 +1727,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </h2>
                 </div>
                 <button
+                  type="button"
+                  aria-label="Close"
                   onClick={() => setCycleModalTaskId(null)}
                   className="p-1 hover:opacity-70 cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
@@ -1728,6 +1757,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     Mode (optional)
                   </label>
                   <select
+                    aria-label="Mode"
+                    data-dialog-initial-focus
                     value={cycleModalModeId}
                     onChange={(e) => setCycleModalModeId(e.target.value)}
                     className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
@@ -1854,7 +1885,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             className="absolute inset-0 bg-transparent transition-opacity"
           />
 
-          <div 
+          <div
+            ref={editDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingBlockId ? 'Edit day plan item' : 'Add to day plan'}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsEditModalOpen(false); } }}
             className="relative w-full max-w-md max-h-full overflow-y-auto p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
             style={{
               backgroundColor: isDark ? '#0e111a' : '#ffffff',
@@ -1876,7 +1913,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {editingBlockId ? 'Edit Day Plan Item' : 'Add to Day Plan'}
                 </h2>
               </div>
-              <button 
+              <button
+                type="button"
+                aria-label="Close"
                 onClick={() => setIsEditModalOpen(false)}
                 className="p-1 hover:opacity-70 cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
@@ -1934,12 +1973,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </label>
                 <input
                   type="text"
+                  aria-label="Title"
+                  data-dialog-initial-focus
                   value={blockTitle}
                   onChange={(e) => setBlockTitle(e.target.value)}
                   placeholder={blockKind === 'event' ? 'e.g. Dentist, Team meeting…' : blockKind === 'reminder' ? 'e.g. Submit assignment…' : 'e.g. Proofs & Problem Set, SAT Reading Practice...'}
                   className="w-full px-3.5 py-2.5 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                   style={{ color: currentTheme.textPrimary }}
-                  autoFocus
                 />
               </div>
 
@@ -2011,7 +2051,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     />
                   </div>
 
-                  {blockKind !== 'task' && <div>
+                  {blockKind !== 'task' && <div className="time-picker-end">
                     <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
                       End Time
                     </label>
@@ -2046,6 +2086,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     {!editorMode && ' Without a mode, no timer starts by itself and nothing is blocked.'}
                   </p>
                 </div>
+              )}
+              {editorEndsTooEarly && (
+                <p role="alert" className="text-[11px]" style={{ color: '#f43f5e' }}>The end must be after the start. Choose a later end time.</p>
               )}
               {blockKind !== 'task' && (
                 <div className="p-2.5 ui-radius-control liquid-glass border text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
@@ -2085,7 +2128,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveModalBlock}
-                  disabled={editorOverflow}
+                  disabled={editorOverflow || editorEndsTooEarly}
                   className="disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 ui-radius-control text-xs font-bold transition-all hover:brightness-110 active:scale-95 shadow-md cursor-pointer text-white"
                   style={{
                     backgroundColor: '#007aff', // Apple Blue

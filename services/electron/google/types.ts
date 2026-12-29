@@ -43,6 +43,10 @@ export interface GoogleEventResource {
   [key: string]: unknown;
 }
 
+/** A patch merges into the stored event, so a field is cleared with null. */
+type EventTimePatch = { date: string | null; dateTime: string | null; timeZone: string | null };
+export type GoogleEventPatch = Omit<Partial<GoogleEventResource>, 'start' | 'end'> & { start?: EventTimePatch; end?: EventTimePatch };
+
 export interface GoogleCalendarListEntry {
   id: string;
   summary: string;
@@ -238,7 +242,7 @@ export interface CalendarApiPort {
   patchEvent(
     calendarId: string,
     eventId: string,
-    body: Partial<GoogleEventResource>,
+    body: GoogleEventPatch,
     ifMatch?: string
   ): Promise<GoogleEventResource>;
   deleteEvent(calendarId: string, eventId: string, ifMatch?: string): Promise<void>;

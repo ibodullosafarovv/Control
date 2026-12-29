@@ -28,7 +28,9 @@ assert.match(read('src/components/PlannerView.tsx'),/const START_HOUR = 0;[\s\S]
 assert.doesNotMatch(read('public/sitemap.xml'),/\/(workspace|download)\//);
 assert.match(read('public/_headers'),/frame-ancestors 'none'/);
 assert.match(read('index.html'), /No download available/);
-assert.doesNotMatch(read('download/index.html'), /No download available/);
+// Every page must agree on whether Control can be downloaded.
+for(const file of ['index.html','guide/index.html','support/index.html','download/index.html'])assert.match(read(file),/No download is currently available/,file);
+assert.match(read('download/index.html'),/data-signed-release="pending"/);
 assert.match(read('download/index.html'), /Terminal Install/);
 assert.match(read('download/index.html'), /curl -fsSL https:\/\/control\.ibodullo\.dev\/install\.sh -o \/tmp\/control-install\.sh/);
 assert.match(read('download/index.html'), /bash \/tmp\/control-install\.sh/);

@@ -47,6 +47,25 @@ public struct WidgetState: Codable {
     }
 }
 
+public extension WidgetState {
+    /// True once the day this snapshot was written for is over.
+    func isOutdated(at now: Date) -> Bool {
+        !today.date.isEmpty && today.date != WidgetFormat.day(now)
+    }
+
+    /// The snapshot as it reads at `now`. The app cannot update it while it is
+    /// closed, so yesterday's plan and minutes must not pass for today's.
+    func current(at now: Date) -> WidgetState {
+        guard isOutdated(at: now) else { return self }
+        var copy = self
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now).map(WidgetFormat.day)
+        // A streak lasts until a whole day passes without focus.
+        copy.stats = WidgetStats(streakDays: today.date == yesterday ? stats.streakDays : 0)
+        copy.today.blocks = []
+        return copy
+    }
+}
+
 public struct WidgetSession: Codable {
     public var active: Bool
     public var modeName: String
@@ -339,19 +358,32 @@ public enum WidgetFormat {
         return String(format: "%d:%02d", m, sec)
     }
 
-    /// Next block that hasn't ended yet, else the last block of the day.
-    public static func nextBlock(in blocks: [WidgetBlock], now: Date = Date()) -> WidgetBlock? {
-        let cal = Calendar.current
-        let startOfDay = cal.startOfDay(for: now)
-        func date(from hhmm: String) -> Date? {
-            let parts = hhmm.split(separator: ":")
-            guard parts.count >= 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
-            return cal.date(byAdding: .minute, value: h * 60 + m, to: startOfDay)
-        }
-        if let next = blocks.first(where: { (date(from: $0.endTime) ?? .distantPast) > now }) {
-            return next
-        }
-        return blocks.last
+    /// The local day as the app writes it: "2026-12-29".
+    public static func day(_ date: Date) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// "13:05" on the day of `now`.
+    public static func time(_ hhmm: String, on now: Date) -> Date? {
+        let parts = hhmm.split(separator: ":")
+        guard parts.count >= 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        return Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: now)
+    }
+
+    /// Next block that hasn't ended yet.
+    public static func nextBlock(in blocks: [WidgetBlock], now: Date) -> WidgetBlock? {
+        blocks.first { (time($0.endTime, on: now) ?? .distantPast) > now }
+    }
+
+    /// The blocks to list when only `limit` fit: from the next one on, filled
+    /// up with earlier ones towards the end of the day.
+    public static func visible(_ blocks: [WidgetBlock], limit: Int, now: Date) -> [WidgetBlock] {
+        let next = nextBlock(in: blocks, now: now).flatMap { next in blocks.firstIndex { $0.id == next.id } }
+        let start = max(0, min(next ?? blocks.count, blocks.count - limit))
+        return Array(blocks[start...].prefix(limit))
     }
 }
 
@@ -361,9 +393,11 @@ public enum WidgetFormat {
 /// yet, or the snapshot could not be located). Without this the widgets would
 /// claim "nothing planned" — which is indistinguishable from a real bug.
 public struct WidgetOfflineView: View {
+    let title: String
     let message: String
 
-    public init(message: String = "Open Control to publish data") {
+    public init(title: String = "Not connected", message: String = "Open Control to publish data") {
+        self.title = title
         self.message = message
     }
 
@@ -372,7 +406,7 @@ public struct WidgetOfflineView: View {
             Image(systemName: "antenna.radiowaves.left.and.right.slash")
                 .font(.title2)
                 .foregroundStyle(.secondary)
-            Text("Not connected")
+            Text(title)
                 .font(.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
