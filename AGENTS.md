@@ -12,7 +12,7 @@ Do not add automatic AI co-author attribution or AI session trailers to commit m
 
 Electron is the sole active Control implementation. The standalone SwiftUI app in `ControlSwift/` is frozen indefinitely. Preserve its source and tests. Exclude it from development, feature parity, and build, test, and release workflows unless the user explicitly asks to resume work on it.
 
-The native macOS widget under `macos/ControlWidgets/` ships with Electron and remains part of its build.
+The native macOS widget under `services/macos/ControlWidgets/` ships with Electron and remains part of its build.
 
 ## Build and push after every change
 

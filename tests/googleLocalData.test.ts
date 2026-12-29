@@ -74,7 +74,7 @@ function workspace(): ControlAppData {
     block('local-1', { modeName: 'My own block' }),
     block('gcal-abc', { source: 'google', modeName: 'SECRET_EVENT_TITLE', description: 'SECRET_EVENT_NOTES', googleCalendarEventId: 'e1', googleRaw: raw }),
     block('pushed-1', { source: 'control', modeName: 'Pushed block', googleCalendarEventId: 'e2', googleEventETag: '"1"' }),
-    block('cycle-1', { kind: 'task', taskId: 'gtask-1', taskTitle: 'SECRET_TASK_TITLE' }),
+    block('cycle-1', { kind: 'task', taskId: 'gtask-1', taskTitle: 'SECRET_TASK_TITLE', modeName: 'SECRET_TASK_TITLE · Cycle 1/2', description: 'SECRET_TASK_NOTES' }),
   ] } };
   data.tasks = [
     task('local-task'),
@@ -124,6 +124,31 @@ describe('workspace split', () => {
     for (const secret of SECRETS) expect(baseText).not.toContain(secret);
     expect(base.tasks.map(t => t.id)).toEqual(['local-task', 'child', 'local-task-2']);
     expect(mergeGoogleData(base, sidecar)).toEqual(data);
+    expect(splitGoogleData(base).sidecar.fields).toBeUndefined();
+  });
+
+  it('covers a Planner block whose own task syncs with Google Tasks', () => {
+    const data = workspace();
+    data.plans[today].blocks.push(block('mirrored', { kind: 'task', modeName: 'SECRET_TASK_TITLE' }));
+    data.tasks.push(task('mirrored-task', { title: 'SECRET_TASK_TITLE', source: 'calendar', sourceId: 'mirrored', googleTask: link }));
+    const { base, sidecar } = splitGoogleData(data);
+    expect(JSON.stringify(base)).not.toContain('SECRET_TASK_TITLE');
+    expect(JSON.stringify(buildWidgetState(data))).not.toContain('SECRET_TASK_TITLE');
+    expect(mergeGoogleData(base, sidecar)).toEqual(data);
+  });
+
+  it('keeps a new name given to a block while its Google name was locked', () => {
+    const { base, sidecar } = splitGoogleData(workspace());
+    base.plans[today].blocks.find(b => b.id === 'cycle-1')!.modeName = 'My name';
+    const merged = mergeGoogleData(base, sidecar).plans[today].blocks;
+    expect(merged.find(b => b.id === 'cycle-1')).toMatchObject({ modeName: 'My name', taskTitle: 'SECRET_TASK_TITLE' });
+  });
+
+  it('never shows a Google name in the widget file', () => {
+    const state = buildWidgetState(workspace());
+    for (const secret of SECRETS) expect(JSON.stringify(state)).not.toContain(secret);
+    expect(state.today.blocks.find(b => b.id === 'cycle-1')).toMatchObject({ title: 'Google task', modeName: '' });
+    expect(state.today.blocks.find(b => b.id === 'local-1')?.title).toBe('My own block');
   });
 
   it('keeps only the Google task marker from raw events', () => {

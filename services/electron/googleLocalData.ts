@@ -7,7 +7,9 @@ import type {
  * of plaintext files. Electron-free so it can be unit tested.
  */
 
-import { GOOGLE_BLOCK_FIELDS, googleBlockIds, isGoogleBlock, isGoogleTask, isImportedGoogleTask } from '../../src/desktop/services/googleDataScope';
+import {
+  GOOGLE_BLOCK_FIELDS, GOOGLE_TASK_LABEL, googleBlockIds, googleTaskBlockFilter, isGoogleBlock, isGoogleTask, isImportedGoogleTask,
+} from '../../src/desktop/services/googleDataScope';
 
 export interface GoogleSidecar {
   v: 1;
@@ -19,7 +21,7 @@ export interface GoogleSidecar {
   /** Google task titles copied into Control's own records (by record id). */
   fields?: {
     notes?: Array<{ id: string; taskTitle: string }>;
-    blocks?: Array<{ id: string; taskTitle: string }>;
+    blocks?: Array<{ id: string; taskTitle?: string; modeName?: string; description?: string }>;
     sessions?: Array<{ id: string; taskTitles?: string[]; completedTaskTitles?: string[] }>;
   };
 }
@@ -71,18 +73,28 @@ export function splitGoogleData(data: ControlAppData): { base: ControlAppData; s
   });
   // Imported Google task IDs stay recognisable after the task itself is deleted.
   const fromGoogleTask = (taskId?: string) => !!taskId && (googleTaskIds.has(taskId) || taskId.startsWith('gtask-'));
+  const ofGoogleTask = googleTaskBlockFilter(data);
+  // A block already split carries nothing to protect; splitting it again would look like new data.
+  const hasGoogleTitle = (block: ScheduleBlock) => ofGoogleTask(block) &&
+    (block.modeName !== GOOGLE_TASK_LABEL || block.taskTitle !== undefined || block.description !== undefined);
   const fields: NonNullable<GoogleSidecar['fields']> = {};
   const plans: ControlAppData['plans'] = {};
   for (const [date, plan] of Object.entries(data.plans || {})) {
-    const affected = (block: ScheduleBlock) => ids.has(block.id) || (block.taskTitle !== undefined && fromGoogleTask(block.taskId));
+    const affected = (block: ScheduleBlock) => ids.has(block.id) || hasGoogleTitle(block);
     if (!(plan.blocks || []).some(affected)) { plans[date] = plan; continue; }
     const blocks: ScheduleBlock[] = [];
     plan.blocks.forEach((block, i) => {
       if (ids.has(block.id)) { sidecar.blocks.push({ date, i, block }); return; }
-      if (block.taskTitle !== undefined && fromGoogleTask(block.taskId)) {
-        (fields.blocks ??= []).push({ id: block.id, taskTitle: block.taskTitle });
-        const kept = { ...block };
+      if (hasGoogleTitle(block)) {
+        const { taskTitle, modeName, description } = block;
+        (fields.blocks ??= []).push({
+          id: block.id, modeName,
+          ...(taskTitle !== undefined ? { taskTitle } : {}), ...(description !== undefined ? { description } : {}),
+        });
+        // A block's own title is stored as its modeName.
+        const kept = { ...block, modeName: GOOGLE_TASK_LABEL };
         delete kept.taskTitle;
+        delete kept.description;
         blocks.push(kept);
         return;
       }
@@ -133,10 +145,19 @@ export function mergeGoogleData(base: ControlAppData, sidecar: GoogleSidecar): C
   }
   const f = sidecar.fields;
   if (f?.blocks?.length) {
-    const titles = new Map(f.blocks.map(entry => [entry.id, entry.taskTitle]));
+    const entries = new Map(f.blocks.map(entry => [entry.id, entry]));
     for (const [date, plan] of Object.entries(plans)) {
-      if (!plan.blocks.some(block => titles.has(block.id))) continue;
-      plans[date] = { ...plan, blocks: plan.blocks.map(block => titles.has(block.id) ? { ...block, taskTitle: titles.get(block.id) } : block) };
+      if (!plan.blocks.some(block => entries.has(block.id))) continue;
+      plans[date] = { ...plan, blocks: plan.blocks.map(block => {
+        const entry = entries.get(block.id);
+        if (!entry) return block;
+        const next = { ...block };
+        if (entry.taskTitle !== undefined) next.taskTitle = entry.taskTitle;
+        // A name or note given while the Google data was locked is newer.
+        if (entry.modeName !== undefined && block.modeName === GOOGLE_TASK_LABEL) next.modeName = entry.modeName;
+        if (entry.description !== undefined) next.description ??= entry.description;
+        return next;
+      }) };
     }
   }
   const merged: ControlAppData = { ...base, tasks, plans };

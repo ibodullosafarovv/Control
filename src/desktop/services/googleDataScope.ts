@@ -34,3 +34,15 @@ export function googleTaskFilter(data: Pick<ControlAppData, 'plans'>): (task: Ta
   const ids = googleBlockIds(data);
   return task => isGoogleTask(task, ids);
 }
+
+/** Stands in for a Google task's name wherever the real one may not be stored or shown. */
+export const GOOGLE_TASK_LABEL = 'Google task';
+
+/** Planner blocks of a Google task. They are Control's own, but carry that task's name. */
+export function googleTaskBlockFilter(data: Pick<ControlAppData, 'plans' | 'tasks'>): (block: ScheduleBlock) => boolean {
+  const google = data.tasks.filter(googleTaskFilter(data));
+  const taskIds = new Set(google.map(task => task.id));
+  const sourceIds = new Set(google.map(task => task.sourceId).filter(Boolean));
+  // Imported Google task IDs stay recognisable after the task itself is deleted.
+  return block => sourceIds.has(block.id) || (!!block.taskId && (taskIds.has(block.taskId) || block.taskId.startsWith('gtask-')));
+}

@@ -12,6 +12,10 @@ const { load } = createRequire(require.resolve('electron-updater'))('js-yaml');
 
 const TEAM = '4BV47RN242';
 const BASELINE = '1.0.1';
+// 1.0.1 or later: 1.0.0 had no updater.
+const UPDATABLE = /^1\.(?:0\.[1-9]\d*|[1-9]\d*\.\d+)$/;
+// 1.0.1 was built when releases had their own repository.
+const RELEASE_REPOS = ['Control', 'Control-Releases'];
 const FEED = Object.freeze({
   provider: 'generic',
   url: 'http://127.0.0.1:41781/',
@@ -30,10 +34,10 @@ function readApp(app) {
   const plist = key => command('plutil', '-extract', key, 'raw', path.join(contents, 'Info.plist'));
   const version = plist('CFBundleShortVersionString');
   const metadata = JSON.parse(extractFile(path.join(resources, 'app.asar'), 'package.json').toString());
-  if (!/^1\.0\.(?:[1-9]\d*)$/.test(version) || version !== metadata.version ||
+  if (!UPDATABLE.test(version) || version !== metadata.version ||
       plist('CFBundleIdentifier') !== 'com.control.studyapp' ||
       command('lipo', '-archs', path.join(contents, 'MacOS/Control')) !== 'arm64') {
-    throw new Error('Expected a Control arm64 app with matching bundle and packaged versions (1.0.1 or later in 1.0.x).');
+    throw new Error('Expected a Control arm64 app with matching bundle and packaged versions (1.0.1 or later in 1.x).');
   }
   return { version, feedPath: path.join(resources, 'app-update.yml') };
 }
@@ -61,7 +65,7 @@ function stage(app) {
   verifySignature(app, version === BASELINE);
   const inputFeed = load(fs.readFileSync(feedPath, 'utf8'));
   if (inputFeed?.provider !== 'github' || inputFeed.owner !== 'ibodullosafarovv' ||
-      inputFeed.repo !== 'Control-Releases') throw new Error('Expected the original Control release feed on the input app.');
+      !RELEASE_REPOS.includes(inputFeed.repo)) throw new Error('Expected the original Control release feed on the input app.');
   fs.mkdirSync(OUTPUT, { recursive: true });
   const folder = fs.mkdtempSync(path.join(OUTPUT, `${version}-`));
   const copy = path.join(folder, 'Control.app');
@@ -94,8 +98,8 @@ function sign(app, identity, notary, widget) {
 async function verifyAssets(folder) {
   const manifest = fs.readFileSync(path.join(folder, 'latest-mac.yml'));
   const info = load(manifest.toString());
-  if (!/^1\.0\.[1-9]\d*$/.test(info?.version ?? '') || info.files?.length !== 1) {
-    throw new Error('Expected a manifest for one Control 1.0.x update ZIP.');
+  if (!UPDATABLE.test(info?.version ?? '') || info.files?.length !== 1) {
+    throw new Error('Expected a manifest for one Control 1.x update ZIP.');
   }
   const zipName = `Control-${info.version}-arm64-mac.zip`;
   const file = info.files[0];
@@ -189,4 +193,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { serve };
+module.exports = { serve, UPDATABLE };

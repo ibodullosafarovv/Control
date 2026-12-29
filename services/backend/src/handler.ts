@@ -17,8 +17,12 @@ export interface Env {
   DOWNLOAD_RETENTION_DAYS?: string;
   RATE_LIMIT_WINDOW_SECONDS?: string;
   FEEDBACK_RATE_LIMIT?: string;
+  FEEDBACK_TOTAL_LIMIT?: string;
   TELEMETRY_RATE_LIMIT?: string;
+  TELEMETRY_IP_RATE_LIMIT?: string;
+  TELEMETRY_TOTAL_LIMIT?: string;
   DOWNLOAD_RATE_LIMIT?: string;
+  DOWNLOAD_TOTAL_LIMIT?: string;
   MAX_ATTACHMENT_BYTES?: string;
 }
 
@@ -76,9 +80,23 @@ async function isAdmin(request: Request, env: Env): Promise<{ ok: boolean; hash:
   return { ok: constantTimeHexEqual(hash, env.ADMIN_TOKEN_HASH.trim().toLowerCase()), hash };
 }
 
+/** One home or phone connection owns a whole IPv6 /64, so its addresses count as one. */
+export function clientNetwork(ip: string): string {
+  const address = ip.trim().toLowerCase();
+  if (!address.includes(':')) return address;
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)?.[1];
+  if (mapped) return mapped;
+  const [head, tail] = address.split('::');
+  const first = head ? head.split(':') : [];
+  const last = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? first
+    : [...first, ...Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last];
+  return `${groups.slice(0, 4).map(group => (parseInt(group, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 async function clientHash(request: Request, env: Env): Promise<string> {
   const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For')?.split(',')[0] || 'local';
-  return sha256Hex(`${env.IP_SALT || ''}:${ip.trim()}`);
+  return sha256Hex(`${env.IP_SALT || ''}:${clientNetwork(ip)}`);
 }
 
 async function rateLimited(env: Env, key: string, limit: number): Promise<boolean> {
@@ -91,6 +109,14 @@ async function rateLimited(env: Env, key: string, limit: number): Promise<boolea
     'UPDATE rate_limits SET count = count + 1 WHERE key = ? AND window_start = ? AND count < ?'
   ).bind(key, windowStart, limit).run();
   return (result.meta?.changes ?? 0) === 0;
+}
+
+/**
+ * The sender chooses its installation ID, so limits count its network, then
+ * everyone together. A blocked network never uses up the shared limit.
+ */
+async function flooded(env: Env, kind: string, network: string, perNetwork: number, total: number): Promise<boolean> {
+  return await rateLimited(env, `${kind}:${network}`, perNetwork) || await rateLimited(env, `${kind}:all`, total);
 }
 
 async function readJson<T>(request: Request, maxBytes = 64_000): Promise<T> {
@@ -194,7 +220,7 @@ async function submitFeedback(request: Request, env: Env, cors: Record<string, s
     ? await sha256Hex(input.diagnostics.installationId)
     : '';
   const limit = num(env.FEEDBACK_RATE_LIMIT, 8);
-  if (await rateLimited(env, `feedback:${ip}`, limit)) {
+  if (await flooded(env, 'feedback', ip, limit, num(env.FEEDBACK_TOTAL_LIMIT, 200))) {
     return json({ error: 'Too many reports. Please try again later.' }, 429, cors);
   }
 
@@ -264,7 +290,9 @@ async function submitFeedback(request: Request, env: Env, cors: Record<string, s
 async function submitTelemetry(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const input = parseTelemetry(await readJson(request, 8_000));
   const idHash = await sha256Hex(input.installationId);
-  if (await rateLimited(env, `telemetry:${idHash}`, num(env.TELEMETRY_RATE_LIMIT, 120))) {
+  // Many people can share one network, so it gets more room than one installation.
+  if (await flooded(env, 'telemetry-ip', await clientHash(request, env), num(env.TELEMETRY_IP_RATE_LIMIT, 600), num(env.TELEMETRY_TOTAL_LIMIT, 5000)) ||
+      await rateLimited(env, `telemetry:${idHash}`, num(env.TELEMETRY_RATE_LIMIT, 120))) {
     return json({ ok: false, error: 'Rate limited' }, 429, cors);
   }
   const now = iso(new Date());
@@ -284,8 +312,7 @@ async function submitTelemetry(request: Request, env: Env, cors: Record<string, 
 
 async function submitDownload(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const input = parseDownload(await readJson(request, 8_000));
-  const bucketKey = input.installationId || await clientHash(request, env);
-  if (await rateLimited(env, `download:${bucketKey}`, num(env.DOWNLOAD_RATE_LIMIT, 60))) {
+  if (await flooded(env, 'download', await clientHash(request, env), num(env.DOWNLOAD_RATE_LIMIT, 60), num(env.DOWNLOAD_TOTAL_LIMIT, 2000))) {
     return json({ ok: false, error: 'Rate limited' }, 429, cors);
   }
   const idHash = input.installationId ? await sha256Hex(input.installationId) : null;
@@ -408,10 +435,18 @@ async function deleteReport(env: Env, id: string, adminHash: string): Promise<Re
 async function deleteInstallation(env: Env, id: string, adminHash: string): Promise<Response> {
   const raw = cleanString(id, 'installationId', 36);
   const hash = await sha256Hex(installationId(raw));
-  await env.DB.prepare('DELETE FROM installations WHERE installation_id_hash = ?').bind(hash).run();
-  await env.DB.prepare('DELETE FROM telemetry_events WHERE installation_id_hash = ?').bind(hash).run();
-  await env.DB.prepare('DELETE FROM activity_events WHERE installation_id_hash = ?').bind(hash).run();
-  await audit(env.DB, 'installation.delete', adminHash, raw);
+  const statement = (sql: string) => env.DB.prepare(sql).bind(hash);
+  await env.DB.batch([
+    statement('DELETE FROM installations WHERE installation_id_hash = ?'),
+    statement('DELETE FROM telemetry_events WHERE installation_id_hash = ?'),
+    statement('DELETE FROM activity_events WHERE installation_id_hash = ?'),
+    statement('DELETE FROM downloads WHERE installation_id_hash = ?'),
+    statement("DELETE FROM rate_limits WHERE key = 'telemetry:' || ?"),
+    // A report is a message someone chose to send. It stays, without what ties it to this installation.
+    statement('UPDATE reports SET installation_id_hash = NULL, ip_hash = NULL, diagnostics = NULL WHERE installation_id_hash = ?'),
+  ]);
+  // The log says that a deletion happened, not whose.
+  await audit(env.DB, 'installation.delete', adminHash);
   return json({ ok: true });
 }
 
@@ -428,6 +463,7 @@ async function runRetention(env: Env, adminHash: string): Promise<Response> {
   await env.DB.prepare('DELETE FROM reports WHERE created_at < ?').bind(reportCutoff).run();
   await env.DB.prepare('DELETE FROM telemetry_events WHERE created_at < ?').bind(telemetryCutoff).run();
   await env.DB.prepare('DELETE FROM activity_events WHERE created_at < ?').bind(telemetryCutoff).run();
+  await env.DB.prepare('DELETE FROM installations WHERE last_seen_at < ?').bind(reportCutoff).run();
   await env.DB.prepare('DELETE FROM downloads WHERE created_at < ?').bind(downloadCutoff).run();
   await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(Math.floor(Date.now() / 1000) - 86_400).run();
   await audit(env.DB, 'retention.run', adminHash, '', `${old.results?.length ?? 0} reports removed`);

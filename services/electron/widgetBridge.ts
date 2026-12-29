@@ -5,14 +5,13 @@ import type { ControlAppData, ActiveSessionState, ControlSession, ScheduleBlock 
 import { DATA_DIR, IS_MAC } from './platform';
 import { atomicText } from './safeFiles';
 import { toLocalDateStr } from '../../src/desktop/services/calendarGrid';
-import { googleTaskFilter, isGoogleBlock } from '../../src/desktop/services/googleDataScope';
+import { GOOGLE_TASK_LABEL, googleTaskBlockFilter, googleTaskFilter, isGoogleBlock } from '../../src/desktop/services/googleDataScope';
 
 /**
  * The widget snapshot is an unencrypted file read by another process, so it
  * never carries Google-derived titles: they are replaced with neutral labels.
  */
 const GOOGLE_EVENT_LABEL = 'Calendar event';
-const GOOGLE_TASK_LABEL = 'Google task';
 
 /**
  * Bridges the app's state to the native macOS WidgetKit widgets.
@@ -168,16 +167,17 @@ function blockTitle(block: ScheduleBlock): string {
 function buildTodayBlocks(data: ControlAppData, today: string): WidgetBlock[] {
   const plan = data.plans?.[today];
   const blocks = plan?.blocks || [];
+  const hasGoogleTitle = googleTaskBlockFilter(data);
   return blocks
     .filter((b) => !b.allDay)
     .slice()
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
     .map((b) => ({
       id: b.id,
-      title: isGoogleBlock(b) ? GOOGLE_EVENT_LABEL : blockTitle(b),
+      title: isGoogleBlock(b) ? GOOGLE_EVENT_LABEL : hasGoogleTitle(b) ? GOOGLE_TASK_LABEL : blockTitle(b),
       startTime: b.startTime,
       endTime: b.endTime,
-      modeName: isGoogleBlock(b) ? '' : b.modeName || '',
+      modeName: isGoogleBlock(b) || hasGoogleTitle(b) ? '' : b.modeName || '',
       color: b.modeColor || '#8e8e93',
       status: b.status || 'proposed',
     }));

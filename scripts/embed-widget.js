@@ -80,17 +80,16 @@ export default async function afterPack(context) {
   // but re-sign here so the embedded copy is bound to this exact location.
   const entitlements = path.join(
     context.packager.projectDir,
+    'services',
     'macos',
     'ControlWidgets',
     'ControlWidgets.entitlements'
   );
 
   const { execFileSync } = await import('node:child_process');
-  const signArgs = ['--force', '--sign', '-'];
-  if (fs.existsSync(entitlements)) {
-    signArgs.push('--entitlements', entitlements);
-  }
-  signArgs.push(destAppex);
+  // Without them macOS never lists the widgets, and release signing fails.
+  if (!fs.existsSync(entitlements)) throw new Error(`Widget entitlements not found: ${entitlements}`);
+  const signArgs = ['--force', '--sign', '-', '--entitlements', entitlements, destAppex];
   console.log('[embed-widget] ad-hoc signing appex');
   execFileSync('codesign', signArgs, { stdio: 'inherit' });
 

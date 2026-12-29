@@ -59,7 +59,7 @@ For a first deployment, generate a random admin token and IP salt with `openssl 
 
 The Worker serves the compiled dashboard at `https://api.control.ibodullo.dev/` and the API under `/v1` on that same origin. Control uses this endpoint by default and supports `CONTROL_FEEDBACK_ENDPOINT` for local testing. Configure `ALLOWED_ORIGINS` in `wrangler.toml` for external browser clients. Native clients send no `Origin` header. If you already have screenshots in R2, keep the original bucket configured as the `ATTACHMENTS` binding. Existing D1 screenshots stay readable if you add R2 later.
 
-A daily cron (`0 3 * * *`) calls the `scheduled` handler, which deletes reports, telemetry, activity, downloads, and attachments older than the configured retention windows. Administrators can trigger the same cleanup with `POST /v1/admin/retention/run`. Removal of a single installation (privacy request) is supported with `DELETE /v1/admin/installations/:installationId`.
+A daily cron (`0 3 * * *`) calls the `scheduled` handler, which deletes reports, telemetry, activity, downloads, and attachments older than the configured retention windows, and installations not seen for `DATA_RETENTION_DAYS`. Administrators can trigger the same cleanup with `POST /v1/admin/retention/run`. `DELETE /v1/admin/installations/:installationId` handles a privacy request: it deletes the installation with its telemetry, activity and downloads, and removes the installation, network and diagnostics from its reports. The reports' text and contact email stay; delete those reports separately if asked. The audit log records the deletion without the ID.
 
 ## Local development
 
@@ -90,7 +90,7 @@ D1 migrations must be applied with `--local` before `wrangler dev --local` can s
 
 ## Operational notes
 
-- Rate limits use a D1 counter keyed by salted IP hash for feedback and by installation hash for telemetry/downloads. They are intended to deter abuse, not to replace a CDN-level WAF; configure Cloudflare rate limiting at the edge for stronger guarantees.
+- Rate limits use D1 counters. Every public endpoint has a limit per network (salted hash of the IPv4 address or IPv6 /64) and one for all senders together. Telemetry also has one per installation, but senders choose that ID, so it can't be the only limit. They are intended to deter abuse, not to replace a CDN-level WAF; configure Cloudflare rate limiting at the edge for stronger guarantees.
 - Attachments require admin authentication. D1 stores screenshots in chunks and removes the chunks when their report is deleted. With the optional R2 binding, object keys use random UUIDs.
 - Retention values are environment variables in `wrangler.toml`; changing them changes both the cron cleanup and the manual endpoint.
 - `admin_audit` records admin actions with a hash of the token, not the token itself.
