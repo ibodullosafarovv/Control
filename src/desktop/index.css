@@ -1086,8 +1086,6 @@
 .control-account-trigger { display:flex; align-items:center; gap:3px; padding:3px; border:1px solid var(--control-border); border-radius:999px; cursor:pointer; color:var(--control-secondary); }
 .control-account-trigger:hover, .control-account-trigger[aria-expanded="true"] { background:color-mix(in srgb, var(--control-accent) 10%, var(--control-surface)); }
 .control-account-menu { position:absolute; top:calc(100% + 12px); left:0; width:260px; padding:8px; background:var(--control-surface); border:1px solid var(--control-border); border-radius:var(--control-radius-panel); box-shadow:0 16px 40px rgba(0,0,0,.18); }
-.control-account-heading { display:flex; align-items:center; gap:10px; padding:9px 7px 13px; margin-bottom:5px; border-bottom:1px solid var(--control-border); }
-.control-account-heading > button { margin-left:auto; padding:6px; color:var(--control-secondary); cursor:pointer; }
 .control-account-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
 .control-account-name small { display:block; color:var(--control-secondary); font-size:11px; font-weight:500; }
 .control-account-edit { display:flex; align-items:center; min-width:0; gap:4px; }

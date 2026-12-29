@@ -8,17 +8,20 @@ export const BLOCK_END_MARKER = '# --- END CONTROL MANAGED BLOCKLIST ---';
 export const LEGACY_BLOCK_START_MARKER = '# --- BEGIN FOCUS MANAGED BLOCKLIST ---';
 export const LEGACY_BLOCK_END_MARKER = '# --- END FOCUS MANAGED BLOCKLIST ---';
 
+export const BLOCK_NOTE = '# Managed automatically by Control. Do not edit manually.';
+
+/** Every host name written for these domains, sorted. */
+export function managedHostNames(domains: string[]): string[] {
+  return [...new Set(domains.flatMap(expandDomainVariants))].sort();
+}
+
 /** Managed block section for exactly these domains (normalized/expanded). */
 export function buildManagedSection(domains: string[]): string {
-  const hosts = new Set<string>();
-  for (const domain of domains) {
-    for (const variant of expandDomainVariants(domain)) hosts.add(variant);
-  }
   const lines: string[] = [
     BLOCK_START_MARKER,
-    '# Managed automatically by Control. Do not edit manually.',
+    BLOCK_NOTE,
   ];
-  for (const host of Array.from(hosts).sort()) {
+  for (const host of managedHostNames(domains)) {
     lines.push(`127.0.0.1 ${host}`);
     lines.push(`::1 ${host}`);
   }

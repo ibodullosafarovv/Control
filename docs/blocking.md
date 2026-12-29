@@ -179,27 +179,35 @@ The macOS hosts file is `/etc/hosts`. Control chooses one of two write paths:
 
 1. If the current process already has write access, it writes directly and
    flushes `dscacheutil`/`mDNSResponder` caches.
-2. If the optional helper is installed and usable, it streams the complete
-   proposed file to `sudo -n /usr/local/libexec/control-hosts-helper apply`
-   (or `clear`) without prompting.
+2. If the optional helper is installed and usable, it streams the host names
+   to block, one per line, to
+   `sudo -n /Library/PrivilegedHelperTools/control-hosts-helper apply`
+   without prompting. `clear` takes no input.
 
 If neither path is available, Control reports that website blocking needs setup.
 
 The one-time helper is a root-owned script at
-`/usr/local/libexec/control-hosts-helper` plus a narrowly scoped sudoers file
-at `/etc/sudoers.d/control-hosts`. Its sudo rule permits the installing user
+`/Library/PrivilegedHelperTools/control-hosts-helper` plus a narrowly scoped
+sudoers file at `/etc/sudoers.d/control-hosts`. Its sudo rule permits the installing user
 only these two argument forms: `control-hosts-helper apply` and
-`control-hosts-helper clear`. The helper accepts only those modes, rejects
-empty input and input without a loopback entry, requires the Control marker on
-`apply`, forbids it on `clear`, then atomically replaces `/private/etc/hosts`.
-It also flushes caches. Installation validates its sudoers temp file with
-`visudo -cf`; removal deletes both helper and sudoers files through a separate
+`control-hosts-helper clear`. Any program running as that user can call it, so
+it never accepts hosts-file text. It refuses anything but up to 2,000 plain
+host names, reads the current `/private/etc/hosts` itself, rebuilds only
+Control's section with loopback mappings, and atomically replaces the file.
+Such a program can still block or unblock sites, but cannot send a site to
+another address. The helper also flushes caches. Installation validates its
+sudoers temp file with `visudo -cf`; removal deletes both helper and sudoers files through a separate
 privileged prompt.
 
 **Settings → General → Website blocking** shows the helper status and offers
 optional setup with one administrator prompt. Control reuses an authorized
-helper if one is already installed. You can also use the Shield controls to
-set up blocking.
+helper if one is already installed.
+
+Control compares the installed helper with its own copy and asks for approval
+again when they differ. Earlier versions installed a helper at
+`/usr/local/libexec/control-hosts-helper` that accepted a complete hosts file.
+Until the update is approved, Control uses it only to clear an existing block.
+Approving the update removes it.
 
 ### Windows privilege path
 

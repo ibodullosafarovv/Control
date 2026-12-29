@@ -16,7 +16,10 @@ import {
   BlockerHelperStatus,
 } from '../../src/desktop/types';
 import { HOSTS_FILE, IS_MAC, IS_WINDOWS } from './platform';
-import { ANY_MANAGED_SECTION_RE, buildManagedSection } from './managedHosts';
+import {
+  ANY_MANAGED_SECTION_RE, BLOCK_END_MARKER, BLOCK_NOTE, BLOCK_START_MARKER,
+  LEGACY_BLOCK_END_MARKER, LEGACY_BLOCK_START_MARKER, buildManagedSection, managedHostNames,
+} from './managedHosts';
 export { BLOCK_START_MARKER, BLOCK_END_MARKER, LEGACY_BLOCK_START_MARKER, LEGACY_BLOCK_END_MARKER, buildManagedSection } from './managedHosts';
 import { flushWindowsDns, writeWindowsHosts } from './windowsHosts';
 import {
@@ -158,46 +161,67 @@ const GENERIC_EXECUTABLES = new Set([
 // macOS hosts changes use the one-time helper in non-interactive mode.
 // Administrator prompts are reserved for explicit helper setup or removal.
 
-export const HOSTS_HELPER_PATH = '/usr/local/libexec/control-hosts-helper';
+/** Only the system can write to this folder, so nobody can swap the helper. */
+export const HOSTS_HELPER_PATH = '/Library/PrivilegedHelperTools/control-hosts-helper';
+/** The first helper replaced the hosts file with whatever text it was given. */
+export const LEGACY_HOSTS_HELPER_PATH = '/usr/local/libexec/control-hosts-helper';
 export const HOSTS_SUDOERS_PATH = '/etc/sudoers.d/control-hosts';
 
-/** Root-owned helper. It accepts only two modes and only hosts-shaped stdin. */
+/**
+ * Root-owned helper. Any program the person runs can call it without a
+ * password, so it never takes hosts-file text. `apply` reads bare host names,
+ * one per line, and `clear` reads nothing. It rebuilds only Control's own
+ * section, where every name points back to this computer.
+ */
 export const HOSTS_HELPER_SCRIPT = `#!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+LC_ALL=C
+export PATH LC_ALL
 umask 077
 MODE="\${1:-}"
 case "$MODE" in
   apply|clear) ;;
   *) echo "control-hosts-helper: invalid mode" >&2; exit 64 ;;
 esac
-TMP="$(mktemp /private/etc/.hosts.control.XXXXXX)"
-trap 'rm -f "$TMP"' EXIT INT TERM
-cat > "$TMP"
-if [ ! -s "$TMP" ]; then
-  echo "control-hosts-helper: refusing empty hosts content" >&2
-  exit 65
-fi
-if ! grep -q '^127\\.0\\.0\\.1' "$TMP"; then
-  echo "control-hosts-helper: refusing hosts content without loopback" >&2
-  exit 65
-fi
+HOSTS=/private/etc/hosts
+LIST="$(mktemp /private/etc/.hosts.control.XXXXXX)"
+NEXT="$(mktemp /private/etc/.hosts.control.XXXXXX)"
+trap 'rm -f "$LIST" "$NEXT"' EXIT
+trap 'exit 1' INT TERM
 if [ "$MODE" = "apply" ]; then
-  if ! grep -q '^# --- BEGIN CONTROL MANAGED BLOCKLIST ---$' "$TMP"; then
-    echo "control-hosts-helper: apply requires a Control managed block" >&2
-    exit 66
+  head -c 524288 > "$LIST"
+  if [ "$(tr -d 'a-z0-9.\\n-' < "$LIST" | wc -c)" -ne 0 ] || ! awk '
+    length($0) > 253 || $0 !~ /^[a-z0-9-]+([.][a-z0-9-]+)+$/ { bad = 1 }
+    END { exit (bad || NR < 1 || NR > 2000) ? 1 : 0 }
+  ' "$LIST"; then
+    echo "control-hosts-helper: refusing anything but a list of host names" >&2
+    exit 65
   fi
-else
-  if grep -q '^# --- BEGIN CONTROL MANAGED BLOCKLIST ---$' "$TMP"; then
-    echo "control-hosts-helper: clear content still contains a managed block" >&2
-    exit 67
-  fi
+  sort -u -o "$LIST" "$LIST"
 fi
-chown root:wheel "$TMP"
-chmod 644 "$TMP"
-mv -f "$TMP" /private/etc/hosts
-trap - EXIT
-/usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true
-/usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true
+awk '
+  function emit(line) {
+    if (line ~ /^[ \\t\\r]*$/) { blank = blank line "\\n"; return }
+    printf "%s%s\\n", blank, line; blank = ""
+  }
+  { line = $0; sub(/\\r$/, "", line) }
+  !inside && (line == "${BLOCK_START_MARKER}" || line == "${LEGACY_BLOCK_START_MARKER}") { inside = 1; held = 0; next }
+  inside && (line == "${BLOCK_END_MARKER}" || line == "${LEGACY_BLOCK_END_MARKER}") { inside = 0; next }
+  inside { kept[held++] = $0; next }
+  { emit($0) }
+  END { if (inside) for (i = 0; i < held; i++) emit(kept[i]) }
+' "$HOSTS" > "$NEXT"
+if [ "$MODE" = "apply" ]; then
+  printf '\\n%s\\n%s\\n' '${BLOCK_START_MARKER}' '${BLOCK_NOTE}' >> "$NEXT"
+  awk '{ print "127.0.0.1 " $0; print "::1 " $0 }' "$LIST" >> "$NEXT"
+  printf '%s\\n' '${BLOCK_END_MARKER}' >> "$NEXT"
+fi
+chown root:wheel "$NEXT"
+chmod 644 "$NEXT"
+mv -f "$NEXT" "$HOSTS"
+dscacheutil -flushcache >/dev/null 2>&1 || true
+killall -HUP mDNSResponder >/dev/null 2>&1 || true
 `;
 
 /** Shell-escape one argument for /bin/sh double-quote context. */
@@ -215,7 +239,7 @@ export function helperInstallCommand(username: string): string {
   const sudoersB64 = Buffer.from(sudoers, 'utf-8').toString('base64');
   const shell = [
     'set -e',
-    'mkdir -p /usr/local/libexec',
+    `mkdir -p ${path.posix.dirname(HOSTS_HELPER_PATH)}`,
     `printf %s ${helperB64} | /usr/bin/base64 -D > ${HOSTS_HELPER_PATH}.tmp`,
     `chown root:wheel ${HOSTS_HELPER_PATH}.tmp`,
     `chmod 755 ${HOSTS_HELPER_PATH}.tmp`,
@@ -225,6 +249,8 @@ export function helperInstallCommand(username: string): string {
     `chmod 440 ${HOSTS_SUDOERS_PATH}.tmp`,
     `/usr/sbin/visudo -cf ${HOSTS_SUDOERS_PATH}.tmp`,
     `mv -f ${HOSTS_SUDOERS_PATH}.tmp ${HOSTS_SUDOERS_PATH}`,
+    // The new rule no longer allows the first helper. Take it away as well.
+    `rm -f ${LEGACY_HOSTS_HELPER_PATH}`,
   ].join(' && ');
   return `osascript -e 'do shell script ${shellQuote(shell)} with administrator privileges'`;
 }
@@ -232,7 +258,7 @@ export function helperInstallCommand(username: string): string {
 /** One AppleScript dialog that removes the helper + sudoers rule. */
 export function helperRemoveCommand(): string {
   const shell = [
-    `rm -f ${HOSTS_HELPER_PATH}`,
+    `rm -f ${HOSTS_HELPER_PATH} ${LEGACY_HOSTS_HELPER_PATH}`,
     `rm -f ${HOSTS_SUDOERS_PATH}`,
     `rm -f ${HOSTS_HELPER_PATH}.tmp`,
     `rm -f ${HOSTS_SUDOERS_PATH}.tmp`,
@@ -350,14 +376,20 @@ function hostsFileWritable(): boolean {
   }
 }
 
-function helperInstalledOnDisk(): boolean {
-  if (!IS_MAC) return false;
+type InstalledHelper = 'none' | 'outdated' | 'current';
+
+/** A helper that is not exactly this version's must be approved again. */
+function helperOnDisk(): InstalledHelper {
+  if (!IS_MAC) return 'none';
   try {
     const stat = fs.statSync(HOSTS_HELPER_PATH);
-    return stat.isFile() && stat.uid === 0 && (stat.mode & 0o111) !== 0 && fs.existsSync(HOSTS_SUDOERS_PATH);
+    if (stat.isFile() && stat.uid === 0 && (stat.mode & 0o111) !== 0 && fs.existsSync(HOSTS_SUDOERS_PATH)) {
+      return fs.readFileSync(HOSTS_HELPER_PATH, 'utf-8') === HOSTS_HELPER_SCRIPT ? 'current' : 'outdated';
+    }
   } catch {
-    return false;
+    /* Not installed, or not readable. */
   }
+  return fs.existsSync(LEGACY_HOSTS_HELPER_PATH) ? 'outdated' : 'none';
 }
 
 async function flushDns(): Promise<void> {
@@ -438,7 +470,7 @@ export class DistractionBlocker {
   private lastError?: string;
   private lastVerified = false;
   private lastVerifiedAt?: number;
-  private helperInstalled = helperInstalledOnDisk();
+  private helper: InstalledHelper = helperOnDisk();
   private helperReady = false;
   private helperCheckedAt = 0;
 
@@ -467,14 +499,14 @@ export class DistractionBlocker {
 
   async refreshHelperStatus(force = false): Promise<boolean> {
     if (!IS_MAC) {
-      this.helperInstalled = false;
+      this.helper = 'none';
       this.helperReady = false;
       this.helperCheckedAt = Date.now();
       return false;
     }
     if (!force && Date.now() - this.helperCheckedAt < 15000) return this.helperReady;
-    this.helperInstalled = helperInstalledOnDisk();
-    if (!this.helperInstalled) {
+    this.helper = helperOnDisk();
+    if (this.helper !== 'current') {
       this.helperReady = false;
       this.helperCheckedAt = Date.now();
       return false;
@@ -497,7 +529,8 @@ export class DistractionBlocker {
   async getHelperStatus(): Promise<BlockerHelperStatus> {
     await this.refreshHelperStatus(true);
     return {
-      installed: this.helperInstalled,
+      installed: this.helper !== 'none',
+      outdated: this.helper === 'outdated',
       ready: this.helperReady,
       path: IS_MAC ? HOSTS_HELPER_PATH : '',
     };
@@ -724,7 +757,6 @@ export class DistractionBlocker {
       // The elevated helper reads the current file after the UAC prompt.
       return writeWindowsHosts(domains);
     }
-    const mode = domains.length ? 'apply' : 'clear';
     const content = domains.length ? buildHostsContent(currentHosts, domains) : stripManagedSection(currentHosts);
 
     // Fast path for machines where the user already has write access.
@@ -740,12 +772,22 @@ export class DistractionBlocker {
 
     await this.refreshHelperStatus();
     if (this.helperReady) {
-      await runCommandWithInput('/usr/bin/sudo', ['-n', HOSTS_HELPER_PATH, mode], content);
+      const names = managedHostNames(domains);
+      await runCommandWithInput('/usr/bin/sudo', ['-n', HOSTS_HELPER_PATH, names.length ? 'apply' : 'clear'],
+        names.map(name => `${name}\n`).join(''));
+      return;
+    }
+    if (this.helper === 'outdated' && !domains.length && fs.existsSync(LEGACY_HOSTS_HELPER_PATH)) {
+      // Sites blocked before the update must not stay blocked until the new
+      // helper is approved. The first helper takes the whole file.
+      await runCommandWithInput('/usr/bin/sudo', ['-n', LEGACY_HOSTS_HELPER_PATH, 'clear'], content);
       return;
     }
 
     throw new Error(IS_MAC
-      ? 'Website blocking needs one-time setup. Open Settings → General → Website blocking setup.'
+      ? this.helper === 'outdated'
+        ? 'Website blocking has a safety update. Approve it once in Settings → General → Website blocking.'
+        : 'Website blocking needs one-time setup. Open Settings → General → Website blocking.'
       : 'Control does not have permission to update the hosts file.');
   }
 
@@ -877,7 +919,7 @@ export class DistractionBlocker {
       hostsManageable: IS_WINDOWS ? true : this.helperReady || hostsFileWritable(),
       verified: hostsActive ? this.lastVerified : selfControlActive,
       lastVerifiedAt: this.lastVerifiedAt,
-      helperInstalled: this.helperInstalled,
+      helperInstalled: this.helper !== 'none',
       helperReady: this.helperReady,
     };
   }

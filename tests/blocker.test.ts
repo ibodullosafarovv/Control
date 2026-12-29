@@ -159,7 +159,8 @@ describe('helper installer command', () => {
     expect(() => helperInstallCommand('bad user; rm -rf /')).toThrow();
     const cmd = helperInstallCommand('ibodullo');
     expect(cmd.match(/osascript/g)?.length).toBe(1);
-    expect(cmd).toContain('/usr/local/libexec/control-hosts-helper');
+    expect(cmd).toContain('mv -f /Library/PrivilegedHelperTools/control-hosts-helper.tmp /Library/PrivilegedHelperTools/control-hosts-helper');
+    expect(cmd).toContain('rm -f /usr/local/libexec/control-hosts-helper');
     expect(cmd).toContain('/etc/sudoers.d/control-hosts');
     expect(cmd).toContain('visudo -cf');
     expect(cmd).toContain('chmod 755');

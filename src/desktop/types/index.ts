@@ -861,6 +861,8 @@ export interface AppBlockerStatus {
 /** Status of the optional one-time `/etc/hosts` privilege helper. */
 export interface BlockerHelperStatus {
   installed: boolean;
+  /** An earlier, less strict helper is installed. It must be approved again. */
+  outdated?: boolean;
   ready: boolean;
   path: string;
 }

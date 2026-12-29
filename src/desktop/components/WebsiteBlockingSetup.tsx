@@ -45,9 +45,9 @@ export function WebsiteBlockingSetup() {
   };
 
   if (!IS_MAC) return <div className="website-setup"><div><strong>Website blocking</strong><p>{IS_WINDOWS ? 'Windows asks for administrator approval when website blocking changes.' : 'Website blocking setup is available in the desktop app.'}</p></div></div>;
-  const description = checking ? 'Checking setup…' : status?.ready ? 'Ready for focus sessions.' : status?.installed ? 'Setup needs to be repaired before websites can be blocked.' : status ? 'Approve once to block websites during focus sessions.' : 'Setup status is unavailable.';
+  const description = checking ? 'Checking setup…' : status?.ready ? 'Ready for focus sessions.' : status?.outdated ? 'A safety update needs your Mac password once. Websites are not blocked until you approve it.' : status?.installed ? 'Setup needs to be repaired before websites can be blocked.' : status ? 'Approve once to block websites during focus sessions.' : 'Setup status is unavailable.';
   return <div className="website-setup">
     <div><strong>Website blocking</strong><p role="status">{description}</p>{error && <p className="website-setup-error" role="alert">{error}</p>}</div>
-    {(!status?.ready || checking) && <button type="button" className="website-setup-button" disabled={busy || checking} onClick={setup}>{busy ? 'Setting up…' : error || status?.installed ? 'Try again' : 'Set up'}</button>}
+    {(!status?.ready || checking) && <button type="button" className="website-setup-button" disabled={busy || checking} onClick={setup}>{busy ? 'Setting up…' : status?.outdated && !error ? 'Update' : error || status?.installed ? 'Try again' : 'Set up'}</button>}
   </div>;
 }

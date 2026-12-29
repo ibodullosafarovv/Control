@@ -115,7 +115,7 @@ class BlockerClient {
         /* fall through */
       }
     }
-    return { installed: false, ready: false, path: '/usr/local/libexec/control-hosts-helper' };
+    return { installed: false, ready: false, path: '' };
   }
 
   async installHelper(): Promise<{ success: boolean; error?: string }> {

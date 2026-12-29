@@ -452,6 +452,7 @@ export const sessionBlockingResult = shape<T.SessionBlockingResult>({
 
 export const blockerHelperStatus = shape<T.BlockerHelperStatus>({
   installed: bool,
+  outdated: optional(bool),
   ready: bool,
   path: str,
 });

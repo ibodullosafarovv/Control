@@ -44,8 +44,3 @@ export const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl';
 export function shortcutLabel(key: string): string {
   return IS_MAC ? `⌘${key}` : `Ctrl+${key}`;
 }
-
-/** Optional hosts-file hint shown in the UI. */
-export const HOSTS_LABEL = IS_WINDOWS
-  ? '%SystemRoot%\\System32\\drivers\\etc\\hosts'
-  : '/etc/hosts';
