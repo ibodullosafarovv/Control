@@ -42,10 +42,8 @@ export function LiquidSegmentedControl<Value extends string | number>({
   const group = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const blob = useRef<HTMLDivElement>(null);
-  const surface = useRef<HTMLDivElement>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const tabLayout = useRef({ width: 0, centers: [] as number[], widths: [] as number[] });
-  const releaseHop = useRef<Animation | null>(null);
   const drag = useRef<{
     id: number;
     startX: number;
@@ -166,11 +164,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
     };
   }, [count, dropIndexAtX, paint, positionAtX, reduceMotion, selected]);
 
-  useLayoutEffect(() => {
-    if (reduceMotion) releaseHop.current?.cancel();
-    return () => releaseHop.current?.cancel();
-  }, [reduceMotion]);
-
   function commit(index: number, fromPointer = false) {
     const button = buttons.current[index];
     if (button) {
@@ -184,8 +177,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
   function finishDrag(element: HTMLElement, pointerId: number) {
     drag.current = null;
     delete element.dataset.dragging;
-    element.style.removeProperty('--liquid-travel');
-    element.style.removeProperty('--liquid-lift');
     if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
     motion.current.velocity = 0;
     animate();
@@ -205,8 +196,6 @@ export function LiquidSegmentedControl<Value extends string | number>({
       started: false,
       pressedIndex,
     };
-    releaseHop.current?.cancel();
-    delete event.currentTarget.dataset.settling;
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
@@ -215,16 +204,12 @@ export function LiquidSegmentedControl<Value extends string | number>({
     const position = positionAtX(event.clientX);
     if (position === null) return;
     const dx = event.clientX - active.startX;
-    const dy = event.clientY - active.startY;
     if (!active.started) {
-      if (Math.hypot(dx, dy) < 5) return;
+      if (Math.abs(dx) < 5) return;
       active.started = true;
       event.currentTarget.dataset.dragging = 'true';
     }
 
-    const lift = reduceMotion ? 0 : 12 * dy / (24 + Math.abs(dy));
-    event.currentTarget.style.setProperty('--liquid-lift', `${lift}px`);
-    event.currentTarget.style.setProperty('--liquid-travel', String(Math.abs(lift) / 12));
     motion.current.position = reduceMotion ? dropIndexAtX(event.clientX) ?? selected : position;
     motion.current.velocity = 0;
     active.clientX = event.clientX;
@@ -236,7 +221,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
     if (!active || active.id !== event.pointerId) return;
     const dx = event.clientX - active.startX;
     const dy = event.clientY - active.startY;
-    const moved = active.started || Math.hypot(dx, dy) >= 5;
+    const moved = active.started || Math.abs(dx) >= 5;
     const position = positionAtX(event.clientX);
     const dropIndex = dropIndexAtX(event.clientX);
     if (moved && position !== null && !reduceMotion) {
@@ -246,26 +231,11 @@ export function LiquidSegmentedControl<Value extends string | number>({
     finishDrag(event.currentTarget, event.pointerId);
 
     if (!moved) {
-      if (active.pressedIndex >= 0 && active.pressedIndex === dropIndex) commit(active.pressedIndex, true);
+      if (Math.abs(dy) < 5 && active.pressedIndex >= 0 && active.pressedIndex === dropIndex) commit(active.pressedIndex, true);
       return;
     }
     if (dropIndex === null) return;
     commit(dropIndex, true);
-    if (!reduceMotion) {
-      const vertical = Math.abs(dy) > Math.abs(dx);
-      const element = vertical ? surface.current : blob.current;
-      if (value === null) event.currentTarget.dataset.settling = 'true';
-      releaseHop.current = element?.animate([
-        { translate: '0 0', offset: 0 },
-        { translate: '0 -9px', offset: 0.32 },
-        { translate: '0 2px', offset: 0.71 },
-        { translate: '0 0', offset: 1 },
-      ], { duration: 370, easing: 'ease-in-out' }) ?? null;
-      if (value === null && releaseHop.current) {
-        const container = event.currentTarget;
-        releaseHop.current.onfinish = () => { delete container.dataset.settling; };
-      }
-    }
   }
 
   function handlePointerCancel(event: PointerEvent<HTMLElement>) {
@@ -315,7 +285,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
     >
-      <div ref={surface} className="liquid-segmented__surface">
+      <div className="liquid-segmented__surface">
         <div ref={track} className="liquid-segmented__track" style={{ '--liquid-count': count } as CSSProperties}>
           <div ref={blob} className="liquid-segmented__blob" aria-hidden="true" />
           {segments.map((segment, index) => (
