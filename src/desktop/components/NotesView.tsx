@@ -10,6 +10,8 @@ import { Note, NoteFolder, ObsidianConfig, StudyMode, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { dropOrphanNoteFolderIds, groupNotesByFolder, notePreview } from '../services/notes';
 import { shortcutLabel } from '../services/platform';
+import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
+import { TemporaryNotification } from './TemporaryNotification';
 import { ModeViewToggle } from './ModeViewToggle';
 import { useModeViewPref } from './useModeViewPref';
 import { DynamicIcon } from './DynamicIcon';
@@ -107,12 +109,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
   }, [editingNoteId, isCreating, draftContent, draftFolderId, notes]);
 
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
-  useEffect(() => {
-    if (!syncFeedback) return;
-    const id = window.setTimeout(() => setSyncFeedback(null), 4000);
-    return () => window.clearTimeout(id);
-  }, [syncFeedback]);
+  const [syncFeedback, setSyncFeedback] = useTemporaryMessage();
+  const syncLabel = 'Sync to Obsidian';
 
   const openCreate = () => {
     setIsCreating(true);
@@ -257,23 +255,22 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const handleSyncObsidian = async () => {
     if (!obsidianConfig?.vaultPath) {
-      setSyncFeedback('Select an Obsidian vault in Settings first.');
+      setSyncFeedback({ type: 'info', message: 'Select an Obsidian vault in Settings first.' });
       return;
     }
     if (!window.controlAPI?.syncNotesToObsidian) {
-      setSyncFeedback('Notes sync needs the desktop app.');
+      setSyncFeedback({ type: 'error', message: 'Notes sync needs the desktop app.' });
       return;
     }
+    setSyncFeedback(null);
     setIsSyncing(true);
     try {
       const res = await window.controlAPI.syncNotesToObsidian(notes, folders, obsidianConfig);
-      setSyncFeedback(
-        res.success
-          ? `Synced ${res.syncedCount} notes (${res.createdCount} new, ${res.updatedCount} updated) → Control/Notes`
-          : `Sync failed: ${res.error || 'unknown error'}`
-      );
+      setSyncFeedback(res.success
+        ? { type: 'success', message: `Synced ${res.syncedCount} notes (${res.createdCount} new, ${res.updatedCount} updated) → Control/Notes` }
+        : { type: 'error', message: `Sync failed: ${res.error || 'unknown error'}` });
     } catch (err) {
-      setSyncFeedback(`Sync failed: ${err instanceof Error ? err.message : String(err)}`);
+      setSyncFeedback({ type: 'error', message: `Sync failed: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
       setIsSyncing(false);
     }
@@ -381,7 +378,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const fullView = !onOpenAll && (
     <div className="control-scroll-under-toolbar control-scroll-inset control-page-flow flex-1 flex flex-col max-w-5xl mx-auto w-full select-none overflow-y-auto">
-      {/* Header */}
+      <TemporaryNotification feedback={syncFeedback} isDark={isDark} onDismiss={() => setSyncFeedback(null)} />
       <div
         className="window-drag-region flex items-center justify-between pb-6 border-b"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
@@ -394,8 +391,20 @@ export const NotesView: React.FC<NotesViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <ModeViewToggle view={view} onChange={setView} theme={theme} />
+        <div className="library-actions">
+          <ModeViewToggle view={view} onChange={setView} />
+          <button
+            type="button"
+            onClick={handleSyncObsidian}
+            disabled={isSyncing || notes.length === 0}
+            aria-busy={isSyncing}
+            aria-label={syncLabel}
+            title={`Export ${notes.length} ${notes.length === 1 ? 'note' : 'notes'} to Control/Notes in your Obsidian vault with YAML origin frontmatter`}
+            className="control-quiet-button"
+          >
+            <FolderSync className={`size-4 text-purple-400 ${isSyncing ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+            <span className="hidden lg:inline">{syncLabel}</span>
+          </button>
           <button
             onClick={() => setIsCreatingFolder(true)}
             className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
@@ -423,19 +432,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
             <span>New Note</span>
           </button>
         </div>
-      </div>
-
-      {/* Obsidian sync row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          onClick={handleSyncObsidian}
-          disabled={isSyncing || notes.length === 0}
-          className="px-3 py-1.5 rounded-full liquid-glass border text-xs font-semibold flex items-center space-x-1.5 text-purple-400 hover:bg-purple-500/15 transition-all cursor-pointer disabled:opacity-40"
-          title="Export notes to Control/Notes in your vault with YAML origin frontmatter"
-        >
-          <FolderSync className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{syncFeedback || (isSyncing ? 'Syncing…' : `Sync ${notes.length} to Obsidian`)}</span>
-        </button>
       </div>
 
       {/* Inline folder creation */}

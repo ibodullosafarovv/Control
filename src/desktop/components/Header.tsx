@@ -13,7 +13,6 @@ interface HeaderProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   activeSession: ActiveSessionState | null;
-  reducedMotion?: boolean;
   onOpenPreferences: (section: 'settings') => void;
   onOpenCommandPalette: () => void;
   isDark: boolean;
@@ -22,7 +21,7 @@ interface HeaderProps {
 }
 
 export function Header({
-  activeTab, onSelectTab, activeSession, reducedMotion, onOpenPreferences, onOpenCommandPalette,
+  activeTab, onSelectTab, activeSession, onOpenPreferences, onOpenCommandPalette,
   isDark, onToggleColorMode, onOpenReport,
 }: HeaderProps) {
   const colorModeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
@@ -55,17 +54,16 @@ export function Header({
           segments={segments}
           value={selectedPage}
           onChange={onSelectTab}
-          reducedMotion={reducedMotion}
         />
       </div>
 
       <div className="control-header-actions">
-        <GlassActionGroup reducedMotion={reducedMotion} actions={[
+        <GlassActionGroup actions={[
           { label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
           { label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
         ]} />
-        <GlassAction className="control-header-action-circle" label={colorModeLabel} title={colorModeLabel} color="#e5a83d" reducedMotion={reducedMotion} onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
-        <GlassAction className="control-header-action-circle" label="Open report form" title="Report" color="#e77d83" reducedMotion={reducedMotion} onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
+        <GlassAction className="control-header-action-circle" label={colorModeLabel} title={colorModeLabel} color="#e5a83d" onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
+        <GlassAction className="control-header-action-circle" label="Open report form" title="Report" color="#e77d83" onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
       </div>
     </header>
   );

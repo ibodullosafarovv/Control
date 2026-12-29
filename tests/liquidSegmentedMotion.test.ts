@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from '../src/desktop/components/liquidSegmentedMotion';
+import { measureSegments, positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from '../src/desktop/components/liquidSegmentedMotion';
 
 describe('liquid segmented motion', () => {
+  it('keeps fractional selection and drop edges aligned while a dialog scales in', () => {
+    const { centers, widths } = measureSegments({ left: 20.25, width: 90 }, 100, [
+      { left: 20.25, width: 35.55 },
+      { left: 57.6, width: 52.65 },
+    ]);
+    expect(centers[0]).toBeCloseTo(19.75);
+    expect(widths[1]).toBeCloseTo(58.5);
+    expect(centers[1] - widths[1] / 2).toBeCloseTo(41.5);
+    expect(tabIndexAtX(40.49, centers, widths)).toBe(0);
+    expect(tabIndexAtX(40.51, centers, widths)).toBe(1);
+  });
+
   it('tracks unequal tab widths, including right-to-left layouts', () => {
     expect([-10, 20, 47, 50, 75, 112, 140, 240].map(x =>
       positionAtTabCenters(x, [20, 75, 140]),

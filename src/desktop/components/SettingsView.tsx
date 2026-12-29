@@ -347,7 +347,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         aria-label="Settings sections"
         value={settingsTab}
         onChange={setSettingsTab}
-        reducedMotion={settings.reducedMotion}
         segments={([
           ['general', 'General', SlidersHorizontal, 'var(--settings-blue)'],
           ['accessibility', 'Accessibility', Accessibility, 'var(--settings-violet)'],
@@ -366,7 +365,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           aria-label="Integrations"
           value={integrationTab}
           onChange={setIntegrationTab}
-          reducedMotion={settings.reducedMotion}
           segments={[
             { value: 'calendar', label: 'Google Calendar & Tasks', color: '#4285f4', icon: <span className="integration-tab-logos"><img src={googleCalendarLogo} alt="" /><img src={googleTasksLogo} alt="" /></span> },
             { value: 'obsidian', label: 'Obsidian', color: '#7c3aed', icon: <img className="integration-tab-logo" src={obsidianLogo} alt="" /> },

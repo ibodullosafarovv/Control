@@ -15,6 +15,7 @@ import {
   PurposeSessionRequest,
   CompanionCommand,
 } from './types';
+import { ReducedMotionContext } from './hooks/useReducedMotion';
 import { INITIAL_APP_DATA } from './services/defaultData';
 import { storage } from './services/storage';
 import { mutateSpazioTasks, spazioFailure, spazioRevision, spazioSuccess, spazioTaskList } from './services/spazioTasks';
@@ -1318,7 +1319,7 @@ export const App: React.FC = () => {
     theme,
   };
 
-  return (
+  const shell = (
     <div
       data-theme-mode={currentTheme.isDark ? 'dark' : 'light'}
       className="control-shell flex flex-col h-screen overflow-hidden transition-colors duration-300 relative"
@@ -1339,7 +1340,6 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={selectTab}
         activeSession={activeSession}
-        reducedMotion={data.settings.reducedMotion}
         onOpenPreferences={setPreferencesSection}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         isDark={currentTheme.isDark}
@@ -1491,7 +1491,6 @@ export const App: React.FC = () => {
         {/* Tab 4: Day Planner & Smart Calendar */}
         {activeTab === 'planner' && (
           <PlannerView
-            reducedMotion={data.settings.reducedMotion}
             autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
             initialTaskId={plannerTaskId}
             onInitialTaskHandled={() => setPlannerTaskId(null)}
@@ -1631,6 +1630,7 @@ export const App: React.FC = () => {
       />
     </div>
   );
+  return <ReducedMotionContext value={!!data.settings.reducedMotion}>{shell}</ReducedMotionContext>;
 };
 
 export default App;

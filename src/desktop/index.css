@@ -63,6 +63,10 @@
   --control-toolbar-height: 50px;
   --control-page-inset: var(--control-space-6);
   --control-control-height: 34px;
+  --control-pill-inset: 3px;
+  --control-pill-height: calc(var(--control-control-height) + 2 * var(--control-pill-inset));
+  --control-radius-pill: 999px;
+  --control-toolbar-inset: 14px;
 }
 
 @layer utilities {
@@ -140,7 +144,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   min-height: var(--control-toolbar-height);
-  padding-inline: 14px;
+  padding-inline: var(--control-toolbar-inset);
   -webkit-app-region: drag;
 }
 
@@ -164,27 +168,22 @@
 .control-header-action-group {
   display: flex;
   align-items: center;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--control-surface) 78%, transparent);
-  backdrop-filter: blur(18px) saturate(145%);
+  gap: 2px;
+  padding: var(--control-pill-inset);
 }
 
-.control-header-actions button {
-  display: grid;
-  place-items: center;
-  width: calc(var(--control-control-height) + 6px);
-  height: calc(var(--control-control-height) + 6px);
-  border-radius: 999px;
-  color: var(--control-secondary);
-  cursor: pointer;
-}
-
-.control-header-actions button.control-glass-action {
+.control-glass-action {
   position: relative;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  width: var(--control-pill-height);
+  height: var(--control-pill-height);
+  border-radius: var(--control-radius-pill);
+  cursor: pointer;
   touch-action: none;
+}
+
+.control-header-action-group .control-glass-action {
+  width: var(--control-control-height);
+  height: var(--control-control-height);
 }
 
 .control-glass-action__surface {
@@ -192,34 +191,79 @@
   inset: 0;
   display: grid;
   place-items: center;
-  border-radius: 999px;
+  border-radius: inherit;
   color: var(--action-tint);
-  background: color-mix(in srgb, var(--control-surface) 78%, transparent);
-  backdrop-filter: blur(18px) saturate(145%);
   pointer-events: none;
 }
 
-.control-header-action-group .control-glass-action__surface {
-  background: transparent;
-  backdrop-filter: none;
+@media (hover: hover) {
+  .control-header-action-group button:hover, .planner-all-day > button[aria-expanded]:enabled:hover {
+    background: color-mix(in srgb, var(--action-tint, currentColor) 12%, transparent);
+  }
+  .control-header-action-circle:hover .control-glass-action__surface,
+  .planner-action:enabled:hover, .planner-all-day > button:enabled:hover {
+    filter: brightness(1.1);
+  }
 }
 
-.control-header-actions [data-navigation] .liquid-segmented__surface { padding: 3px; }
-.control-header-actions .control-header-action-circle .liquid-segmented__surface { padding: 0; }
-.control-header-actions .liquid-segmented__option { padding: 0; }
-.control-header-actions .liquid-segmented__label { display: none; }
-.control-header-actions .liquid-segmented__option:hover { color: var(--liquid-tint); }
-
-.control-header-actions button:focus-visible {
+.control-glass-action:focus-visible,
+.planner-action:focus-visible,
+.planner-all-day > button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
-.control-header .control-header-actions :is(.control-header-action-group, .control-header-action-circle) { box-shadow: none; }
-.control-header .control-header-actions .liquid-segmented__surface { box-shadow: none; }
-.control-header .control-header-actions [data-navigation] .liquid-segmented__option,
-.control-header .control-header-actions [data-navigation] .liquid-segmented__option:hover:not([aria-current]) { background: transparent; }
-.control-header .control-header-actions .liquid-segmented__blob { border: 0; box-shadow: none; }
+/* Align the three controls independently of the widths of the two actions. */
+.planner-toolbar {
+  position: absolute;
+  inset: 0 var(--control-toolbar-inset) auto;
+  z-index: 40;
+  min-height: var(--control-toolbar-height);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  pointer-events: none;
+}
+
+.planner-toolbar > * { pointer-events: auto; }
+
+.planner-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: var(--control-space-3);
+  font-size: var(--control-text-caption);
+  font-weight: var(--control-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.planner-action:disabled { opacity: .6; cursor: wait; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) :is(.planner-action, .planner-all-day > button) {
+    transition: scale 160ms cubic-bezier(.2, .8, .3, 1.12);
+  }
+  html:not([data-reduced-motion="true"]) :is(.planner-action, .planner-all-day > button):enabled:active { scale: .96; }
+}
+.planner-all-day { padding: var(--control-pill-inset); }
+.planner-all-day > button {
+  height: var(--control-control-height);
+  border-radius: var(--control-radius-pill);
+}
+
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--control-space-2);
+}
+
+.library-actions > button {
+  min-width: var(--control-pill-height);
+  min-height: var(--control-pill-height);
+}
+.library-actions .control-quiet-button {
+  font-size: var(--control-text-caption);
+  font-weight: var(--control-weight-semibold);
+}
 
 @media (max-width: 879px) {
   .control-nav .liquid-segmented__label { display: none; }
@@ -287,11 +331,13 @@
   font-weight: 800;
 }
 
+.control-nav .liquid-segmented__icon { position: relative; }
 .control-session-dot {
-  display: inline-block;
+  position: absolute;
+  top: -2px;
+  inset-inline-end: -3px;
   width: 6px;
   height: 6px;
-  flex: none;
   border-radius: 50%;
   background: currentColor;
 }

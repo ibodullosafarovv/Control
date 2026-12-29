@@ -7,6 +7,18 @@ function clampPosition(position: number, count: number) {
   return Math.max(0, Math.min(count - 1, position));
 }
 
+type SegmentBounds = Pick<DOMRect, 'left' | 'width'>;
+
+/** Keep fractional edges in track coordinates, even during a dialog's scale-in. */
+export function measureSegments(track: SegmentBounds, width: number, tabs: readonly SegmentBounds[]) {
+  const scale = track.width ? width / track.width : 0;
+  return {
+    width,
+    centers: tabs.map(tab => (tab.left - track.left + tab.width / 2) * scale),
+    widths: tabs.map(tab => tab.width * scale),
+  };
+}
+
 /** Map the pointer to an interpolated index using the rendered tab centers. */
 export function positionAtTabCenters(x: number, centers: readonly number[]) {
   if (centers.length === 0) return null;

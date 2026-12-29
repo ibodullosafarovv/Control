@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
-import { positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from './liquidSegmentedMotion';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { measureSegments, positionAtTabCenters, segmentBlend, stepSegmentSpring, tabIndexAtX } from './liquidSegmentedMotion';
 import './LiquidSegmentedControl.css';
 
 export interface LiquidSegment<Value extends string | number> {
@@ -18,21 +19,8 @@ interface LiquidSegmentedControlProps<Value extends string | number> {
   value: Value | null;
   onChange: (value: Value) => void;
   'aria-label': string;
-  reducedMotion?: boolean;
   className?: string;
   navigation?: boolean;
-}
-
-const motionQuery = '(prefers-reduced-motion: reduce)';
-
-function subscribeToMotion(listener: () => void) {
-  const media = window.matchMedia(motionQuery);
-  media.addEventListener('change', listener);
-  return () => media.removeEventListener('change', listener);
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia(motionQuery).matches;
 }
 
 function isRtl(element: Element) {
@@ -44,12 +32,10 @@ export function LiquidSegmentedControl<Value extends string | number>({
   value,
   onChange,
   'aria-label': label,
-  reducedMotion = false,
   className,
   navigation = false,
 }: LiquidSegmentedControlProps<Value>) {
-  const systemReducedMotion = useSyncExternalStore(subscribeToMotion, prefersReducedMotion, () => false);
-  const reduceMotion = reducedMotion || systemReducedMotion;
+  const reduceMotion = useReducedMotion();
   const count = segments.length;
   const selected = value === null ? -1 : Math.max(0, segments.findIndex(segment => segment.value === value));
   const Container = navigation ? 'nav' : 'div';
@@ -58,7 +44,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
   const blob = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-  const tabLayout = useRef<{ centers: number[]; widths: number[] }>({ centers: [], widths: [] });
+  const tabLayout = useRef({ width: 0, centers: [] as number[], widths: [] as number[] });
   const releaseHop = useRef<Animation | null>(null);
   const drag = useRef<{
     id: number;
@@ -76,18 +62,21 @@ export function LiquidSegmentedControl<Value extends string | number>({
     time: 0,
   });
 
-  const positionAtX = useCallback((clientX: number) => {
-    const element = track.current;
-    if (!element) return null;
-    return positionAtTabCenters(clientX - element.getBoundingClientRect().left, tabLayout.current.centers);
+  const trackX = useCallback((clientX: number) => {
+    const bounds = track.current?.getBoundingClientRect();
+    return bounds?.width ? (clientX - bounds.left) * tabLayout.current.width / bounds.width : null;
   }, []);
 
+  const positionAtX = useCallback((clientX: number) => {
+    const x = trackX(clientX);
+    return x === null ? null : positionAtTabCenters(x, tabLayout.current.centers);
+  }, [trackX]);
+
   const dropIndexAtX = useCallback((clientX: number) => {
-    const element = track.current;
-    if (!element) return null;
+    const x = trackX(clientX);
     const { centers, widths } = tabLayout.current;
-    return tabIndexAtX(clientX - element.getBoundingClientRect().left, centers, widths);
-  }, []);
+    return x === null ? null : tabIndexAtX(x, centers, widths);
+  }, [trackX]);
 
   const paint = useCallback(() => {
     const element = blob.current;
@@ -152,11 +141,13 @@ export function LiquidSegmentedControl<Value extends string | number>({
     const element = track.current;
     if (!element) return;
     const syncLayout = () => {
-      const tabs = buttons.current.slice(0, count);
-      tabLayout.current = {
-        centers: tabs.map(button => button ? button.offsetLeft + button.offsetWidth / 2 : 0),
-        widths: tabs.map(button => button?.offsetWidth ?? 0),
-      };
+      const tabs = buttons.current.slice(0, count).filter(button => button !== null);
+      if (tabs.length !== count) return;
+      tabLayout.current = measureSegments(
+        element.getBoundingClientRect(),
+        parseFloat(getComputedStyle(element).width),
+        tabs.map(button => button.getBoundingClientRect()),
+      );
       if (drag.current?.started) {
         const { clientX } = drag.current;
         const position = positionAtX(clientX);
@@ -295,12 +286,14 @@ export function LiquidSegmentedControl<Value extends string | number>({
       case 'Escape':
         if (drag.current && group.current) {
           event.preventDefault();
+          event.stopPropagation();
           finishDrag(group.current, drag.current.id);
         }
         return;
       default: return;
     }
     event.preventDefault();
+    event.stopPropagation();
     if (drag.current && group.current) finishDrag(group.current, drag.current.id);
     commit((next + count) % count);
   }
@@ -335,7 +328,7 @@ export function LiquidSegmentedControl<Value extends string | number>({
               aria-checked={navigation ? undefined : index === selected}
               aria-current={navigation && index === selected ? 'page' : undefined}
               aria-label={segment.label}
-              title={navigation ? segment.title ?? segment.label : undefined}
+                title={segment.title ?? (navigation ? segment.label : undefined)}
               aria-description={segment.description}
               tabIndex={navigation || index === Math.max(0, selected) ? 0 : -1}
               style={{ '--liquid-tint': segment.color } as CSSProperties}

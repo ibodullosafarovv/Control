@@ -143,6 +143,9 @@ async function measure(size, queued) {
       const dialog = page.getByRole('dialog', {name:'Task settings'});
       await dialog.getByText(title, {exact:true}).waitFor();
       await page.keyboard.press('2');
+      // Switching layouts with the arrows must leave the chosen task mode intact.
+      await dialog.getByRole('radio', {name:'Grid view'}).press('ArrowRight');
+      await dialog.getByRole('radio', {name:'List view', checked:true}).waitFor();
       await dialog.getByRole('button', {name:'Apply settings'}).click();
       assert.equal(await input.inputValue(), title);
     }

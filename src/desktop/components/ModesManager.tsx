@@ -418,8 +418,8 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <ModeViewToggle view={view} onChange={setView} theme={theme} />
+        <div className="library-actions">
+          <ModeViewToggle view={view} onChange={setView} />
           <button
             onClick={() => setIsCreatingFolder(true)}
             className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"

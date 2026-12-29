@@ -15,7 +15,6 @@
   --control-border-width: 1px;
   --control-radius-control: 10px;
   --control-radius-panel: 16px;
-  --control-radius-pill: 999px;
   --control-duration-normal: 180ms;
   --control-ease-standard: cubic-bezier(.2, .8, .2, 1);
   --control-shadow-dialog: 0 24px 64px rgb(15 23 42 / 22%);
@@ -75,8 +74,6 @@
 .feedback-field > span em { margin-left: 4px; font-style: normal; font-weight: 400; opacity: .65; }
 
 .feedback-segmented { display: grid; width: 100%; }
-.feedback-segmented .liquid-segmented__option { justify-content: center; min-height: 36px; gap: 6px; }
-.feedback-segmented .liquid-segmented__icon { color: var(--liquid-tint); }
 
 .feedback-field input[type="text"],
 .feedback-field input[type="email"],

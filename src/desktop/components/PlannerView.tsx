@@ -49,8 +49,8 @@ const eventColors = [
 ];
 
 const calendarViews: readonly LiquidSegment<CalendarView>[] = [
-  { value: 'day', label: 'Day', color: '#488ff5' },
-  { value: 'week', label: 'Week', color: '#9a6df0' },
+  { value: 'day', label: 'Day', color: 'var(--control-planner-accent)' },
+  { value: 'week', label: 'Week', color: 'var(--control-planner-accent)' },
 ];
 
 function layoutTimedBlocks(blocks: ScheduleBlock[]) {
@@ -61,7 +61,6 @@ function layoutTimedBlocks(blocks: ScheduleBlock[]) {
 }
 
 interface PlannerViewProps {
-  reducedMotion?: boolean;
   autoStartEnabled?: boolean;
   /** Controlled visibility for a host that drives its own pointer. */
   toolsOpen?: boolean;
@@ -87,7 +86,6 @@ function formatTimeRange12h(startTime: string, endTime: string): string {
 const TASK_DRAG_MIME = 'application/x-control-planner-task';
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
-  reducedMotion,
   autoStartEnabled = true,
   toolsOpen,
   initialTaskId,
@@ -775,57 +773,52 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onMouseLeave={scheduleSidebarClose}
           aria-hidden="true"
         />
-        <button
-          type="button"
-          id="planner-tools-button"
-          aria-label="Planner tools"
-          aria-controls="planner-sidebar"
-          aria-expanded={isSidebarOpen}
-          title="Planner tools"
-          onMouseEnter={openSidebar}
-          onMouseLeave={scheduleSidebarClose}
-          onFocus={openSidebar}
-          onBlur={(event) => {
-            if (!event.relatedTarget?.closest('#planner-sidebar')) setIsSidebarOpen(false);
-          }}
-          onClick={(event) => {
-            openSidebar();
-            if (event.detail === 0) requestAnimationFrame(() => sidebarRef.current?.focus());
-          }}
-          className="absolute left-3 top-2 z-40 flex items-center gap-1.5 rounded-full liquid-glass-card border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg transition-all hover:brightness-110 active:scale-95 cursor-pointer"
-          style={{
-            color: currentTheme.textPrimary,
-            borderColor: currentTheme.border,
-          }}
-        >
-          <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-          <span>Planner tools</span>
-          {unscheduledTasks.length > 0 && (
-            <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
-              {unscheduledTasks.length}
-            </span>
-          )}
-        </button>
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40">
+        <div className="planner-toolbar">
+          <button
+            type="button"
+            id="planner-tools-button"
+            aria-label="Planner tools"
+            aria-controls="planner-sidebar"
+            aria-expanded={isSidebarOpen}
+            title="Planner tools"
+            onMouseEnter={openSidebar}
+            onMouseLeave={scheduleSidebarClose}
+            onFocus={openSidebar}
+            onBlur={(event) => {
+              if (!event.relatedTarget?.closest('#planner-sidebar')) setIsSidebarOpen(false);
+            }}
+            onClick={(event) => {
+              openSidebar();
+              if (event.detail === 0) requestAnimationFrame(() => sidebarRef.current?.focus());
+            }}
+            className="control-pill planner-action justify-self-start"
+          >
+            <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
+            <span>Planner tools</span>
+            {unscheduledTasks.length > 0 && (
+              <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
+                {unscheduledTasks.length}
+              </span>
+            )}
+          </button>
           <LiquidSegmentedControl
             aria-label="Planner view"
             className="planner-view-switcher"
             segments={calendarViews}
             value={calendarView}
             onChange={setCalendarView}
-            reducedMotion={reducedMotion}
           />
+          <button
+            type="button"
+            className="control-pill planner-action justify-self-end"
+            aria-busy={calendarSyncing}
+            disabled={calendarSyncing}
+            onClick={() => void syncCalendar()}
+          >
+            <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 text-sky-400 ${calendarSyncing ? 'motion-safe:animate-spin' : ''}`} />
+            {calendarSyncing ? 'Syncing…' : 'Sync'}
+          </button>
         </div>
-        <button
-          type="button"
-          className="absolute right-3 top-2 z-40 flex items-center gap-1.5 rounded-full liquid-glass-card border px-2.5 py-1.5 text-[11px] font-semibold shadow-lg enabled:cursor-pointer enabled:hover:brightness-110 disabled:opacity-60"
-          style={{ color: currentTheme.textPrimary, borderColor: currentTheme.border }}
-          disabled={calendarSyncing}
-          onClick={() => void syncCalendar()}
-        >
-          <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 text-sky-400 ${calendarSyncing ? 'motion-safe:animate-spin' : ''}`} />
-          {calendarSyncing ? 'Syncing…' : 'Sync'}
-        </button>
 
         {calendarView === 'week' && (
               <div
@@ -890,7 +883,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setIsSidebarOpen(false);
               }
             }}
-            className="absolute z-50 left-0 top-12 ml-3 w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto ui-radius-control border p-3 space-y-4 shadow-xl"
+            className="absolute z-50 left-[var(--control-toolbar-inset)] top-[var(--control-toolbar-height)] w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto ui-radius-control border p-3 space-y-4 shadow-xl"
             style={{
               backgroundColor: currentTheme.bgCard,
               borderColor: currentTheme.border,

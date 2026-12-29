@@ -49,8 +49,6 @@
 
 /* Reuse the same draggable selection surface as the main navigation. */
 .settings-navigation, .settings-integration-navigation { align-self: flex-start; max-width: 100%; }
-.settings-navigation .liquid-segmented__option, .settings-integration-navigation .liquid-segmented__option { white-space: nowrap; }
-.settings-navigation .liquid-segmented__track, .settings-integration-navigation .liquid-segmented__track { grid-template-columns: repeat(var(--liquid-count), max-content); }
 @media (max-width: 650px) {
   .settings-navigation { align-self: stretch; overflow-x: auto; }
   .settings-navigation .liquid-segmented__surface { width: max-content; }

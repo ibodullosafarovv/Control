@@ -36,8 +36,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
     <div className="pointer-events-none absolute inset-x-0 bottom-2 z-[35] flex justify-center">
       <div
         ref={controlRef}
-        className="pointer-events-auto relative flex items-center gap-0.5 rounded-full border p-0.5 shadow-sm"
-        style={{ backgroundColor: theme.bgCard, borderColor: theme.border, color: theme.textPrimary }}
+        className="control-pill planner-all-day pointer-events-auto relative flex items-center gap-0.5"
         onPointerEnter={event => { if (event.pointerType === 'mouse') setShowItems(true); }}
         onPointerLeave={event => {
           if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setShowItems(false);
@@ -49,7 +48,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
         <button
           ref={triggerRef}
           type="button"
-          className="flex min-h-8 items-center gap-2 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap enabled:cursor-pointer enabled:hover:bg-black/5 dark:enabled:hover:bg-white/10"
+          className="flex items-center gap-2 px-2.5 text-xs font-semibold whitespace-nowrap enabled:cursor-pointer"
           disabled={items.length === 0}
           aria-expanded={open}
           aria-controls={panelId}
@@ -99,7 +98,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
           type="button"
           aria-label="Add all-day item"
           title="Add all-day item"
-          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full hover:brightness-110"
+          className="grid aspect-square shrink-0 cursor-pointer place-items-center"
           style={{ backgroundColor: `color-mix(in srgb, ${theme.accent} 12%, ${theme.bgCard})`, color: theme.accent }}
           onClick={() => { setShowItems(false); onAdd(); }}
         >

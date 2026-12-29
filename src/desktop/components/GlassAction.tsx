@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent, PointerEvent, ReactNode, Ref } from 'react';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 interface GlassActionProps {
   label: string;
@@ -33,7 +34,8 @@ function trackingTransform(dx: number, dy: number, width: number, height: number
   };
 }
 
-function useGlassActionMotion<T extends HTMLElement>(reducedMotion?: boolean) {
+function useGlassActionMotion<T extends HTMLElement>() {
+  const reducedMotion = useReducedMotion();
   const surface = useRef<T>(null);
   const position = useRef<Transform>({ ...resting });
   const frame = useRef<number | null>(null);
@@ -49,7 +51,7 @@ function useGlassActionMotion<T extends HTMLElement>(reducedMotion?: boolean) {
 
   function animateTo(target: Transform, mass: number, stiffness: number, damping: number) {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
-    if (reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reducedMotion) {
       frame.current = null;
       paint({ ...target });
       return;
@@ -77,12 +79,12 @@ function useGlassActionMotion<T extends HTMLElement>(reducedMotion?: boolean) {
     pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width, height, buttonBounds };
     ignoreClick.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (!reducedMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) animateTo(trackingTransform(0, 0, width, height), 1.36, 568, 39.7);
+    if (!reducedMotion) animateTo(trackingTransform(0, 0, width, height), 1.36, 568, 39.7);
   }
 
   function move(event: PointerEvent<HTMLButtonElement>) {
     const active = pointer.current;
-    if (!active || active.id !== event.pointerId || reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!active || active.id !== event.pointerId || reducedMotion) return;
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = null;
     paint(trackingTransform(event.clientX - active.x, event.clientY - active.y, active.width, active.height));
@@ -119,19 +121,19 @@ function GlassActionButton({ label, title, color, onClick, children, className, 
   return <button type="button" className={['control-glass-action', className].filter(Boolean).join(' ')}
     aria-label={label} title={title} style={{ '--action-tint': color } as CSSProperties}
     {...motion.gesture} onClick={event => motion.activate(event, onClick)}>
-    <span ref={surface} className="control-glass-action__surface">{children}</span>
+    <span ref={surface} className={surface ? 'control-pill control-glass-action__surface' : 'control-glass-action__surface'}>{children}</span>
   </button>;
 }
 
-export function GlassAction({ reducedMotion, ...action }: GlassActionProps & { reducedMotion?: boolean }) {
-  const motion = useGlassActionMotion<HTMLSpanElement>(reducedMotion);
+export function GlassAction(action: GlassActionProps) {
+  const motion = useGlassActionMotion<HTMLSpanElement>();
   return <GlassActionButton {...action} motion={motion} surface={motion.surface} />;
 }
 
-export function GlassActionGroup({ actions, reducedMotion }: { actions: readonly GlassActionProps[]; reducedMotion?: boolean }) {
-  const motion = useGlassActionMotion<HTMLDivElement>(reducedMotion);
+export function GlassActionGroup({ actions }: { actions: readonly GlassActionProps[] }) {
+  const motion = useGlassActionMotion<HTMLDivElement>();
   return (
-    <div ref={motion.surface} className="control-header-action-group">
+    <div ref={motion.surface} className="control-pill control-header-action-group">
       {actions.map(action => <GlassActionButton key={action.label} {...action} motion={motion} />)}
     </div>
   );

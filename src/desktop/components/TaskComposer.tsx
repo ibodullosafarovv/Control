@@ -255,10 +255,10 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
                 <span>AVAILABLE MODES</span>
-                <span className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   {modes.length > 0 && <span className="hidden sm:inline">Press keys [1 - {Math.min(9, modes.length)}] or arrows</span>}
-                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} theme={theme} />
-                </span>
+                  <ModeViewToggle view={modePickerView} onChange={setModePickerView} />
+                </div>
               </div>
 
               <div className={modePickerView === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto pr-1' : 'space-y-1.5 max-h-[300px] overflow-y-auto pr-1'}>

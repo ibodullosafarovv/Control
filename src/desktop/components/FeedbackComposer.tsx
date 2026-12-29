@@ -210,7 +210,6 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
                 aria-label="Feedback type"
                 value={type}
                 onChange={setType}
-                reducedMotion={document.documentElement.dataset.reducedMotion === 'true'}
                 segments={FEEDBACK_TYPES.map(item => {
                   const Icon = TYPE_ICONS[item];
                   return {
