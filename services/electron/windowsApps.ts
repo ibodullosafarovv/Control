@@ -39,7 +39,8 @@ export function isWindowsAppEligible(file: string, windowsRoot = WINDOWS_ROOT): 
 
 /**
  * One PowerShell pass over Start Menu shortcuts, App Paths registry entries,
- * and currently-running windowed apps. Returns name and executable path.
+ * currently-running windowed apps and Microsoft Store apps. Returns name and
+ * executable path.
  */
 export function buildInstalledAppsScript(): string {
   return [
@@ -58,13 +59,27 @@ export function buildInstalledAppsScript(): string {
     '    path = $Target',
     '  }',
     '}',
+    // Discord, Slack and similar apps start through a shared Update.exe. The
+    // app itself sits next to it, in the newest app-<version> folder.
+    'function Get-ShortcutApp($Shortcut) {',
+    '  $target = [string]$Shortcut.TargetPath',
+    "  if ($target -match '(?i)\\\\Update\\.exe$' -and [string]$Shortcut.Arguments -match '(?i)--processStart(?:=|\\s+)\"?([^\"]+?\\.exe)') {",
+    '    $image = [IO.Path]::GetFileName($Matches[1])',
+    "    $versions = Get-ChildItem -LiteralPath (Split-Path -Parent $target) -Directory -Filter 'app-*' | Sort-Object LastWriteTime -Descending",
+    '    foreach ($version in $versions) {',
+    '      $candidate = Join-Path $version.FullName $image',
+    '      if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }',
+    '    }',
+    '  }',
+    '  return $target',
+    '}',
     '$shell = New-Object -ComObject WScript.Shell',
     "$startDirs = @((Join-Path $env:ProgramData 'Microsoft\\Windows\\Start Menu\\Programs'), (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs'))",
     'foreach ($dir in $startDirs) {',
     '  if (-not (Test-Path -LiteralPath $dir)) { continue }',
     '  Get-ChildItem -LiteralPath $dir -Filter *.lnk -Recurse -File | ForEach-Object {',
     '    $shortcut = $shell.CreateShortcut($_.FullName)',
-    '    Add-AppEntry ([IO.Path]::GetFileNameWithoutExtension($_.Name)) $shortcut.TargetPath',
+    '    Add-AppEntry ([IO.Path]::GetFileNameWithoutExtension($_.Name)) (Get-ShortcutApp $shortcut)',
     '  }',
     '}',
     "$appPathRoots = @('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\*', 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\*')",
@@ -79,6 +94,16 @@ export function buildInstalledAppsScript(): string {
     '  if (-not $process.Path) { return }',
     '  if ($process.Description) { $label = $process.Description } else { $label = $process.ProcessName }',
     '  Add-AppEntry $label $process.Path',
+    '}',
+    // Microsoft Store apps have neither a .lnk file nor an App Paths entry.
+    "Get-AppxPackage | Where-Object { -not $_.IsFramework -and $_.SignatureKind -eq 'Store' -and $_.InstallLocation } | ForEach-Object {",
+    '  $package = $_',
+    '  foreach ($application in @((Get-AppxPackageManifest -Package $package).Package.Applications.Application)) {',
+    "    if (-not $application.Executable -or $application.VisualElements.AppListEntry -eq 'none') { continue }",
+    '    $label = [string]$application.VisualElements.DisplayName',
+    "    if (-not $label -or $label -like 'ms-resource:*') { $label = [IO.Path]::GetFileNameWithoutExtension([string]$application.Executable) }",
+    '    Add-AppEntry $label (Join-Path $package.InstallLocation ([string]$application.Executable))',
+    '  }',
     '}',
     '$rows = @($found.Values) | Sort-Object name',
     'if ($rows.Count -eq 0) {',

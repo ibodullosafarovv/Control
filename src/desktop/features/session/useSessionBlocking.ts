@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { ActiveSessionState, ControlAppData } from '../../types';
 import { blockerClient } from '../../services/blockerClient';
@@ -10,14 +10,28 @@ interface SessionBlockingOptions {
   activeSessionRef: RefObject<ActiveSessionState | null>;
   dataRef: RefObject<ControlAppData>;
   blockingEnabled: boolean;
+  /** Blocking could not be removed after a session, so sites may still be blocked. */
+  onStillBlocked: (error: string, retry: () => void) => void;
 }
 
 /** Reconciles session restrictions with the main process, which owns enforcement. */
-export function useSessionBlocking({ isLoaded, activeSession, activeSessionRef, dataRef, blockingEnabled }: SessionBlockingOptions) {
+export function useSessionBlocking({ isLoaded, activeSession, activeSessionRef, dataRef, blockingEnabled, onStillBlocked }: SessionBlockingOptions) {
   const [blockingActive, setBlockingActive] = useState(false);
   const [blockingError, setBlockingError] = useState<string | null>(null);
   const lastBlockingErrorRef = useRef<string | null>(null);
   const key = sessionBlockingKey(activeSession, blockingEnabled);
+
+  const reportStillBlocked = useCallback((error: string) => {
+    onStillBlocked(error, async () => {
+      // A new session owns blocking now; removing it here would switch it off.
+      if (activeSessionRef.current) return;
+      const stopped = await blockerClient.stopSessionBlocking();
+      if (activeSessionRef.current) return;
+      setBlockingActive(stopped.active);
+      setBlockingError(stopped.error || null);
+      if (stopped.error) reportStillBlocked(stopped.error);
+    });
+  }, [activeSessionRef, onStillBlocked]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -32,7 +46,12 @@ export function useSessionBlocking({ isLoaded, activeSession, activeSessionRef, 
         if (cancelled) return;
         setBlockingActive(result.active);
         setBlockingError(result.error || null);
-        if (session && result.error && result.error !== lastBlockingErrorRef.current) {
+        if (result.error && !session) {
+          reportStillBlocked(result.error);
+          window.controlAPI?.sendNotification?.('Websites may still be blocked', `${result.error} Open Control to try again.`).catch(
+            () => undefined
+          );
+        } else if (result.error && result.error !== lastBlockingErrorRef.current) {
           lastBlockingErrorRef.current = result.error;
           window.controlAPI?.sendNotification?.('Blocking needs attention', result.error).catch(
             () => undefined
@@ -46,7 +65,7 @@ export function useSessionBlocking({ isLoaded, activeSession, activeSessionRef, 
         setBlockingError(err instanceof Error ? err.message : String(err));
       });
     return () => { cancelled = true; };
-  }, [isLoaded, key, activeSessionRef, dataRef]);
+  }, [isLoaded, key, activeSessionRef, dataRef, reportStillBlocked]);
 
   const rememberBlockingError = (error?: string) => {
     lastBlockingErrorRef.current = error || null;

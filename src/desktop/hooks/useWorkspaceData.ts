@@ -30,6 +30,11 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
       publishData(recovered);
       if (recovered.activeSession) restoreSession(recovered.activeSession);
       if (recovered !== stored) void storage.saveData(recovered);
+      if (recovered.activeSession?.isPaused && !stored.activeSession?.isPaused) {
+        void window.controlAPI?.sendNotification?.(
+          'Session paused', 'Control was closed, so that time was not counted. Resume when you are ready.'
+        ).catch(() => undefined);
+      }
       setLoadFailure(null);
       setIsLoaded(true);
     }).catch(error => {

@@ -6,7 +6,8 @@ import {
   SessionBlockingResult,
   UserSettings,
 } from '../../src/desktop/types';
-import { blocker, appBlocker, baseDomainList } from './blocker';
+import { blocker, appBlocker, baseDomainList, normalizeDomainList } from './blocker';
+import { IS_MAC } from './platform';
 
 export interface DesiredSessionBlocking {
   /** false means enforce nothing (tear down both layers). */
@@ -62,10 +63,11 @@ export function resolveSessionBlocking(
   const domains = baseDomainList(request.blocklist);
   const apps = cleanList(request.blockedApps);
   const allowedApps = cleanList(request.allowedApps);
-  const allowedDomains = cleanList(request.allowlist);
+  const allowedDomains = normalizeDomainList(request.allowlist ?? []);
   const websiteRestrictionMode = request.websiteRestrictionMode === 'allowlist' ? 'allowlist' : 'blocklist';
   const appRestrictionMode = request.appRestrictionMode === 'allowlist' ? 'allowlist' : 'blocklist';
-  if (domains.length === 0 && apps.length === 0 && appRestrictionMode !== 'allowlist') return INACTIVE;
+  if (domains.length === 0 && apps.length === 0 && appRestrictionMode !== 'allowlist' &&
+      !(IS_MAC && websiteRestrictionMode === 'allowlist' && allowedDomains.length > 0)) return INACTIVE;
 
   const keepThroughBreak = request.allowBreakWebsites === false;
   const phaseAllows = request.phase === 'work' || request.phase === 'chill' || keepThroughBreak;
@@ -175,25 +177,33 @@ export function webStateSatisfied(
   return hostsMatch;
 }
 
+/** The websites Safari may show; the app layer enforces them on macOS. */
+function permittedWebsites(desired: DesiredSessionBlocking): string[] {
+  return IS_MAC && desired.active && desired.websiteRestrictionMode === 'allowlist' ? desired.allowedDomains : [];
+}
+
+function needsAppLayer(desired: DesiredSessionBlocking): boolean {
+  return desired.active && (desired.apps.length > 0 || desired.appRestrictionMode === 'allowlist' ||
+    permittedWebsites(desired).length > 0);
+}
+
 /** Pure check for the app layer. */
 export function appStateSatisfied(
   desired: DesiredSessionBlocking,
   status: AppBlockerStatus
 ): boolean {
-  const expected = desired.active && (desired.apps.length > 0 || desired.appRestrictionMode === 'allowlist');
+  const expected = needsAppLayer(desired);
   if (desired.appRestrictionMode === 'allowlist') {
     return expected
       ? status.isActive &&
         status.restrictionMode === 'allowlist' &&
         sameSet(status.allowedApps || [], [...desired.allowedApps, 'control']) &&
-        sameSet(
-          status.allowedSafariDomains || [],
-          desired.websiteRestrictionMode === 'allowlist' ? desired.allowedDomains : []
-        )
+        sameSet(status.allowedSafariDomains || [], permittedWebsites(desired))
       : !status.isActive;
   }
   return expected
-    ? status.isActive && sameSet(status.blockedApps, desired.apps)
+    ? status.isActive && status.restrictionMode !== 'allowlist' && sameSet(status.blockedApps, desired.apps) &&
+      sameSet(status.allowedSafariDomains || [], permittedWebsites(desired))
     : !status.isActive;
 }
 
@@ -334,7 +344,7 @@ export class SessionBlockingCoordinator {
 
   private async apply(desired: DesiredSessionBlocking): Promise<SessionBlockingResult> {
     const enforceWeb = desired.active && desired.strategy !== 'none' && desired.domains.length > 0;
-    const enforceApps = desired.active && (desired.apps.length > 0 || desired.appRestrictionMode === 'allowlist');
+    const enforceApps = needsAppLayer(desired);
 
     const [webSettled, appSettled] = await Promise.allSettled([
       enforceWeb
@@ -344,11 +354,8 @@ export class SessionBlockingCoordinator {
         : blocker.stopBlocking(),
       enforceApps
         ? desired.appRestrictionMode === 'allowlist'
-          ? appBlocker.startAllowBlocking(
-              desired.allowedApps,
-              desired.websiteRestrictionMode === 'allowlist' ? desired.allowedDomains : []
-            )
-          : appBlocker.startBlocking(desired.apps)
+          ? appBlocker.startAllowBlocking(desired.allowedApps, permittedWebsites(desired))
+          : appBlocker.startBlocking(desired.apps, permittedWebsites(desired))
         : appBlocker.stopBlocking(),
     ]);
 

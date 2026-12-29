@@ -218,7 +218,14 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                 ? 'Allow only selected closes other detected desktop apps. Save your work first. Control and Windows system processes stay available.'
                 : 'Apps are app bundles (e.g. Control, Yandex Music). In allow-only mode, Control stays available automatically so you can always end a session.'}
             </p>
-            {!IS_WINDOWS && editingMode.websiteRestrictionMode === 'allowlist' &&
+            {!IS_WINDOWS && editingMode.websiteRestrictionMode === 'allowlist' && (
+              <p className="text-[11px] font-medium text-amber-500">
+                {(editingMode.allowlist || []).length === 0
+                  ? 'Add at least one website. Until then, this rule blocks nothing.'
+                  : 'Selected websites open in Safari only. Control closes Safari when a tab shows another website, and closes other browsers. Save your work first.'}
+              </p>
+            )}
+            {!IS_WINDOWS && editingMode.websiteRestrictionMode === 'allowlist' && editingMode.appRestrictionMode === 'allowlist' &&
               !(editingMode.allowedApps || []).some((app) => app.toLowerCase() === 'safari' || app.endsWith('/Safari.app')) && (
                 <p className="text-[11px] font-medium text-amber-500">
                   Safari is not allowed. The website allowlist only checks Safari, so add Safari if you want to use the selected websites.

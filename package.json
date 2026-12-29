@@ -53,7 +53,8 @@
       ],
       "icon": "src/assets/packaging/AppIcon.icns",
       "extendInfo": {
-        "CFBundleIconName": "AppIcon"
+        "CFBundleIconName": "AppIcon",
+        "NSAppleEventsUsageDescription": "Control checks the open browser tabs when a mode allows only selected websites."
       },
       "extraResources": [
         {

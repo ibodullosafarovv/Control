@@ -1,6 +1,6 @@
 import type { ActiveSessionState, ControlAppData, ControlSession, TaskItem } from '../types';
-import { sessionTaskMinutes } from './progress';
-import { isExtraCycle } from './sessionFlow';
+import { localDayKey, sessionTaskMinutes } from './progress';
+import { cycleTaskId, isExtraCycle } from './sessionFlow';
 
 /** Shorter sessions are noise, unless a planned cycle really finished in them. */
 export const MIN_SESSION_SECONDS = 60;
@@ -14,9 +14,34 @@ export function workedTime(seconds: number): Pick<ControlSession, 'actualWorkSec
   return { actualWorkSeconds, actualWorkMinutes: Math.round(actualWorkSeconds / 60) };
 }
 
+/** Stamp a saved timer update with the day its new focus time belongs to and when it last ran. */
+export function trackProgress(before: ActiveSessionState, after: ActiveSessionState, now: number): ActiveSessionState {
+  const at = after.isPaused && after.pauseStartedAt ? after.pauseStartedAt : now;
+  const added = (after.accumulatedWorkSeconds || 0) - (before.accumulatedWorkSeconds || 0);
+  const day = localDayKey(new Date(at));
+  return {
+    ...after,
+    lastActiveAt: at,
+    ...(before.daySeconds ? {
+      daySeconds: added > 0 ? { ...before.daySeconds, [day]: (before.daySeconds[day] ?? 0) + added } : before.daySeconds,
+    } : {}),
+  };
+}
+
+/** Focus seconds per day, kept only when a session ends on another day than it began. */
+export function workByDay(active: ActiveSessionState, seconds: number, end: number): Pick<ControlSession, 'daySeconds'> {
+  const endDay = localDayKey(new Date(end));
+  if (!active.daySeconds || localDayKey(new Date(active.startedAt)) === endDay) return {};
+  // The last moments since the timer was saved belong to the day it ended.
+  const unsaved = seconds - Object.values(active.daySeconds).reduce((sum, value) => sum + value, 0);
+  const daySeconds = unsaved > 0
+    ? { ...active.daySeconds, [endDay]: (active.daySeconds[endDay] ?? 0) + unsaved } : active.daySeconds;
+  return Object.keys(daySeconds).length ? { daySeconds } : {};
+}
+
 /** The session's extra cycles once its current cycle finishes. Call before the task is credited. */
 export function countExtraCycle(active: ActiveSessionState, tasks: TaskItem[]): Record<string, number> | undefined {
-  const id = active.taskIds[active.currentCycle - 1] || active.activeTaskId;
+  const id = cycleTaskId(active);
   if (!id || !isExtraCycle(tasks.find(task => task.id === id))) return active.extraCycles;
   return { ...active.extraCycles, [id]: (active.extraCycles?.[id] ?? 0) + 1 };
 }
@@ -36,6 +61,7 @@ export function unfinishedSession(active: ActiveSessionState, tasks: TaskItem[],
     startTime: active.startedAt, endTime: new Date(now).toISOString(),
     plannedWorkMinutes: active.totalCycles * active.workDurationMins,
     ...workedTime(seconds),
+    ...workByDay(active, seconds, now),
     plannedCycles: active.totalCycles, completedCycles,
     ...(active.extraCycles ? { extraCycles: active.extraCycles } : {}),
     status: 'cancelled', countTowardStats: active.countTowardStats,

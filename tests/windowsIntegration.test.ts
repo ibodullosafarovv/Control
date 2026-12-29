@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { atomicText } from '../services/electron/safeFiles';
+import { AppBlocker } from '../services/electron/blocker';
 import { listWindowsInstalledApps } from '../services/electron/windowsApps';
 import { runHostsWriteHelper, writeWindowsHosts } from '../services/electron/windowsHosts';
 
@@ -10,12 +11,13 @@ import { runHostsWriteHelper, writeWindowsHosts } from '../services/electron/win
 const fake = vi.hoisted(() => ({ hosts: '', run: vi.fn(), flush: vi.fn() }));
 vi.mock('../services/electron/platform', () => ({
   get HOSTS_FILE() { return fake.hosts; },
+  IS_MAC: false,
   IS_WINDOWS: true,
   WINDOWS_ROOT: 'C:\\Windows',
   WINDOWS_SYSTEM32: 'C:\\Windows\\System32',
   WINDOWS_POWERSHELL: 'powershell.exe',
 }));
-vi.mock('child_process', () => ({ execFile: fake.run, execFileSync: fake.flush }));
+vi.mock('child_process', () => ({ exec: vi.fn(), execFile: fake.run, execFileSync: fake.flush }));
 vi.mock('../services/electron/safeFiles', async original => {
   const files = await original<typeof import('../services/electron/safeFiles')>();
   return { ...files, atomicText: vi.fn(files.atomicText) };
@@ -70,6 +72,34 @@ describe('Windows native boundaries', () => {
     } finally {
       errors.mockRestore();
       rmSync(stage, { recursive: true, force: true });
+    }
+  });
+
+  it('looks again for a chosen app that was missing from an old list', async () => {
+    vi.useFakeTimers();
+    const path = 'C:\\Program Files\\Chatter\\Chatter.exe';
+    const other = { name: 'Notes', path: 'C:\\Program Files\\Notes\\Notes.exe' };
+    let installed = [other];
+    let searches = 0;
+    fake.run.mockImplementation((command, _args, _options, done) => {
+      if (command !== 'powershell.exe') return done(null, { stdout: '' });
+      searches += 1;
+      done(null, { stdout: JSON.stringify(installed) });
+    });
+    const blocker = new AppBlocker();
+    try {
+      await blocker.startBlocking(['Chatter']);
+      expect(blocker.getStatus().isActive).toBe(false);
+      installed = [other, { name: 'Chatter', path }];
+      await blocker.startBlocking(['Chatter']);
+      expect(searches).toBe(1);
+      vi.advanceTimersByTime(61_000);
+      await blocker.startBlocking(['Chatter']);
+      expect(blocker.getStatus()).toMatchObject({ isActive: true, blockedApps: ['Chatter'] });
+      expect(searches).toBe(2);
+    } finally {
+      await blocker.stopBlocking();
+      vi.useRealTimers();
     }
   });
 

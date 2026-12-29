@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -10,7 +11,7 @@ import {
   psSingleQuote,
   updateWindowsHosts,
 } from '../services/electron/windowsHosts';
-import { isWindowsAppEligible, windowsImageName } from '../services/electron/windowsApps';
+import { isWindowsAppEligible, listWindowsInstalledApps, windowsImageName } from '../services/electron/windowsApps';
 import { hostsAlreadyBlocked, hasManagedSection } from '../services/electron/blocker';
 
 describe('Windows hosts helper', () => {
@@ -84,6 +85,33 @@ describe('Windows hosts helper', () => {
 });
 
 describe('Windows executable matching', () => {
+  // Reads the real machine, but closes nothing. Only the Start menu folder is a disposable one.
+  it.runIf(process.platform === 'win32')('finds the app behind a shared Update.exe shortcut', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'control-apps-'));
+    const appData = process.env.APPDATA;
+    try {
+      const programs = path.join(dir, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+      const install = path.join(dir, 'Chatter');
+      const image = path.join(install, 'app-1.0.2', 'Chatter.exe');
+      fs.mkdirSync(programs, { recursive: true });
+      fs.mkdirSync(path.dirname(image), { recursive: true });
+      for (const file of [path.join(install, 'Update.exe'), image]) fs.writeFileSync(file, '');
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
+        `$link = (New-Object -ComObject WScript.Shell).CreateShortcut(${psSingleQuote(path.join(programs, 'Chatter.lnk'))})`,
+        `$link.TargetPath = ${psSingleQuote(path.join(install, 'Update.exe'))}`,
+        "$link.Arguments = '--processStart Chatter.exe'",
+        '$link.Save()',
+      ].join('; ')]);
+      process.env.APPDATA = dir;
+      const found = await listWindowsInstalledApps();
+      expect(found.find(app => app.name === 'Chatter')).toMatchObject({ executable: 'Chatter.exe' });
+      expect(found.length).toBeGreaterThan(1);
+    } finally {
+      process.env.APPDATA = appData;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('excludes the desktop shell, system directories, shared launchers and Control itself', () => {
     for (const file of ['C:\\Windows\\System32\\notepad.exe', 'c:/WINDOWS/explorer.exe',
       'C:\\Tools\\Explorer.EXE', 'C:\\Apps\\Update.exe', 'C:\\Program Files\\Control\\Control.exe',

@@ -1,4 +1,5 @@
 import type { ActiveSessionState, FocusStrictness, StudyMode } from '../types';
+import { IS_WINDOWS } from './platform';
 
 export const DEFAULT_STRICTNESS: FocusStrictness = 'guarded';
 
@@ -19,7 +20,7 @@ export function modeFor(ids: Array<string | undefined>, modes: readonly StudyMod
 
 export function hasBlockingRules(mode: StudyMode): boolean {
   return mode.blockingStrategy !== 'none' && (mode.blocklist.length > 0 || !!mode.blockedApps?.length ||
-    mode.websiteRestrictionMode === 'allowlist' || mode.appRestrictionMode === 'allowlist');
+    (!IS_WINDOWS && mode.websiteRestrictionMode === 'allowlist' && !!mode.allowlist?.length) || mode.appRestrictionMode === 'allowlist');
 }
 
 interface StartRules {

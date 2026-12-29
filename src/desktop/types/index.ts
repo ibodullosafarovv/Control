@@ -285,6 +285,12 @@ export interface ActiveSessionState {
   longBreakInterval?: number;
   /** Per-task dwell seconds (taskId -> seconds in work phase). */
   taskDwellSeconds?: Record<string, number>;
+  /** `taskDwellSeconds` as it was when the current cycle began. */
+  dwellAtCycleStart?: Record<string, number>;
+  /** Focus seconds per local day (YYYY-MM-DD), for sessions that run past midnight. */
+  daySeconds?: Record<string, number>;
+  /** When this session was last known to run. Time after it, with Control closed, is not focus. */
+  lastActiveAt?: number;
   /**
    * Cycles of each task that were already completed BEFORE this session
    * (snapshot of task.cyclesCompleted at start). Lets the timer display
@@ -323,6 +329,8 @@ export interface ControlSession {
   actualWorkMinutes: number;
   /** Exact focus time. Missing on sessions saved before it was recorded. */
   actualWorkSeconds?: number;
+  /** Focus seconds per local day. Only on sessions that ended on another day than they began. */
+  daySeconds?: Record<string, number>;
   /** Minutes this session added to each task, so deleting it can take them back. */
   taskMinutes?: Record<string, number>;
   /** Cycles run beyond a task's plan, per task. Included in `completedCycles`. */

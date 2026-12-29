@@ -269,3 +269,21 @@ export function leaveLockMessage(l: { onBreak: boolean; paused: boolean; label: 
   if (l.locked) return `${state}. This session can’t be ended early.`;
   return `${state}. You can ${l.onBreak ? 'skip it or finish' : 'end it early'} after a 15-second pause to think.`;
 }
+
+/** The task a finished cycle counts for: the one worked on longest in it, else the current one. */
+export function cycleTaskId(session: Pick<ActiveSessionState,
+  'taskIds' | 'activeTaskId' | 'currentCycle' | 'taskDwellSeconds' | 'dwellAtCycleStart'>): string | null {
+  let best: string | null = null;
+  // Without a starting point, time from earlier cycles can't be told apart.
+  if (session.dwellAtCycleStart || session.currentCycle === 1) {
+    let most = 0;
+    for (const [id, seconds] of Object.entries(session.taskDwellSeconds ?? {})) {
+      const gained = seconds - (session.dwellAtCycleStart?.[id] ?? 0);
+      if (gained > most || (gained === most && gained > 0 && id === session.activeTaskId)) {
+        most = gained;
+        best = id;
+      }
+    }
+  }
+  return best ?? session.activeTaskId ?? session.taskIds[session.currentCycle - 1] ?? null;
+}

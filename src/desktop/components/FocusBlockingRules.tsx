@@ -70,7 +70,7 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
   const groups = canBlock ? [
     { label: 'Blocked websites', items: rules.blocklist, showEmpty: false, websites: true },
     { label: appAllowlist ? 'Allowed apps' : 'Blocked apps', items: appAllowlist ? rules.allowedApps : rules.blockedApps, showEmpty: appAllowlist, websites: false },
-    ...(!IS_WINDOWS && appAllowlist && rules.websiteRestrictionMode === 'allowlist'
+    ...(!IS_WINDOWS && rules.websiteRestrictionMode === 'allowlist'
       ? [{ label: 'Allowed sites', items: rules.allowlist, showEmpty: true, websites: true }]
       : []),
   ].map(({ label, items, showEmpty, websites }) => ({

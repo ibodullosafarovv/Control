@@ -21,10 +21,32 @@ function sessionSpan(s: ControlSession): { start: number; end: number } | null {
   return { start, end: end > start ? end : start + Math.max(1, focusMinutes(s) * 60000) };
 }
 
-/** Share of a session's focus minutes that falls inside [from, to). Unrounded. */
-function minutesBetween(s: ControlSession, span: { start: number; end: number }, from: number, to: number): number {
+function overlapShare(span: { start: number; end: number }, from: number, to: number): number {
   const overlap = Math.min(span.end, to) - Math.max(span.start, from);
-  return overlap > 0 ? focusMinutes(s) * overlap / (span.end - span.start) : 0;
+  return overlap > 0 ? overlap / (span.end - span.start) : 0;
+}
+
+/**
+ * Share of a session's focus minutes that falls inside [from, to). Unrounded.
+ * Uses the recorded minutes of each day when there are any: a night's pause
+ * would otherwise move focus to the wrong day.
+ */
+function minutesBetween(s: ControlSession, span: { start: number; end: number }, from: number, to: number): number {
+  const minutes = focusMinutes(s);
+  if (s.daySeconds) {
+    let total = 0;
+    let inside = 0;
+    for (const [key, seconds] of Object.entries(s.daySeconds)) {
+      const day = new Date(key + 'T00:00:00');
+      const start = Math.max(span.start, day.getTime());
+      const end = Math.min(span.end, day.setHours(24, 0, 0, 0));
+      if (!(seconds > 0) || !(end > start)) continue;
+      total += seconds;
+      inside += seconds * overlapShare({ start, end }, from, to);
+    }
+    if (total > 0) return minutes * inside / total;
+  }
+  return minutes * overlapShare(span, from, to);
 }
 
 /** Unrounded minutes per local day, splitting cross-midnight sessions at midnight. */

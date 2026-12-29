@@ -49,8 +49,9 @@ are true:
 - Its strategy is `none`.
 - It is a break (`short_break` or `long_break`) and `allowBreakWebsites` is not
   explicitly false.
-- There are no website blocklist entries, no app blocklist entries, and app
-  restriction mode is not `allowlist`.
+- There are no website blocklist entries, no app blocklist entries, app
+  restriction mode is not `allowlist`, and there is no website allowlist that
+  this platform can enforce (macOS, with at least one website).
 
 On `work` and `chill` phases the shield may arm. On breaks it remains armed
 only when the session locks websites during breaks (`allowBreakWebsites ===
@@ -75,7 +76,9 @@ This matters because:
 1. UI remounts and repeated timer renders do not repeatedly request privilege.
 2. The coordinator coalesces a burst of state changes with a latest-wins queue.
 3. A failed request is held for 10 seconds for the same desired key, preventing
-   an immediate second password/UAC prompt after a user cancels one.
+   an immediate second password/UAC prompt after a user cancels one. When the
+   rules cannot be removed after a session, Control says so and offers
+   **Try again**.
 4. Web and app operations are run independently with `Promise.allSettled`.
    A hosts failure does not prevent the app layer from attempting enforcement,
    but the combined result is unsuccessful if either layer fails.
@@ -297,8 +300,11 @@ services and nested `.app` helpers are rejected.
 ### Windows discovery and termination
 
 Windows discovery runs one PowerShell query over Start Menu `.lnk` targets,
-`HKLM`/`HKCU` **App Paths** registry entries, and currently running windowed
-processes. Entries must resolve to existing local `.exe` files. Control skips
+`HKLM`/`HKCU` **App Paths** registry entries, currently running windowed
+processes and Microsoft Store packages. A shortcut to a shared `Update.exe`
+(Discord, Slack) is resolved to the app in its newest `app-*` folder. When a
+saved name is not found, Control searches again if its list is over a minute
+old. Entries must resolve to existing local `.exe` files. Control skips
 its own executable, the Windows directory, shell processes and common shared
 launchers. Matching uses a normalized image filename such as `Discord.exe`.
 
@@ -336,21 +342,23 @@ rule. A hosts file cannot express “deny all websites except these domains,” 
 the normal website enforcement path always sends `blocklist` domains to the
 hosts/SelfControl layer.
 
-The allowed-domain list is consumed only when app restriction mode is also
-`allowlist`, and primarily for an explicitly allowed browser on macOS:
+The allowed-domain list is enforced by the app layer, on macOS only. It works
+whether apps use a blocklist or an allowlist, and an empty list blocks nothing:
 
 - **Safari:** every poll asks Safari via AppleScript for every open document
   URL. All URLs must parse and have a hostname equal to, or a subdomain of, an
-  allowed domain (with `www.` stripped before comparison). Any disallowed,
-  unparsable, empty, or uninspectable result closes Safari entirely.
+  allowed domain (with `www.` stripped before comparison). New tabs and start
+  pages are ignored. Any disallowed, unparsable or uninspectable result closes
+  Safari entirely; if its tabs cannot be read, Control says how to allow it.
 - **Chrome web apps:** when a permitted Chrome app (`com.google.Chrome.app.*`)
   shares the main Chrome process, Control avoids killing the main Chrome bundle.
   It inspects each Chrome window and closes any window containing a tab whose
   URL is not exactly HTTPS on an allowed host (or its slash/query continuation).
   If inspection fails, it kills Chrome. This preserves the allowed web app
   where possible while closing ordinary browsing windows.
-- **Other browsers:** they are expected to be disallowed applications under
-  the app allowlist and are closed by the normal application loop.
+- **Other browsers:** under an app allowlist they are disallowed applications.
+  With an app blocklist, Control closes the known browsers it cannot check
+  (`UNCHECKED_BROWSERS` in `blocker.ts`).
 
 Safari behavior needs Automation permission and depends on Safari exposing
 URLs to AppleScript. Chrome behavior depends on AppleScript access as well.

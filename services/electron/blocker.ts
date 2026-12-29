@@ -989,6 +989,21 @@ export function isMacAllowlistEligible(appPath: string): boolean {
   return segments.length > 0 && !segments.slice(0, -1).some((segment) => segment.toLowerCase().endsWith('.app'));
 }
 
+/** Browsers whose tabs Control cannot check, so a website allowlist closes them. */
+const UNCHECKED_BROWSERS = new Set([
+  'com.google.chrome', 'com.google.chrome.beta', 'com.google.chrome.dev', 'com.google.chrome.canary',
+  'org.chromium.chromium', 'org.mozilla.firefox', 'org.mozilla.firefoxdeveloperedition', 'org.mozilla.nightly',
+  'com.microsoft.edgemac', 'com.brave.browser', 'company.thebrowser.browser', 'company.thebrowser.dia',
+  'com.operasoftware.opera', 'com.operasoftware.operagx', 'com.vivaldi.vivaldi', 'com.duckduckgo.macos.browser',
+  'com.kagi.kagimacos', 'app.zen-browser.zen', 'org.torproject.torbrowser', 'ru.yandex.desktop.yandex-browser',
+  'com.openai.atlas', 'ai.perplexity.comet', 'com.apple.safaritechnologypreview',
+]);
+
+/** A new tab or start page shows no website. */
+function isBlankPage(url: string): boolean {
+  return url === 'missing value' || /^(?:about:blank|favorites:|topsites:|history:|bookmarks:)/i.test(url);
+}
+
 function safeProcessName(name: string): boolean {
   return (
     !!name &&
@@ -1006,6 +1021,8 @@ interface AppTarget {
   displayName: string;
   bundlePath?: string;
   exactNames: string[];
+  /** Closed because of the website allowlist, not because the person chose the app. */
+  forWebsites?: boolean;
 }
 
 export class AppBlocker {
@@ -1018,9 +1035,12 @@ export class AppBlocker {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private pollBusy = false;
   private cachedApps: InstalledAppInfo[] | null = null;
+  private cachedAppsAt = 0;
+  private safariProblem: string | null = null;
   private cachedAppsIcons = new Map<string, string>();
   private iconProvider: ((appPath: string) => Promise<string>) | null = null;
   private readonly POLL_INTERVAL_MS = IS_WINDOWS ? 4_000 : 2_000;
+  private readonly APP_LIST_MAX_AGE_MS = 60_000;
   private readonly TERM_GRACE_MS = 1_600;
   private readonly WINDOWS_TERM_GRACE_MS = 700;
 
@@ -1029,7 +1049,8 @@ export class AppBlocker {
     this.iconProvider = provider;
   }
 
-  async startBlocking(appNames: string[]): Promise<{ success: boolean; error?: string }> {
+  /** `allowedDomains` limits browsing to those websites (macOS only, checked in Safari). */
+  async startBlocking(appNames: string[], allowedDomains: string[] = []): Promise<{ success: boolean; error?: string }> {
     if (!Array.isArray(appNames)) return { success: false, error: 'Invalid app list.' };
     const requested = appNames
       .filter((app): app is string => typeof app === 'string')
@@ -1037,23 +1058,17 @@ export class AppBlocker {
       .filter(Boolean)
       .slice(0, 200);
 
-    if (requested.length === 0) {
-      this.activeTargets = [];
-      this.isActive = false;
-      this.stopPolling();
-      return { success: true };
-    }
+    const websites = IS_MAC ? normalizeDomainList(allowedDomains) : [];
+    if (requested.length === 0 && websites.length === 0) return this.stopBlocking();
 
-    const installed = await this.listInstalledApps();
-    const lookup = new Map<string, InstalledAppInfo>();
-    for (const app of installed) {
-      if (IS_MAC && !isMacAllowlistEligible(app.path)) continue;
-      lookup.set(app.name.toLowerCase(), app);
-      lookup.set(path.basename(app.path).replace(/\.(app|exe)$/i, '').toLowerCase(), app);
-      if (IS_WINDOWS) {
-        const executable = windowsImageName(app.executable || app.path);
-        if (executable) lookup.set(executable.toLowerCase(), app);
-      }
+    let installed = await this.listInstalledApps();
+    let lookup = this.appLookup(installed);
+    // The app may have been installed or first opened since the last search.
+    if (IS_WINDOWS && Date.now() - this.cachedAppsAt > this.APP_LIST_MAX_AGE_MS &&
+        requested.some((name) => !lookup.has(name.toLowerCase()))) {
+      this.cachedApps = null;
+      installed = await this.listInstalledApps();
+      lookup = this.appLookup(installed);
     }
 
     const targets: AppTarget[] = [];
@@ -1068,22 +1083,43 @@ export class AppBlocker {
       seen.add(key);
       targets.push(target);
     }
+    if (websites.length > 0) {
+      const chosen = new Set(targets.map((target) => target.bundlePath));
+      for (const app of installed) {
+        if (!UNCHECKED_BROWSERS.has(app.bundleId?.toLowerCase() ?? '') || chosen.has(app.path) || !isMacAllowlistEligible(app.path)) continue;
+        targets.push({ ...this.targetFromInstalled(app), exactNames: [], forWebsites: true });
+      }
+    }
 
     this.activeTargets = targets;
-    this.isActive = targets.length > 0;
+    this.isActive = targets.length > 0 || websites.length > 0;
     this.restrictionMode = 'blocklist';
     this.allowedApps = [];
-    this.allowedSafariDomains = [];
+    this.allowedSafariDomains = websites;
     this.chromeSharedWithAllowedWebApp = false;
 
-    if (targets.length === 0) {
+    if (!this.isActive) {
       this.stopPolling();
       return { success: true };
     }
 
     await this.killAllBlocked();
     this.startPolling();
-    return { success: true };
+    return this.safariProblem ? { success: false, error: this.safariProblem } : { success: true };
+  }
+
+  private appLookup(installed: InstalledAppInfo[]): Map<string, InstalledAppInfo> {
+    const lookup = new Map<string, InstalledAppInfo>();
+    for (const app of installed) {
+      if (IS_MAC && !isMacAllowlistEligible(app.path)) continue;
+      lookup.set(app.name.toLowerCase(), app);
+      lookup.set(path.basename(app.path).replace(/\.(app|exe)$/i, '').toLowerCase(), app);
+      if (IS_WINDOWS) {
+        const executable = windowsImageName(app.executable || app.path);
+        if (executable) lookup.set(executable.toLowerCase(), app);
+      }
+    }
+    return lookup;
   }
 
   /**
@@ -1196,7 +1232,7 @@ export class AppBlocker {
   private startPolling(): void {
     this.stopPolling();
     this.pollTimer = setInterval(() => {
-      if (!this.isActive || this.activeTargets.length === 0 || this.pollBusy) return;
+      if (!this.isActive || this.pollBusy) return;
       this.pollBusy = true;
       void this.killAllBlocked()
         .catch(() => undefined)
@@ -1235,7 +1271,8 @@ export class AppBlocker {
         return (await this.killApp(target).catch(() => false)) ? null : target.displayName;
       })
     );
-    await this.enforceSafariAllowlist();
+    this.safariProblem = await this.enforceSafariAllowlist();
+    if (this.safariProblem) results.push('Safari');
     if (this.chromeSharedWithAllowedWebApp) {
       const chromeError = await this.enforceChromeWebAppBoundary();
       if (chromeError) results.push(chromeError);
@@ -1283,24 +1320,25 @@ end tell`;
 
   /**
    * macOS hosts files cannot express “deny the whole web except these hosts”.
-   * When Safari is the explicitly allowed study browser, inspect its front tab
-   * and close Safari if it leaves the mode's hostname allowlist. Other browsers
-   * remain blocked by the application allowlist itself.
+   * Inspect Safari's tabs instead and close Safari if one leaves the mode's
+   * hostname allowlist. Other browsers are closed: by the application allowlist,
+   * or as UNCHECKED_BROWSERS when apps use a blocklist. Returns a problem the
+   * person has to solve, if any.
    */
-  private async enforceSafariAllowlist(): Promise<void> {
+  private async enforceSafariAllowlist(): Promise<string | null> {
     if (
       !IS_MAC ||
-      this.restrictionMode !== 'allowlist' ||
       this.allowedSafariDomains.length === 0 ||
-      !this.allowedApps.some((app) => app === 'safari' || app.endsWith('/safari.app'))
-    ) return;
+      (this.restrictionMode === 'allowlist' &&
+        !this.allowedApps.some((app) => app === 'safari' || app.endsWith('/safari.app')))
+    ) return null;
 
     const safari: AppTarget = {
       displayName: 'Safari',
       bundlePath: '/Applications/Safari.app',
       exactNames: ['Safari'],
     };
-    if (!(await this.targetRunning(safari))) return;
+    if (!(await this.targetRunning(safari))) return null;
 
     let rawUrls: string[] = [];
     try {
@@ -1318,14 +1356,11 @@ end tell`],
       rawUrls = stdout.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
     } catch {
       await this.killApp(safari).catch(() => false);
-      return;
-    }
-    if (rawUrls.length === 0) {
-      await this.killApp(safari).catch(() => false);
-      return;
+      return 'Control could not check Safari’s tabs, so it closed Safari. Allow Control to use Safari in System Settings > Privacy & Security > Automation.';
     }
 
     const permitted = rawUrls.every((rawUrl) => {
+      if (isBlankPage(rawUrl)) return true;
       try {
         const hostname = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '');
         return this.allowedSafariDomains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
@@ -1333,9 +1368,8 @@ end tell`],
         return false;
       }
     });
-    if (permitted) return;
-
-    await this.killApp(safari).catch(() => false);
+    if (!permitted) await this.killApp(safari).catch(() => false);
+    return null;
   }
 
   private async pgrep(args: string[]): Promise<boolean> {
@@ -1516,6 +1550,7 @@ end tell`],
         })
         .sort((a, b) => a.name.localeCompare(b.name));
       if (deduped.length) this.cachedApps = deduped;
+      this.cachedAppsAt = Date.now();
       return deduped;
     }
 
@@ -1619,10 +1654,11 @@ end tell`],
   }
 
   getStatus(): AppBlockerStatus {
+    const chosen = this.activeTargets.filter((target) => !target.forWebsites);
     return {
-      isActive: this.isActive && this.activeTargets.length > 0,
-      blockedApps: this.activeTargets.map((target) => target.displayName),
-      blockedCount: this.activeTargets.length,
+      isActive: this.isActive,
+      blockedApps: chosen.map((target) => target.displayName),
+      blockedCount: chosen.length,
       restrictionMode: this.restrictionMode,
       allowedApps: this.allowedApps,
       allowedSafariDomains: this.allowedSafariDomains,

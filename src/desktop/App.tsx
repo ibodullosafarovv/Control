@@ -36,11 +36,11 @@ import { obsidianService } from './services/obsidian';
 import { useObsidianTasks } from './features/obsidian/useObsidianTasks';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { plannerMd } from './services/plannerMarkdown';
-import { isWorthSaving, recordSession, removeSessions, restoreSession as restoreDeletedSession, unfinishedSession } from './services/sessionRecord';
+import { isWorthSaving, recordSession, removeSessions, restoreSession as restoreDeletedSession, trackProgress, unfinishedSession } from './services/sessionRecord';
 import { restoreNote, restoreTask } from './services/undoDelete';
 import { prepareBackup, restoreQuestion } from './services/backup';
 import { isRecentRequest, noteLinkQuestion, sessionLinkQuestion } from './services/linkRequests';
-import { blockingLocked, DEFAULT_STRICTNESS, modeFor, startRules } from './services/sessionRules';
+import { blockingLocked, DEFAULT_STRICTNESS, hasBlockingRules, modeFor, startRules } from './services/sessionRules';
 import { RecoveryScreen } from './components/RecoveryScreen';
 import { StorageBanner } from './components/StorageBanner';
 import { NoticeToast, type Notice } from './components/NoticeToast';
@@ -131,6 +131,11 @@ export const App: React.FC = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const showNotice = useCallback((message: string, onUndo?: () => void) =>
     setNotice(previous => ({ id: (previous?.id ?? 0) + 1, message, onUndo })), []);
+  const showStillBlocked = useCallback((error: string, retry: () => void) =>
+    setNotice(previous => ({
+      id: (previous?.id ?? 0) + 1, message: `Websites may still be blocked. ${error}`,
+      action: { label: 'Try again', run: retry },
+    })), []);
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace, showNotice);
   const theme = data.settings.theme;
   const startInFlightRef = useRef(false);
@@ -191,6 +196,7 @@ export const App: React.FC = () => {
     activeSessionRef,
     dataRef,
     blockingEnabled: data.settings.blockingEnabled !== false,
+    onStillBlocked: showStillBlocked,
   });
 
   useEffect(() => {
@@ -649,6 +655,7 @@ export const App: React.FC = () => {
       longBreakDurationMins: mode.longBreakDuration || 0,
       longBreakInterval: mode.longBreakInterval || 0,
       taskDwellSeconds: {},
+      daySeconds: {},
       taskCycleOffsets,
       sourceBlockId: overrides?.sourceBlock?.id,
       sourceBlockDate: overrides?.sourceBlock?.date,
@@ -693,7 +700,8 @@ export const App: React.FC = () => {
       const coverage = blocking.enforced
         ? 'Only partial blocking is active.'
         : 'No blocking is active.';
-      const continueWithoutFullShield = confirm(
+      // The Planner starts sessions while nobody may be there to answer.
+      const continueWithoutFullShield = overrides?.automatic || confirm(
         `Control could not fully enable your Shield. ${coverage}\n\n${blocking.error}\n\nStart the timer anyway?`
       );
       if (!continueWithoutFullShield) {
@@ -719,7 +727,7 @@ export const App: React.FC = () => {
     const phaseDurationSeconds = scheduledEndAt && totalCycles === 1
       ? Math.min(initialSecs, Math.max(1, Math.round((scheduledEndAt - phaseStartTime) / 1000)))
       : initialSecs;
-    const startedSession = { ...newSessionState, phaseStartTime, phaseDurationSeconds, startedAt: new Date(phaseStartTime).toISOString() };
+    const startedSession = { ...newSessionState, phaseStartTime, phaseDurationSeconds, startedAt: new Date(phaseStartTime).toISOString(), lastActiveAt: phaseStartTime };
     if (spazio) {
       const error = await storage.afterPendingSaves(() => {
         const validation = spazio.validate();
@@ -780,8 +788,7 @@ export const App: React.FC = () => {
         const modeId = task?.modeId || request.modeId || current.settings.defaultModeId;
         const mode = current.modes.find(item => item.id === modeId);
         if (!mode) return spazioFailure('The configured Control mode no longer exists.');
-        if (mode.blockingStrategy === 'none' ||
-            (!mode.blocklist.length && !mode.blockedApps?.length && mode.appRestrictionMode !== 'allowlist')) {
+        if (!hasBlockingRules(mode)) {
           return spazioFailure('This mode has no blocking rules. Configure its Shield in Control.');
         }
         if (mode.blockingStrategy === 'selfcontrol' && mode.blocklist.length) {
@@ -1005,6 +1012,7 @@ export const App: React.FC = () => {
         websiteRestrictionMode: current.websiteRestrictionMode, appRestrictionMode: current.appRestrictionMode,
         allowBreakWebsites: current.allowBreakWebsites };
     }
+    updated = trackProgress(current, updated, Date.now());
     setActiveSession(updated);
     activeSessionRef.current = updated;
     updateAndPersistData((prev) => ({

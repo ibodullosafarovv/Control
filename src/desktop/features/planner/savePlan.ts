@@ -1,3 +1,4 @@
+import { cycleTaskId } from '../../services/sessionFlow';
 import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
 import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, scheduleAfterRemoval, syncTaskBlocks, taskDestinationForList } from '../../services/googleTaskData';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
@@ -250,8 +251,7 @@ export function finishScheduledPlannerSession(
 ): ControlAppData {
   if (!active.scheduledEndAt || Date.parse(summary.endTime) < active.scheduledEndAt || summary.status !== 'completed' ||
       !active.sourceBlockId || !active.sourceBlockDate) return data;
-  const taskId = active.taskIds[active.currentCycle - 1] || active.activeTaskId;
-  const next = summary.completedCycles > active.completedCyclesCount ? creditTaskCycle(data, taskId) : data;
+  const next = summary.completedCycles > active.completedCyclesCount ? creditTaskCycle(data, cycleTaskId(active)) : data;
   return summary.completedCycles >= active.totalCycles
     ? completePlannerBlock(next, active.sourceBlockId, active.sourceBlockDate)
     : next;

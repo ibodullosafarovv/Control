@@ -203,8 +203,9 @@ function buildStats(data: ControlAppData, today: string): WidgetStats {
     const date = localDateOf(s.startTime);
     if (!date) continue;
     if (sessionMinutes(s) > 0 || (s.completedCycles || 0) > 0) activeDays.add(date);
+    if (s.daySeconds) focusMinutesToday += (s.daySeconds[today] || 0) / 60;
     if (date === today) {
-      focusMinutesToday += sessionMinutes(s);
+      if (!s.daySeconds) focusMinutesToday += sessionMinutes(s);
       cyclesToday += s.completedCycles || 0;
       sessionsToday += 1;
     }
@@ -214,7 +215,8 @@ function buildStats(data: ControlAppData, today: string): WidgetStats {
 
   // Fold in the in-progress session so the widget isn't stale mid-session.
   if (data.activeSession && data.activeSession.countTowardStats !== false) {
-    focusMinutesToday += Math.round((data.activeSession.accumulatedWorkSeconds || 0) / 60);
+    focusMinutesToday += Math.round((data.activeSession.daySeconds
+      ? data.activeSession.daySeconds[today] || 0 : data.activeSession.accumulatedWorkSeconds || 0) / 60);
     cyclesToday += data.activeSession.completedCyclesCount || 0;
   }
 
