@@ -6,8 +6,6 @@ import { DynamicIcon } from './DynamicIcon';
 import { ModeEditor } from './ModeEditor';
 import { DEFAULT_BLOCKLIST } from '../services/defaultData';
 import { groupModesByFolder } from '../services/modeFolders';
-import { ModeViewToggle } from './ModeViewToggle';
-import { useModeViewPref } from './useModeViewPref';
 
 const FOLDER_COLORS = [
   '#38bdf8',
@@ -57,8 +55,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
   const folders = modeFolders || [];
-  const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
-  const groupLabel = (folderId?: string) => (folderId ? folderNameById.get(folderId) || 'Ungrouped' : 'Ungrouped');
 
   const persistFolders = (next: ModeFolder[]) => {
     onSaveFolders?.(next);
@@ -71,7 +67,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
-  const [view, setView] = useModeViewPref();
   const [draggingModeId, setDraggingModeId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
@@ -214,109 +209,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   const showGroupHeaders = folders.length > 0;
   const dimmed = (id: string) => (draggingModeId === id ? { opacity: 0.4 } : undefined);
 
-  const renderModeCard = (m: StudyMode, index: number) => (
-    <div
-      key={m.id}
-      {...dragHandlers(m.id)}
-      style={{ ...dimmed(m.id), animationDelay: `${Math.min(index * 45, 270)}ms` }}
-      className="mode-card-entrance p-5 ui-radius-panel liquid-glass-card border flex flex-col justify-between space-y-4 shadow-xl transition-all cursor-grab active:cursor-grabbing"
-      title="Drag onto a folder to organize"
-    >
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center space-x-2.5">
-            <div
-              className="p-2 ui-radius-control liquid-glass"
-              style={{ color: m.color || '#38bdf8' }}
-            >
-              <DynamicIcon name={m.icon || 'Shield'} className="w-4 h-4" />
-            </div>
-            <div>
-              <h3
-                className="font-bold text-sm"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                {m.name}
-              </h3>
-              <span
-                className="text-[11px] font-medium"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                {groupLabel(m.folderId)}
-              </span>
-            </div>
-          </div>
-
-          <span
-            className="w-2.5 h-2.5 rounded-full"
-            style={{ backgroundColor: m.color || '#38bdf8', boxShadow: `0 0 8px ${m.color || '#38bdf8'}` }}
-          />
-        </div>
-
-        {/* Badges */}
-        <div className="flex flex-wrap gap-1.5 mt-3">
-          <span
-            className="px-2 py-0.5 rounded-full text-[10px] font-mono liquid-glass"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            {m.blocklist.length} Websites
-          </span>
-          <span
-            className="px-2 py-0.5 rounded-full text-[10px] font-mono liquid-glass"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            {(m.blockedApps || []).length} Apps
-          </span>
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div
-        className="flex items-center justify-between pt-3 border-t text-xs"
-        style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-      >
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => onSelectMode(m.id)}
-            className="px-3 py-1.5 ui-radius-control font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
-            style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
-            title="Use this preset for Focus"
-          >
-            <Check className="w-3 h-3" />
-            <span>Use for Focus</span>
-          </button>
-          <button
-            onClick={() => setEditingMode(m)}
-            className="px-3 py-1.5 ui-radius-control liquid-glass border font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
-            style={{ color: currentTheme.textPrimary }}
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-            <span>Configure</span>
-          </button>
-        </div>
-
-        <div className="flex items-center space-x-1">
-          <button
-            onClick={() => handleDuplicate(m)}
-            className="p-1.5 transition-colors cursor-pointer"
-            style={{ color: currentTheme.textMuted }}
-            title="Duplicate Mode"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => handleDelete(m.id)}
-            className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
-            style={{ color: currentTheme.textMuted }}
-            title="Delete Mode"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
   const renderModeRow = (m: StudyMode) => (
     <div
       key={m.id}
@@ -336,6 +228,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <h3
             className="font-bold text-sm truncate"
+            title={m.name}
             style={{ color: currentTheme.textPrimary }}
           >
             {m.name}
@@ -349,8 +242,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
           className="text-[11px] font-mono truncate mt-0.5"
           style={{ color: currentTheme.textSecondary }}
         >
-          {groupLabel(m.folderId)}
-          {'  ·  '}{m.blocklist.length} sites · {(m.blockedApps || []).length} apps
+          {m.blocklist.length} {m.blocklist.length === 1 ? 'site' : 'sites'} · {m.blockedApps?.length ?? 0} {m.blockedApps?.length === 1 ? 'app' : 'apps'}
         </p>
       </div>
 
@@ -419,7 +311,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         </div>
 
         <div className="library-actions">
-          <ModeViewToggle view={view} onChange={setView} />
           <button
             onClick={() => setIsCreatingFolder(true)}
             className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
@@ -579,13 +470,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
               )}
               {!isCollapsed && (
                 group.modes.length > 0 ? (
-                  view === 'grid' ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {group.modes.map(renderModeCard)}
-                    </div>
-                  ) : (
-                    <div className="space-y-2">{group.modes.map(renderModeRow)}</div>
-                  )
+                  <div className="space-y-2">{group.modes.map(renderModeRow)}</div>
                 ) : (
                   <div
                     className="px-4 py-3 ui-radius-control border border-dashed text-xs font-mono"

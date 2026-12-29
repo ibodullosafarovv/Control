@@ -188,12 +188,9 @@
   color: var(--liquid-text);
 }
 
-.control-shell .liquid-segmented:not(.mode-view-toggle) .liquid-segmented__icon {
+.control-shell .liquid-segmented .liquid-segmented__icon {
   color: var(--liquid-tint);
 }
-
-.mode-view-toggle .liquid-segmented__label { display: none; }
-.mode-view-toggle .liquid-segmented__option { padding: 0; inline-size: var(--control-control-height); }
 
 @media (max-width: 879px) {
   .control-nav .liquid-segmented__option { padding: 0; min-inline-size: var(--control-control-height); }

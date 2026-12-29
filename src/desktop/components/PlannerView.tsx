@@ -26,6 +26,7 @@ import {
 } from '../services/calendarGrid';
 import { fitBlockToTiming, formatTiming, taskBlockName, taskTiming, timingFromBlock, timingWall, type TaskTiming } from '../services/taskTiming';
 import { TaskTimeFields } from './TaskTimeFields';
+import { ModeList } from './ModeList';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
@@ -102,23 +103,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 }) => {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
-
-  // Folder-grouped mode ordering for the block selector.
-  const folderNameById = new Map((modeFolders || []).map((f) => [f.id, f.name]));
-  const showFolderLabels = (modeFolders?.length || 0) > 0;
-  const modeListEntries: Array<{ label: string | null; mode: StudyMode }> = (() => {
-    const entries: Array<{ label: string | null; mode: StudyMode }> = [];
-    let prev: string | null = null;
-    for (const m of groupModesByFolder(modes, modeFolders || []).flatMap((g) => g.modes)) {
-      const label = showFolderLabels
-        ? (m.folderId ? folderNameById.get(m.folderId) || 'Ungrouped' : 'Ungrouped')
-        : '';
-      const show = showFolderLabels && label !== prev;
-      prev = label;
-      entries.push({ label: show ? label : null, mode: m });
-    }
-    return entries;
-  })();
 
   const START_HOUR = 0;
   const END_HOUR = 24;
@@ -1976,79 +1960,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </div>
                 </fieldset>
               ) : (
-              /* Study Mode Selector (Apple colored dots) */
-              <div>
-                <div className="flex items-center justify-between mb-1 gap-2">
-                  <label className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
+                <div className="space-y-1">
+                  <div className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
                     Control Mode (optional)
-                  </label>
+                  </div>
+                  <ModeList
+                    groups={groupModesByFolder(modes, modeFolders ?? [])}
+                    selectedId={blockModeId}
+                    showTimeOnlyHint={!blockAllDay}
+                    onSelect={mode => {
+                      setBlockModeId(mode?.id ?? '');
+                      if (mode && !blockTitle) setBlockTitle(mode.name);
+                    }}
+                  />
                 </div>
-                <div className="grid grid-cols-2 gap-2 max-h-[clamp(9rem,30vh,18rem)] overflow-y-auto pr-1">
-                  <button
-                    type="button"
-                    onClick={() => setBlockModeId('')}
-                    className={`p-2 ui-radius-control text-left border flex items-center space-x-2 transition-all cursor-pointer col-span-2 ${
-                      !blockModeId
-                        ? 'bg-sky-500/20 border-sky-500/50 shadow-sm'
-                        : 'liquid-glass border hover:bg-white/5'
-                    }`}
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: currentTheme.textMuted }} />
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
-                        {blockAllDay ? 'No mode' : 'No mode — just block the time'}
-                      </span>
-                      {!blockAllDay && (
-                        <span className="text-[10px] font-mono block opacity-60" style={{ color: currentTheme.textSecondary }}>
-                          No timer · no blocking
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                  {modeListEntries.map(({ label, mode: m }) => {
-                    const isSel = blockModeId === m.id;
-                    const modeColor = m.color || currentTheme.accent;
-                    return (
-                      <React.Fragment key={m.id}>
-                        {label && (
-                          <div
-                            className="col-span-2 text-[10px] font-mono font-bold uppercase tracking-wider pt-1"
-                            style={{ color: currentTheme.textMuted }}
-                          >
-                            {label}
-                          </div>
-                        )}
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setBlockModeId(m.id);
-                          if (!blockTitle) setBlockTitle(m.name);
-                        }}
-                        className={`p-2 ui-radius-control text-left border flex items-center space-x-2 transition-all cursor-pointer ${
-                          isSel 
-                            ? 'bg-sky-500/20 border-sky-500/50 shadow-sm' 
-                            : 'liquid-glass border hover:bg-white/5'
-                        }`}
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: modeColor }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <span className="text-xs font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
-                            {m.name}
-                          </span>
-                          <span className="text-[10px] font-mono block opacity-60" style={{ color: currentTheme.textSecondary }}>
-                            {m.blocklist.length + (m.blockedApps?.length || 0)} blocked
-                          </span>
-                        </div>
-                      </button>
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-              </div>
               )}
 
               {/* Date & Time Range */}

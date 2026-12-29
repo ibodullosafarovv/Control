@@ -12,8 +12,6 @@ import { dropOrphanNoteFolderIds, groupNotesByFolder, notePreview } from '../ser
 import { shortcutLabel } from '../services/platform';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import { TemporaryNotification } from './TemporaryNotification';
-import { ModeViewToggle } from './ModeViewToggle';
-import { useModeViewPref } from './useModeViewPref';
 import { DynamicIcon } from './DynamicIcon';
 
 const FOLDER_COLORS = [
@@ -82,7 +80,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const modeNameById = new Map(modes.map((m) => [m.id, m.name]));
   const modeColorById = new Map(modes.map((m) => [m.id, m.color]));
 
-  const [view, setView] = useModeViewPref('control-notes-view');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -288,15 +285,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
     <span className="flex items-center gap-1.5 min-w-0">
       {note.modeName && (
         <span
-          className="inline-flex items-center gap-1 text-[10px] font-mono shrink-0"
+          className="inline-flex min-w-0 items-center gap-1 text-[10px] font-mono"
           style={{ color: modeColorById.get(note.modeId || '') || currentTheme.accent }}
           title={note.modeId ? `Mode: ${note.modeName}` : note.modeName}
         >
           <span
-            className="w-1.5 h-1.5 rounded-full"
+            className="w-1.5 h-1.5 rounded-full shrink-0"
             style={{ backgroundColor: modeColorById.get(note.modeId || '') || currentTheme.accent }}
           />
-          {note.modeName}
+          <span className="truncate">{note.modeName}</span>
         </span>
       )}
       {note.taskTitle && (
@@ -312,18 +309,21 @@ export const NotesView: React.FC<NotesViewProps> = ({
   );
 
   const renderNoteCard = (note: Note) => (
-    <div
+    <button
+      type="button"
       key={note.id}
       {...dragHandlers(note.id)}
       style={dimmed(note.id)}
       onClick={() => openEdit(note)}
-      className="p-4 ui-radius-panel liquid-glass-card border flex flex-col justify-between gap-3 shadow-xl transition-all cursor-grab active:cursor-grabbing min-h-[140px]"
+      aria-haspopup="dialog"
+      aria-label={`Edit note “${notePreview(note, 80)}”`}
+      className="min-w-0 p-4 ui-radius-panel liquid-glass-card border flex flex-col justify-between gap-3 text-left shadow-xl cursor-grab active:cursor-grabbing min-h-[140px] focus-visible:outline-2 focus-visible:outline-(--control-accent)"
       title="Click to edit · drag onto a folder to organize"
     >
-      <p className="text-xs leading-relaxed line-clamp-4 whitespace-pre-wrap" style={{ color: currentTheme.textPrimary }}>
+      <span className="text-xs leading-relaxed line-clamp-4 whitespace-pre-wrap wrap-anywhere" style={{ color: currentTheme.textPrimary }}>
         {note.content}
-      </p>
-      <div
+      </span>
+      <span
         className="flex items-center justify-between gap-2 pt-2 border-t"
         style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
       >
@@ -331,47 +331,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
         <span className="text-[10px] font-mono shrink-0" style={{ color: currentTheme.textMuted }}>
           {formatDateTime(note.updatedAt)}
         </span>
-      </div>
-    </div>
-  );
-
-  const renderNoteRow = (note: Note) => (
-    <div
-      key={note.id}
-      {...dragHandlers(note.id)}
-      style={dimmed(note.id)}
-      className="group px-4 py-2.5 ui-radius-panel liquid-glass-card border flex items-center gap-3 transition-all cursor-grab active:cursor-grabbing"
-      title="Drag onto a folder to organize"
-    >
-      <StickyNote className="w-4 h-4 shrink-0" style={{ color: currentTheme.textMuted }} />
-      <div className="flex-1 min-w-0" onClick={() => openEdit(note)}>
-        <p className="text-xs font-semibold truncate cursor-pointer" style={{ color: currentTheme.textPrimary }}>
-          {notePreview(note, 140)}
-        </p>
-        <div className="mt-0.5">{renderOriginChips(note)}</div>
-      </div>
-      <span className="text-[10px] font-mono shrink-0" style={{ color: currentTheme.textMuted }}>
-        {formatDateTime(note.updatedAt)}
       </span>
-      <span className="flex items-center shrink-0">
-        <button
-          onClick={() => openEdit(note)}
-          className="p-1.5 ui-radius-control cursor-pointer"
-          style={{ color: currentTheme.textSecondary }}
-          title="Edit note"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </button>
-        <button
-          onClick={() => handleDeleteNote(note.id)}
-          className="p-1.5 ui-radius-control hover:text-rose-500 cursor-pointer"
-          style={{ color: currentTheme.textMuted }}
-          title="Delete note"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </span>
-    </div>
+    </button>
   );
 
   const editingNote = editingNoteId && !isCreating ? notes.find((n) => n.id === editingNoteId) : null;
@@ -392,7 +353,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
         </div>
 
         <div className="library-actions">
-          <ModeViewToggle view={view} onChange={setView} />
           <button
             type="button"
             onClick={handleSyncObsidian}
@@ -609,13 +569,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 )}
                 {!isCollapsed && (
                   group.notes.length > 0 ? (
-                    view === 'grid' ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {group.notes.map(renderNoteCard)}
-                      </div>
-                    ) : (
-                      <div className="space-y-2">{group.notes.map(renderNoteRow)}</div>
-                    )
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {group.notes.map(renderNoteCard)}
+                    </div>
                   ) : (
                     <div
                       className="px-4 py-3 ui-radius-control border border-dashed text-xs font-mono"

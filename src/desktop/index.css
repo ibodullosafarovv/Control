@@ -614,9 +614,16 @@
 .task-session-panel { background: var(--control-surface); border-color: var(--control-border); }
 
 .task-mode-option {
-  padding: 11px;
+  display: flex;
+  align-items: center;
+  gap: var(--control-space-3);
+  width: 100%;
+  min-height: var(--control-pill-height);
+  padding: 8px 14px;
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius-control);
+  font-size: var(--control-text-caption);
+  font-weight: var(--control-weight-semibold);
   text-align: left;
   cursor: pointer;
 }
@@ -627,6 +634,7 @@
 }
 
 .task-mode-option[aria-pressed="true"] { border-color: var(--control-accent); }
+.task-mode-option:focus-visible { outline: 2px solid var(--control-accent); outline-offset: -2px; }
 
 .control-dial { border: 0; background: transparent; }
 
@@ -1071,17 +1079,6 @@
 .shimmer-sweep {
   background-size: 200% 100%;
   animation: shimmerGleam 3.5s infinite;
-}
-
-@keyframes modeCardEntrance {
-  from { opacity: 0; transform: translateY(14px) scale(.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mode-card-entrance {
-    animation: modeCardEntrance 420ms cubic-bezier(.16, 1, .3, 1) backwards;
-  }
 }
 
 /* =========================================================================
