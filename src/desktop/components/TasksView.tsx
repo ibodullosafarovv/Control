@@ -9,6 +9,7 @@ import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
 import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
 import { TaskDetails, TaskQueueRow, type QueueActions } from './TaskQueueRow';
+import { QueueMotion } from './QueueMotion';
 import { dueReviews, gradeReview } from '../services/reviews';
 import { TaskEditor } from './TaskEditor';
 import { TaskComposer, type TaskComposerProps } from './TaskComposer';
@@ -92,8 +93,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [dropGroup, setDropGroup] = useState<string | null>(null);
   const [queueAnnouncement, setQueueAnnouncement] = useState('');
-  const queueSection = useRef<HTMLElement>(null);
-  const previousPositions = useRef(new Map<string, number>());
   const cancelTaskDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelTaskDrag.current?.(), []);
 
@@ -154,37 +153,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const { ordered: upNextTasks, main: mainTask } = React.useMemo(
     () => priorityQueue(tasks, dayKey, timeKey), [tasks, dayKey, timeKey],
   );
-
-  useLayoutEffect(() => {
-    const section = queueSection.current;
-    if (!section || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      previousPositions.current.clear();
-      return;
-    }
-
-    // Measure relative to the list so scrolling never looks like a reorder.
-    // Finish all geometry reads before starting any animations.
-    const origin = section.getBoundingClientRect().top;
-    const next = new Map<string, number>();
-    const moves: [HTMLElement, number][] = [];
-    for (const row of section.querySelectorAll<HTMLElement>('[data-queue-task-id]')) {
-      const rect = row.getBoundingClientRect();
-      if (!rect.height) continue;
-      const id = row.dataset.queueTaskId!;
-      const top = rect.top - origin;
-      next.set(id, top);
-      const old = previousPositions.current.get(id);
-      if (!draggedTaskId && old !== undefined && old !== top && rect.bottom > 0 && rect.top < window.innerHeight) {
-        moves.push([row, old - top]);
-      }
-    }
-    previousPositions.current = next;
-    const animations = moves.map(([row, delta]) => row.animate(
-      [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
-      { duration: 180, easing: 'ease-out' },
-    ));
-    return () => animations.forEach(animation => animation.cancel());
-  }, [upNextTasks, draggedTaskId]);
 
   // Spaced-repetition reviews due today or earlier.
   const dueForReview = React.useMemo(() => dueReviews(tasks, todayKey), [tasks, todayKey]);
@@ -428,7 +396,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               )}</TaskDisclosure>
             )}
 
-            <section ref={queueSection} aria-labelledby="task-queue-heading" className="task-queue-section">
+            <QueueMotion order={upNextTasks} dragging={!!draggedTaskId}>
                 <h2 id="task-queue-heading" className="task-section-heading control-section-title">
                   Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
@@ -464,7 +432,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     </div>
                   </details>;
                 })}
-            </section>
+            </QueueMotion>
 
             {/* Completed tasks */}
             {completed.length > 0 && (
