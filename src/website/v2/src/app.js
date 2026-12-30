@@ -1,0 +1,3 @@
+/* the header takes the colour of whatever lies under it */
+const covers = [...document.querySelectorAll('.cover')], head = document.querySelector('header'), week = document.querySelector('#week');
+(function look() { requestAnimationFrame(look); const c = covers.find(c => { const r = c.getBoundingClientRect(); return r.top <= 34 && r.bottom > 34; }); head.classList.toggle('light', c ? c.classList.contains('night') : document.body.classList.contains('dark')); const bg = c ? c.dataset.bg ||= getComputedStyle(c).backgroundColor : week.getBoundingClientRect().bottom < innerHeight - 4 ? 'var(--bg)' : 'transparent'; if (head.dataset.on !== bg) head.style.background = head.dataset.on = bg; })();

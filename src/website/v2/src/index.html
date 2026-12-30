@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control, a planner and focus timer</title>
+<meta name="description" content="Control is a planner and focus timer for Mac. Plan your day, start the timer, and shut out the sites and apps that get in the way.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="all.css">
+</head>
+<body>
+<a class="skip" href="#day">Skip the intro</a>
+<div class="world" aria-hidden="true"></div>
+<div class="noise back" aria-hidden="true"></div>
+<div class="wk-pane" aria-hidden="true"></div>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="noise front" aria-hidden="true"></div>
+<div class="tags" aria-hidden="true"></div>
+<section class="wk" aria-label="Your week"></section>
+
+<header>
+  <a class="logo" href="#top"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M31 9a15.55 15.55 0 1 0 0 22" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><circle cx="33" cy="20" r="4.6" fill="#ff5a1f"/></svg>Control</a>
+  <nav aria-label="Main"><a href="#day">Your day</a><a href="#week">Your week</a><a href="#levels">Blocking</a><a href="#faq">Questions</a><a href="#get">Get it</a></nav>
+</header>
+
+<main>
+  <div id="top">
+    <section class="hero" data-stage="0">
+      <h1>Turn the world down.</h1>
+      <div class="dial">
+        <input id="minutes" type="range" min="0" max="60" step="5" value="0" aria-label="Minutes to focus">
+        <div class="read">
+          <span class="time" aria-hidden="true"></span>
+          <span class="job" aria-hidden="true">Drag the dot</span>
+          <button type="button" class="go">Start</button>
+        </div>
+      </div>
+      <div class="say">
+        <p><b>A planner and focus timer for your Mac.</b> Pick a task, set the time, and the sites and apps that distract you stay shut.</p>
+        <a class="btn" href="#get"><span>Get Control</span><span aria-hidden="true">Get Control</span></a>
+      </div>
+    </section>
+  </div>
+
+  <section class="copy" id="day" data-stage="1">
+    <div>
+      <h2>Plan your day.</h2>
+      <p>School, football and dinner go in first. The essay gets the space that’s left.</p>
+    </div>
+  </section>
+
+  <section class="copy" id="week" data-stage="2">
+    <div><div class="copy1">
+      <h2>See where your&nbsp;week went.</h2>
+      <p>Pick a day to see how long you focused.</p>
+    </div></div>
+  </section>
+
+  <section class="cover" id="levels">
+    <h2>What if you want to quit?</h2>
+    <p>Halfway through, YouTube starts to look good. Before you start, you choose how hard it is to give up. Press the button and try.</p>
+    <div class="levels1"></div>
+  </section>
+
+  <section class="cover night" id="faq">
+    <h2>Good to know</h2>
+    <div class="faq1"></div>
+  </section>
+
+  <section class="end" id="get" data-stage="3">
+    <p class="mark" aria-label="Control"><span class="slot" aria-hidden="true"></span><span class="rise" aria-hidden="true"></span></p>
+    <div class="last">
+      <p><b>Free for Mac.</b><br>Made by Ibodullo Safarov, a student in Uzbekistan.</p>
+      <a class="btn" href="https://github.com/ibodullosafarovv/Control/releases/latest/download/Control-arm64.dmg"><span>Download for Mac</span><span aria-hidden="true">Download for Mac</span></a>
+    </div>
+  </section>
+</main>
+<script type="module" src="all.js"></script>
+</body>
+</html>
