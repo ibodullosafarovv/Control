@@ -31,7 +31,7 @@ a{color:inherit}
 
 header{color:#0c0e14;position:fixed;z-index:10;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:clamp(14px,1.8vw,26px) var(--edge)}
 .logo{display:flex;align-items:center;gap:9px;font:600 22px/1 Clash,sans-serif;letter-spacing:.005em;text-decoration:none}
-.logo svg{width:28px;height:28px}
+.logo svg{width:28px;height:28px;transition:transform .3s var(--ease)}@media(hover:hover){.logo:hover svg{transform:rotate(-45deg)}}.logo:active,nav a:active,.qa button:active{opacity:.55}
 nav{display:flex;gap:clamp(16px,2vw,32px)}
 nav a{text-decoration:none;font-weight:600;font-size:16px;padding:10px 0;background:linear-gradient(currentColor,currentColor) 0 calc(100% - 8px)/0 2px no-repeat;transition:background-size .25s var(--ease)}
 @media(hover:hover){nav a:hover{background-size:100% 2px}}
@@ -128,7 +128,7 @@ header.light{color:#f3f5fa}
 .wk-days{position:absolute;inset:auto 16px 16px;display:grid;grid-template-columns:repeat(7,1fr);gap:2px;pointer-events:auto}
 .wk-days button{height:86px;padding:0;border:0;border-radius:16px;background:none;color:inherit;font:600 clamp(13px,1vw,16px)/1 Hanken,system-ui,sans-serif;display:grid;justify-items:center;align-content:center;gap:8px;cursor:pointer;transition:background .18s,transform .15s}
 .wk-days svg{width:min(40px,82%);aspect-ratio:1;transform:translateX(2px)}.tr{stroke:#d9d5e4}.fi{stroke:#ff5a1f;transition:stroke-dasharray .7s var(--ease),opacity .1s}
-@media(hover:hover){.wk-days button:hover{background:#efecf6}}.wk-days button:active{transform:scale(.95)}.wk-days [aria-checked=true],.wk-days [aria-checked=true]:hover{background:#0c0e14;color:#fff}.wk-days [aria-checked=true] .tr{stroke:#4a4d58}.wk-days button:focus-visible{outline-offset:2px;border-radius:16px}
+@media(hover:hover){.wk-days button:hover{background:#efecf6}}.wk-days button:active{transform:scale(.95)}.wk-days [aria-checked=true],.wk-days [aria-checked=true]:hover{background:#0c0e14;color:#fff}@media(hover:hover){.wk-days [aria-checked=true]:hover{background:#2b2f3a}}.wk-days [aria-checked=true] .tr{stroke:#4a4d58}.wk-days button:focus-visible{outline-offset:2px;border-radius:16px}
 .small .wk-head{inset:14px 20px auto;font-size:15px}.small .wk-days{inset:auto 10px 8px}.small .wk-days button{height:56px;gap:4px;font-size:12px;border-radius:12px}.small .wk-days svg{width:28px}
 
 /* giving up */
