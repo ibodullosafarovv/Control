@@ -1041,7 +1041,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                     {/* Grid Area with Hairline Borders */}
                     <div
-                      className="flex-1 h-full border-t relative cursor-pointer hover:bg-current/5 transition-colors"
+                      className="flex-1 h-full border-t relative cursor-pointer hover:bg-current/5 active:bg-current/10 transition-colors"
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)' }}
                       onPointerDown={(e) => startCreateDrag(e, selectedDate)}
                     >
@@ -1408,7 +1408,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {weekDaysInfo.map((col) => (
                           <div
                             key={col.dateStr}
-                            className="h-full relative cursor-pointer hover:bg-current/5"
+                            className="h-full relative cursor-pointer hover:bg-current/5 active:bg-current/10"
                             style={{ borderColor: 'inherit' }}
                             onClick={() => handleSlotClick(hour, 0, col.dateStr)}
                             onPointerDown={(e) => startCreateDrag(e, col.dateStr)}

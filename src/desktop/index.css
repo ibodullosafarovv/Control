@@ -1578,6 +1578,21 @@ code, kbd, pre { font-variant-numeric: tabular-nums slashed-zero; }
   transition-duration: 0s;
 }
 
+/* Switches, checkboxes and color fields can't hold the tint above, so they shade themselves.
+   Pointing at their label counts as pointing at them. */
+@media (hover: hover) and (pointer: fine) {
+  input:is([type="checkbox"], [type="radio"], [type="color"]):enabled:hover { filter: brightness(calc(100% - var(--button-hover))); }
+}
+input:is([type="checkbox"], [type="radio"], [type="color"]):enabled:active,
+.focus-heatmap-day:active { filter: brightness(calc(100% - var(--button-press))); }
+
+/* Search results show the chosen row themselves; the file picker is a label around a hidden input. */
+.feedback-attachment { transition: box-shadow 120ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .feedback-attachment:hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor var(--button-hover), transparent); }
+}
+:is([role="option"], .feedback-attachment):active { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor var(--button-press), transparent); }
+
 /* Filled buttons darken, so their label keeps its contrast. */
 :is(.task-primary-button, .control-filled-button, .website-setup-button, button.text-white) { --button-tint: #000; }
 

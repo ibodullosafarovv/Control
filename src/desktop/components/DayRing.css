@@ -36,6 +36,9 @@
 .day-ring-block[data-past] { opacity: .6; }
 .day-ring-block.is-mine { cursor: grab; touch-action: none; }
 .day-ring-block.is-mine:active { cursor: grabbing; }
+.day-ring-block.is-mine > .day-ring-fill { transition: filter 120ms ease; }
+@media (hover: hover) and (pointer: fine) { .day-ring-block.is-mine:hover > .day-ring-fill { filter: brightness(calc(100% - var(--button-hover))); } }
+.day-ring-block.is-mine:active > .day-ring-fill { filter: brightness(calc(100% - var(--button-press))); transition-duration: 0s; }
 .day-ring-block.is-moving { opacity: .25; }
 .day-ring-block.is-ghost { opacity: .8; pointer-events: none; }
 .day-ring-block:focus-visible > .day-ring-focus { fill: #fff; stroke: #fff; }

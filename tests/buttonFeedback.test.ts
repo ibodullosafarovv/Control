@@ -36,4 +36,16 @@ describe('button feedback', () => {
     expect(css.match(/--button-hover: /g)).toHaveLength(1);
     expect(css.match(/--button-press: /g)).toHaveLength(1);
   });
+
+  it('covers the controls that are not buttons', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8');
+    for (const state of ['hover', 'active']) {
+      expect(css).toContain(`input:is([type="checkbox"], [type="radio"], [type="color"]):enabled:${state}`);
+    }
+    expect(css).toMatch(/\.focus-heatmap-day:active \{/);
+    expect(css).toMatch(/\[role="option"\], \.feedback-attachment\):active \{/);
+    const ring = readFileSync(join(root, 'components/DayRing.css'), 'utf8');
+    expect(ring).toContain('.day-ring-block.is-mine:hover > .day-ring-fill');
+    expect(ring).toContain('.day-ring-block.is-mine:active > .day-ring-fill');
+  });
 });
