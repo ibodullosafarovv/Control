@@ -840,15 +840,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       }}
                       className="py-1 text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer pointer-events-auto"
                     >
-                      <span className="text-[10px] font-semibold opacity-60" style={{ color: currentTheme.textSecondary }}>
+                      <span className="text-[10px] font-semibold" style={{ color: currentTheme.textSecondary }}>
                         {col.dayName}
                       </span>
                       <span
                         className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
                           col.isToday
-                            ? 'bg-[#ff3b30] text-white shadow-sm'
+                            ? 'bg-[#d92d20] text-white shadow-sm'
                             : col.isSelected
-                            ? 'bg-sky-500 text-white'
+                            ? 'bg-sky-700 text-white'
                             : ''
                         }`}
                         style={{ color: col.isToday || col.isSelected ? '#ffffff' : currentTheme.textPrimary }}
@@ -931,7 +931,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               {/* Weekday headers: S M T W T F S */}
-              <div className="grid grid-cols-7 text-center text-[10px] font-mono font-bold opacity-60">
+              <div className="grid grid-cols-7 text-center text-[10px] font-mono font-bold">
                 {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, idx) => (
                   <div key={idx}>{day}</div>
                 ))}
@@ -951,9 +951,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       aria-current={cell.isSelected ? 'date' : undefined}
                       className={`h-6 w-6 mx-auto rounded-full flex flex-col items-center justify-center relative transition-all cursor-pointer ${
                         cell.isToday
-                          ? 'bg-[#ff3b30] text-white font-bold shadow-sm'
+                          ? 'bg-[#d92d20] text-white font-bold shadow-sm'
                           : cell.isSelected
-                          ? 'bg-sky-500 text-white font-bold shadow-sm'
+                          ? 'bg-sky-700 text-white font-bold shadow-sm'
                           : 'hover:bg-white/10'
                       }`}
                       style={{
@@ -979,7 +979,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
                   <span>Tasks Backlog</span>
                 </span>
-                <span className="text-[10px] font-mono opacity-60">
+                <span className="text-[10px] font-mono">
                   {unscheduledTasks.length}
                 </span>
               </div>
@@ -1004,8 +1004,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           {t.title}
                         </span>
                         <span
-                          className="text-[10px] font-mono block opacity-60"
-                          style={{ color: tMode.color || currentTheme.accent }}
+                          className="text-[10px] font-mono block"
+                          style={{ color: `color-mix(in srgb, ${tMode.color || currentTheme.accent} 45%, ${currentTheme.textPrimary})` }}
                         >
                           {tMode.name} · {tMode.blocklist.length + (tMode.blockedApps?.length || 0)} blocked
                           {(() => {
@@ -1190,7 +1190,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         width: cardWidth,
                         backgroundColor: isDark ? `${blockColor}22` : `${blockColor}15`,
                         borderColor: `${blockColor}45`,
-                        boxShadow: `0 4px 16px -2px rgba(0,0,0,0.25), inset 3px 0 0 0 ${blockColor}`,
+                        boxShadow: `0 4px 16px -2px rgb(var(--control-shadow-rgb) / 25%), inset 3px 0 0 0 ${blockColor}`,
                         opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
                       }}
                       title={cycleDone ? 'Done — click to edit' : 'Drag to move · Alt-drag to copy · edit on click'}
@@ -1273,7 +1273,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             </span>
                           </div>
                           <span
-                            className="text-[10px] font-mono block truncate opacity-75 font-semibold mt-0.5"
+                            className="text-[10px] font-mono block truncate font-semibold mt-0.5"
                             style={{ color: currentTheme.textSecondary }}
                           >
                             {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}m){!labelRow && !narrow && ` · ${statusLabel}`}
@@ -1322,7 +1322,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             className="px-2 py-0.5 ui-radius-control font-semibold"
                             style={{
                               backgroundColor: blockColor + '25',
-                              color: blockColor,
+                              color: `color-mix(in srgb, ${blockColor} 45%, ${currentTheme.textPrimary})`,
                             }}
                           >
                             {statusLabel}
@@ -1458,6 +1458,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           <div
                             key={col.dateStr}
                             className="h-full relative cursor-pointer hover:bg-white/[0.02]"
+                            style={{ borderColor: 'inherit' }}
                             onClick={() => handleSlotClick(hour, 0, col.dateStr)}
                             onPointerDown={(e) => startCreateDrag(e, col.dateStr)}
                           >
@@ -1572,7 +1573,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               {compactWeek ? (
                                 <div className="flex items-center gap-1 h-full min-w-0">
                                   <span
-                                    className="text-[9px] font-mono font-semibold shrink-0 opacity-80"
+                                    className="text-[9px] font-mono font-semibold shrink-0"
                                     style={{ color: currentTheme.textSecondary }}
                                   >
                                     {formatTime12h(block.startTime)}
@@ -1593,7 +1594,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                   {stripDateSuffix(block.modeName)}
                                 </span>
                                 <span
-                                  className="text-[9px] font-mono block opacity-70"
+                                  className="text-[9px] font-mono block"
                                   style={{ color: currentTheme.textSecondary }}
                                 >
                                   {formatTime12h(block.startTime)}
@@ -1764,11 +1765,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                     style={{ color: currentTheme.textPrimary }}
                   >
-                    <option value="" className="bg-neutral-900 text-neutral-200">
+                    <option value="">
                       No mode — free time block
                     </option>
                     {modes.map((mm) => (
-                      <option key={mm.id} value={mm.id} className="bg-neutral-900 text-neutral-200">
+                      <option key={mm.id} value={mm.id}>
                         {mm.name}
                       </option>
                     ))}
@@ -1868,7 +1869,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onClick={handleConfirmScheduleCycles}
                   disabled={overflow || unavailable}
                   className={`px-5 py-2 ui-radius-control text-xs font-bold transition-all shadow-md cursor-pointer text-white ${overflow || unavailable ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 active:scale-95'}`}
-                  style={{ backgroundColor: '#007aff' }}
+                  style={{ backgroundColor: '#2563eb' }}
                 >
                   {noMode ? 'Add Block' : `Add ${count} Cycle${count === 1 ? '' : 's'}`}
                 </button>
@@ -1952,7 +1953,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       >
                         <Icon className="w-3.5 h-3.5" style={{ color: selected ? '#38bdf8' : currentTheme.textSecondary }} />
                         <span className="text-[11px] font-bold" style={{ color: currentTheme.textPrimary }}>{label}</span>
-                        <span className="text-[9px] font-mono opacity-60" style={{ color: currentTheme.textSecondary }}>{hint}</span>
+                        <span className="text-[9px] font-mono" style={{ color: currentTheme.textSecondary }}>{hint}</span>
                       </button>
                     );
                   })}
@@ -1989,12 +1990,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <div className="flex flex-wrap gap-2">
                     <button type="button" aria-label="Default color" aria-pressed={!eventColor} title="Default color"
                       onClick={() => setEventColor('')}
-                      className={`w-8 h-8 rounded-full border-2 ${!eventColor ? 'border-sky-400' : 'border-transparent'}`}
+                      className="color-swatch w-8 h-8 rounded-full"
                       style={{ backgroundColor: currentTheme.accent }} />
                     {eventColors.map(color => (
                       <button key={color.value} type="button" aria-label={color.name} aria-pressed={eventColor === color.value} title={color.name}
                         onClick={() => setEventColor(color.value)}
-                        className={`w-8 h-8 rounded-full border-2 ${eventColor === color.value ? 'border-white' : 'border-transparent'}`}
+                        className="color-swatch w-8 h-8 rounded-full"
                         style={{ backgroundColor: color.value }} />
                     ))}
                   </div>
@@ -2131,7 +2132,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   disabled={editorOverflow || editorEndsTooEarly}
                   className="disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 ui-radius-control text-xs font-bold transition-all hover:brightness-110 active:scale-95 shadow-md cursor-pointer text-white"
                   style={{
-                    backgroundColor: '#007aff', // Apple Blue
+                    backgroundColor: '#2563eb',
                   }}
                 >
                   {editingBlockId ? 'Save changes' : blockKind === 'task' ? 'Add task' : 'Add to Planner'}

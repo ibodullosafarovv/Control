@@ -116,7 +116,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
             className="text-xs font-medium leading-relaxed max-w-xs mx-auto px-2"
             style={{ color: currentTheme.textSecondary }}
           >
-            "{MINDFUL_QUOTES[quoteIndex]}"
+            “{MINDFUL_QUOTES[quoteIndex]}”
           </p>
         </div>
 
@@ -160,7 +160,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
           </button>
         </div>
 
-        <div className="text-[10px] font-mono text-zinc-500 pt-1">
+        <div className="text-[10px] font-mono pt-1" style={{ color: currentTheme.textMuted }}>
           Distraction blocks & acoustic alarms are safely restored upon exit.
         </div>
       </div>

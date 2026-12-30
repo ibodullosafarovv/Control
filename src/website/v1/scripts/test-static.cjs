@@ -50,6 +50,7 @@ assert.doesNotMatch(installer,/^[ \t]*sudo[ \t]/m);
 assert.doesNotMatch(installer,/xattr[ \t]+(--delete|-d)|spctl[ \t]+--master-disable/);}
 assert.equal(JSON.parse(read('public/assets/release.json')).downloadUrl, null);
 for(const file of ['index.html','tour.html','workspace/index.html','about/index.html','changelog/index.html','download/index.html','features/index.html','guide/index.html','integrations/index.html','privacy/index.html','support/index.html','terms/index.html','public/404.html']){
+  assert.match(read(file),/<title>[^<]+<\/title>/,`${file} needs a title`);assert.match(read(file),/og:image"/,`${file} needs a sharing image`);
   assert.doesNotMatch(read(file), /\.dmg|data-download-link|releases\/download/i, file);
   assert.doesNotMatch(read(file),/fontshare/,file+' must not load fonts from a third party');
 }

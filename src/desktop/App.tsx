@@ -72,7 +72,7 @@ const SettingsView = React.lazy(() => import('./components/SettingsView').then((
 const NotesView = React.lazy(() => import('./components/NotesView').then(({ NotesView }) => ({ default: NotesView })));
 
 const WorkspaceLoading = () => (
-  <div className="flex-1 grid place-items-center text-sm text-slate-400">Loading workspace…</div>
+  <div className="flex-1 grid place-items-center text-sm text-slate-500">Loading workspace…</div>
 );
 
 function resolveMode(data: ControlAppData): StudyMode {

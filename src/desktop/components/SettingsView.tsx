@@ -490,7 +490,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                     <button
                       onClick={handleChooseObsidianFolder}
-                      className="px-3 py-1.5 ui-radius-control bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer flex items-center space-x-1.5"
+                      className="px-3 py-1.5 ui-radius-control bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer flex items-center space-x-1.5"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       <span>{obsidianConfig.vaultPath ? 'Change Folder...' : 'Choose Folder...'}</span>
@@ -515,7 +515,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
                     <label 
-                      className="text-[11px] font-mono block mb-1 opacity-80"
+                      className="text-[11px] font-mono block mb-1"
                       style={{ color: currentTheme.textSecondary }}
                     >
                       Tasks subfolder within Control/ (optional)
@@ -541,7 +541,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div className="flex flex-col justify-end">
                     <span 
-                      className="text-[11px] opacity-70 leading-relaxed"
+                      className="text-[11px] leading-relaxed"
                       style={{ color: currentTheme.textSecondary }}
                     >
                       Task notes include properties, tags, and checkboxes.
@@ -573,7 +573,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <Layers className="w-3.5 h-3.5 text-purple-400" />
                       <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Both</span>
                     </div>
-                    <p className="text-[10px] mt-1 opacity-70 leading-normal" style={{ color: currentTheme.textSecondary }}>
+                    <p className="text-[10px] mt-1 leading-normal" style={{ color: currentTheme.textSecondary }}>
                       One note per task and a shared task list.
                     </p>
                   </button>
@@ -592,7 +592,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <FileText className="w-3.5 h-3.5 text-sky-400" />
                       <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Individual Notes</span>
                     </div>
-                    <p className="text-[10px] mt-1 opacity-70 leading-normal" style={{ color: currentTheme.textSecondary }}>
+                    <p className="text-[10px] mt-1 leading-normal" style={{ color: currentTheme.textSecondary }}>
                       One note for each task.
                     </p>
                   </button>
@@ -611,7 +611,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <FileText className="w-3.5 h-3.5 text-emerald-400" />
                       <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Single Backlog</span>
                     </div>
-                    <p className="text-[10px] mt-1 opacity-70 leading-normal" style={{ color: currentTheme.textSecondary }}>
+                    <p className="text-[10px] mt-1 leading-normal" style={{ color: currentTheme.textSecondary }}>
                       All tasks in one note.
                     </p>
                   </button>
@@ -640,7 +640,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className={`px-4 py-2 ui-radius-control text-xs font-bold flex items-center space-x-2 transition-all active:scale-95 shadow-sm cursor-pointer ${
                       !obsidianConfig.vaultPath
                         ? 'opacity-50 cursor-not-allowed bg-purple-600/50 text-white'
-                        : 'bg-purple-600 hover:bg-purple-500 text-white'
+                        : 'bg-purple-600 hover:bg-purple-700 text-white'
                     }`}
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingObsidian ? 'animate-spin' : ''}`} />
@@ -648,7 +648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
 
                   {obsidianConfig.lastSyncedAt && (
-                    <span className="text-[11px] font-mono opacity-70" style={{ color: currentTheme.textSecondary }}>
+                    <span className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
                       Last synced: {formatDayTime(obsidianConfig.lastSyncedAt)}
                     </span>
                   )}
@@ -690,14 +690,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* Connect / Disconnect actions */}
             {!gcalApi ? (
-              <span className="text-[11px] font-semibold opacity-60" style={{ color: currentTheme.textSecondary }}>
+              <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
                 Not available in this build
               </span>
             ) : !googleStatus.connected ? (
               <button
                 onClick={() => void handleGcalConnect()}
                 disabled={gcalBusy === 'connect' || googleStatus.phase === 'connecting'}
-                className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
+                className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                 <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Connect Google'}</span>
@@ -707,7 +707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => void handleGcalDisconnect(false)}
                   disabled={gcalBusy === 'disconnect' || gcalBusy === 'remove'}
-                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                 >
                   <Link2Off className="w-3.5 h-3.5" />
                   <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}</span>
@@ -715,7 +715,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => void handleGcalDisconnect(true)}
                   disabled={gcalBusy === 'disconnect' || gcalBusy === 'remove'}
-                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{gcalBusy === 'remove' ? 'Removing…' : 'Disconnect and remove local data'}</span>
@@ -822,7 +822,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       onClick={() => void handleGcalConnect()}
                       disabled={gcalBusy === 'connect' || googleStatus.phase === 'connecting'}
-                      className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                      className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                       <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Reconnect'}</span>
@@ -876,7 +876,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   )}
                   {taskSync.lastSyncedAt && !taskSync.error && (
-                    <p className="opacity-70">Tasks last synced {formatDayTime(taskSync.lastSyncedAt)}</p>
+                    <p>Tasks last synced {formatDayTime(taskSync.lastSyncedAt)}</p>
                   )}
                   {taskSync.error && <p className="text-amber-500" role="status">{taskSync.error}</p>}
                   <UnsentGoogleTasks status={taskSync} />
@@ -887,7 +887,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <label
-                    className="text-[11px] font-mono block mb-1 opacity-80"
+                    className="text-[11px] font-mono block mb-1"
                     style={{ color: currentTheme.textSecondary }}
                   >
                     Calendar for new events
@@ -932,7 +932,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => handleGcalSync(false)}
                   disabled={gcalBusy !== null}
-                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'sync' ? 'animate-spin' : ''}`} />
                   <span>Sync Now</span>
@@ -1006,7 +1006,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {autoExecute.enabled && (
-            <p className="text-[10px] leading-relaxed opacity-70" style={{ color: currentTheme.textSecondary }}>
+            <p className="text-[10px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
               Runs while Control is open, even minimized. Manual sessions take priority; starts
               more than 10 minutes late are skipped. Quitting stops execution.
             </p>

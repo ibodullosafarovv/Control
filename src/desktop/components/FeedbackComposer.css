@@ -69,7 +69,7 @@
   font-weight: 600;
   color: inherit;
 }
-.feedback-field > span em { margin-left: 4px; font-style: normal; font-weight: 400; opacity: .65; }
+.feedback-field > span em { margin-left: 4px; font-style: normal; font-weight: 400; }
 
 .feedback-segmented { display: grid; width: 100%; }
 
@@ -104,7 +104,7 @@
   cursor: pointer;
 }
 .feedback-attachment > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.feedback-attachment small { flex: none; opacity: .7; }
+.feedback-attachment small { flex: none; }
 .feedback-attachment-choose { margin-left: auto; flex: none; color: var(--control-accent); font-weight: 600; }
 .feedback-attachment:focus-within { border-color: var(--control-accent); }
 

@@ -18,7 +18,7 @@
   overflow-wrap: anywhere;
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: 0 12px 35px rgb(var(--control-shadow-rgb) / 20%), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .temporary-notification--dark { background: rgba(40, 42, 48, 0.76); color: #f6f7f9; border-color: rgba(255, 255, 255, 0.18); }
 .temporary-notification--light { background: rgba(255, 255, 255, 0.78); color: #24262b; }

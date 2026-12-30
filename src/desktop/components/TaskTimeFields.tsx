@@ -21,7 +21,7 @@ export function TaskTimeFields({ value, onChange }: { value: TaskTiming; onChang
         return (
           <div key={key} className="px-2.5 py-2 ui-radius-control liquid-glass border min-w-0">
             <span className="text-xs font-bold block">{label}{unit}</span>
-            <span className="text-[11px] block mb-1.5 opacity-70">{hint}</span>
+            <span className="text-[11px] block mb-1.5">{hint}</span>
             <div className="flex items-center justify-between">
               <button type="button" onClick={() => step(-1)} disabled={value[key] <= min}
                 className="w-7 h-7 shrink-0 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer disabled:opacity-30"

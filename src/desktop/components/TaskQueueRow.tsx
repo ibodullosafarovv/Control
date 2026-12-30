@@ -50,7 +50,7 @@ export function TaskDetails({ task, modes, parent, list }: TaskDetailsProps) {
     schedule,
     parent && `Subtask of ${parent.title}`,
   ].filter(Boolean).join(' · ');
-  return text ? <span className="block text-[11px] opacity-70">{text}</span> : null;
+  return text ? <span className="block text-[11px]">{text}</span> : null;
 }
 
 export const TaskQueueRow = memo(function TaskQueueRow({
@@ -167,7 +167,7 @@ function TaskTime({ task, modes, theme }: Pick<QueueRowProps, 'task' | 'modes' |
     >
       {task.targetCount != null && <><span className={density ? 'text-amber-500 font-bold' : ''}>{task.doneCount || 0}/{task.targetCount} {task.targetCountLabel || 'items'}</span><span className="opacity-50">&nbsp;·&nbsp;</span></>}
       <span>{formatTiming(timing)}</span>
-      {actual > 0 && <><span className="opacity-50">&nbsp;·&nbsp;</span><span style={{ color: actual > planned ? '#f59e0b' : '#10b981' }}>{actual}m done</span></>}
+      {actual > 0 && <><span className="opacity-50">&nbsp;·&nbsp;</span><span style={{ color: `color-mix(in srgb, ${actual > planned ? '#f59e0b' : '#10b981'} 45%, currentColor)` }}>{actual}m done</span></>}
       {density ? <span className="text-amber-500">&nbsp;⚠ dense</span> : null}
     </span>
   );

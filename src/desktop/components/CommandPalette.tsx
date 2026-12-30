@@ -117,7 +117,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       id: 'nav-settings',
       category: 'Navigation',
       title: 'Settings',
-      icon: <Settings className="w-4 h-4 text-zinc-400" />,
+      icon: <Settings className="w-4 h-4 text-slate-400" />,
       action: () => { onSelectTab('settings'); onClose(); },
       badge: shortcutLabel(shortcutForTab('settings') ?? ''),
     },
@@ -239,7 +239,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             }}
             onKeyDown={handleKeyDown}
             placeholder="Search commands or tasks…"
-            className="flex-1 bg-transparent text-base font-semibold outline-none placeholder-zinc-500"
+            className="flex-1 bg-transparent text-base font-semibold outline-none placeholder-slate-500"
             style={{ color: currentTheme.textPrimary }}
           />
           <kbd 
@@ -324,13 +324,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               className={`p-3 ui-radius-control flex items-center justify-between cursor-pointer transition-all ${
                 selectedIndex === createIndex
                   ? isDark
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40 shadow-sm'
+                    ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-400/40 shadow-sm'
                     : 'bg-sky-50 text-sky-900 border border-sky-300 shadow-sm'
                   : 'hover:bg-black/5 dark:hover:bg-white/5'
               }`}
             >
               <div className="flex items-center space-x-3">
-                <div className="p-2 ui-radius-control bg-sky-500 text-white shadow-md">
+                <div className="p-2 ui-radius-control bg-sky-700 text-white shadow-md">
                   <Plus className="w-4 h-4" />
                 </div>
                 <div>

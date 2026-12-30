@@ -5,7 +5,7 @@
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius-panel);
   background: linear-gradient(145deg, color-mix(in srgb, var(--control-secondary) 4%, var(--control-surface)), var(--control-surface) 65%);
-  box-shadow: 0 4px 16px color-mix(in srgb, #000 8%, transparent);
+  box-shadow: 0 4px 16px rgb(var(--control-shadow-rgb) / 8%);
   font-size: var(--control-text-label);
   line-height: var(--control-leading-label);
 }

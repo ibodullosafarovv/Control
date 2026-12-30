@@ -931,7 +931,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                       title={!isDone ? 'Click to make this the active target' : undefined}
                     >
                       <div className="flex items-center space-x-2 flex-1 min-w-0 mr-2">
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 ui-radius-control bg-white/10 text-neutral-400 shrink-0 font-semibold">
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 ui-radius-control bg-current/10 shrink-0 font-semibold">
                           {cycleTag}
                         </span>
                         <span className="truncate flex-1">{t.title}</span>
@@ -983,12 +983,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                     </button>
                   ) : (
                     <div className="space-y-1.5 p-2.5 ui-radius-control border border-white/10 bg-black/40">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400 mb-1">
+                      <div className="flex items-center justify-between text-[10px] font-mono mb-1" style={{ color: currentTheme.textMuted }}>
                         <span>SELECT BACKLOG TASK</span>
                         <button
                           type="button"
                           onClick={() => setShowExistingSelector(false)}
-                          className="hover:text-white cursor-pointer"
+                          className="hover:underline cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -999,7 +999,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                             key={bt.id}
                             type="button"
                             onClick={() => handleAddExistingTask(bt.id)}
-                            className="w-full text-left px-2 py-1 ui-radius-control text-xs hover:bg-white/10 truncate block text-neutral-200 cursor-pointer transition-colors"
+                            className="w-full text-left px-2 py-1 ui-radius-control text-xs hover:bg-white/10 truncate block cursor-pointer transition-colors"
                           >
                             + {bt.title}
                           </button>

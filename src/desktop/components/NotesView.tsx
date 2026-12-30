@@ -665,7 +665,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       onClick={() => updateFolder(folder.id, { color: c })}
                       aria-label={`Color ${FOLDER_COLORS.indexOf(c) + 1}`}
                       aria-pressed={folder.color === c}
-                      className={`w-7 h-7 rounded-full border transition-all cursor-pointer ${folder.color === c ? 'scale-110 border-white' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                      className="color-swatch w-7 h-7 rounded-full cursor-pointer"
                       style={{ backgroundColor: c }}
                     />
                   ))}
