@@ -35,7 +35,7 @@ import { useCalendarDrag } from '../features/planner/useCalendarDrag';
 import { useCalendarViewport } from '../features/planner/useCalendarViewport';
 import { endsTooEarly } from '../features/planner/eventTimes';
 import { usePlannerClock } from '../features/planner/usePlannerClock';
-import { getTaskCyclePlan } from '../features/planner/taskCyclePlan';
+import { cyclePlanFor, cycleTaskBlock, freeTaskBlock, needsPlacing, placementsByTask } from '../features/planner/placeTask';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
@@ -65,6 +65,9 @@ function layoutTimedBlocks(blocks: ScheduleBlock[]) {
 
 interface PlannerViewProps {
   autoStartEnabled?: boolean;
+  /** Day to open on. Today when missing. */
+  initialDate?: string | null;
+  onInitialDateHandled?: () => void;
   /** Controlled visibility for a host that drives its own pointer. */
   toolsOpen?: boolean;
   initialTaskId?: string | null;
@@ -90,6 +93,8 @@ const TASK_DRAG_MIME = 'application/x-control-planner-task';
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
   autoStartEnabled = true,
+  initialDate,
+  onInitialDateHandled,
   toolsOpen,
   initialTaskId,
   onInitialTaskHandled,
@@ -120,7 +125,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const WEEK_MIN_EVENT_HEIGHT = 20;
 
   const { date: todayStr, minutes: currentAbsMinutes } = usePlannerClock();
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [selectedDate, setSelectedDate] = useState(initialDate || todayStr);
 
   // When the calendar day rolls over, follow it forward if the user was still
   // parked on the previous "today" (never yank them off a day they navigated to).
@@ -437,28 +442,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (editingBlockId === block.id) setIsEditModalOpen(false);
   };
 
-  const placedByTask = useMemo(() => {
-    const placements = new Map<string, { indices: number[]; hasFreeBlock: boolean }>();
-    for (const plan of Object.values(plans)) {
-      for (const block of plan.blocks) {
-        if (!block.taskId || !blockMirrorsTask(block)) continue;
-        const placement = placements.get(block.taskId) ?? { indices: [], hasFreeBlock: false };
-        if (block.cycleIndex != null) placement.indices.push(block.cycleIndex);
-        else placement.hasFreeBlock = true;
-        placements.set(block.taskId, placement);
-      }
-    }
-    return placements;
-  }, [plans]);
-
-  const taskCyclePlan = (task: TaskItem) => {
-    const placement = placedByTask.get(task.id);
-    return getTaskCyclePlan({ ...task, cycles: taskTiming(task, modes).cycles }, placement?.indices ?? [], placement?.hasFreeBlock);
-  };
-  const unscheduledTasks = tasks.filter(task =>
-    !task.completed && task.source !== 'calendar' && taskCyclePlan(task).remaining > 0 &&
-    (modes.some(mode => mode.id === task.modeId) || !placedByTask.get(task.id)?.hasFreeBlock)
-  );
+  const placedByTask = useMemo(() => placementsByTask(Object.values(plans).flatMap(plan => plan.blocks)), [plans]);
+  const taskCyclePlan = (task: TaskItem) => cyclePlanFor(task, modes, placedByTask);
+  const unscheduledTasks = tasks.filter(task => needsPlacing(task, modes, placedByTask));
 
   // Quick schedule: opens the cycle picker pre-filled for this task (name,
   // mode, remaining cycles) so each cycle becomes its own movable block.
@@ -555,6 +541,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (task) handleScheduleTask(task, { date: pos.date, startMinutes: pos.start });
   };
 
+  // The requested day is used once, so the next visit opens on today again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialDate) onInitialDateHandled?.(); }, []);
+
   // Open the existing scheduler when arriving from a task.
   useEffect(() => {
     if (!initialTaskId) return;
@@ -579,24 +569,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (!plan.remaining || (!taskMode && plan.hasFreeBlock)) return;
 
     if (!taskMode) {
-      const block = fitBlockToTiming({
-        id: `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        date: selectedDate,
-        startTime: cycleModalStart,
-        endTime: cycleModalStart,
-        kind: 'task',
-        modeId: '',
-        modeName: stripDateSuffix(task.title),
-        modeIcon: '',
-        modeColor: '',
-        workDuration: 0,
-        breakDuration: 0,
-        cycles: 1,
-        status: 'approved',
-        timerEnabled: false,
-        taskId: task.id,
-        taskTitle: task.title,
-      }, taskTiming(task, modes));
+      const block = freeTaskBlock(task, modes, selectedDate, cycleModalStart);
       if (!block) {
         setSyncFeedback({ message: 'That does not fit before midnight. Choose an earlier start.', type: 'error' });
         return;
@@ -617,32 +590,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     const newBlocks: ScheduleBlock[] = [];
     for (const idx of indices) {
-      const endMins = cursor + work;
-      if (endMins > 24 * 60 - 1) break;
-      newBlocks.push({
-        id: `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        date: selectedDate,
-        kind: 'task',
-        startTime: minutesToHHMM(cursor),
-        endTime: minutesToHHMM(endMins),
-        modeId: taskMode.id,
-        modeName:
-          plan.total > 1
-            ? `${stripDateSuffix(task.title)} · Cycle ${idx}/${plan.total}`
-            : stripDateSuffix(task.title),
-        modeIcon: taskMode.icon || 'Shield',
-        modeColor: taskMode.color || '#38bdf8',
-        // One honest cycle per block: the event spans exactly the work block.
-        workDuration: work,
-        breakDuration: 0,
-        cycles: 1,
-        status: 'approved',
-        taskId: task.id,
-        taskTitle: task.title,
-        cycleIndex: idx,
-        cyclesTotal: plan.total,
-      });
-      cursor = endMins + gap;
+      const block = cycleTaskBlock(task, taskMode, { index: idx, total: plan.total }, work, selectedDate, cursor);
+      if (!block) break;
+      newBlocks.push(block);
+      cursor += work + gap;
     }
 
     if (newBlocks.length !== indices.length) {

@@ -29,6 +29,7 @@ interface TasksViewProps extends TaskComposerProps {
   /** True while auth/blocking is starting; prevents duplicate start flows. */
   isStartingSession?: boolean;
   onOpenPlanner?: (taskId?: string) => void;
+  onPlanDay?: () => void;
   onObsidianSynced?: (at: string) => void;
 }
 
@@ -48,6 +49,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onStartControlWithTask,
   isStartingSession = false,
   onOpenPlanner,
+  onPlanDay,
   theme,
   obsidianConfig,
   onObsidianSynced,
@@ -328,7 +330,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </p>
           </div>
           <div className="task-hero-actions">
-            {onOpenPlanner && <button onClick={() => onOpenPlanner()} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
+            {onPlanDay && <button onClick={onPlanDay} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
             {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} aria-busy={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian'}</button>}
             {obsidianFeedback && <span className="task-sync-status" role="status">{obsidianFeedback}</span>}
           </div>

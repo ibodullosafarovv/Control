@@ -65,6 +65,7 @@ import { useSectionSwipe } from './hooks/useSectionSwipe';
 // Secondary workspaces are intentionally loaded on demand. The timer and task
 // launcher remain immediately available, while planner/analytics integrations
 // no longer inflate startup cost for every launch.
+const DayRing = React.lazy(() => import('./components/DayRing').then(({ DayRing }) => ({ default: DayRing })));
 const PlannerView = React.lazy(() => import('./components/PlannerView').then(({ PlannerView }) => ({ default: PlannerView })));
 const ModesManager = React.lazy(() => import('./components/ModesManager').then(({ ModesManager }) => ({ default: ModesManager })));
 const HistoryView = React.lazy(() => import('./components/HistoryView').then(({ HistoryView }) => ({ default: HistoryView })));
@@ -105,6 +106,8 @@ export const App: React.FC = () => {
   }, []);
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
+  const [plannerDate, setPlannerDate] = useState<string | null>(null);
+  const [planningDay, setPlanningDay] = useState(false);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
     if (!preferencesSection) return;
@@ -1387,7 +1390,8 @@ export const App: React.FC = () => {
             onClearCompletedTasks={handleClearCompletedTasks}
             onStartControlWithTask={startTask}
             isStartingSession={isStartingSession}
-            onOpenPlanner={(taskId) => { setPlannerTaskId(taskId || null); selectTab('planner'); }}
+            onOpenPlanner={(taskId) => { setPlannerDate(null); setPlannerTaskId(taskId || null); selectTab('planner'); }}
+            onPlanDay={() => setPlanningDay(true)}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1500,6 +1504,8 @@ export const App: React.FC = () => {
         {activeTab === 'planner' && (
           <PlannerView
             autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
+            initialDate={plannerDate}
+            onInitialDateHandled={() => setPlannerDate(null)}
             initialTaskId={plannerTaskId}
             onInitialTaskHandled={() => setPlannerTaskId(null)}
             modes={data.modes}
@@ -1618,6 +1624,21 @@ export const App: React.FC = () => {
       />
 
       {notice && <NoticeToast notice={notice} theme={currentTheme} onClose={closeNotice} />}
+
+      {planningDay && (
+        <Suspense fallback={null}>
+          <DayRing
+            tasks={data.tasks}
+            modes={data.modes}
+            plans={data.plans}
+            autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
+            onSavePlan={handleSavePlan}
+            onClose={() => setPlanningDay(false)}
+            onPlanned={(date) => { setPlanningDay(false); setPlannerTaskId(null); setPlannerDate(date); selectTab('planner'); }}
+            theme={theme}
+          />
+        </Suspense>
+      )}
 
       {/* Instant Control Exit / Reflection Modal */}
       <LeaveLockModal
