@@ -141,7 +141,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 onClearAllSessions();
               }
             }}
-            className="text-xs font-semibold hover:text-rose-500 transition-colors flex items-center space-x-1.5 cursor-pointer"
+            className="text-xs font-semibold hover:text-rose-500 flex items-center space-x-1.5 cursor-pointer control-bare-button"
             style={{ color: currentTheme.textMuted }}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -389,7 +389,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             m.id === mode.id ? { ...m, blockedApps: [...(m.blockedApps || []), o.name] } : m
                           ));
                         }}
-                        className="px-2.5 py-1.5 ui-radius-control text-[11px] font-bold cursor-pointer"
+                        className="px-2.5 py-1.5 ui-radius-control text-[11px] font-bold cursor-pointer control-filled-button"
                         style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
                         title={`Block ${o.name} in the selected mode`}
                       >
@@ -499,7 +499,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
 
                 <button
                   onClick={() => onDeleteSession(s.id)}
-                  className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
+                  className="p-1.5 hover:text-rose-500 cursor-pointer ui-radius-control"
                   style={{ color: currentTheme.textMuted }}
                   title="Delete session"
                 >

@@ -83,7 +83,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
                   type="button"
                   title={title}
                   onClick={event => { setShowItems(false); onEdit(block, event); }}
-                  className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 ui-radius-control px-2 py-1.5 text-left text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
+                  className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 ui-radius-control px-2 py-1.5 text-left text-xs font-medium"
                   style={{ color: theme.textPrimary }}
                 >
                   <Icon aria-hidden="true" className="h-3 w-3 shrink-0" style={{ color }} />

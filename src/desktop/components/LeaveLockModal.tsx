@@ -125,7 +125,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
           {/* Primary Button: Stay in Flow */}
           <button
             onClick={onClose}
-            className="w-full py-3.5 px-5 ui-radius-control font-bold text-sm transition-all active:scale-[0.98] shadow-lg cursor-pointer flex items-center justify-center space-x-2 group"
+            className="w-full py-3.5 px-5 ui-radius-control font-bold text-sm shadow-lg cursor-pointer flex items-center justify-center space-x-2 group control-filled-button"
             style={{
               backgroundColor: currentTheme.accent,
               color: currentTheme.accentText,
@@ -142,7 +142,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
                 onMinimizeToTray();
                 onClose();
               }}
-              className="w-full py-3 px-5 ui-radius-control font-semibold text-xs transition-all flex items-center justify-center space-x-2 liquid-glass border hover:bg-white/10 active:scale-[0.98] cursor-pointer"
+              className="w-full py-3 px-5 ui-radius-control font-semibold text-xs flex items-center justify-center space-x-2 liquid-glass border cursor-pointer"
               style={{ color: currentTheme.textPrimary }}
             >
               <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
@@ -153,7 +153,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
           {/* Instant Exit & End Session Button — No time restriction */}
           <button
             onClick={onConfirmLeave}
-            className="w-full py-3 px-5 ui-radius-control font-semibold text-xs transition-all flex items-center justify-center space-x-2 bg-rose-500/15 border border-rose-500/35 text-rose-500 hover:bg-rose-500/25 hover:border-rose-500/50 cursor-pointer shadow-md active:scale-[0.98]"
+            className="w-full py-3 px-5 ui-radius-control font-semibold text-xs flex items-center justify-center space-x-2 bg-rose-500/15 border border-rose-500/35 text-rose-500 cursor-pointer shadow-md"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>End session &amp; quit</span>

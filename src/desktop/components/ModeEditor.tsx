@@ -79,7 +79,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
             type="button"
             onClick={onClose}
             aria-label="Close editor"
-            className="p-1.5 cursor-pointer"
+            className="p-1.5 cursor-pointer ui-radius-control"
             style={{ color: currentTheme.textSecondary }}
           >
             <X className="w-5 h-5" />
@@ -247,7 +247,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                       onClick={() => setEditingMode(editingMode.appRestrictionMode === 'allowlist'
                         ? { ...editingMode, allowedApps: (editingMode.allowedApps || []).filter((a) => a !== app) }
                         : { ...editingMode, blockedApps: (editingMode.blockedApps || []).filter((a) => a !== app) })}
-                      className="hover:text-rose-500 cursor-pointer"
+                      className="hover:text-rose-500 cursor-pointer control-bare-button"
                       style={{ color: currentTheme.textMuted }}
                     >
                       ×
@@ -267,7 +267,7 @@ export function ModeEditor({ mode, folders, theme, onClose, onSave }: ModeEditor
                       onClick={() => setEditingMode(editingMode.websiteRestrictionMode === 'allowlist'
                         ? { ...editingMode, allowlist: (editingMode.allowlist || []).filter((item) => item !== d) }
                         : { ...editingMode, blocklist: editingMode.blocklist.filter((item) => item !== d) })}
-                      className="hover:text-rose-500 cursor-pointer"
+                      className="hover:text-rose-500 cursor-pointer control-bare-button"
                       style={{ color: currentTheme.textMuted }}
                     >
                       ×

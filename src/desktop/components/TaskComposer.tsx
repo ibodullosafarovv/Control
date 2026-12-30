@@ -207,7 +207,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
               </div>
               <button
                 onClick={() => setIsModeModalOpen(false)}
-                className="p-1.5 ui-radius-control hover:opacity-70 transition-opacity cursor-pointer"
+                className="p-1.5 ui-radius-control cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
                 title="Cancel (Esc)"
               >
@@ -248,7 +248,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
                   type="button"
                   onClick={() => handleConfirmAdd('queue')}
                   disabled={!newTitle.trim()}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold hover:opacity-85 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
+                  className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
                   style={{ color: currentTheme.textPrimary }}
                   title="Add to queue (Shift+Enter)"
                 >
@@ -260,7 +260,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
                   type="button"
                   onClick={() => handleConfirmAdd('start')}
                   disabled={!newTitle.trim()}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 ui-radius-control text-xs font-bold transition-all active:scale-95 shadow-lg cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
+                  className="flex-1 sm:flex-initial px-5 py-2.5 ui-radius-control text-xs font-bold shadow-lg cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5 control-filled-button"
                   style={{
                     backgroundColor: currentTheme.accent,
                     color: currentTheme.accentText,

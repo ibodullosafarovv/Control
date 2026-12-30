@@ -8,6 +8,9 @@
 }
 
 :root {
+  /* How strongly every button tints itself under the pointer and while pressed. */
+  --button-hover: 12%;
+  --button-press: 22%;
   --control-space-1: 4px;
   --control-space-2: 8px;
   --control-space-3: 12px;
@@ -208,11 +211,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .control-glass-action:hover .control-glass-action__surface::before { opacity: .12; }
+  .control-glass-action:hover .control-glass-action__surface::before { opacity: var(--button-hover); }
 }
 
 .control-glass-action:active .control-glass-action__surface::before {
-  opacity: .22;
+  opacity: var(--button-press);
   transition-duration: 0s;
 }
 
@@ -238,15 +241,6 @@
         transform: translateY(-1px) scale(1.08);
       }
     }
-  }
-}
-
-@media (hover: hover) {
-  .planner-all-day > button[aria-expanded]:enabled:hover {
-    background: color-mix(in srgb, var(--action-tint, currentColor) 12%, transparent);
-  }
-  .planner-action:enabled:hover, .planner-all-day > button:enabled:hover {
-    filter: brightness(1.1);
   }
 }
 
@@ -282,12 +276,6 @@
   cursor: pointer;
 }
 .planner-action:disabled { opacity: .6; cursor: wait; }
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-reduced-motion="true"]) :is(.planner-action, .planner-all-day > button) {
-    transition: scale 160ms cubic-bezier(.2, .8, .3, 1.12);
-  }
-  html:not([data-reduced-motion="true"]) :is(.planner-action, .planner-all-day > button):enabled:active { scale: .96; }
-}
 .planner-all-day { padding: var(--control-pill-inset); }
 .planner-all-day > button {
   height: var(--control-control-height);
@@ -348,11 +336,6 @@
 .control-icon-button[aria-current] {
   background: var(--control-accent);
   color: var(--control-on-accent);
-}
-
-.control-quiet-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--control-accent) 10%, transparent);
-  color: inherit;
 }
 
 .control-quiet-button { border-color: var(--control-border); }
@@ -483,9 +466,6 @@
 }
 
 .task-mode-picker svg:first-child { color: var(--task-mode-color); }
-.task-mode-picker:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--task-mode-color) 23%, var(--control-surface));
-}
 .task-mode-picker:disabled { opacity: .5; cursor: default; }
 
 .task-primary-button {
@@ -499,8 +479,6 @@
 }
 
 .task-primary-button { background: var(--control-accent); color: var(--control-on-accent); }
-.task-primary-button:hover:not(:disabled) { background: var(--control-accent-hover); }
-.task-primary-button:active:not(:disabled) { filter: brightness(.9); }
 .task-primary-button:disabled { opacity: .5; cursor: default; }
 
 .task-section-heading {
@@ -529,12 +507,9 @@
 .task-row-actions { display: flex; align-items: center; gap: var(--control-space-1); flex: none; }
 .task-row-actions .control-quiet-button { border-color: transparent; }
 
-.task-row-options summary:hover,
 .task-row-options[open] summary {
   background: color-mix(in srgb, var(--section-accent) 23%, transparent);
 }
-
-.task-row-options summary:active { background: color-mix(in srgb, var(--section-accent) 32%, transparent); }
 
 .task-check {
   display: grid;
@@ -559,7 +534,6 @@
 
 .task-check svg { opacity: 0; }
 .task-check:is(:hover, :focus-visible) svg { opacity: 1; }
-.task-check:active { background: color-mix(in srgb, var(--control-accent) 15%, transparent); }
 
 .task-queue-empty {
   display: grid;
@@ -628,7 +602,6 @@
   cursor: pointer;
 }
 
-.task-mode-option:hover,
 .task-mode-option[aria-pressed="true"] {
   background: color-mix(in srgb, var(--control-accent) 8%, var(--control-surface));
 }
@@ -1044,19 +1017,14 @@
   will-change: transform, opacity;
 }
 
-/* Keep the button bounds stable while its contents respond to the pointer. */
-:is(button.control-quiet-button, button.control-icon-button, .task-mode-picker, .task-mode-option, button.focus-rule-tile):enabled:active {
-  background: color-mix(in srgb, var(--control-accent) 18%, var(--control-surface));
-}
-
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-reduced-motion="true"]) {
-    :is(.task-primary-button, .task-mode-picker, .task-check, button.control-quiet-button, button.control-icon-button, button.focus-rule-tile) > svg,
+    button > svg,
     .task-check::before {
       transition: scale 120ms ease, translate 120ms ease, rotate 160ms ease, opacity 120ms ease;
     }
 
-    :is(.task-primary-button, .task-mode-picker, .task-check, button.control-quiet-button, button.control-icon-button, button.focus-rule-tile):enabled:active > svg,
+    button:enabled:not([aria-disabled="true"]):active > svg,
     .task-check:active::before {
       scale: .84;
       transition-duration: 0s;
@@ -1189,7 +1157,7 @@
 /* Profile menu and focused preferences */
 .control-account { position: relative; -webkit-app-region: no-drag; }
 .control-account-trigger { display:flex; align-items:center; gap:3px; padding:3px; border:1px solid var(--control-border); border-radius:999px; cursor:pointer; color:var(--control-secondary); }
-.control-account-trigger:hover, .control-account-trigger[aria-expanded="true"] { background:color-mix(in srgb, var(--control-accent) 10%, var(--control-surface)); }
+.control-account-trigger[aria-expanded="true"] { background:color-mix(in srgb, var(--control-accent) 10%, var(--control-surface)); }
 .control-account-menu { position:absolute; top:calc(100% + 12px); left:0; width:260px; padding:8px; background:var(--control-surface); border:1px solid var(--control-border); border-radius:var(--control-radius-panel); box-shadow:0 16px 40px rgb(var(--control-shadow-rgb) / 18%); }
 .control-account-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
 .control-account-name small { display:block; color:var(--control-secondary); font-size:11px; font-weight:500; }
@@ -1264,18 +1232,8 @@
 }
 
 .focus-timer-panel .task-primary-button,
-.focus-timer-panel .control-quiet-button {
-  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
-}
-
-.focus-timer-panel .task-primary-button,
 .focus-shield-toggle { min-height: 40px; }
 .focus-timer-panel .task-primary-button { padding-inline: var(--control-space-4); }
-.focus-timer-panel .task-primary-button:hover:not(:disabled) {
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--control-accent) 24%, transparent);
-}
-.focus-timer-panel .task-primary-button:active:not(:disabled) { transform: translateY(1px); }
-
 .focus-launcher-time {
   display: flex;
   justify-content: center;
@@ -1347,10 +1305,6 @@
   cursor: pointer;
 }
 
-.focus-task-picker select:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--control-secondary) 10%, transparent);
-}
-
 .focus-task-picker svg {
   position: absolute;
   inset-inline-end: 8px;
@@ -1376,10 +1330,6 @@
   color: var(--control-secondary);
   font-size: 12px;
   cursor: pointer;
-}
-
-.focus-options > button:not([class]):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--control-secondary) 10%, transparent);
 }
 
 .focus-options :disabled { opacity: 0.55; cursor: default; }
@@ -1449,7 +1399,6 @@
   font-weight: 700;
 }
 button.focus-rule-tile { cursor: pointer; color: var(--control-secondary); }
-button.focus-rule-tile:hover { color: inherit; background: color-mix(in srgb, var(--control-secondary) 14%, var(--control-surface)); }
 .focus-rule-preview { position: relative; width: 30px; height: 30px; }
 .focus-rule-preview[data-open="true"] { z-index: 1; }
 .focus-rule-preview > .focus-rule-tile {
@@ -1600,3 +1549,42 @@ code, kbd, pre { font-variant-numeric: tabular-nums slashed-zero; }
   .text-emerald-400, .text-emerald-500, .text-emerald-600 { color: var(--color-emerald-800); }
   .text-rose-400, .text-rose-500 { color: var(--color-rose-700); }
 }
+
+/* Every button answers the pointer the same way: a tint of its own text colour, deeper while
+   pressed. Buttons need no hover or press styles of their own. Header actions and segmented
+   controls draw the same tint on their moving surface. */
+@layer base {
+  :where(button, summary, [role="button"], label.control-quiet-button) { position: relative; cursor: pointer; }
+}
+
+:is(button, summary, [role="button"], label.control-quiet-button):not(.control-glass-action, .liquid-segmented__option, .focus-heatmap-day, .pointer-events-none)::after {
+  content: "";
+  position: absolute;
+  inset: var(--button-tint-inset, 0);
+  border-radius: var(--button-tint-radius, inherit);
+  background: var(--button-tint, currentColor);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(button, summary, [role="button"], label.control-quiet-button):not(.focus-heatmap-day, .pointer-events-none, :disabled, [aria-disabled="true"]):hover::after { opacity: var(--button-hover); }
+  select:enabled:hover { background-image: linear-gradient(color-mix(in srgb, currentColor var(--button-hover), transparent) 0 100%); }
+}
+
+:is(button, summary, [role="button"], label.control-quiet-button):not(.focus-heatmap-day, .pointer-events-none, :disabled, [aria-disabled="true"]):active::after {
+  opacity: var(--button-press);
+  transition-duration: 0s;
+}
+
+/* Filled buttons darken, so their label keeps its contrast. */
+:is(.task-primary-button, .control-filled-button, .website-setup-button, button.text-white) { --button-tint: #000; }
+
+/* Text without padding gets breathing room around the tint. */
+:is(.control-bare-button, .time-picker-head button, .time-picker-clear) {
+  --button-tint-inset: -4px -8px;
+  --button-tint-radius: var(--control-radius-control);
+}
+/* These already have height of their own. */
+.control-task-disclosure { --button-tint-inset: 4px -8px; --button-tint-radius: var(--control-radius-control); }

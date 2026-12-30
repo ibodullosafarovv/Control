@@ -93,7 +93,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
           <div className="min-w-0">
             <span
               onDoubleClick={() => actions.current.setEditingTask(task)}
-              className="task-row-title min-w-0 wrap-anywhere cursor-pointer hover:opacity-80"
+              className="task-row-title min-w-0 wrap-anywhere cursor-pointer hover:underline"
               style={{ color: currentTheme.textPrimary }}
               title="Double click to edit"
             >
@@ -142,7 +142,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
             <button
               type="button"
               onClick={() => actions.current.onDeleteTask(task.id)}
-              className="control-quiet-button hover:text-rose-500 hover:bg-rose-500/10"
+              className="control-quiet-button hover:text-rose-500"
               aria-label={`Delete ${title}`}
             >
               <Trash2 size={14} aria-hidden="true" /><span>Delete</span>

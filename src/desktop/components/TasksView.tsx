@@ -374,7 +374,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           <button
                             onClick={() => onStartControlWithTask(task)}
                             disabled={isStartingSession}
-                            className="px-2.5 py-1 ui-radius-control text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-1 shrink-0 disabled:opacity-50 disabled:cursor-wait"
+                            className="px-2.5 py-1 ui-radius-control text-xs font-semibold cursor-pointer flex items-center space-x-1 shrink-0 disabled:opacity-50 disabled:cursor-wait"
                             style={{
                               backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
                               color: currentTheme.textPrimary,
@@ -390,7 +390,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             <button
                               key={g.label}
                               onClick={() => gradeTask(task, g.quality)}
-                              className="flex-1 px-2 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                              className="flex-1 px-2 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold cursor-pointer"
                               style={{ color: currentTheme.textSecondary }}
                               title={`Grade: ${g.label}`}
                             >
@@ -463,7 +463,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       <div className="flex items-center space-x-3 flex-1 min-w-0">
                         <button
                           onClick={event => handleToggle(task, event.currentTarget)}
-                          className="text-emerald-500 hover:opacity-50 transition-opacity cursor-pointer shrink-0"
+                          className="text-emerald-500 cursor-pointer shrink-0 control-bare-button"
                           title="Reopen task"
                         >
                           <CheckCircle2 className="w-4 h-4" />
@@ -483,7 +483,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       )}
                       <button
                         onClick={() => onDeleteTask(task.id)}
-                        className="p-1.5 hover:text-rose-500 transition-colors cursor-pointer"
+                        className="p-1.5 hover:text-rose-500 cursor-pointer ui-radius-control"
                         style={{ color: currentTheme.textMuted }}
                         title="Delete record"
                       >

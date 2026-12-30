@@ -913,7 +913,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     type="button"
                     aria-label="Previous month"
                     onClick={handlePrevMiniMonth}
-                    className="p-1 ui-radius-control hover:bg-white/10 active:scale-90 cursor-pointer"
+                    className="p-1 ui-radius-control cursor-pointer"
                     style={{ color: currentTheme.textSecondary }}
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -922,7 +922,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     type="button"
                     aria-label="Next month"
                     onClick={handleNextMiniMonth}
-                    className="p-1 ui-radius-control hover:bg-white/10 active:scale-90 cursor-pointer"
+                    className="p-1 ui-radius-control cursor-pointer"
                     style={{ color: currentTheme.textSecondary }}
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -949,12 +949,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       onClick={() => setSelectedDate(cell.dateStr)}
                       aria-label={new Date(`${cell.dateStr}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
                       aria-current={cell.isSelected ? 'date' : undefined}
-                      className={`h-6 w-6 mx-auto rounded-full flex flex-col items-center justify-center relative transition-all cursor-pointer ${
+                      className={`h-6 w-6 mx-auto rounded-full flex flex-col items-center justify-center relative cursor-pointer ${
                         cell.isToday
                           ? 'bg-[#d92d20] text-white font-bold shadow-sm'
                           : cell.isSelected
                           ? 'bg-sky-700 text-white font-bold shadow-sm'
-                          : 'hover:bg-white/10'
+                          : ''
                       }`}
                       style={{
                         color: cell.isToday || cell.isSelected ? '#ffffff' : currentTheme.textPrimary,
@@ -1023,7 +1023,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                       <button
                         onClick={() => handleScheduleTask(t)}
-                        className="p-1.5 ui-radius-control bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 text-[11px] font-bold transition-all active:scale-90 cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
+                        className="p-1.5 ui-radius-control bg-sky-500/15 text-sky-400 text-[11px] font-bold cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
                         title="Arrange this task's cycles in the day (one movable block per cycle)"
                       >
                         <Plus className="w-3 h-3" />
@@ -1090,7 +1090,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                     {/* Grid Area with Hairline Borders */}
                     <div
-                      className="flex-1 h-full border-t relative cursor-pointer hover:bg-white/[0.02] transition-colors"
+                      className="flex-1 h-full border-t relative cursor-pointer hover:bg-current/5 transition-colors"
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)' }}
                       onPointerDown={(e) => startCreateDrag(e, selectedDate)}
                     >
@@ -1227,10 +1227,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 onStartBlockInTimer(block);
                               }}
                               disabled={!canStart}
-                              className={`p-1 ui-radius-control transition-all shadow-sm ${
+                              className={`p-1 ui-radius-control shadow-sm ${
                                 !canStart
                                   ? 'bg-white/5 text-current opacity-30 cursor-not-allowed'
-                                  : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 active:scale-90 cursor-pointer'
+                                  : 'bg-emerald-500/20 text-emerald-400 cursor-pointer'
                               }`}
                               title={
                                 kind !== 'task'
@@ -1244,7 +1244,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             </button>
                             <button
                               onClick={(e) => handleDeleteBlock(block, e)}
-                              className="p-1 ui-radius-control hover:bg-rose-500/20 text-rose-400 transition-all active:scale-90 cursor-pointer"
+                              className="p-1 ui-radius-control text-rose-400 cursor-pointer"
                               title="Delete Block"
                             >
                               <Trash2 className="w-2.5 h-2.5" />
@@ -1289,10 +1289,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               onStartBlockInTimer(block);
                             }}
                             disabled={!canStart}
-                            className={`p-1.5 ui-radius-control transition-all shadow-sm ${
+                            className={`p-1.5 ui-radius-control shadow-sm ${
                               !canStart
                                 ? 'bg-white/5 text-current opacity-30 cursor-not-allowed'
-                                : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 active:scale-90 cursor-pointer'
+                                : 'bg-emerald-500/20 text-emerald-400 cursor-pointer'
                             }`}
                             title={
                               kind !== 'task'
@@ -1306,7 +1306,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           </button>
                           <button
                             onClick={(e) => handleDeleteBlock(block, e)}
-                            className="p-1.5 ui-radius-control hover:bg-rose-500/20 text-rose-400 transition-all active:scale-90 cursor-pointer"
+                            className="p-1.5 ui-radius-control text-rose-400 cursor-pointer"
                             title="Delete Block"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -1457,7 +1457,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {weekDaysInfo.map((col) => (
                           <div
                             key={col.dateStr}
-                            className="h-full relative cursor-pointer hover:bg-white/[0.02]"
+                            className="h-full relative cursor-pointer hover:bg-current/5"
                             style={{ borderColor: 'inherit' }}
                             onClick={() => handleSlotClick(hour, 0, col.dateStr)}
                             onPointerDown={(e) => startCreateDrag(e, col.dateStr)}
@@ -1731,7 +1731,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="button"
                   aria-label="Close"
                   onClick={() => setCycleModalTaskId(null)}
-                  className="p-1 hover:opacity-70 cursor-pointer"
+                  className="p-1 cursor-pointer ui-radius-control"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   <X className="w-4 h-4" />
@@ -1824,7 +1824,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCycleModalCount((c) => Math.max(1, c - 1))}
-                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer hover:bg-white/10"
+                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer"
                       style={{ color: currentTheme.textPrimary }}
                     >
                       −
@@ -1835,7 +1835,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCycleModalCount((c) => Math.min(12, plan.remaining, c + 1))}
-                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer hover:bg-white/10"
+                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer"
                       style={{ color: currentTheme.textPrimary }}
                     >
                       +
@@ -1859,7 +1859,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCycleModalTaskId(null)}
-                  className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold hover:bg-white/10 cursor-pointer"
+                  className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   Cancel
@@ -1868,7 +1868,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="button"
                   onClick={handleConfirmScheduleCycles}
                   disabled={overflow || unavailable}
-                  className={`px-5 py-2 ui-radius-control text-xs font-bold transition-all shadow-md cursor-pointer text-white ${overflow || unavailable ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 active:scale-95'}`}
+                  className={`px-5 py-2 ui-radius-control text-xs font-bold shadow-md cursor-pointer text-white ${overflow || unavailable ? 'opacity-50 cursor-not-allowed' : ''}`}
                   style={{ backgroundColor: '#2563eb' }}
                 >
                   {noMode ? 'Add Block' : `Add ${count} Cycle${count === 1 ? '' : 's'}`}
@@ -1918,7 +1918,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 type="button"
                 aria-label="Close"
                 onClick={() => setIsEditModalOpen(false)}
-                className="p-1 hover:opacity-70 cursor-pointer"
+                className="p-1 cursor-pointer ui-radius-control"
                 style={{ color: currentTheme.textSecondary }}
               >
                 <X className="w-4 h-4" />
@@ -1942,8 +1942,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         key={kind}
                         type="button"
                         onClick={() => handleEditorKindChange(kind)}
-                        className={`px-2 py-2 ui-radius-control border flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                          selected ? 'bg-sky-500/20 border-sky-500/50 shadow-sm' : 'liquid-glass border hover:bg-white/5'
+                        className={`px-2 py-2 ui-radius-control border flex flex-col items-center gap-1 cursor-pointer ${
+                          selected ? 'bg-sky-500/20 border-sky-500/50 shadow-sm' : 'liquid-glass border'
                         }`}
                         title={
                           kind === 'task'
@@ -2111,7 +2111,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   onClick={(e) => {
                     if (editingBlock) handleDeleteBlock(editingBlock, e);
                   }}
-                  className="px-3.5 py-2 ui-radius-control bg-rose-500/15 border border-rose-500/30 text-rose-400 hover:bg-rose-500/25 text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-2 ui-radius-control bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-semibold cursor-pointer"
                 >
                   Delete
                 </button>
@@ -2121,7 +2121,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold hover:bg-white/10 cursor-pointer"
+                  className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   Cancel
@@ -2130,7 +2130,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="button"
                   onClick={handleSaveModalBlock}
                   disabled={editorOverflow || editorEndsTooEarly}
-                  className="disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 ui-radius-control text-xs font-bold transition-all hover:brightness-110 active:scale-95 shadow-md cursor-pointer text-white"
+                  className="disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 ui-radius-control text-xs font-bold shadow-md cursor-pointer text-white"
                   style={{
                     backgroundColor: '#2563eb',
                   }}

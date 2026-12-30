@@ -323,7 +323,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={onBackToTasks}
-            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             aria-label="Close settings" title="Close settings"
           >
@@ -480,7 +480,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {obsidianConfig.vaultPath && (
                       <button
                         onClick={handleRevealObsidianFolder}
-                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-medium flex items-center space-x-1 hover:bg-white/10 cursor-pointer"
+                        className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-medium flex items-center space-x-1 cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
                         title={IS_WINDOWS ? 'Reveal in File Explorer' : 'Reveal in Finder'}
                       >
@@ -490,7 +490,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                     <button
                       onClick={handleChooseObsidianFolder}
-                      className="px-3 py-1.5 ui-radius-control bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer flex items-center space-x-1.5"
+                      className="px-3 py-1.5 ui-radius-control bg-purple-600 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center space-x-1.5"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       <span>{obsidianConfig.vaultPath ? 'Change Folder...' : 'Choose Folder...'}</span>
@@ -563,10 +563,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     aria-pressed={obsidianConfig.syncFormat === 'both'}
                     onClick={() => handleUpdateObsidian({ syncFormat: 'both' })}
-                    className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
+                    className={`p-3 ui-radius-control border text-left cursor-pointer ${
                       obsidianConfig.syncFormat === 'both'
                         ? 'bg-purple-500/20 border-purple-500/60 shadow-sm'
-                        : 'liquid-glass border hover:bg-white/5'
+                        : 'liquid-glass border'
                     }`}
                   >
                     <div className="flex items-center space-x-1.5">
@@ -582,10 +582,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     aria-pressed={obsidianConfig.syncFormat === 'individual'}
                     onClick={() => handleUpdateObsidian({ syncFormat: 'individual' })}
-                    className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
+                    className={`p-3 ui-radius-control border text-left cursor-pointer ${
                       obsidianConfig.syncFormat === 'individual'
                         ? 'bg-purple-500/20 border-purple-500/60 shadow-sm'
-                        : 'liquid-glass border hover:bg-white/5'
+                        : 'liquid-glass border'
                     }`}
                   >
                     <div className="flex items-center space-x-1.5">
@@ -601,10 +601,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     aria-pressed={obsidianConfig.syncFormat === 'consolidated'}
                     onClick={() => handleUpdateObsidian({ syncFormat: 'consolidated' })}
-                    className={`p-3 ui-radius-control border text-left transition-all cursor-pointer ${
+                    className={`p-3 ui-radius-control border text-left cursor-pointer ${
                       obsidianConfig.syncFormat === 'consolidated'
                         ? 'bg-purple-500/20 border-purple-500/60 shadow-sm'
-                        : 'liquid-glass border hover:bg-white/5'
+                        : 'liquid-glass border'
                     }`}
                   >
                     <div className="flex items-center space-x-1.5">
@@ -637,10 +637,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     onClick={handleManualSyncObsidian}
                     disabled={isSyncingObsidian || !obsidianConfig.vaultPath}
-                    className={`px-4 py-2 ui-radius-control text-xs font-bold flex items-center space-x-2 transition-all active:scale-95 shadow-sm cursor-pointer ${
+                    className={`px-4 py-2 ui-radius-control text-xs font-bold flex items-center space-x-2 shadow-sm cursor-pointer ${
                       !obsidianConfig.vaultPath
                         ? 'opacity-50 cursor-not-allowed bg-purple-600/50 text-white'
-                        : 'bg-purple-600 hover:bg-purple-700 text-white'
+                        : 'bg-purple-600 text-white'
                     }`}
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingObsidian ? 'animate-spin' : ''}`} />
@@ -697,7 +697,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 onClick={() => void handleGcalConnect()}
                 disabled={gcalBusy === 'connect' || googleStatus.phase === 'connecting'}
-                className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 shadow-sm cursor-pointer"
+                className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                 <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Connect Google'}</span>
@@ -707,7 +707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => void handleGcalDisconnect(false)}
                   disabled={gcalBusy === 'disconnect' || gcalBusy === 'remove'}
-                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <Link2Off className="w-3.5 h-3.5" />
                   <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}</span>
@@ -715,14 +715,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => void handleGcalDisconnect(true)}
                   disabled={gcalBusy === 'disconnect' || gcalBusy === 'remove'}
-                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{gcalBusy === 'remove' ? 'Removing…' : 'Disconnect and remove local data'}</span>
                 </button>
                 <button
                   onClick={() => setConfirmDisconnect(false)}
-                  className="px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-white/10 cursor-pointer"
+                  className="px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
                   Cancel
@@ -731,7 +731,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : (
               <button
                 onClick={() => setConfirmDisconnect(true)}
-                className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold transition-all hover:bg-rose-500/15 hover:text-rose-400 active:scale-95 cursor-pointer"
+                className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold hover:text-rose-400 cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
               >
                 <Link2Off className="w-3.5 h-3.5" />
@@ -822,7 +822,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       onClick={() => void handleGcalConnect()}
                       disabled={gcalBusy === 'connect' || googleStatus.phase === 'connecting'}
-                      className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                      className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
                       <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Reconnect'}</span>
@@ -932,7 +932,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => handleGcalSync(false)}
                   disabled={gcalBusy !== null}
-                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control bg-sky-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'sync' ? 'animate-spin' : ''}`} />
                   <span>Sync Now</span>
@@ -940,7 +940,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   onClick={() => handleGcalSync(true)}
                   disabled={gcalBusy !== null}
-                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control liquid-glass border disabled:opacity-60 text-xs font-bold transition-all hover:bg-white/10 active:scale-95 cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control liquid-glass border disabled:opacity-60 text-xs font-bold cursor-pointer"
                   style={{ color: currentTheme.textPrimary }}
                   title="Full re-sync from Google (rebuilds sync token, re-imports everything)"
                 >
@@ -959,7 +959,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {gcalApi && (
             <details className="pt-2 border-t border-white/5">
-              <summary className="cursor-pointer text-xs font-semibold">Troubleshooting</summary>
+              <summary className="cursor-pointer text-xs font-semibold control-bare-button">Troubleshooting</summary>
               <button
                 onClick={handleCopyDiagnostics}
                 className="mt-2 control-quiet-button"

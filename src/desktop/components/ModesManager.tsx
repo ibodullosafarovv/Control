@@ -251,7 +251,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
       <div className="flex items-center gap-0.5 shrink-0">
         <button
           onClick={() => onSelectMode(m.id)}
-          className="flex items-center gap-1 px-2.5 py-1.5 ui-radius-control text-xs font-semibold transition-all cursor-pointer"
+          className="flex items-center gap-1 px-2.5 py-1.5 ui-radius-control text-xs font-semibold cursor-pointer control-filled-button"
           style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           title="Use this preset for Focus"
         >
@@ -260,7 +260,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         </button>
         <button
           onClick={() => setEditingMode(m)}
-          className="p-2 ui-radius-control transition-colors cursor-pointer"
+          className="p-2 ui-radius-control cursor-pointer"
           style={{ color: currentTheme.textSecondary }}
           title="Configure mode"
         >
@@ -268,7 +268,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         </button>
         <button
           onClick={() => handleDuplicate(m)}
-          className="p-2 ui-radius-control transition-colors cursor-pointer"
+          className="p-2 ui-radius-control cursor-pointer"
           style={{ color: currentTheme.textMuted }}
           title="Duplicate mode"
         >
@@ -276,7 +276,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         </button>
         <button
           onClick={() => handleDelete(m.id)}
-          className="p-2 ui-radius-control hover:text-rose-500 transition-colors cursor-pointer"
+          className="p-2 ui-radius-control hover:text-rose-500 cursor-pointer"
           style={{ color: currentTheme.textMuted }}
           title="Delete mode"
         >
@@ -296,7 +296,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={onBackToLauncher}
-            className="p-2 ui-radius-control liquid-glass border transition-all active:scale-95 cursor-pointer"
+            className="p-2 ui-radius-control liquid-glass border cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Back to Tasks"
           >
@@ -315,7 +315,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
         <div className="library-actions">
           <button
             onClick={() => setIsCreatingFolder(true)}
-            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs transition-all active:scale-95 cursor-pointer"
+            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Create a folder to organize modes — drag modes onto it"
           >
@@ -324,7 +324,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
           </button>
           <button
             onClick={handleCreateNew}
-            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control font-bold text-xs transition-all active:scale-95 shadow-md cursor-pointer"
+            className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control font-bold text-xs shadow-md cursor-pointer control-filled-button"
             style={{
               backgroundColor: currentTheme.accent,
               color: currentTheme.accentText,
@@ -356,7 +356,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
           <button
             onClick={handleCreateFolder}
             disabled={!newFolderName.trim()}
-            className="px-3 py-1.5 ui-radius-control text-xs font-bold transition-all cursor-pointer disabled:opacity-40"
+            className="px-3 py-1.5 ui-radius-control text-xs font-bold cursor-pointer disabled:opacity-40 control-filled-button"
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
             Add
@@ -389,7 +389,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                 <div className="flex items-center gap-1.5 px-1 group/header">
                   <button
                     onClick={() => setCollapsed((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
-                    className="flex items-center gap-2 min-w-0 cursor-pointer"
+                    className="flex items-center gap-2 min-w-0 cursor-pointer control-bare-button"
                     title={isCollapsed ? 'Expand' : 'Collapse'}
                   >
                     <ChevronDown
@@ -514,7 +514,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                 <h2 className="text-lg font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
                   Customize Folder
                 </h2>
-                <button type="button" aria-label="Close" onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer" style={{ color: currentTheme.textSecondary }}>
+                <button type="button" aria-label="Close" onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer ui-radius-control" style={{ color: currentTheme.textSecondary }}>
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -571,7 +571,7 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                       onClick={() => updateFolder(folder.id, { icon })}
                       aria-label={`${icon} icon`}
                       aria-pressed={folder.icon === icon}
-                      className={`p-2 ui-radius-control border transition-all cursor-pointer ${folder.icon === icon ? 'bg-current/10' : 'opacity-70 hover:opacity-100'}`}
+                      className={`p-2 ui-radius-control border cursor-pointer ${folder.icon === icon ? 'bg-current/10' : 'opacity-70'}`}
                       style={{ borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)', color: folder.icon === icon ? (folder.color || currentTheme.accent) : currentTheme.textSecondary }}
                     >
                       <DynamicIcon name={icon} className="w-4 h-4" />
@@ -586,14 +586,14 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
                   onClick={() => {
                     if (handleDeleteFolder(folder.id)) setEditingFolderId(null);
                   }}
-                  className="px-3 py-2 ui-radius-control font-bold text-xs text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                  className="px-3 py-2 ui-radius-control font-bold text-xs text-rose-500 cursor-pointer"
                 >
                   Delete Folder
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditingFolderId(null)}
-                  className="px-5 py-2 ui-radius-control font-bold text-xs cursor-pointer"
+                  className="px-5 py-2 ui-radius-control font-bold text-xs cursor-pointer control-filled-button"
                   style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
                 >
                   Done

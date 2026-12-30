@@ -755,7 +755,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         <div className="flex items-center space-x-2">
           <button
             onClick={toggleFullScreen}
-            className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
+            className="p-2 rounded-full liquid-glass cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title="Toggle Fullscreen"
             aria-label={isFullScreen ? 'Exit fullscreen' : 'Enter fullscreen'}
@@ -793,7 +793,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           />
           <button
             onClick={onToggleSound}
-            className="p-2 rounded-full liquid-glass transition-colors cursor-pointer"
+            className="p-2 rounded-full liquid-glass cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
             title={isMuted ? 'Unmute Cues [M]' : 'Mute Cues [M]'}
             aria-label={isMuted ? 'Unmute timer cues' : 'Mute timer cues'}
@@ -828,7 +828,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               {/* Complete Task Button */}
               <button
                 onClick={handleCompleteCurrentTask}
-                className="flex items-center space-x-2 px-4 py-2 ui-radius-control bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/30 text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 shadow-[0_0_15px_rgba(52,211,153,0.2)]"
+                className="flex items-center space-x-2 px-4 py-2 ui-radius-control bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 text-xs font-bold cursor-pointer shrink-0 shadow-[0_0_15px_rgba(52,211,153,0.2)]"
                 title="Mark task done (Timer continues smoothly)"
               >
                 <Check className="w-4 h-4" />
@@ -845,7 +845,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             <div className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
               Progress: {currentTask.doneCount || 0}/{currentTask.targetCount} {currentTask.targetCountLabel || 'items'}
               <button
-                className="ml-2 text-sky-500 hover:underline cursor-pointer"
+                className="ml-2 text-sky-500 cursor-pointer control-bare-button"
                 onClick={() => {
                   const raw = prompt(`How many ${currentTask.targetCountLabel || 'items'} done? (0–${currentTask.targetCount})`, String(currentTask.doneCount || 0));
                   if (raw !== null) {
@@ -886,7 +886,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             <span>{sessionTasks.length > 0 && `${completedSessionTasks.length} of ${sessionTasks.length} completed`}</span>
             <button
               onClick={() => setShowTaskList(!showTaskList)}
-              className="text-sky-500 hover:underline flex items-center space-x-1 cursor-pointer"
+              className="text-sky-500 flex items-center space-x-1 cursor-pointer control-bare-button"
             >
               <span>{showTaskList ? 'Hide queue' : sessionTasks.length === 0 ? 'Add a task' : 'Queue'}</span>
               {showTaskList ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -960,7 +960,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                 <button
                   type="submit"
                   disabled={!quickTaskInput.trim()}
-                  className="px-3 py-1.5 ui-radius-control text-xs font-semibold disabled:opacity-30 cursor-pointer"
+                  className="px-3 py-1.5 ui-radius-control text-xs font-semibold disabled:opacity-30 cursor-pointer control-filled-button"
                   style={{
                     backgroundColor: currentTheme.accent,
                     color: currentTheme.accentText,
@@ -977,7 +977,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowExistingSelector(true)}
-                      className="text-[11px] font-mono text-sky-400 hover:underline flex items-center space-x-1 cursor-pointer"
+                      className="text-[11px] font-mono text-sky-400 flex items-center space-x-1 cursor-pointer control-bare-button"
                     >
                       <span>+ Add from backlog ({backlogTasks.length} available)</span>
                     </button>
@@ -988,7 +988,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowExistingSelector(false)}
-                          className="hover:underline cursor-pointer"
+                          className="cursor-pointer control-bare-button"
                         >
                           Cancel
                         </button>
@@ -999,7 +999,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                             key={bt.id}
                             type="button"
                             onClick={() => handleAddExistingTask(bt.id)}
-                            className="w-full text-left px-2 py-1 ui-radius-control text-xs hover:bg-white/10 truncate block cursor-pointer transition-colors"
+                            className="w-full text-left px-2 py-1 ui-radius-control text-xs truncate block cursor-pointer"
                           >
                             + {bt.title}
                           </button>
@@ -1029,7 +1029,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         <div className="session-main-controls flex items-center">
           <button
             onClick={togglePause}
-            className="flex items-center space-x-2 px-8 py-3 ui-radius-control font-bold text-sm transition-all active:scale-95 shadow-xl cursor-pointer"
+            className="flex items-center space-x-2 px-8 py-3 ui-radius-control font-bold text-sm shadow-xl cursor-pointer control-filled-button"
             style={{
               backgroundColor: currentTheme.accent,
               color: currentTheme.accentText,
@@ -1052,7 +1052,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             <button
               onClick={handleSkipPhase}
               disabled={noEarlyEnd}
-              className="p-3 ui-radius-control liquid-glass transition-colors cursor-pointer"
+              className="p-3 ui-radius-control liquid-glass cursor-pointer"
               style={{ color: currentTheme.textSecondary }}
               title="Next Phase [N]"
             >
@@ -1063,7 +1063,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           <button
             onClick={attemptFinish}
             disabled={noEarlyEnd}
-            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold transition-all ${noEarlyEnd ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold ${noEarlyEnd ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             title={cycleLockReason || 'Finish Session Early [F]'}
           >
             <CheckCircle2 className="w-4 h-4" />

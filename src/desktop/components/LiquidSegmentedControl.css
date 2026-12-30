@@ -198,9 +198,8 @@
 }
 
 @media (hover: hover) {
-  .liquid-segmented:not([data-dragging]) .liquid-segmented__option:hover:not([aria-current], [aria-checked="true"]) {
-    background: color-mix(in srgb, var(--liquid-tint) 12%, transparent);
-    color: var(--liquid-text);
+  .liquid-segmented:not([data-dragging]) .liquid-segmented__option:hover {
+    background: color-mix(in srgb, var(--liquid-tint) var(--button-hover, 12%), transparent);
   }
 }
 
@@ -210,6 +209,10 @@
     background: Highlight;
     color: HighlightText;
   }
+}
+
+.liquid-segmented:not([data-dragging]) .liquid-segmented__option:active {
+  background: color-mix(in srgb, var(--liquid-tint) var(--button-press, 22%), transparent);
 }
 
 /* Press the contents only so hit targets and measured selection edges stay fixed. */

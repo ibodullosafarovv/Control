@@ -180,7 +180,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
       <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-md">
         <button
           onClick={onReturnToLauncher}
-          className="w-full flex items-center justify-center space-x-2 py-3.5 px-6 ui-radius-control text-xs font-bold transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer group"
+          className="w-full flex items-center justify-center space-x-2 py-3.5 px-6 ui-radius-control text-xs font-bold shadow-xl cursor-pointer group control-filled-button"
           style={{
             backgroundColor: currentTheme.accent,
             color: currentTheme.accentText,
@@ -193,7 +193,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
 
         <button
           onClick={onViewTasks}
-          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border cursor-pointer"
           style={{ color: currentTheme.textPrimary }}
         >
           <ListTodo className="w-3.5 h-3.5" />
@@ -202,7 +202,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
 
         <button
           onClick={onViewHistory}
-          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border cursor-pointer"
           style={{ color: currentTheme.textPrimary }}
         >
           <BarChart3 className="w-3.5 h-3.5" />

@@ -173,7 +173,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                 type="button"
                 disabled={newCount === 0}
                 onClick={() => handlePick(preview)}
-                className="px-3 py-2 ui-radius-control text-xs font-semibold cursor-pointer disabled:cursor-default disabled:opacity-60"
+                className="px-3 py-2 ui-radius-control text-xs font-semibold cursor-pointer disabled:cursor-default disabled:opacity-60 control-filled-button"
                 style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
               >
                 {newCount === 0 ? 'All rules already added' : `Add ${newCount} ${newCount === 1 ? 'rule' : 'rules'}`}
@@ -218,7 +218,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                   type="button"
                   disabled={alreadySaved({ apps: [app], domains: [] })}
                   onClick={() => handlePick({ apps: [app], domains: [] })}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50 hover:bg-sky-500/10"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left cursor-pointer disabled:cursor-default disabled:opacity-50"
                   style={{ color: currentTheme.textPrimary }}
                 >
                   {/* Real app icon, then brand logo, then generic placeholder */}
@@ -272,7 +272,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                   type="button"
                   disabled={alreadySaved({ apps: [], domains: [domain] })}
                   onClick={() => handlePick({ apps: [], domains: [domain] })}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50 hover:bg-emerald-500/10"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-left cursor-pointer disabled:cursor-default disabled:opacity-50"
                   style={{ color: currentTheme.textPrimary }}
                 >
                   <span

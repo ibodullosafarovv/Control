@@ -103,7 +103,7 @@ export const QuickCapture: React.FC<QuickCaptureProps> = ({
         <button
           onClick={() => void save()}
           disabled={!text.trim() || saving}
-          className="px-4 py-1.5 ui-radius-control text-xs font-bold cursor-pointer disabled:opacity-40"
+          className="px-4 py-1.5 ui-radius-control text-xs font-bold cursor-pointer disabled:opacity-40 control-filled-button"
           style={{ backgroundColor: t.accent, color: t.accentText }}
         >
           {saving ? 'Saving…' : `Save ${shortcutLabel('↵')}`}
