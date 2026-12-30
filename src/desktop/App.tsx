@@ -107,6 +107,7 @@ export const App: React.FC = () => {
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [plannerDate, setPlannerDate] = useState<string | null>(null);
+  const [plannerBlockId, setPlannerBlockId] = useState<string | null>(null);
   const [planningDay, setPlanningDay] = useState(false);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
@@ -1392,6 +1393,9 @@ export const App: React.FC = () => {
             isStartingSession={isStartingSession}
             onOpenPlanner={(taskId) => { setPlannerDate(null); setPlannerTaskId(taskId || null); selectTab('planner'); }}
             onPlanDay={() => setPlanningDay(true)}
+            plans={data.plans}
+            onSavePlan={handleSavePlan}
+            onOpenBlock={(block) => { setPlannerTaskId(null); setPlannerDate(block.date); setPlannerBlockId(block.id); selectTab('planner'); }}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1506,6 +1510,8 @@ export const App: React.FC = () => {
             autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
             initialDate={plannerDate}
             onInitialDateHandled={() => setPlannerDate(null)}
+            initialBlockId={plannerBlockId}
+            onInitialBlockHandled={() => setPlannerBlockId(null)}
             initialTaskId={plannerTaskId}
             onInitialTaskHandled={() => setPlannerTaskId(null)}
             modes={data.modes}

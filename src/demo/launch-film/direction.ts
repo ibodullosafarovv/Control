@@ -65,7 +65,7 @@ let path: { from: Point; to: Point; start: number; end: number; bend: number; ea
 let angle = 0;
 let lastClick = -100;
 let frame = -1;
-let drag: { card: HTMLElement; ghost: HTMLElement; offset: Point; transfer: DataTransfer; grid: HTMLElement } | null = null;
+let drag: { card: HTMLElement; ghost: HTMLElement; offset: Point; grid: HTMLElement } | null = null;
 let endingView: HTMLElement | null = null;
 let priorScene = '';
 let plannerToolsOpen = false;
@@ -123,7 +123,7 @@ function typeText(start: number, end: number, target: string, text: string) {
 }
 
 function backlogCard(task: number) {
-  return [...root.querySelectorAll<HTMLElement>('[draggable="true"]')].find(item => item.textContent?.includes(priorities[task]))
+  return [...root.querySelectorAll<HTMLElement>('[data-backlog-task]')].find(item => item.textContent?.includes(priorities[task]))
     ?? (() => { throw new Error(`Missing backlog task: ${priorities[task]}`); })();
 }
 
@@ -136,14 +136,14 @@ function hourSlot(hour: number) {
   return rowLabel.nextElementSibling;
 }
 
-function dragEvent(target: HTMLElement, name: string, transfer: DataTransfer) {
+function dragEvent(target: EventTarget, name: string) {
   const rect = geometry.getBoundingClientRect();
   const scale = rect.width / appWidth;
   const hourZero = hourSlot(0).getBoundingClientRect().top;
   // Planner converts the pointer's vertical offset to minutes using layout
   // pixels. Camera and preview zoom only affect the projected pointer.
-  target.dispatchEvent(new DragEvent(name, {
-    bubbles: true, cancelable: true, dataTransfer: transfer,
+  target.dispatchEvent(new PointerEvent(name, {
+    bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: name === 'pointerup' ? 0 : 1,
     clientX: rect.x + pointer.x * scale, clientY: hourZero + pointer.y - (hourZero - rect.y) / scale,
   }));
 }
@@ -270,34 +270,26 @@ for (const beat of drags) {
     const rect = localRect(actual);
     const ghost = actual.cloneNode(true) as HTMLElement;
     ghost.classList.add('film-drag');
-    ghost.removeAttribute('draggable');
+    ghost.removeAttribute('data-backlog-task');
     ghost.style.width = `${rect.width}px`;
     props.append(ghost);
     let grid = hourSlot(beat.hour).parentElement!;
     while (grid && grid.scrollHeight <= grid.clientHeight) grid = grid.parentElement!;
     if (!grid) throw new Error('Missing Planner scroll container');
-    const transfer = new DataTransfer();
-    drag = { card: actual, ghost, offset: { x: pointer.x - rect.x, y: pointer.y - rect.y }, transfer, grid };
+    drag = { card: actual, ghost, offset: { x: pointer.x - rect.x, y: pointer.y - rect.y }, grid };
     actual.classList.add('film-drag-source');
-    dragEvent(actual, 'dragstart', transfer);
+    dragEvent(actual, 'pointerdown');
     lastClick = frame;
   });
   move(beat.grab + .035, beat.release - .035, () => center(() => hourSlot(beat.hour), .245, .015), .075, plannerEase);
   on(beat.release, () => {
     if (!drag) throw new Error('Planner dropped without an active drag');
-    dragEvent(drag.grid, 'drop', drag.transfer);
-    dragEvent(drag.card, 'dragend', drag.transfer);
+    dragEvent(window, 'pointermove');
+    dragEvent(window, 'pointerup');
     drag.card.classList.remove('film-drag-source');
     drag.ghost.remove();
     drag = null;
     lastClick = frame;
-  });
-  on(beat.confirm, () => {
-    const confirm = textMatch('Add 1 Cycle') as HTMLButtonElement;
-    confirm.focus({ preventScroll: true });
-    if (confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) {
-      confirm.click();
-    }
   });
 }
 
@@ -368,8 +360,7 @@ export function drawFrame(index: number) {
     drag.ghost.style.clipPath = overlap ? `inset(-30px -30px -30px ${overlap}px)` : '';
     const gridStart = sidebarRect ? Math.max(grid.x, sidebarRect.x + sidebarRect.width) : grid.x;
     if (pointer.x > gridStart && pointer.y > grid.y) {
-      const { grid: target, transfer } = drag;
-      flushSync(() => dragEvent(target, 'dragover', transfer));
+      flushSync(() => dragEvent(window, 'pointermove'));
     }
   }
   renderDirection(seconds);

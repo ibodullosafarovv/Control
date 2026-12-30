@@ -12,16 +12,17 @@ import { THEMES } from '../styles/themes';
 import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { PlannerAllDay } from './PlannerAllDay';
 import { DynamicIcon } from './DynamicIcon';
+import { Glide, type Landing } from './Glide';
+import './DayColumn.css';
 import { stripDateSuffix } from '../services/taskTitles';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import { useModalFocus } from '../hooks/useModalFocus';
 import {
   formatTime12h,
   hhmmToMinutes,
-  layoutOverlappingBlocks,
+  layoutTimedBlocks,
   minutesToHHMM,
   minutesToY,
-  nextSharedHorizon,
   snapDropMinutes,
   toLocalDateStr,
 } from '../services/calendarGrid';
@@ -31,11 +32,12 @@ import { ModeList } from './ModeList';
 import { groupModesByFolder } from '../services/modeFolders';
 import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
 import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
+import { carry } from '../features/planner/carry';
 import { useCalendarDrag } from '../features/planner/useCalendarDrag';
 import { useCalendarViewport } from '../features/planner/useCalendarViewport';
 import { endsTooEarly } from '../features/planner/eventTimes';
 import { usePlannerClock } from '../features/planner/usePlannerClock';
-import { cyclePlanFor, cycleTaskBlock, freeTaskBlock, needsPlacing, placementsByTask } from '../features/planner/placeTask';
+import { blockSpan, cyclePlanFor, cycleTaskBlock, dropTask, freeTaskBlock, needsPlacing, placementsByTask } from '../features/planner/placeTask';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
@@ -56,13 +58,6 @@ const calendarViews: readonly LiquidSegment<CalendarView>[] = [
   { value: 'week', label: 'Week', color: 'var(--control-planner-accent)' },
 ];
 
-function layoutTimedBlocks(blocks: ScheduleBlock[]) {
-  const timed = blocks.filter(block => !block.allDay);
-  const layout = layoutOverlappingBlocks(timed);
-  const horizons = new Map(timed.map(block => [block.id, nextSharedHorizon(block.id, timed, layout)]));
-  return { timed, layout, horizons };
-}
-
 interface PlannerViewProps {
   autoStartEnabled?: boolean;
   /** Day to open on. Today when missing. */
@@ -71,6 +66,9 @@ interface PlannerViewProps {
   /** Controlled visibility for a host that drives its own pointer. */
   toolsOpen?: boolean;
   initialTaskId?: string | null;
+  /** Block of the opened day to edit right away. */
+  initialBlockId?: string | null;
+  onInitialBlockHandled?: () => void;
   onInitialTaskHandled?: () => void;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
@@ -88,15 +86,14 @@ function formatTimeRange12h(startTime: string, endTime: string): string {
   return `${formatTime12h(startTime)} – ${formatTime12h(endTime)}`;
 }
 
-// Namespaced drag payload so only Planner backlog tasks are accepted on the grid.
-const TASK_DRAG_MIME = 'application/x-control-planner-task';
-
 export const PlannerView: React.FC<PlannerViewProps> = ({
   autoStartEnabled = true,
   initialDate,
   onInitialDateHandled,
   toolsOpen,
   initialTaskId,
+  initialBlockId,
+  onInitialBlockHandled,
   onInitialTaskHandled,
   modes,
   modeFolders,
@@ -227,12 +224,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setMiniCalendarMonth(new Date(selectedDate + 'T00:00:00'));
   }, [selectedDate]);
 
-  // HTML5 drag from the Tasks Backlog sidebar onto the calendar grid.
-  const taskDragRef = useRef<string | null>(null);
-  const [taskDropPreview, setTaskDropPreview] = useState<{ taskId: string; date: string; start: number } | null>(null);
-  const taskDropTitle = taskDropPreview
-    ? (tasks.find(t => t.id === taskDropPreview.taskId)?.title || 'Task')
-    : '';
+  // A backlog task held over the grid, shown as the blocks it will become.
+  const landing = useRef<Landing>(new Map());
+  const cancelCarry = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelCarry.current?.(), []);
+  const [aimed, setAimed] = useState<ScheduleBlock[]>([]);
   const openRangeModal = (date: string, start: number, end: number, allDay = false) => {
     setBlockEdit(undefined);
     setBlockTitle('');
@@ -289,7 +285,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     isClickSuppressed, startCardDrag, startCreateDrag,
   } = useCalendarDrag({
     calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks,
-    persistBlocksForDate, openRangeModal,
+    persistBlocksForDate, openRangeModal, scrollRef: gridScrollRef, landing,
   });
 
   // Calculate position of the live current-time indicator line (Apple Red).
@@ -307,6 +303,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const handleEditBlock = (block: ScheduleBlock, e: React.MouseEvent) => {
     e.stopPropagation();
     if (e.detail && isClickSuppressed()) return; // a drag just ended here
+    openBlockEditor(block);
+  };
+  const openBlockEditor = (block: ScheduleBlock) => {
     const task = taskForPlannerBlock(tasks, block);
     setBlockEdit({ block, task });
     setBlockTitle(task ? stripDateSuffix(task.title) : block.modeName || '');
@@ -495,51 +494,51 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
   };
 
-  // Drag a backlog task onto the grid: keep the namespaced payload in a ref
-  // (dragover cannot read dataTransfer data), then translate the pointer
-  // position into a snapped date/time for both the ghost and the scheduler.
-  const handleTaskDragStart = (event: React.DragEvent<HTMLDivElement>, task: TaskItem) => {
-    event.dataTransfer.setData(TASK_DRAG_MIME, task.id);
-    event.dataTransfer.setData('text/plain', task.id);
-    event.dataTransfer.effectAllowed = 'copy';
-    taskDragRef.current = task.id;
+  // Drag a backlog task onto the grid. It lands exactly where its preview is;
+  // the + button opens the picker for anything more detailed.
+  const startTaskCarry = (event: React.PointerEvent<HTMLDivElement>, task: TaskItem) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
+    let placed: ScheduleBlock[] = [];
+    const aim = (x: number, y: number) => {
+      const box = gridScrollRef.current?.getBoundingClientRect();
+      const minutes = minutesFromClientY(y);
+      const date = dateFromClientX(x);
+      const overTools = !!sidebarRef.current?.contains(document.elementFromPoint(x, y));
+      placed = !box || minutes === null || !date || overTools || x < box.left || x > box.right || y < box.top || y > box.bottom
+        ? [] : dropTask(task, date, snapDropMinutes(minutes - 8), plansRef.current, modes).blocks;
+      const next = placed;
+      setAimed(current => current.map(block => block.date + block.startTime).join() === next.map(block => block.date + block.startTime).join() ? current : next);
+      return placed.length > 0;
+    };
+    cancelCarry.current?.();
+    cancelCarry.current = carry(event, {
+      card: event.currentTarget,
+      onStart: () => {},
+      onMove: aim,
+      onEnd: point => {
+        if (point) aim(point.x, point.y);
+        cancelCarry.current = null;
+        setAimed([]);
+        if (!point || !placed.length) return;
+        const ghosts = gridScrollRef.current?.querySelectorAll('[data-calendar-ghost]');
+        placed.forEach((block, index) => { if (ghosts?.[index]) landing.current.set(block.id, ghosts[index].getBoundingClientRect()); });
+        const date = placed[0].date;
+        persistBlocksForDate(date, [...(plansRef.current[date]?.blocks ?? []), ...placed], { expectedTask: task, placingCycles: true });
+      },
+    });
   };
+  const plansRef = useRef(plans);
+  plansRef.current = plans;
 
-  const taskDropPosition = (event: React.DragEvent<HTMLDivElement>): { date: string; start: number } | null => {
-    const rawMinutes = minutesFromClientY(event.clientY);
-    const date = dateFromClientX(event.clientX);
-    if (rawMinutes == null || !date) return null;
-    return { date, start: snapDropMinutes(rawMinutes) };
-  };
-
-  const clearTaskDrag = () => {
-    taskDragRef.current = null;
-    setTaskDropPreview(null);
-  };
-
-  const handleTaskDragOverGrid = (event: React.DragEvent<HTMLDivElement>) => {
-    if (!event.dataTransfer.types.includes(TASK_DRAG_MIME)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    const pos = taskDropPosition(event);
-    if (pos) setTaskDropPreview({ taskId: taskDragRef.current || '', date: pos.date, start: pos.start });
-  };
-
-  const handleTaskDragLeaveGrid = (event: React.DragEvent<HTMLDivElement>) => {
-    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-    setTaskDropPreview(null);
-  };
-
-  const handleTaskDropOnGrid = (event: React.DragEvent<HTMLDivElement>) => {
-    if (!event.dataTransfer.types.includes(TASK_DRAG_MIME)) return;
-    event.preventDefault();
-    const taskId = event.dataTransfer.getData(TASK_DRAG_MIME) || taskDragRef.current;
-    const pos = taskDropPosition(event);
-    clearTaskDrag();
-    if (!taskId || !pos) return;
-    const task = tasks.find(t => t.id === taskId && !t.completed);
-    if (task) handleScheduleTask(task, { date: pos.date, startMinutes: pos.start });
-  };
+  // Open one block's editor when arriving from today's column on the Tasks page.
+  useEffect(() => {
+    if (!initialBlockId) return;
+    const block = blocks.find(item => item.id === initialBlockId);
+    if (block) openBlockEditor(block);
+    onInitialBlockHandled?.();
+    // The request is consumed once, like the task request below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBlockId]);
 
   // The requested day is used once, so the next visit opens on today again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -705,6 +704,30 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     return Object.fromEntries(dates.map(date => [date, layoutTimedBlocks(plans[date]?.blocks ?? [])]));
   }, [calendarView, selectedDate, weekDaysInfo, plans]);
   const day = columns[selectedDate];
+  // What is being held, drawn where it will land.
+  const renderGhosts = (date: string) => {
+    const held = dragPreview?.date === date ? dragPreview : null;
+    const heldBlock = held?.blockId ? Object.values(plans).flatMap(plan => plan.blocks).find(block => block.id === held.blockId) : undefined;
+    const colorOf = (block?: ScheduleBlock) => block?.modeColor || modes.find(mode => mode.id === block?.modeId)?.color || currentTheme.accent;
+    const ghosts = held
+      ? [{ start: held.start, end: held.end, title: held.mode === 'create' ? 'New event' : stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
+      : aimed.filter(block => block.date === date).map(block => ({
+        ...blockSpan(block), title: stripDateSuffix(block.modeName), color: colorOf(block), copy: false, range: false,
+      }));
+    const heightOf = (ghost: { start: number; end: number }) => Math.max(24, (ghost.end - ghost.start) / 60 * hourHeight - DAY_EVENT_GAP_PX);
+    return ghosts.map((ghost, index) => (
+      <div
+        key={`ghost-${index}`} className="calendar-ghost" data-calendar-ghost data-small={heightOf(ghost) < 40 || undefined}
+        style={{
+          '--block': ghost.color, translate: `0 ${minutesToY(ghost.start, START_HOUR, hourHeight)}px`,
+          height: heightOf(ghost),
+        } as React.CSSProperties}
+      >
+        <b>{ghost.title}</b>
+        <small>{ghost.range ? formatTimeRange12h(minutesToHHMM(ghost.start), minutesToHHMM(ghost.end)) : formatTime12h(minutesToHHMM(ghost.start))}{ghost.copy ? ' · copy' : ''}</small>
+      </div>
+    ));
+  };
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
       <TemporaryNotification feedback={syncFeedback} onDismiss={() => setSyncFeedback(null)} isDark={isDark} />
@@ -941,9 +964,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   return (
                     <div
                       key={t.id}
-                      draggable
-                      onDragStart={(event) => handleTaskDragStart(event, t)}
-                      onDragEnd={clearTaskDrag}
+                      data-backlog-task={t.id}
+                      onPointerDown={(event) => startTaskCarry(event, t)}
                       className="p-2.5 ui-radius-panel liquid-glass-card border flex items-center justify-between group transition-all cursor-grab active:cursor-grabbing"
                       title="Drag onto the calendar to choose a time"
                     >
@@ -1000,11 +1022,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         {/* Calendar grid */}
         <div 
           ref={gridScrollRef}
-          onDragEnter={handleTaskDragOverGrid}
-          onDragOver={handleTaskDragOverGrid}
-          onDragLeave={handleTaskDragLeaveGrid}
-          onDrop={handleTaskDropOnGrid}
-          className="flex-1 min-h-0 overflow-y-auto relative scroll-smooth flex flex-col"
+          data-drag-scroll
+          className="flex-1 min-h-0 overflow-y-auto relative flex flex-col"
           style={{
             backgroundColor: isDark ? 'rgba(6, 8, 14, 0.65)' : 'rgba(248, 250, 252, 0.65)',
           }}
@@ -1073,7 +1092,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               )}
 
               {/* Scheduled Event Cards (Day View) */}
-              <div ref={dayEventsRef} className="absolute top-0 left-16 sm:left-20 right-4 bottom-0 pointer-events-none">
+              <Glide rootRef={dayEventsRef} order={[plans, !!dragPreview]} scene={`day-${selectedDate}-${hourHeight}`} landing={landing} className="absolute top-0 left-16 sm:left-20 right-4 bottom-0 pointer-events-none">
                 {day.timed.map((block) => {
                   const [sH, sM] = block.startTime.split(':').map(Number);
                   const [eH, eM] = block.endTime.split(':').map(Number);
@@ -1130,10 +1149,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <div
                       key={block.id}
                       role="group"
+                      data-glide={block.id}
+                      data-glide-width
                       aria-label={stripDateSuffix(block.modeName)}
                       onClick={(e) => handleEditBlock(block, e)}
                       onPointerDown={(e) => startCardDrag(e, block, 'move')}
-                      className={`absolute ui-radius-control border ${compact ? 'px-1.5 py-0.5' : narrow ? 'p-1.5' : 'p-2.5'} pointer-events-auto transition-transform duration-200 hover:scale-[1.008] hover:z-20 cursor-grab active:cursor-grabbing shadow-lg group flex flex-col justify-between overflow-hidden`}
+                      className={`absolute ui-radius-control border ${compact ? 'px-1.5 py-0.5' : narrow ? 'p-1.5' : 'p-2.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing shadow-lg group flex flex-col justify-between overflow-hidden`}
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
@@ -1322,48 +1343,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     title={`${r.title} (recorded)`}
                   />
                 ))}
-                {/* Drag ghost (move / resize / create preview) */}
-                {dragPreview && dragPreview.date === selectedDate && (
-                  <div
-                    className="absolute left-2 right-2 ui-radius-control border-2 border-dashed pointer-events-none z-40 px-2.5 py-1 overflow-hidden"
-                    style={{
-                      top: `${minutesToY(dragPreview.start, START_HOUR, hourHeight)}px`,
-                      height: `${Math.max(30, minutesToY(dragPreview.end, START_HOUR, hourHeight) - minutesToY(dragPreview.start, START_HOUR, hourHeight))}px`,
-                      borderColor: currentTheme.accent,
-                      backgroundColor: `${currentTheme.accent}2b`,
-                    }}
-                  >
-                    <span className="text-[10px] font-mono font-bold block" style={{ color: currentTheme.textPrimary }}>
-                      {formatTimeRange12h(minutesToHHMM(dragPreview.start), minutesToHHMM(dragPreview.end))}
-                      {dragPreview.mode === 'create' ? ' · new event' : ''}
-                      {dragPreview.altCopy ? ' · copy' : ''}
-                    </span>
-                    {dragPreview.mode !== 'create' && (
-                      <span className="text-[11px] font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
-                        {stripDateSuffix(dragPreview.title)}
-                      </span>
-                    )}
-                  </div>
-                )}
-                {taskDropPreview && taskDropPreview.date === selectedDate && (
-                  <div
-                    className="absolute left-2 right-2 ui-radius-control border-2 border-dashed pointer-events-none z-40 px-2.5 py-1 overflow-hidden"
-                    style={{
-                      top: `${minutesToY(taskDropPreview.start, START_HOUR, hourHeight)}px`,
-                      height: '46px',
-                      borderColor: currentTheme.accent,
-                      backgroundColor: `${currentTheme.accent}2b`,
-                    }}
-                  >
-                    <span className="text-[10px] font-mono font-bold block" style={{ color: currentTheme.textPrimary }}>
-                      {formatTime12h(minutesToHHMM(taskDropPreview.start))} · drop to schedule
-                    </span>
-                    <span className="text-[11px] font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
-                      {stripDateSuffix(taskDropTitle)}
-                    </span>
-                  </div>
-                )}
-              </div>
+                {renderGhosts(selectedDate)}
+              </Glide>
             </div>
             </>
           )}
@@ -1447,7 +1428,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 )}
 
                 {/* Blocks for all 7 Days across week */}
-                <div ref={weekEventsRef} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none grid grid-cols-7">
+                <Glide rootRef={weekEventsRef} order={[plans, !!dragPreview]} scene={`week-${weekStart}-${hourHeight}`} landing={landing} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none grid grid-cols-7">
                   {weekDaysInfo.map((col) => {
                     const { timed, layout, horizons } = columns[col.dateStr];
                     return (
@@ -1500,9 +1481,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           return (
                             <div
                               key={block.id}
+                              data-glide={block.id}
+                              data-glide-width
                               onClick={(e) => handleEditBlock(block, e)}
                               onPointerDown={(e) => startCardDrag(e, block, 'move')}
-                              className={`absolute ui-radius-control border ${compactWeek ? 'px-1 py-0.5' : 'p-1.5'} pointer-events-auto transition-transform duration-200 hover:scale-[1.01] hover:z-20 cursor-grab active:cursor-grabbing shadow-md overflow-hidden group flex flex-col justify-between`}
+                              className={`absolute ui-radius-control border ${compactWeek ? 'px-1 py-0.5' : 'p-1.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing shadow-md overflow-hidden group flex flex-col justify-between`}
                               style={{
                                 top: `${top}px`,
                                 height: `${height}px`,
@@ -1573,46 +1556,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             </div>
                           );
                         })}
-                        {/* Drag ghost for this column */}
-                        {dragPreview && dragPreview.date === col.dateStr && (
-                          <div
-                            className="absolute left-1 right-1 ui-radius-control border-2 border-dashed pointer-events-none z-40 px-1.5 py-0.5 overflow-hidden"
-                            style={{
-                              top: `${minutesToY(dragPreview.start, START_HOUR, hourHeight)}px`,
-                              height: `${Math.max(26, minutesToY(dragPreview.end, START_HOUR, hourHeight) - minutesToY(dragPreview.start, START_HOUR, hourHeight))}px`,
-                              borderColor: currentTheme.accent,
-                              backgroundColor: `${currentTheme.accent}2b`,
-                            }}
-                          >
-                            <span className="text-[9px] font-mono font-bold block" style={{ color: currentTheme.textPrimary }}>
-                              {formatTimeRange12h(minutesToHHMM(dragPreview.start), minutesToHHMM(dragPreview.end))}
-                              {dragPreview.mode === 'create' ? ' · new' : ''}
-                              {dragPreview.altCopy ? ' · copy' : ''}
-                            </span>
-                          </div>
-                        )}
-                        {taskDropPreview && taskDropPreview.date === col.dateStr && (
-                          <div
-                            className="absolute left-1 right-1 ui-radius-control border-2 border-dashed pointer-events-none z-40 px-1.5 py-0.5 overflow-hidden"
-                            style={{
-                              top: `${minutesToY(taskDropPreview.start, START_HOUR, hourHeight)}px`,
-                              height: '38px',
-                              borderColor: currentTheme.accent,
-                              backgroundColor: `${currentTheme.accent}2b`,
-                            }}
-                          >
-                            <span className="text-[9px] font-mono font-bold block" style={{ color: currentTheme.textPrimary }}>
-                              {formatTime12h(minutesToHHMM(taskDropPreview.start))} · drop
-                            </span>
-                            <span className="text-[10px] font-bold block truncate" style={{ color: currentTheme.textPrimary }}>
-                              {stripDateSuffix(taskDropTitle)}
-                            </span>
-                          </div>
-                        )}
+                        {renderGhosts(col.dateStr)}
                       </div>
                     );
                   })}
-                </div>
+                </Glide>
               </div>
             </div>
           )}

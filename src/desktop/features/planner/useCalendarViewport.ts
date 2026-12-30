@@ -8,9 +8,9 @@ export function useCalendarViewport(view: 'day' | 'week') {
   const [hourHeight, setHourHeight] = useState<number>(GRID_PX_PER_HOUR);
   const hourHeightRef = useRef<number>(GRID_PX_PER_HOUR);
   const pendingScrollTopRef = useRef<number | null>(null);
-  // Open near the current hour while keeping the full day scrollable.
+  // Open near the current hour, before the first paint, so the day never scrolls past on its way there.
   const gridScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (gridScrollRef.current) {
       const currentH = new Date().getHours();
       const targetH = Math.max(0, Math.min(20, currentH - 1));
@@ -25,7 +25,6 @@ export function useCalendarViewport(view: 'day' | 'week') {
     const el = gridScrollRef.current;
     if (!el) return;
 
-    let restoreTimer: number | undefined;
     const handleZoomWheel = (e: WheelEvent) => {
       if (!e.metaKey && !e.ctrlKey) return;
       e.preventDefault();
@@ -39,12 +38,6 @@ export function useCalendarViewport(view: 'day' | 'week') {
       );
       if (nextHeight === oldHeight) return;
 
-      // Disable smooth scrolling during zoom so the anchor stays under the pointer.
-      el.style.scrollBehavior = 'auto';
-      window.clearTimeout(restoreTimer);
-      restoreTimer = window.setTimeout(() => {
-        el.style.scrollBehavior = '';
-      }, 200);
       // Keep the same time under the pointer as the ruler scales.
       pendingScrollTopRef.current = (el.scrollTop + pointerY) * nextHeight / oldHeight - pointerY;
 
@@ -53,11 +46,7 @@ export function useCalendarViewport(view: 'day' | 'week') {
     };
 
     el.addEventListener('wheel', handleZoomWheel, { passive: false });
-    return () => {
-      window.clearTimeout(restoreTimer);
-      el.style.scrollBehavior = '';
-      el.removeEventListener('wheel', handleZoomWheel);
-    };
+    return () => el.removeEventListener('wheel', handleZoomWheel);
   }, []);
 
   // Apply the anchored scroll position in the same frame the zoomed layout is

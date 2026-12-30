@@ -2,7 +2,7 @@ import { hhmmToMinutes, minutesToHHMM } from '../../services/calendarGrid';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
 import { fitBlockToTiming, taskBlockName, taskTiming, timingWall } from '../../services/taskTiming';
 import { stripDateSuffix } from '../../services/taskTitles';
-import type { ScheduleBlock, StudyMode, TaskItem } from '../../types';
+import type { DayPlan, ScheduleBlock, StudyMode, TaskItem } from '../../types';
 import { getTaskCyclePlan } from './taskCyclePlan';
 
 /** Minutes since midnight. */
@@ -119,14 +119,16 @@ export interface PlaceOptions {
   within: Span;
   /** Where it was dropped. Without it the first free time is used. */
   wanted?: number;
+  /** Start exactly there, even over an event, as a calendar drop does. Later cycles still look for free time. */
+  exact?: boolean;
 }
 
 /** Give a task free time: one block, or one per remaining cycle with its breaks between them. Leaves out cycles that don't fit. */
-export function placeTask(task: TaskItem, { date, modes, placements, busy, within, wanted }: PlaceOptions): ScheduleBlock[] {
+export function placeTask(task: TaskItem, { date, modes, placements, busy, within, wanted, exact }: PlaceOptions): ScheduleBlock[] {
   if (!needsPlacing(task, modes, placements)) return [];
   const timing = taskTiming(task, modes);
   const mode = modes.find(item => item.id === task.modeId);
-  const free = freeSpans(busy, within);
+  const free = freeSpans(exact ? [] : busy, within);
   if (!mode) {
     const start = nearestStart(free, timingWall(timing), wanted ?? within.start);
     const block = start === undefined ? undefined : freeTaskBlock(task, modes, date, minutesToHHMM(start));
@@ -145,4 +147,22 @@ export function placeTask(task: TaskItem, { date, modes, placements, busy, withi
     if (next >= within.end) break;
   }
   return placed;
+}
+
+/** What dropping a task on a calendar day does: place what is left of it, or move the one block it already has. */
+export function dropTask(task: TaskItem, date: string, wanted: number, plans: Readonly<Record<string, DayPlan>>,
+  modes: readonly StudyMode[]): { blocks: ScheduleBlock[]; moved?: ScheduleBlock } {
+  if (task.completed) return { blocks: [] };
+  const all = Object.values(plans).flatMap(plan => plan.blocks);
+  const placements = placementsByTask(all);
+  if (needsPlacing(task, modes, placements)) {
+    const busy = (plans[date]?.blocks ?? []).filter(block => !block.allDay).map(blockSpan);
+    return { blocks: placeTask(task, { date, modes, placements, busy, within: { start: 0, end: LAST_MINUTE }, wanted, exact: true }) };
+  }
+  const own = all.filter(block => blockMirrorsTask(block) && !block.allDay && block.status !== 'completed' &&
+    (block.taskId === task.id || (task.source === 'calendar' && block.id === task.sourceId)));
+  if (own.length !== 1) return { blocks: [] };
+  const { start, end } = blockSpan(own[0]);
+  const from = Math.max(0, Math.min(wanted, LAST_MINUTE - (end - start)));
+  return { blocks: [{ ...own[0], date, startTime: minutesToHHMM(from), endTime: minutesToHHMM(from + end - start) }], moved: own[0] };
 }

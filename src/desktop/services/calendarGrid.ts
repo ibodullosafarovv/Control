@@ -348,3 +348,11 @@ export function formatTime12h(timeStr: string): string {
   const displayH = h % 12 === 0 ? 12 : h % 12;
   return m === 0 ? `${displayH} ${period}` : `${displayH}:${String(m).padStart(2, '0')} ${period}`;
 }
+
+/** Side-by-side places for a day's timed blocks, and how far down each one may grow. */
+export function layoutTimedBlocks(blocks: readonly ScheduleBlock[]) {
+  const timed = blocks.filter(block => !block.allDay);
+  const layout = layoutOverlappingBlocks(timed);
+  const horizons = new Map(timed.map(block => [block.id, nextSharedHorizon(block.id, timed, layout)]));
+  return { timed, layout, horizons };
+}

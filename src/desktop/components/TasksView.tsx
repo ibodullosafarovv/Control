@@ -4,13 +4,16 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { Calendar, CheckCircle2, Flag, FolderSync, Play, RotateCcw, Trash2 } from 'lucide-react';
-import type { TaskItem, ObsidianConfig, ControlSession } from '../types';
+import type { TaskItem, ObsidianConfig, ControlSession, DayPlan, ScheduleBlock } from '../types';
 import { THEMES } from '../styles/themes';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
 import { countsTowardStats, localDayKey, minutesOnDay } from '../services/progress';
 import { TaskDetails, TaskQueueRow, type QueueActions } from './TaskQueueRow';
-import { QueueMotion } from './QueueMotion';
+import { Glide, type Landing } from './Glide';
+import { DayColumn, type DayColumnHandle } from './DayColumn';
+import { carry } from '../features/planner/carry';
+import type { PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
 import { dueReviews, gradeReview } from '../services/reviews';
 import { UnsentGoogleTasks } from './UnsentGoogleTasks';
 import { TaskEditor } from './TaskEditor';
@@ -30,6 +33,10 @@ interface TasksViewProps extends TaskComposerProps {
   isStartingSession?: boolean;
   onOpenPlanner?: (taskId?: string) => void;
   onPlanDay?: () => void;
+  /** Shows today beside the list. */
+  plans?: Record<string, DayPlan>;
+  onSavePlan?: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
+  onOpenBlock?: (block: ScheduleBlock) => void;
   onObsidianSynced?: (at: string) => void;
 }
 
@@ -50,6 +57,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
   isStartingSession = false,
   onOpenPlanner,
   onPlanDay,
+  plans,
+  onSavePlan,
+  onOpenBlock,
   theme,
   obsidianConfig,
   onObsidianSynced,
@@ -98,6 +108,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [dropGroup, setDropGroup] = useState<string | null>(null);
   const [queueAnnouncement, setQueueAnnouncement] = useState('');
   const cancelTaskDrag = useRef<(() => void) | null>(null);
+  const landing = useRef<Landing>(new Map());
+  const day = useRef<DayColumnHandle>(null);
   useEffect(() => () => cancelTaskDrag.current?.(), []);
 
   const reducedMotion = useReducedMotion();
@@ -185,105 +197,44 @@ export const TasksView: React.FC<TasksViewProps> = ({
     const target = event.target as HTMLElement;
     if (target.closest('button, summary, input, textarea, a') && !target.closest('[data-task-drag-handle]')) return;
 
-    const row = event.currentTarget;
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const pointerId = event.pointerId;
-    let preview: HTMLElement | null = null;
     let destination: { priority: 'high' | 'medium' | 'low'; id?: string; after?: boolean } | null = null;
-    let pointerX = startX;
-    let pointerY = startY;
-    let scrollFrame = 0;
-    let scrollContainer: HTMLElement | null = row.parentElement;
-    while (scrollContainer && !/(auto|scroll)/.test(getComputedStyle(scrollContainer).overflowY)) {
-      scrollContainer = scrollContainer.parentElement;
-    }
-
-    const cleanup = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', cancel);
-      window.removeEventListener('keydown', keydown);
-      window.removeEventListener('blur', cancel);
-      row.removeEventListener('lostpointercapture', cancel);
-      cancelAnimationFrame(scrollFrame);
-      if (row.hasPointerCapture(pointerId)) row.releasePointerCapture(pointerId);
-      preview?.remove();
-      cancelTaskDrag.current = null;
-      setDraggedTaskId(null);
-      setDropTarget(null);
-      setDropGroup(null);
-    };
-    const cancel = () => cleanup();
-    const keydown = (e: KeyboardEvent) => { if (e.key === 'Escape') cleanup(); };
-    const updateDestination = () => {
-      const hit = document.elementFromPoint(pointerX, pointerY);
-      const group = hit?.closest<HTMLElement>('[data-task-priority]');
-      const priority = group?.dataset.taskPriority as 'high' | 'medium' | 'low' | undefined;
+    let onDay = false;
+    const aim = (x: number, y: number) => {
+      onDay = !!day.current?.aim(task, x, y);
+      const hit = onDay ? null : document.elementFromPoint(x, y);
+      const priority = hit?.closest<HTMLElement>('[data-task-priority]')?.dataset.taskPriority as 'high' | 'medium' | 'low' | undefined;
       const hoveredRow = hit?.closest<HTMLElement>('[data-queue-task-id]');
       const id = hoveredRow?.dataset.queueTaskId;
       if (!priority || id === task.id) destination = null;
       else if (hoveredRow && id) {
         const rect = hoveredRow.getBoundingClientRect();
-        destination = { priority, id, after: pointerY >= rect.top + rect.height / 2 };
+        destination = { priority, id, after: y >= rect.top + rect.height / 2 };
       } else destination = { priority };
       setDropGroup(destination && !destination.id ? destination.priority : null);
       const next = destination?.id ? { id: destination.id, after: !!destination.after } : null;
       setDropTarget(previous => previous?.id === next?.id && previous?.after === next?.after ? previous : next);
-    };
-    const scroll = () => {
-      if (scrollContainer && preview) {
-        const bounds = scrollContainer.getBoundingClientRect();
-        const edge = 48;
-        const speed = pointerX >= bounds.left && pointerX <= bounds.right
-          ? pointerY < bounds.top + edge ? -Math.min(18, (bounds.top + edge - pointerY) / 3)
-            : pointerY > bounds.bottom - edge ? Math.min(18, (pointerY - bounds.bottom + edge) / 3) : 0
-          : 0;
-        if (speed) {
-          const before = scrollContainer.scrollTop;
-          scrollContainer.scrollTop += speed;
-          if (scrollContainer.scrollTop !== before) updateDestination();
-        }
-      }
-      scrollFrame = requestAnimationFrame(scroll);
-    };
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-      if (!preview) {
-        if (Math.hypot(pointerX - startX, pointerY - startY) < 5) return;
-        row.getAnimations().forEach(animation => animation.cancel());
-        const rect = row.getBoundingClientRect();
-        preview = row.cloneNode(true) as HTMLElement;
-        preview.removeAttribute('id');
-        preview.setAttribute('aria-hidden', 'true');
-        Object.assign(preview.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, margin: '0', pointerEvents: 'none', zIndex: '9999', transition: 'none', opacity: '0.9' });
-        document.body.appendChild(preview);
-        row.setPointerCapture(pointerId);
-        setDraggedTaskId(task.id);
-        scrollFrame = requestAnimationFrame(scroll);
-      }
-      e.preventDefault();
-      preview.style.transform = `translate(${pointerX - startX}px, ${pointerY - startY}px)`;
-      updateDestination();
-    };
-    const end = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-      if (preview) updateDestination();
-      if (preview && destination) reorderTask(task.id, destination.priority, destination.id, destination.after);
-      cleanup();
+      return onDay;
     };
     cancelTaskDrag.current?.();
-    cancelTaskDrag.current = cleanup;
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('keydown', keydown);
-    window.addEventListener('blur', cancel);
-    row.addEventListener('lostpointercapture', cancel);
+    cancelTaskDrag.current = carry(event, {
+      card: event.currentTarget,
+      onStart: () => setDraggedTaskId(task.id),
+      onMove: aim,
+      onEnd: (point, box) => {
+        if (point) aim(point.x, point.y);
+        if (point && onDay) day.current?.drop(task);
+        else {
+          // The row settles from the hand, wherever it ends up.
+          landing.current.set(task.id, box);
+          if (point && destination) reorderTask(task.id, destination.priority, destination.id, destination.after);
+        }
+        day.current?.clear();
+        cancelTaskDrag.current = null;
+        setDraggedTaskId(null);
+        setDropTarget(null);
+        setDropGroup(null);
+      },
+    });
   };
 
   const moveFromKeyboard = (event: React.KeyboardEvent<HTMLButtonElement>, task: TaskItem) => {
@@ -320,8 +271,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
   useLayoutEffect(() => { rowActions.current = actions; });
 
   return (
-    <div className="control-scroll-under-toolbar flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden select-none">
-      <div className="control-scroll-inset control-page-flow flex-1 flex flex-col lg:overflow-y-auto max-w-5xl mx-auto w-full min-w-0">
+    <div className="control-scroll-under-toolbar flex-1 flex min-h-0 overflow-hidden select-none">
+      <div data-drag-scroll className="control-scroll-inset task-list-pane flex-1 overflow-y-auto min-w-0">
+      <div className="control-page-flow flex flex-col max-w-5xl mx-auto w-full">
         <header className="control-page-header">
           <div className="task-hero-copy">
             <h1 className="control-page-title">Tasks</h1>
@@ -407,7 +359,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               )}</TaskDisclosure>
             )}
 
-            <QueueMotion order={upNextTasks} dragging={!!draggedTaskId}>
+            <Glide as="section" aria-labelledby="task-queue-heading" className="task-queue-section" order={[upNextTasks, !!draggedTaskId]} landing={landing} fadeOut>
                 <h2 id="task-queue-heading" className="task-section-heading control-section-title">
                   Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
@@ -418,7 +370,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   const group = upNextTasks.filter(task => groupOf(task) === priority);
                   if (!group.length && !draggedTaskId) return null;
                   return <details key={priority} open data-task-priority={priority} className={`task-priority-group task-priority-${priority} ${dropGroup === priority ? 'task-priority-drop' : ''}`}>
-                    <summary className="control-task-disclosure"><Flag className="task-priority-flag" size={15} fill="currentColor" aria-hidden="true" />{priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
+                    <summary data-glide={`group-${priority}`} className="control-task-disclosure"><Flag className="task-priority-flag" size={15} fill="currentColor" aria-hidden="true" />{priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
                     <div className="task-queue-list task-priority-list">
                       {group.map(task => (
                         <TaskQueueRow
@@ -443,11 +395,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     </div>
                   </details>;
                 })}
-            </QueueMotion>
 
             {/* Completed tasks */}
             {completed.length > 0 && (
               <TaskDisclosure
+                glide="completed"
                 label={`Completed (${completed.length})`}
                 className="pt-2"
                 revealTarget={!!taskNavigation && tasksById.get(taskNavigation.taskId)?.completed}
@@ -496,8 +448,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </div>
               </>}</TaskDisclosure>
             )}
+            </Glide>
         </div>
       </div>
+
+      </div>
+      {plans && onSavePlan && <DayColumn ref={day} tasks={tasks} modes={modes} plans={plans} onSavePlan={onSavePlan}
+        onOpenTask={setEditingTask} onOpenBlock={block => onOpenBlock?.(block)} />}
 
       {editingTask && <TaskEditor key={editingTask.id} task={editingTask} tasks={tasks} modes={modes} googleTasks={googleTasks}
         theme={theme} onSave={onUpdateTask} onClose={() => setEditingTask(null)} />}
@@ -506,15 +463,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
 };
 
 // A direct task link needs its row mounted before the navigation effect focuses it.
-function TaskDisclosure({ label, className = '', revealTarget, children }: {
+function TaskDisclosure({ label, className = '', revealTarget, glide, children }: {
   label: string;
+  glide?: string;
   className?: string;
   revealTarget?: boolean;
   children: () => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className={`space-y-3 ${className}`} onToggle={event => setOpen(event.currentTarget.open)}>
+    <details data-glide={glide} className={`space-y-3 ${className}`} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="control-task-disclosure">{label}</summary>
       {(open || revealTarget) && children()}
     </details>

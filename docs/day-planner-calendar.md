@@ -6,10 +6,21 @@ The Day and Week views are a directly manipulable calendar. Everything below wor
 
 Press on an event card, move more than a few pixels, release:
 
-- The card dims and a dashed preview follows the cursor with a live `9:00 AM – 10:00 AM` label.
+- The card dims and a preview in its own color follows the cursor with a live `9:00 AM – 10:00 AM` label. After the drop, the card and its neighbors glide to their new places.
+- Hold it near the top or bottom edge and the day scrolls.
 - Release snaps the start to **15-minute** increments, preserving the event's duration.
 - In **Week view** you can drag across day columns to move an event to another date.
 - A plain click (no movement) still opens the editor — drags never trigger it, guarded by a short click-suppression window.
+
+## Drop a task
+
+Drag a task from **Planner tools** onto the grid. It lands where its preview is, even over an event, without asking anything. A task with a mode gets one block per remaining cycle: the first where you drop it, the next ones in free time after their breaks. Use the **+** button to choose the mode, cycles or start time first.
+
+The **Tasks** page shows today beside the list in windows at least 900 px wide:
+
+- Drag a task onto it to give it a time. Dragging a task that already has one block moves that block.
+- Drag a block up or down to move it, or drag a task's block back over the list to take it off the day. Its linked Google event goes with it; the task stays.
+- Click a task's block to edit the task. Clicking an event opens it in the Planner.
 
 ## Resize an event
 
@@ -80,6 +91,5 @@ hour; plain scrolling still moves the grid as usual.
 
 ## Current limitations
 
-- No auto-scroll while dragging; the grid is ~06:00–23:00 and mostly visible.
 - Touch dragging is disabled to preserve scrolling — use a mouse or trackpad.
 - Snap grid is fixed at 15 minutes; finer times remain available via the editor.

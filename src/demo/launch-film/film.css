@@ -215,3 +215,6 @@ html[data-render] #controls { display: none; }
   padding: 12px;
 }
 .temporary-notification { display: none !important; }
+
+/* The film draws its own copy of the held card. */
+.is-carried { visibility: hidden; }

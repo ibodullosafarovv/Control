@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blockSpan, dayWindow, freeSpans, nearestStart, needsPlacing, placementsByTask, placeTask, stepStart, type PlaceOptions,
+  blockSpan, dayWindow, dropTask, freeSpans, nearestStart, needsPlacing, placementsByTask, placeTask, stepStart, type PlaceOptions,
 } from '../src/desktop/features/planner/placeTask';
 import { savePlan } from '../src/desktop/features/planner/savePlan';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
-import type { ControlAppData, ScheduleBlock, StudyMode, TaskItem } from '../src/desktop/types';
+import type { ControlAppData, DayPlan, ScheduleBlock, StudyMode, TaskItem } from '../src/desktop/types';
 
 const date = '2026-11-03';
 const mode = { ...INITIAL_APP_DATA.modes[0], id: 'homework', name: 'Homework', color: '#ff5a1f' } as StudyMode;
@@ -99,5 +99,36 @@ describe('saving the planned day', () => {
       { baseBlocks: base, placingCycles: true }, { tasks: undefined, calendarAccountId: undefined } as never);
     expect(saved.plans[date].blocks.map(block => block.modeName)).toEqual(['School', 'Football', 'Essay', 'Maths · Cycle 1/2', 'Maths · Cycle 2/2']);
     expect(saved.tasks.map(item => [item.title, item.scheduledDate, item.scheduledTime])).toEqual([['Essay', date, '15:00'], ['Maths', date, '16:00']]);
+  });
+});
+
+describe('dropping a task on a calendar', () => {
+  const plan = (...blocks: ScheduleBlock[]): Record<string, DayPlan> =>
+    ({ [date]: { date, goals: [], timeWindows: [], blocks, isApproved: true, updatedAt: '' } });
+
+  it('lands exactly where it was dropped, even on an event', () => {
+    expect(times(dropTask(task(), date, 17 * 60, plan(school, football), [mode]).blocks)).toEqual(['17:00-18:00']);
+  });
+
+  it('stays inside the day', () => {
+    expect(times(dropTask(task(), date, 23 * 60 + 45, plan(), [mode]).blocks)).toEqual(['22:59-23:59']);
+  });
+
+  it('puts later cycles into free time', () => {
+    const blocks = dropTask(task({ modeId: mode.id, cycles: 2 }), date, 16 * 60, plan(school, football), [mode]).blocks;
+    expect(times(blocks)).toEqual(['16:00-17:00', '18:30-19:30']);
+  });
+
+  it('moves the one block a planned task already has, also from another day', () => {
+    const planned = event('own', '09:00', '10:00', { kind: 'task', taskId: 'essay', date: '2026-11-02' });
+    const { blocks, moved } = dropTask(task(), date, 20 * 60, { '2026-11-02': { ...plan()[date], date: '2026-11-02', blocks: [planned] } }, [mode]);
+    expect(moved).toBe(planned);
+    expect(blocks).toEqual([{ ...planned, date, startTime: '20:00', endTime: '21:00' }]);
+  });
+
+  it('does nothing for a finished task or one planned in several blocks', () => {
+    expect(dropTask(task({ completed: true }), date, 600, plan(), [mode]).blocks).toEqual([]);
+    const cycles = [1, 2].map(cycleIndex => event(`c${cycleIndex}`, '09:00', '10:00', { kind: 'task', taskId: 'essay', modeId: mode.id, cycleIndex }));
+    expect(dropTask(task({ modeId: mode.id, cycles: 2 }), date, 600, plan(...cycles), [mode]).blocks).toEqual([]);
   });
 });

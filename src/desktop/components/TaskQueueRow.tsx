@@ -66,12 +66,12 @@ export const TaskQueueRow = memo(function TaskQueueRow({
       id={`control-task-${task.id}`}
       tabIndex={-1}
       data-queue-task-id={task.id}
+      data-glide={task.id}
+      data-glide-out
+      data-drop={dropAfter === undefined ? undefined : dropAfter ? 'after' : 'before'}
       onPointerDown={event => actions.current.startTaskDrag(event, task)}
       className={`task-queue-row liquid-glass-card group cursor-grab active:cursor-grabbing ${main ? 'task-main-priority' : ''}`}
-      style={{
-        opacity: dragging ? 0.5 : 1,
-        boxShadow: dropAfter === undefined ? undefined : `inset 0 ${dropAfter ? '-3px' : '3px'} 0 ${currentTheme.accent}`,
-      }}
+      style={{ opacity: dragging ? 0.35 : 1 }}
     >
       <div className="flex items-center space-x-3 flex-1 min-w-0">
         <button type="button" data-task-drag-handle className="grid w-5 min-h-8 place-items-center ui-radius-control shrink-0 cursor-grab active:cursor-grabbing opacity-70 group-hover:opacity-100 focus:opacity-100 transition-opacity"
@@ -107,7 +107,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
 
       <div className="task-row-actions">
         {main && <button type="button" className="task-primary-button task-start-button" disabled={starting} onClick={() => actions.current.onStartControlWithTask(task)}><Play size={14} fill="currentColor" /> Start focus</button>}
-        {canSchedule && <button type="button" onClick={() => actions.current.onOpenPlanner?.(task.id)} className="control-quiet-button" aria-label={`Schedule ${title} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span>Schedule</span></button>}
+        {canSchedule && <button type="button" onClick={() => actions.current.onOpenPlanner?.(task.id)} className="control-quiet-button" aria-label={`Schedule ${title} in Planner`} title="Schedule in Planner"><Calendar size={14} /><span className="task-schedule-label">Schedule</span></button>}
 
         <details className="task-row-options relative" onToggle={event => setMenuOpen(event.currentTarget.open)}>
           <summary aria-label={`More options for ${title}`} title="More task options">···</summary>
