@@ -200,7 +200,7 @@ Reminders use the same structure:
 ## Reminder
 ```
 
-A reminder sends a native notification before its start time. The lead time comes from **Settings → Automatic Control Execution**. Control must be running, automatic execution must be enabled, and operating-system notifications must be allowed.
+A reminder sends a native notification before its start time. The lead time comes from **Settings → Automation**. Control must be running, automatic execution must be enabled, and operating-system notifications must be allowed.
 
 Reminders do not create tasks or start timers. Their mode is optional and visual only.
 

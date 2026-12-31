@@ -39,7 +39,7 @@ import type { CompanionCommand } from './companion';
 import { IS_MAC, IS_WINDOWS, IS_WINDOWS_PORTABLE, dataPath } from './platform';
 import { onOpenUrl, onSecondInstance } from './appLifecycle';
 import { MAIN_WINDOW_MIN_SIZE, manageWindowState, readWindowState } from './windowState';
-import { IpcActionResult, ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest } from '../../src/desktop/types';
+import { IpcActionResult, ControlAppData, ScheduleBlock, BlockingStrategy, PurposeSessionRequest, Note, SessionBlockingRequest, ThemeId } from '../../src/desktop/types';
 
 let mainWindow: BrowserWindow | null = null;
 let mainWindowState: ReturnType<typeof manageWindowState> | null = null;
@@ -171,11 +171,17 @@ function resolveCaptureTarget(): CaptureTarget {
   return { preloadPath, filePath };
 }
 
+/** What the window opens in, before its page has loaded. */
+function startingTheme(): ThemeId {
+  const { theme, followSystemTheme } = localStore.get().settings;
+  return !followSystemTheme ? theme : nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+
 function openCapture(): void {
   if (!captureTarget) return;
   let theme: string | undefined;
   try {
-    theme = localStore.get().settings.theme;
+    theme = startingTheme();
   } catch {
     theme = undefined;
   }
@@ -371,7 +377,7 @@ function createMainWindow() {
         }
       : {}),
     ...(IS_WINDOWS ? { autoHideMenuBar: true } : {}),
-    backgroundColor: localStore.get().settings.theme === 'light' ? '#f8fafc' : '#090a0f',
+    backgroundColor: startingTheme() === 'light' ? '#f8fafc' : '#090a0f',
     show: false,
     fullscreen: false,
     fullscreenable: true,
@@ -435,86 +441,47 @@ function createMainWindow() {
   });
 }
 
-function showFeedback(): void {
+/** Bring the window forward, then tell it what was chosen in a menu. */
+function sendFromMenu(channel: 'control:openFeedback' | 'control:menuCommand', command?: MenuCommand): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow();
   }
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindowState?.show();
   const contents = mainWindow.webContents;
-  const show = () => contents.send('control:openFeedback');
-  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
-  else show();
+  const send = () => contents.send(channel, command);
+  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', send);
+  else send();
+}
+
+const menuState: MenuState = { language: 'en', session: 'none' };
+
+/** Building the menu again closes one that is open, so only when it really changes. */
+function updateApplicationMenu(change: Partial<MenuState>): void {
+  if ((Object.keys(change) as (keyof MenuState)[]).every(key => change[key] === menuState[key])) return;
+  Object.assign(menuState, change);
+  createApplicationMenu();
 }
 
 function createApplicationMenu(): void {
-  const template: Electron.MenuItemConstructorOptions[] = [
-    ...(IS_MAC
-      ? [{
-          label: app.name,
-          submenu: [
-            { role: 'about' as const },
-            { type: 'separator' as const },
-            { role: 'services' as const },
-            { type: 'separator' as const },
-            { role: 'hide' as const },
-            { role: 'hideOthers' as const },
-            { role: 'unhide' as const },
-            { type: 'separator' as const },
-            { label: 'Quit Control', accelerator: 'CommandOrControl+Q', click: () => requestQuit() },
-          ],
-        }]
-      : []),
-    {
-      label: 'File',
-      submenu: [IS_MAC ? { role: 'close' } : { label: 'Quit Control', accelerator: 'Ctrl+Q', click: () => requestQuit() }],
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(menuState, {
+    mac: IS_MAC,
+    appName: app.name,
+    quit: () => requestQuit(),
+    feedback: () => sendFromMenu('control:openFeedback'),
+    send: (command) => {
+      // The quick note window has its own text to undo.
+      const focused = BrowserWindow.getFocusedWindow();
+      if (focused && focused !== mainWindow && (command === 'undo' || command === 'redo')) focused.webContents[command]();
+      // The timer already listens for this one, as it does for the icon in the menu bar.
+      else if (command === 'startOrPause' && menuState.session !== 'none') sendToRenderer('control:trayAction', 'togglePause');
+      else sendFromMenu('control:menuCommand', command);
     },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    {
-      label: 'View',
-      submenu: [
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' },
-      ],
-    },
-    {
-      label: 'Window',
-      submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
-        ...(IS_MAC
-          ? [{ type: 'separator' as const }, { role: 'front' as const }]
-          : [{ role: 'close' as const }]),
-      ],
-    },
-    {
-      role: 'help',
-      submenu: [
-        {
-          label: 'Send Feedback…',
-          click: showFeedback,
-        },
-      ],
-    },
-  ];
-
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  })));
 }
 
+import { menuTemplate, type MenuState } from './applicationMenu';
+import type { MenuCommand } from '../../src/desktop/types/menu';
 import { TraySessionInfo } from '../../src/desktop/types';
 
 let currentTrayInfo: TraySessionInfo | null = null;
@@ -980,6 +947,7 @@ function setupIpc() {
 
   validatedHandle('control:updateTraySession', async (info: TraySessionInfo) => {
     updateTrayMenu(info);
+    updateApplicationMenu({ session: !info.isActive ? 'none' : info.isPaused ? 'paused' : 'running' });
     // Session ticks are the freshest signal for the live-timer widget.
     publishWidgetState();
     return { success: true } as const;
@@ -1001,6 +969,11 @@ function setupIpc() {
     dockIconDarkPreference = !!isDark;
     applyAppDockIcon();
     return { success: true } as const;
+  });
+
+  validatedHandle('control:setMenuLanguage', (language) => {
+    updateApplicationMenu({ language });
+    return true;
   });
 
   validatedHandle('control:exportToIcs', async (blocks: ScheduleBlock[]) => {

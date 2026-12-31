@@ -11,7 +11,7 @@ A configured `CONTROL_DATA_DIR` overrides the default directory.
 
 ## Restore from Settings
 
-**Settings → Restore backup** checks the file, lists what it will replace and asks before changing anything. It is unavailable during a focus session. Control first writes the current workspace to `backups/before-restore-*.json` in the data directory and keeps the ten newest copies. If any step fails, the current workspace stays in place.
+**Settings → Backup and restore → Restore backup** checks the file, lists what it will replace and asks before changing anything. It is unavailable during a focus session. Control first writes the current workspace to `backups/before-restore-*.json` in the data directory and keeps the ten newest copies. If any step fails, the current workspace stays in place.
 
 - Safety copies are plain JSON. They leave out items synced from Google, because Control never writes those unencrypted. Reconnecting or syncing brings them back.
 - The Google connection on this device is kept. Google Calendar items missing from the backup are imported again by the next sync, not deleted from Google.
@@ -19,7 +19,7 @@ A configured `CONTROL_DATA_DIR` overrides the default directory.
 
 ## Automatic copies
 
-Control keeps these in `backups/` in the data directory. **Settings → Automatic copies** lists and restores them.
+Control keeps these in `backups/` in the data directory. **Settings → Backup and restore → Automatic copies** lists and restores them.
 
 | File | Made | Kept |
 | --- | --- | --- |

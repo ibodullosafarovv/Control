@@ -15,11 +15,14 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] Moving a block preserves its duration; events can be resized and task blocks cannot.
 - [ ] Changing a task's time resizes its upcoming Planner blocks, and Focus shows the same time.
 - [ ] Timer controls respond, including after switching workspaces.
-- [ ] A completed session appears in history. One under a minute is not saved, and Control says so.
+- [ ] A completed session appears in Stats, where the days, the modes and the week add up to the same time. One under a minute is not saved, and Control says so.
 - [ ] Deleting a task, note, mode, folder, planned item or session offers Undo.
 - [ ] ⌘Z takes back the last changes one by one and ⇧⌘Z repeats them; in a field with text they only affect the text.
 - [ ] A two-finger swipe moves the page and its neighbour with the fingers the whole way, can be caught while it settles, and springs back when it stops short.
-- [ ] Search opens or adds a task without starting a timer.
+- [ ] Search opens or adds a task without starting a timer, and opens notes and events.
+- [ ] Settings opens as a page, and the arrow, Escape or a sideways swipe goes back to the page it came from.
+- [ ] Appearance set to Automatic follows the computer while Control is open. The clock and the first day of the week change everywhere.
+- [ ] Each command in the menu bar works, in English and Russian, and ⌘N during a session does not skip a phase.
 
 ## Integrations and recovery
 

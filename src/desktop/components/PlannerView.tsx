@@ -20,6 +20,7 @@ import { BlockCard, type BlockDraft, type CardTarget } from './BlockCard';
 import { CycleCard } from './CycleCard';
 import './DayColumn.css';
 import { stripDateSuffix } from '../services/taskTitles';
+import { startOfWeek, weekdayIndex } from '../services/timeStyle';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
 import { useModalFocus } from '../hooks/useModalFocus';
 import {
@@ -216,22 +217,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [plans, todayStr]);
 
-  // Calculate 7 days for the active week view (Monday to Sunday)
+  // Calculate 7 days for the active week view
   const weekDaysInfo = useMemo(() => {
     const d = new Date(selectedDate + 'T00:00:00');
-    const day = d.getDay();
-    const diffToMonday = (day === 0 ? -6 : 1) - day;
-    const monday = new Date(d);
-    monday.setDate(d.getDate() + diffToMonday);
+    const first = startOfWeek(d);
 
-    const labels = [tr("MON"), tr("TUE"), tr("WED"), tr("THU"), tr("FRI"), tr("SAT"), tr("SUN")];
+    const labels = [tr("SUN"), tr("MON"), tr("TUE"), tr("WED"), tr("THU"), tr("FRI"), tr("SAT")];
     return Array.from({ length: 7 }, (_, i) => {
-      const cur = new Date(monday);
-      cur.setDate(monday.getDate() + i);
+      const cur = new Date(first);
+      cur.setDate(first.getDate() + i);
       const curDateStr = toLocalDateStr(cur);
       return {
         dateStr: curDateStr,
-        dayName: labels[i],
+        dayName: labels[cur.getDay()],
         dayNum: cur.getDate(),
         isToday: curDateStr === todayStr,
         isSelected: curDateStr === selectedDate,
@@ -377,7 +375,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const year = miniCalendarMonth.getFullYear();
     const month = miniCalendarMonth.getMonth();
 
-    const firstDayIndex = new Date(year, month, 1).getDay(); // 0 is Sun
+    const firstDayIndex = weekdayIndex(new Date(year, month, 1));
     const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
 
     const cells: { dateStr: string; dayNum: number; isCurrentMonth: boolean; isToday: boolean; isSelected: boolean; hasBlocks: boolean }[] = [];
@@ -700,9 +698,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               </div>
 
-              {/* Weekday headers: S M T W T F S */}
+              {/* Weekday headers */}
               <div className="grid grid-cols-7 text-center text-[10px] font-mono font-bold">
-                {(locale() === 'ru-RU' ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']).map((day, idx) => (
+                {weekDaysInfo.map(({ dateStr }) => new Date(`${dateStr}T00:00:00`).toLocaleDateString(locale(), { weekday: locale() === 'ru-RU' ? 'short' : 'narrow' })).map((day, idx) => (
                   <div key={idx}>{day}</div>
                 ))}
               </div>

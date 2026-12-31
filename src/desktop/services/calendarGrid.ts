@@ -1,5 +1,5 @@
-import { language } from '../language';
 import { ScheduleBlock } from '../types';
+import { clockStyle } from './timeStyle';
 /**
  * Pure calendar-grid math for drag & drop (move / resize / create / copy).
  *
@@ -340,12 +340,13 @@ export function makeCopy(
   };
 }
 
+/** The clock chosen in Settings: "4 PM", "4:30 PM" or "16:30". */
 export function formatTime12h(timeStr: string): string {
   if (!timeStr) return '';
   const [hStr, mStr] = timeStr.split(':');
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr || '0', 10);
-  if (language === 'ru') return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  if (clockStyle() === '24') return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   const period = h >= 12 ? 'PM' : 'AM';
   const displayH = h % 12 === 0 ? 12 : h % 12;
   return m === 0 ? `${displayH} ${period}` : `${displayH}:${String(m).padStart(2, '0')} ${period}`;

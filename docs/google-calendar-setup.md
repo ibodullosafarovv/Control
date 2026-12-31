@@ -1,6 +1,6 @@
 # Google sync in Control
 
-Control uses one Google connection for Calendar events and Google Tasks. **Settings → Integrations → Google** has independent **Sync calendar events** and **Sync tasks** switches. Existing Calendar connections keep their event sync preferences and can grant Tasks access separately.
+Control uses one Google connection for Calendar events and Google Tasks. **Settings → Google Calendar & Tasks** has independent **Sync calendar events** and **Sync tasks** switches. Existing Calendar connections keep their event sync preferences and can grant Tasks access separately.
 
 ## Connect and choose what to sync
 

@@ -1,0 +1,42 @@
+.stats-panel { display: grid; gap: 14px; min-width: 0; padding: clamp(14px, 2vw, 22px); border-radius: var(--control-radius-panel); background: color-mix(in srgb, var(--section-accent) 7%, var(--control-surface)); }
+.stats-panel > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.stats-muted { color: var(--control-secondary); font-size: 12px; }
+
+.stats-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.stats-hero-numbers { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.stats-big { display: block; font-size: clamp(2.2rem, 5vw, 3.1rem); font-weight: var(--control-weight-semibold); line-height: 1.05; letter-spacing: -.04em; word-spacing: .12em; white-space: nowrap; }
+
+.stats-week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(6px, 1.4vw, 14px); height: 210px; }
+.stats-day { display: grid; grid-template-rows: 18px minmax(0, 1fr) 22px; min-width: 0; text-align: center; font-size: 12px; }
+.stats-day > strong { overflow: hidden; font-size: 12px; font-weight: var(--control-weight-semibold); white-space: nowrap; }
+.stats-day > span:last-child { align-self: end; color: var(--control-secondary); }
+.stats-day[data-today] > span:last-child { color: inherit; font-weight: var(--control-weight-semibold); }
+.stats-bar { position: relative; border-radius: var(--control-radius-control); background: color-mix(in srgb, var(--section-accent) 9%, transparent); overflow: hidden; }
+.stats-bar > i { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--section-accent) 58%, var(--control-surface)); transform: translateY(calc(100% - var(--full))); transition: transform var(--motion-move) var(--motion-ease); }
+.stats-day[data-met] .stats-bar > i { background: var(--section-accent); }
+.stats-goal { position: absolute; inset: 18px 0 22px; pointer-events: none; }
+.stats-goal > i { position: absolute; inset-inline: 0; bottom: var(--full); border-top: 2px dashed color-mix(in srgb, var(--control-text, currentColor) 45%, transparent); transition: bottom var(--motion-move) var(--motion-ease); }
+
+.stats-goal-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; font-size: 13px; }
+
+.stats-modes { display: grid; gap: 12px; }
+.stats-mode { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; font-size: 13px; }
+.stats-mode > span:first-child { overflow: hidden; font-weight: var(--control-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.stats-mode > i { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--mode) 16%, transparent); overflow: hidden; }
+.stats-mode > i::after { content: ''; display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--mode); transform: translateX(calc(var(--full) - 100%)); transition: transform var(--motion-move) var(--motion-ease); }
+
+.stats-facts { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
+.stats-facts dt { color: var(--control-secondary); font-size: 12px; }
+.stats-facts dd { margin: 0; font-size: 15px; font-weight: var(--control-weight-semibold); }
+
+.stats-strip { display: flex; height: 12px; gap: 1px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, currentColor 8%, transparent); }
+.stats-strip > span { flex-basis: 0; }
+.stats-list { display: grid; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.stats-list > li { display: flex; min-height: 34px; align-items: center; gap: 10px; }
+.stats-list > li > strong { min-width: 0; overflow: hidden; font-weight: var(--control-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.stats-list > li > .stats-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; }
+.stats-list > .stats-distraction { min-height: 50px; }
+.stats-distraction > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.stats-distraction small { display: block; color: var(--control-secondary); font-size: 12px; }
+.stats-distraction select { height: 32px; max-width: 150px; padding-inline: 8px; border-radius: var(--control-radius-control); background-color: color-mix(in srgb, currentColor 7%, transparent); font-size: 12px; }

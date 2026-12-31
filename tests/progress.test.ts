@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   allocateSessionMinutes,
   computeStreak,
   computeWeeklyDigest,
+  endOfLastWeek,
   localDayKey,
   minutesByLocalDay,
   minutesOnDay,
 } from '../src/desktop/services/progress';
+import { applyTimeStyle } from '../src/desktop/services/timeStyle';
 import type { ControlSession, TaskItem } from '../src/desktop/types';
 
 function session(dayKey: string, mins: number, extra: Partial<ControlSession> = {}): ControlSession {
@@ -94,7 +96,7 @@ describe('computeWeeklyDigest', () => {
   it('buckets the Monday-start week and compares with the previous one', () => {
     const sessions = [
       session('2026-10-12', 60, { modeName: 'Deep Work', tasksCompleted: 2 }),
-      session('2026-10-13', 30, { modeName: 'Study', tasksCompleted: 1 }),
+      session('2026-10-13', 30, { modeId: 'mode-study', modeName: 'Study', tasksCompleted: 1 }),
       session('2026-10-05', 200, { modeName: 'Deep Work' }),
     ];
     const d = computeWeeklyDigest(sessions, now);
@@ -121,6 +123,47 @@ describe('computeWeeklyDigest', () => {
     expect(d.weekMinutes).toBe(0);
     expect(d.bestDay).toBeNull();
     expect(d.topMode).toBeNull();
+    expect(d.modes).toEqual([]);
+    expect(d.days.map(day => day.minutes)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  describe('weeks', () => {
+    afterEach(() => applyTimeStyle({}));
+    const sunday = session('2026-10-11', 40);
+    const monday = session('2026-10-12', 25);
+
+    it('starts on the chosen day', () => {
+      expect(computeWeeklyDigest([sunday, monday], now).weekMinutes).toBe(25);
+      applyTimeStyle({ weekStart: 'sunday' });
+      const d = computeWeeklyDigest([sunday, monday], now);
+      expect(d.weekStart).toBe('2026-10-11');
+      expect(d.days.map(day => day.minutes)).toEqual([40, 25, 0, 0, 0, 0, 0]);
+    });
+
+    it('shows the whole of last week, also on the first day of a week', () => {
+      for (const day of [new Date(2026, 9, 12, 0, 0), new Date(2026, 9, 18, 23, 59)]) {
+        const d = computeWeeklyDigest([sunday, monday, session('2026-10-05', 10)], endOfLastWeek(day));
+        expect(d.weekStart).toBe('2026-10-05');
+        expect(d.weekMinutes).toBe(50);
+      }
+    });
+
+    it('splits a session that runs past midnight into the next week', () => {
+      const night = session('2026-10-11', 60, { startTime: '2026-10-11T23:30:00', endTime: '2026-10-12T00:30:00' });
+      expect(computeWeeklyDigest([night], now).days[0].minutes).toBe(30);
+      expect(computeWeeklyDigest([night], endOfLastWeek(now)).days[6].minutes).toBe(30);
+    });
+
+    it('gives days, modes and the week the same total', () => {
+      const sessions = Array.from({ length: 20 }, (_, i) => session(`2026-10-${12 + i % 7}`, 0, {
+        modeId: `m${i % 3}`, modeName: `Mode ${i % 3}`, actualWorkSeconds: 1000 + i * 37,
+      }));
+      const d = computeWeeklyDigest(sessions, now);
+      expect(d.modes).toHaveLength(3);
+      expect(d.modes.reduce((sum, mode) => sum + mode.minutes, 0)).toBe(d.weekMinutes);
+      expect(d.days.reduce((sum, day) => sum + day.minutes, 0)).toBe(d.weekMinutes);
+      expect(d.weekMinutes).toBe([...minutesByLocalDay(sessions).values()].reduce((sum, n) => sum + n, 0));
+    });
   });
 });
 

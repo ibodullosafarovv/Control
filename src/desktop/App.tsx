@@ -1,4 +1,4 @@
-import { language, tr } from './language';
+import { getLanguage, language, tr } from './language';
 import { movePriorityTask } from './services/taskPriorityQueue';
 import React, { Suspense, useState, useEffect, useEffectEvent, useCallback, useRef } from 'react';
 import {
@@ -65,7 +65,11 @@ import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
 import { INSTALLATION_ID_PATTERN } from './services/feedbackComposer';
-import { useModalFocus } from './hooks/useModalFocus';
+import { useSystemDark } from './hooks/useSystemDark';
+import { applyTimeStyle } from './services/timeStyle';
+import { revealBlock } from './features/planner/revealBlock';
+import type { MenuCommand } from './types/menu';
+import type { SettingsGroup } from './components/SettingsView';
 import { useSectionSwipe } from './hooks/useSectionSwipe';
 
 // Secondary workspaces are intentionally loaded on demand. The timer and task
@@ -105,11 +109,13 @@ export const App: React.FC = () => {
   const telemetrySentRef = useRef(false);
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
   const telemetryToggleRef = useRef(0);
-  const [{ tab: activeTab, enter }, setView] = useState<{ tab: NavTab; enter?: Enter }>({ tab: 'timer' });
-  const setActiveTab = useCallback((tab: NavTab, enter?: Enter) => setView({ tab, enter }), []);
+  /** `back` is the page that Settings was opened from, and `group` the part of Settings to open. */
+  const [{ tab: activeTab, enter, back, group }, setView] = useState<{ tab: NavTab; enter?: Enter; back: NavTab; group?: SettingsGroup }>({ tab: 'timer', back: 'timer' });
+  const setActiveTab = useCallback((tab: NavTab, enter?: Enter, group?: SettingsGroup) =>
+    setView(view => ({ tab, enter, group, back: view.tab === 'settings' ? view.back : view.tab })), []);
   // Keep the current view visible while React loads the next tab's module.
-  const selectTab = useCallback((tab: NavTab, enter?: Enter) => {
-    React.startTransition(() => setActiveTab(tab, enter));
+  const selectTab = useCallback((tab: NavTab, enter?: Enter, group?: SettingsGroup) => {
+    React.startTransition(() => setActiveTab(tab, enter, group));
   }, [setActiveTab]);
   // What was pressed last, so a timer can grow out of the task that started it.
   const pressed = useRef<{ box: DOMRect; at: number } | null>(null);
@@ -126,14 +132,26 @@ export const App: React.FC = () => {
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [plannerDate, setPlannerDate] = useState<string | null>(null);
   const [planningDay, setPlanningDay] = useState(false);
-  const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
+  /** One way to plan the day, for the button and the menu. */
+  const planDay = () => setPlanningDay(true);
+  /** A note to open, or a new one when the id is null. */
+  const [noteRequest, setNoteRequest] = useState<{ noteId: string | null } | null>(null);
+  const [writeTask, setWriteTask] = useState(false);
   useEffect(() => {
-    if (!preferencesSection) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreferencesSection(null); };
+    if (!writeTask || activeTab !== 'tasks') return;
+    document.querySelector<HTMLElement>('[data-page="tasks"] .task-composer-input')?.focus();
+    setWriteTask(false);
+  }, [writeTask, activeTab]);
+  const closeSettings = useCallback(() => selectTab(back), [back, selectTab]);
+  useEffect(() => {
+    if (activeTab !== 'settings') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const typing = event.target instanceof HTMLElement && event.target.matches('input:not([type="checkbox"]), select');
+      if (event.key === 'Escape' && !event.defaultPrevented && !typing && !document.querySelector('[role="dialog"]')) closeSettings();
+    };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [preferencesSection]);
-  const preferencesRef = useModalFocus(!!preferencesSection);
+  }, [activeTab, closeSettings]);
 
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
@@ -158,7 +176,9 @@ export const App: React.FC = () => {
       action: { label: tr("Try again"), run: retry },
     })), []);
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace, showNotice);
-  const theme = data.settings.theme;
+  applyTimeStyle(data.settings);
+  const systemDark = useSystemDark();
+  const theme = !data.settings.followSystemTheme ? data.settings.theme : systemDark ? 'dark' : 'light';
   const { change, undo, redo, undoStep, forget } = useUndo({
     dataRef, update: updateAndPersistData, calendarAccountId: googleStatus.calendarAccountId,
     onApplied: ({ before, after }, renames) => {
@@ -222,6 +242,8 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => window.controlAPI?.onOpenFeedback?.(() => setFeedbackOpen(true)), []);
+  const shownLanguage = getLanguage();
+  useEffect(() => { void window.controlAPI?.setMenuLanguage?.(shownLanguage); }, [shownLanguage]);
 
   const {
     blockingActive: sessionBlockingActive,
@@ -823,7 +845,6 @@ export const App: React.FC = () => {
         if (request.taskId && !task) return spazioFailure(tr("This task is no longer linked to this project."));
         if (task && googleTaskFilter(current)(task)) return spazioFailure(tr("This task syncs with Google, so it is not available in Spazio."));
         if (request.action === 'open' && task) {
-          setPreferencesSection(null);
           setIsCommandPaletteOpen(false);
           setActiveTab('tasks');
           setTaskNavigation({ taskId: task.id });
@@ -1346,18 +1367,48 @@ export const App: React.FC = () => {
     showDeleted(tr("Note deleted"), change(prev => ({ ...prev, notes: (prev.notes ?? []).filter(note => note.id !== noteId) })));
   };
 
-  const handleUndoKey = useEffectEvent((event: KeyboardEvent) => {
+  /** False when the text being typed should answer instead. */
+  const handleUndo = useEffectEvent((again: boolean, target: HTMLElement): boolean => {
     // In a field with text in it, the keys take back typing. A dialog keeps its own changes.
-    const target = event.target as HTMLElement;
     const typing = target.isContentEditable || target.tagName === 'TEXTAREA' ||
       (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range'].includes((target as HTMLInputElement).type));
-    if ((typing && (target.isContentEditable || (target as HTMLInputElement).value)) || document.querySelector('[role="dialog"]')) return;
-    event.preventDefault();
-    const step = event.shiftKey ? redo() : undo();
-    if (!step) return;
+    if ((typing && (target.isContentEditable || (target as HTMLInputElement).value)) || document.querySelector('[role="dialog"]')) return false;
+    const step = again ? redo() : undo();
+    if (!step) return true;
     const name = stripDateSuffix(changedItem(step.before, step.after));
-    showNotice(`${event.shiftKey ? tr("Redone") : tr("Undone")}${name ? `: ${name}` : ''}`);
+    showNotice(`${again ? tr("Redone") : tr("Undone")}${name ? `: ${name}` : ''}`);
+    return true;
   });
+
+  const startFocus = (minutes: number, taskId: string | null | undefined, mode: StudyMode) => {
+    const { sessionStrictness, quickFocusBlocking, blockingEnabled } = dataRef.current.settings;
+    void handleStartSession(mode, taskId ? [taskId] : [], {
+      ...(taskId ? {} : { workMins: minutes, cycles: 1 }), mustBlock: true,
+      blockingOverride: (sessionStrictness ?? DEFAULT_STRICTNESS) === 'open' ? quickFocusBlocking ?? blockingEnabled : undefined,
+    });
+  };
+
+  const handleMenuCommand = useEffectEvent((command: MenuCommand) => {
+    if (command === 'undo' || command === 'redo') {
+      if (!handleUndo(command === 'redo', (document.activeElement ?? document.body) as HTMLElement)) document.execCommand(command);
+      return;
+    }
+    if (!isLoaded || feedbackOpen || isLeaveModalOpen) return;
+    setIsCommandPaletteOpen(command === 'search');
+    switch (command) {
+      case 'search': break;
+      case 'newTask': selectTab('tasks'); setWriteTask(true); break;
+      case 'newNote': selectTab('notes'); setNoteRequest({ noteId: null }); break;
+      case 'planDay': planDay(); break;
+      case 'startOrPause': {
+        const mode = resolveMode(dataRef.current);
+        startFocus(resolveTaskWorkMinutes(null, dataRef.current.settings.quickFocusMinutes, mode.workDuration), null, mode);
+        break;
+      }
+      default: selectTab(command);
+    }
+  });
+  useEffect(() => window.controlAPI?.onMenuCommand?.(command => handleMenuCommand(command)), []);
 
   // Fetch the other pages once the first one is up, so none of them loads during a swipe.
   useEffect(() => {
@@ -1382,7 +1433,7 @@ export const App: React.FC = () => {
 
       // By key position too, because a Russian layout sends another letter.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === 'z' || (e.code === 'KeyZ' && !/^[a-z]$/i.test(e.key)))) {
-        handleUndoKey(e);
+        if (handleUndo(e.shiftKey, e.target as HTMLElement)) e.preventDefault();
         return;
       }
 
@@ -1403,9 +1454,10 @@ export const App: React.FC = () => {
 
   const pageOf = (tab: NavTab) => tab === 'launcher' ? 'tasks' : tab === 'timer' && activeSession ? 'session' : tab;
   const besidePages = useSectionSwipe(activeTab, pageOf, (tab) => {
-    setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
-    setActiveTab(tab, { kind: 'swipe' });
+    // Settings lies beside no other page, so a swipe there only goes back.
+    if (activeTab === 'settings') closeSettings();
+    else setActiveTab(tab, { kind: 'swipe' });
   }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (loadFailure && !isLoaded) return <RecoveryScreen health={loadFailure} onReload={reloadWorkspace} />;
@@ -1429,6 +1481,8 @@ export const App: React.FC = () => {
     onSaveFolders: handleSaveNoteFolders,
     onSaveNotesAndFolders: handleSaveNotesAndFolders,
     theme,
+    request: noteRequest,
+    onRequestHandled: () => setNoteRequest(null),
   };
 
   const shell = (
@@ -1453,12 +1507,12 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={(tab) => selectTab(tab)}
         activeSession={activeSession}
-        onOpenPreferences={setPreferencesSection}
+        onOpenSettings={() => activeTab === 'settings' ? closeSettings() : selectTab('settings')}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         isDark={currentTheme.isDark}
         onToggleColorMode={() => updateAndPersistData((current) => ({
           ...current,
-          settings: { ...current.settings, theme: current.settings.theme === 'dark' ? 'light' : 'dark' },
+          settings: { ...current.settings, theme: currentTheme.isDark ? 'light' : 'dark', followSystemTheme: false },
         }))}
         onOpenReport={() => setFeedbackOpen(true)}
       />
@@ -1468,7 +1522,7 @@ export const App: React.FC = () => {
         massDeletion={googleStatus.lastErrorCode === 'mass_deletion' ? googleStatus.lastError : undefined}
         onRetry={() => void storage.retrySave(dataRef.current)}
         onSaveCopy={handleExportBackup}
-        onOpenModes={() => { setPreferencesSection(null); selectTab('modes'); }}
+        onOpenModes={() => selectTab('modes')}
         onReload={reloadWorkspace}
       />
 
@@ -1498,7 +1552,7 @@ export const App: React.FC = () => {
             onStartControlWithTask={startTask}
             isStartingSession={isStartingSession}
             onOpenPlanner={(taskId) => { setPlannerDate(null); setPlannerTaskId(taskId || null); selectTab('planner'); }}
-            onPlanDay={() => setPlanningDay(true)}
+            onPlanDay={planDay}
             plans={data.plans}
             onSavePlan={handleSavePlan}
             obsidianConfig={data.settings.obsidian}
@@ -1594,9 +1648,7 @@ export const App: React.FC = () => {
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
               strictness={data.settings.sessionStrictness ?? DEFAULT_STRICTNESS}
               onStrictness={(sessionStrictness) => handleSaveSettings({ ...dataRef.current.settings, sessionStrictness })}
-              onStart={(minutes, taskId, mode) => void handleStartSession(mode, taskId ? [taskId] : [], {
-                ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: (data.settings.sessionStrictness ?? DEFAULT_STRICTNESS) === 'open' ? focusBlocking : undefined, mustBlock: true,
-              })}
+              onStart={startFocus}
               onOpenModes={() => selectTab('modes')}
             />
           ))}
@@ -1615,7 +1667,7 @@ export const App: React.FC = () => {
             plans={data.plans}
             tasks={data.tasks}
             onSavePlan={handleSavePlan}
-            onOpenCalendarSettings={() => setPreferencesSection('calendar')}
+            onOpenCalendarSettings={() => selectTab('settings', undefined, 'calendar')}
             onStartBlockInTimer={(block) => {
               const current = dataRef.current;
               const latestBlock = current.plans[block.date]?.blocks.find(item => item.id === block.id);
@@ -1675,7 +1727,8 @@ export const App: React.FC = () => {
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onCopyRestored={reloadWorkspace}
-            onBackToTasks={() => setActiveTab('tasks')}
+            onBack={closeSettings}
+            group={group}
             onEnableTelemetry={handleEnableTelemetry}
             theme={theme}
             focusSessionActive={activeSession !== null}
@@ -1689,23 +1742,6 @@ export const App: React.FC = () => {
         </Suspense>
       </main>
 
-      {preferencesSection && (
-        <div className="control-preferences-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreferencesSection(null); }}>
-          <div ref={preferencesRef} tabIndex={-1} className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label={tr("Settings")}>
-            <Suspense fallback={<WorkspaceLoading />}>
-              <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
-                onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
-                onCopyRestored={reloadWorkspace}
-                onBackToTasks={() => setPreferencesSection(null)}
-                onEnableTelemetry={handleEnableTelemetry}
-                theme={theme} section={preferencesSection}
-                focusSessionActive={activeSession !== null}
-                blockingLocked={blockingLocked(activeSessionRef.current)} />
-            </Suspense>
-          </div>
-        </div>
-      )}
-
       {/* Omni Spotlight Command Palette (Cmd+K) */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
@@ -1713,11 +1749,15 @@ export const App: React.FC = () => {
         onSelectTab={(tab) => selectTab(tab)}
         modes={data.modes}
         tasks={data.tasks}
+        notes={data.notes}
+        plans={data.plans}
         theme={theme}
         focusMinutes={focusMinutes}
         onStartSession={(mode) => void handleStartSession(mode, [], { workMins: focusMinutes, cycles: 1 })}
         onStartTask={startTask}
         onOpenTask={(task) => { selectTab('tasks'); setTaskNavigation({ taskId: task.id }); }}
+        onOpenNote={(noteId) => { selectTab('notes'); setNoteRequest({ noteId }); }}
+        onOpenEvent={(block) => { setPlannerTaskId(null); setPlannerDate(block.date); selectTab('planner'); revealBlock(block.id); }}
         onAddTask={(title) => {
           const task = handleAddTask(title);
           showNotice(language === 'ru' ? `Добавлено в задачи: «${task.title}»` : `Added “${task.title}” to Tasks`);

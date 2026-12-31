@@ -155,7 +155,7 @@ export function FocusLauncher({
               tr("Skip or finish any time.")}
           </p>
           {noMode && <p className="focus-strictness-description" role="status">{tr("This task has no mode, so nothing will be blocked.")}</p>}
-          {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? tr("Enable blocking in Settings → General to start.") : tr("Choose a mode with blocking to start.")}</p>}
+          {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? tr("Enable blocking in Settings to start.") : tr("Choose a mode with blocking to start.")}</p>}
         </section>
         <div className="focus-launcher-card">
           <FocusBlockingRules mode={modeLabel(mode)} rules={mode} onEdit={noMode ? undefined : () => setEditing(true)}

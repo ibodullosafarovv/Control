@@ -4,10 +4,13 @@ import {
   Search, CheckSquare, Timer, Calendar, Sliders, BarChart3, Settings,
   Play, Plus, Volume2, Sparkles, X, ArrowRight, StickyNote
 } from 'lucide-react';
-import { StudyMode, TaskItem, ThemeId } from '../types';
+import { DayPlan, Note, ScheduleBlock, StudyMode, TaskItem, ThemeId } from '../types';
 import { THEMES } from '../styles/themes';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { searchCommands } from '../services/commandSearch';
+import { findEvents, findNotes, searchCommands } from '../services/commandSearch';
+import { formatTime12h } from '../services/calendarGrid';
+import { nearDay } from '../services/formatDate';
+import { localDayKey } from '../services/progress';
 import { stripDateSuffix } from '../services/taskTitles';
 import { shortcutLabel } from '../services/platform';
 import { NavTab } from './Header';
@@ -19,17 +22,21 @@ interface CommandPaletteProps {
   onSelectTab: (tab: NavTab) => void;
   modes: StudyMode[];
   tasks: TaskItem[];
+  notes?: Note[];
+  plans: Record<string, DayPlan>;
   theme: ThemeId;
   focusMinutes: number;
   onStartSession: (mode: StudyMode) => void;
   onAddTask: (title: string) => void;
   onOpenTask: (task: TaskItem) => void;
   onStartTask: (task: TaskItem) => void;
+  onOpenNote: (noteId: string) => void;
+  onOpenEvent: (block: ScheduleBlock) => void;
 }
 
 interface PaletteItem {
   id: string;
-  category: 'Modes' | 'Navigation' | 'Tasks' | 'Actions';
+  category: 'Modes' | 'Navigation' | 'Tasks' | 'Notes' | 'Events';
   title: string;
   subtitle?: string;
   icon: React.ReactNode;
@@ -44,12 +51,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectTab,
   modes,
   tasks,
+  notes = [],
+  plans,
   theme,
   focusMinutes,
   onStartSession,
   onStartTask,
   onAddTask,
   onOpenTask,
+  onOpenNote,
+  onOpenEvent,
 }) => {
   const currentTheme = THEMES[theme];
   const isDark = currentTheme.isDark;
@@ -155,6 +166,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       action: () => { onOpenTask(t); onClose(); },
       badge: tr("Open"),
     })),
+    ...findEvents(plans, query, localDayKey(new Date())).map((block) => ({
+      id: `event-${block.id}`,
+      category: "Events" as const,
+      title: block.modeName,
+      subtitle: [nearDay(block.date), !block.allDay && formatTime12h(block.startTime), block.location].filter(Boolean).join(', '),
+      icon: <Calendar className="w-4 h-4 text-violet-500" />,
+      action: () => { onOpenEvent(block); onClose(); },
+      badge: tr("Open"),
+    })),
+    ...findNotes(notes, query).map(({ note, title, preview }) => ({
+      id: `note-${note.id}`,
+      category: "Notes" as const,
+      title,
+      subtitle: preview,
+      icon: <StickyNote className="w-4 h-4 text-amber-500" />,
+      action: () => { onOpenNote(note.id); onClose(); },
+      badge: tr("Open"),
+    })),
     ...(query.trim() ? openTasks : []).map((t) => ({
       id: `task-${t.id}`,
       startsSession: true,
@@ -228,7 +257,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-label={tr("Search commands or tasks")}
+            aria-label={tr("Search everything")}
             aria-expanded={count > 0}
             aria-controls="command-palette-results"
             aria-autocomplete="list"
@@ -239,7 +268,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setChosenIndex(null);
             }}
             onKeyDown={handleKeyDown}
-            placeholder={tr("Search commands or tasks…")}
+            placeholder={tr("Search tasks, events, notes…")}
             className="flex-1 bg-transparent text-base font-semibold outline-none placeholder-slate-500"
             style={{ color: currentTheme.textPrimary }}
           />

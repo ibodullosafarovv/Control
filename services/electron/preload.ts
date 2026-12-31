@@ -14,6 +14,7 @@ import type {
 
 import type { SaveReply, StoreCopy, StoreHealth } from '../../src/desktop/types/storeHealth';
 import type { SpazioDataChange, SpazioDispatch, SpazioReply } from '../../src/desktop/types/spazio';
+import type { MenuCommand } from '../../src/desktop/types/menu';
 import type { SoftwareUpdateStatus } from '../../src/desktop/types/softwareUpdates';
 import type { Args, Channel, Reply } from './ipcContracts';
 function invoke<C extends Channel>(channel: C, ...args: Args<C>): Promise<Reply<C>> {
@@ -176,6 +177,12 @@ contextBridge.exposeInMainWorld('controlAPI', {
     return () => {
       ipcRenderer.removeListener('control:triggerLeaveModal', handler);
     };
+  },
+  setMenuLanguage: (language: 'en' | 'ru'): Promise<boolean> => invoke('control:setMenuLanguage', language),
+  onMenuCommand: (callback: (command: MenuCommand) => void) => {
+    const handler = (_: unknown, command: MenuCommand) => callback(command);
+    ipcRenderer.on('control:menuCommand', handler);
+    return () => ipcRenderer.removeListener('control:menuCommand', handler);
   },
   onOpenFeedback: (callback: () => void) => {
     const handler = () => callback();
