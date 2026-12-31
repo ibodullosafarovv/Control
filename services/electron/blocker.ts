@@ -786,8 +786,8 @@ export class DistractionBlocker {
 
     throw new Error(IS_MAC
       ? this.helper === 'outdated'
-        ? 'Website blocking has a safety update. Approve it once in Settings → General → Website blocking.'
-        : 'Website blocking needs one-time setup. Open Settings → General → Website blocking.'
+        ? 'Website blocking has a safety update. Approve it once in Settings → Blocking.'
+        : 'Website blocking needs one-time setup. Open Settings → Blocking.'
       : 'Control does not have permission to update the hosts file.');
   }
 

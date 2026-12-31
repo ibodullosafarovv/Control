@@ -356,7 +356,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </p>
           </div>
           <div className="task-hero-actions">
-            {onPlanDay && <button type="button" onClick={() => planDay(isEvening ? tomorrowKey : todayKey)} className="control-quiet-button" title={tr("Right-click to choose the day")}
+            {onPlanDay && <button type="button" onClick={() => planDay(isEvening ? tomorrowKey : todayKey)} className="control-quiet-button task-plan-button" title={tr("Right-click to choose the day")}
               onContextMenu={event => { event.preventDefault(); setPlanMenu({ x: event.clientX, y: event.clientY }); }}
               onKeyDown={event => {
                 if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;

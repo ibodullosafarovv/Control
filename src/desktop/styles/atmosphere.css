@@ -45,7 +45,6 @@
 }
 .control-page-title { font-size: clamp(2rem, 3.4vw, 2.65rem); }
 .control-section-title { font-size: 1.2rem; }
-.control-metric-value { font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -.045em; }
 
 /* Surfaces are told apart by their fill. No outline, no shadow, no sheen. */
 .control-shell :is(.liquid-glass, .liquid-glass-card, .liquid-glass-elevated) {
@@ -64,7 +63,7 @@
   background: var(--control-surface);
   box-shadow: 0 0 0 1px rgb(var(--control-shadow-rgb) / 7%), 0 16px 40px rgb(var(--control-shadow-rgb) / 18%);
 }
-.control-shell :is(.ui-radius-panel.border, .control-preferences-dialog, .feedback-dialog) { border-width: 0; }
+.control-shell :is(.ui-radius-panel.border, .feedback-dialog) { border-width: 0; }
 /* Keep the moving navigation tint in sync with each workspace wash. */
 .control-header {
   --control-timer-accent: #e77d83;
@@ -112,4 +111,4 @@
 }
 
 /* On a dialog's own surface a panel needs a tint to be seen. */
-.control-shell :is(.control-preferences-dialog, .feedback-dialog) .liquid-glass { background: color-mix(in srgb, var(--control-secondary) 9%, transparent); }
+.control-shell .feedback-dialog .liquid-glass { background: color-mix(in srgb, var(--control-secondary) 9%, transparent); }

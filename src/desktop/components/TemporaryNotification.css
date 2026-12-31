@@ -26,4 +26,4 @@
 .temporary-notification--success .temporary-notification__icon { color: #34c78a; }
 .temporary-notification--error .temporary-notification__icon { color: #ef7180; }
 .temporary-notification--info .temporary-notification__icon { color: #5aabef; }
-.temporary-notification button { display: flex; flex: none; padding: 4px; margin-left: 3px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.temporary-notification button { display: flex; flex: none; padding: 4px; margin-left: 3px; border: 0; border-radius: 50%; background: transparent; color: inherit; }

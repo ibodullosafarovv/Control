@@ -15,7 +15,7 @@ function renderSettings(isPortable: boolean) {
   return renderToStaticMarkup(createElement(SettingsView, {
     settings: INITIAL_SETTINGS, modes: INITIAL_MODES, theme: 'light',
     onSaveSettings: vi.fn(), onCopyRestored: vi.fn(), onExportBackup: vi.fn(), onImportBackup: vi.fn(),
-    onBackToTasks: vi.fn(), onEnableTelemetry: vi.fn(),
+    onBack: vi.fn(), onEnableTelemetry: vi.fn(),
   }));
 }
 

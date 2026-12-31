@@ -202,7 +202,7 @@ another address. The helper also flushes caches. Installation validates its
 sudoers temp file with `visudo -cf`; removal deletes both helper and sudoers files through a separate
 privileged prompt.
 
-**Settings → General → Website blocking** shows the helper status and offers
+**Settings → Blocking** shows the helper status and offers
 optional setup with one administrator prompt. Control reuses an authorized
 helper if one is already installed.
 

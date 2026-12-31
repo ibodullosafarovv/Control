@@ -13,7 +13,7 @@ interface HeaderProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   activeSession: ActiveSessionState | null;
-  onOpenPreferences: (section: 'settings') => void;
+  onOpenSettings: () => void;
   onOpenCommandPalette: () => void;
   isDark: boolean;
   onToggleColorMode: () => void;
@@ -21,7 +21,7 @@ interface HeaderProps {
 }
 
 export function Header({
-  activeTab, onSelectTab, activeSession, onOpenPreferences, onOpenCommandPalette,
+  activeTab, onSelectTab, activeSession, onOpenSettings, onOpenCommandPalette,
   isDark, onToggleColorMode, onOpenReport,
 }: HeaderProps) {
   const colorModeLabel = isDark ? tr("Switch to light mode") : tr("Switch to dark mode");
@@ -60,7 +60,7 @@ export function Header({
       <div className="control-header-actions">
         <GlassActionGroup actions={[
           { label: tr("Search"), title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
-          { label: tr("Open settings"), title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
+          { label: tr("Open settings"), title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: onOpenSettings, children: <Settings size={16} aria-hidden="true" /> },
         ]} />
         <GlassAction label={colorModeLabel} title={colorModeLabel} color="#e5a83d" onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
         <GlassAction label={tr("Open report form")} title={tr("Report")} color="#e77d83" onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>

@@ -1,5 +1,6 @@
 import { locale } from '../language';
 import type { ControlSession, TaskItem } from '../types';
+import { startOfWeek } from './timeStyle';
 
 /** Local-calendar YYYY-MM-DD key (wall-clock day, not UTC). */
 export function localDayKey(d: Date): string {
@@ -125,8 +126,11 @@ export function streakFromDays(byDay: ReadonlyMap<string, number>, goalMinutes: 
 }
 
 export interface WeeklyDigest {
-  /** Local Monday of the reviewed week (YYYY-MM-DD). */
+  /** First local day of the reviewed week (YYYY-MM-DD). */
   weekStart: string;
+  /** The seven days in order. */
+  days: { key: string; minutes: number }[];
+  /** The days added up. */
   weekMinutes: number;
   /** Previous week up to the same weekday and time as now. */
   prevWeekMinutes: number;
@@ -139,18 +143,18 @@ export interface WeeklyDigest {
   dailyAvg: number;
   bestDay: { name: string; minutes: number } | null;
   topMode: { name: string; minutes: number } | null;
+  /** Every mode with focus time, the longest first. They add up to `weekMinutes`. */
+  modes: { id: string; name: string; minutes: number }[];
 }
 
-function startOfWeekMonday(d: Date): Date {
-  const c = new Date(d);
-  c.setHours(0, 0, 0, 0);
-  c.setDate(c.getDate() - ((c.getDay() + 6) % 7));
-  return c;
+/** The last moment of the week before the one around `now`, to review that whole week. */
+export function endOfLastWeek(now: Date): Date {
+  return new Date(startOfWeek(now).getTime() - 1);
 }
 
 /**
- * Monday-to-Sunday review of the week containing `now`, vs the previous week up
- * to the same weekday and time (a full week would make every Monday look bad).
+ * Review of the week containing `now`, vs the previous week up to the same
+ * weekday and time (a full week would make its first day look bad).
  */
 export function computeWeeklyDigest(
   sessions: ControlSession[],
@@ -158,7 +162,7 @@ export function computeWeeklyDigest(
   tasks: TaskItem[] = [],
   dailyMinutes?: ReadonlyMap<string, number>,
 ): WeeklyDigest {
-  const start = startOfWeekMonday(now);
+  const start = startOfWeek(now);
   const end = new Date(start);
   end.setDate(end.getDate() + 7);
   const prevStart = new Date(start);
@@ -183,7 +187,7 @@ export function computeWeeklyDigest(
   }
 
   const weekSessions: ControlSession[] = [];
-  const byMode = new Map<string, number>();
+  const byMode = new Map<string, { id: string; name: string; minutes: number }>();
   let weekRaw = 0;
   let prevRaw = 0;
   let sessionsCount = 0;
@@ -204,38 +208,39 @@ export function computeWeeklyDigest(
     if (span.end <= start.getTime()) continue;
     if (!dailyMinutes) weekSessions.push(session);
     const minutes = minutesBetween(session, span, start.getTime(), end.getTime());
-    const mode = session.modeName || 'Unknown';
     sessionsCount++;
     weekRaw += minutes;
-    byMode.set(mode, (byMode.get(mode) || 0) + minutes);
+    // By id, so the time of a renamed mode stays together.
+    const mode = byMode.get(session.modeId || session.modeName) ?? { id: session.modeId, name: session.modeName || 'Unknown', minutes: 0 };
+    mode.minutes += minutes;
+    byMode.set(session.modeId || session.modeName, mode);
     if (inWeek(span.end)) tasksCompleted += session.tasksCompleted || 0;
   }
   tasksCompleted += completed.size;
-  byMode.forEach((minutes, mode) => byMode.set(mode, Math.round(minutes)));
-  const weekMinutes = Math.round(weekRaw);
+  const byDay = dailyMinutes ?? minutesByLocalDay(weekSessions);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const key = localDayKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + index));
+    return { key, minutes: byDay.get(key) || 0 };
+  });
+  const weekMinutes = days.reduce((sum, day) => sum + day.minutes, 0);
   const prevWeekMinutes = Math.round(prevRaw);
-  const byDay = new Map([...(dailyMinutes ?? minutesByLocalDay(weekSessions))].filter(([key, minutes]) => {
-    const [y, m, d] = key.split('-').map(Number);
-    return minutes > 0 && inWeek(new Date(y, m - 1, d).getTime());
-  }));
-  let bestDay: WeeklyDigest['bestDay'] = null;
-  byDay.forEach((minutes, key) => {
-    if (!bestDay || minutes > bestDay.minutes) {
-      const [y, m, d] = key.split('-').map(Number);
-      bestDay = {
-        name: new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: 'long' }),
-        minutes,
-      };
-    }
-  });
+  const best = days.reduce((top, day) => day.minutes > top.minutes ? day : top);
+  const bestDay = best.minutes > 0
+    ? { name: new Date(`${best.key}T00:00:00`).toLocaleDateString(locale(), { weekday: 'long' }), minutes: best.minutes } : null;
 
-  let topMode: WeeklyDigest['topMode'] = null;
-  byMode.forEach((minutes, name) => {
-    if (!topMode || minutes > topMode.minutes) topMode = { name, minutes };
-  });
+  // Rounded along the running total, so the modes always add up to the week.
+  let passed = 0;
+  const upTo = (raw: number) => weekRaw > 0 ? Math.round(raw / weekRaw * weekMinutes) : 0;
+  const modes = [...byMode.values()].sort((a, b) => b.minutes - a.minutes).map(mode => {
+    const before = upTo(passed);
+    passed += mode.minutes;
+    return { ...mode, minutes: upTo(passed) - before };
+  }).filter(mode => mode.minutes > 0);
+  const topMode = modes.length ? { name: modes[0].name, minutes: modes[0].minutes } : null;
 
   return {
     weekStart: localDayKey(start),
+    days,
     weekMinutes,
     prevWeekMinutes,
     deltaPct:
@@ -244,10 +249,11 @@ export function computeWeeklyDigest(
         : null,
     sessionsCount,
     tasksCompleted,
-    activeDays: byDay.size,
+    activeDays: days.filter(day => day.minutes > 0).length,
     dailyAvg: Math.round(weekMinutes / 7),
     bestDay,
     topMode,
+    modes,
   };
 }
 

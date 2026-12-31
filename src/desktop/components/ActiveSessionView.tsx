@@ -622,6 +622,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (['INPUT', 'TEXTAREA'].includes(target?.tagName || '') || target?.isContentEditable) return;
+      // These letters belong to the menu when ⌘ or Ctrl is held.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.code === 'Space') {
         e.preventDefault();

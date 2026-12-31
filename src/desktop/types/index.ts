@@ -661,6 +661,12 @@ export interface UserSettings {
   /** Legacy first-run marker. */
   setupCompleted?: boolean;
   theme: ThemeId;
+  /** Follow the computer's light or dark appearance instead of `theme`. */
+  followSystemTheme?: boolean;
+  /** Missing means what the language shows: AM/PM in English, 24 hours in Russian. */
+  clock?: '12' | '24';
+  /** Monday when missing. */
+  weekStart?: 'monday' | 'sunday';
   soundEnabled: boolean;
   soundVolume: number;
   launchAtLogin: boolean;
@@ -1097,6 +1103,8 @@ declare global {
       onPurposeSessionRequested: (callback: () => void) => () => void;
       onTriggerLeaveModal: (callback: () => void) => () => void;
       onOpenFeedback: (callback: () => void) => () => void;
+      setMenuLanguage: (language: 'en' | 'ru') => Promise<boolean>;
+      onMenuCommand: (callback: (command: import('./menu').MenuCommand) => void) => () => void;
       /** Generates a random v4 install ID in the main process, once per consenting install. */
       getInstallationId: () => Promise<string>;
       submitFeedback: (request: FeedbackSubmitRequest) => Promise<FeedbackSubmitResult>;

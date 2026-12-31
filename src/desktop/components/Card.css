@@ -26,11 +26,11 @@
   .control-card-row > span:first-child { flex: none; color: var(--control-secondary); }
   .control-card-row :is(select, input:not([type="checkbox"])) {
     min-width: 0; max-width: 200px; height: 30px; padding-inline: 8px; border: 0; border-radius: 9px;
-    background: transparent; color: inherit; font-weight: var(--control-weight-medium); text-align: end; font-variant-numeric: tabular-nums; cursor: pointer;
+    background: transparent; color: inherit; font-weight: var(--control-weight-medium); text-align: end; font-variant-numeric: tabular-nums;
   }
   .control-card-row select { text-overflow: ellipsis; }
   .control-card-row input[type="number"] { width: 84px; cursor: text; }
-  .control-card-row input[type="checkbox"] { width: 16px; height: 16px; margin-inline-end: 8px; accent-color: var(--control-accent); cursor: pointer; }
+  .control-card-row input[type="checkbox"] { width: 16px; height: 16px; margin-inline-end: 8px; accent-color: var(--control-accent); }
   .control-card-row :is(select, input):focus-visible { outline: 2px solid var(--control-accent); outline-offset: -2px; }
   .control-card-row .time-picker-trigger { min-height: 30px; padding: 4px 8px; border-color: transparent; background: transparent; }
   .control-card-row .time-picker-popover { left: auto; right: 0; }
@@ -38,18 +38,18 @@
   @media (hover: hover) { .control-card-row :is(select, input:not([type="checkbox"]), .time-picker-trigger):hover { background: color-mix(in srgb, currentColor 6%, transparent); } }
 
   .control-card-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-block-end: 8px; padding: 3px; border-radius: 13px; background: color-mix(in srgb, currentColor 6%, transparent); }
-  .control-card-kind button { height: 28px; border-radius: 10px; color: var(--control-secondary); font-weight: var(--control-weight-medium); cursor: pointer; }
+  .control-card-kind button { height: 28px; border-radius: 10px; color: var(--control-secondary); font-weight: var(--control-weight-medium); }
   .control-card-kind button[aria-pressed="true"] { background: var(--control-surface); color: inherit; box-shadow: 0 1px 4px rgb(var(--control-shadow-rgb) / 16%); }
 
   .control-card-colors { display: flex; min-height: 44px; align-items: center; justify-content: space-between; border-block-start: 1px solid color-mix(in srgb, var(--control-border) 70%, transparent); }
-  .control-card-colors button { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; }
+  .control-card-colors button { width: 20px; height: 20px; border-radius: 50%; }
 
   .control-card-lengths { padding-block: 9px; border-block-start: 1px solid color-mix(in srgb, var(--control-border) 70%, transparent); }
   .control-card-note { padding-block: 2px 6px; color: var(--control-secondary); font-size: var(--control-text-caption); line-height: 1.45; }
   .control-card-note[role="alert"] { color: var(--control-danger); }
 
   .control-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-block-start: 10px; border-block-start: 1px solid color-mix(in srgb, var(--control-border) 70%, transparent); }
-  .control-card-actions button { display: inline-flex; height: 32px; align-items: center; gap: 6px; padding-inline: 14px; border-radius: var(--control-radius-control); font-weight: var(--control-weight-semibold); cursor: pointer; }
+  .control-card-actions button { display: inline-flex; height: 32px; align-items: center; gap: 6px; padding-inline: 14px; border-radius: var(--control-radius-control); font-weight: var(--control-weight-semibold); }
   .control-card-actions button:disabled { opacity: .5; cursor: not-allowed; }
   .control-card-actions .is-delete { margin-inline: -10px auto; padding-inline: 10px; color: var(--control-danger); }
   .control-card-actions .is-done { background: var(--control-accent); color: var(--control-on-accent); }

@@ -103,7 +103,7 @@ npm run release:rehearsal -- serve /absolute/path/to/1.0.2-output
    capture the evidence before moving on.
 2. Stop the feed with Control-C and restart it against **1.0.3**. Begin each
    subsequent trial with an installed 1.0.2 and an independent copy of its
-   test workspace. In **Settings → General → Software Updates**, check
+   test workspace. In **Settings → General**, check
    repeatedly and confirm one payload is downloaded. During an active focus
    session, confirm **Restart to Install** is disabled. Finish the session,
    choose **Restart to Install**, and verify 1.0.3 actually launches and opens

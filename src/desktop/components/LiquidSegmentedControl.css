@@ -6,7 +6,7 @@
   box-sizing: border-box;
   max-inline-size: 100%;
   color: var(--liquid-text);
-  cursor: pointer;
+  cursor: default;
   touch-action: none;
   user-select: none;
   -webkit-app-region: no-drag;
@@ -217,7 +217,7 @@
 
 /* Press the contents only so hit targets and measured selection edges stay fixed. */
 .liquid-segmented:not([data-motion-reduced]) .liquid-segmented__option > span {
-  transition: transform 160ms cubic-bezier(.2, .8, .3, 1.12);
+  transition: transform var(--motion-move) var(--motion-ease);
 }
 .liquid-segmented:not([data-dragging], [data-motion-reduced]) .liquid-segmented__option:active > span {
   transform: scale(.92);

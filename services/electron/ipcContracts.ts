@@ -106,6 +106,7 @@ export const contracts = {
   'control:updateTraySession': action(m.traySessionInfo),
   'control:sendNotification': action(stringOf(120), stringOf(500)),
   'control:setDockIconAppearance': action(bool),
+  'control:setMenuLanguage': flag(literal('en', 'ru')),
   'control:setLaunchAtLogin': flag(bool),
   'control:openSelfControl': op(domains, integer(1, 1440)),
   'control:activitySetEnabled': endpoint([bool], shape({ success: bool, running: optional(bool), error: optional(str) }), fail),

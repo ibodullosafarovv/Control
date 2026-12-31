@@ -3,8 +3,10 @@ import { useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { addDays, differenceInCalendarDays, startOfDay, subYears } from 'date-fns';
 import { localDayKey } from '../services/progress';
+import { weekdayIndex } from '../services/timeStyle';
 
 const arrowOffsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
+const SUNDAY = new Date(2023, 0, 1);
 
 interface FocusHeatmapProps {
   byDay: ReadonlyMap<string, number>;
@@ -26,7 +28,7 @@ export function FocusHeatmap({ byDay, goalMinutes }: FocusHeatmapProps) {
   const displayedYear = pastYears.includes(Number(year)) ? Number(year) : null;
   const start = displayedYear ? new Date(displayedYear, 0, 1) : addDays(subYears(today, 1), 1);
   const end = displayedYear ? new Date(displayedYear, 11, 31) : today;
-  const firstWeekOffset = start.getDay();
+  const firstWeekOffset = weekdayIndex(start);
   const dayCount = differenceInCalendarDays(end, start) + 1;
   const weeks = Math.ceil((firstWeekOffset + dayCount) / 7);
   const days = Array.from({ length: dayCount }, (_, index) => {
@@ -82,8 +84,8 @@ export function FocusHeatmap({ byDay, goalMinutes }: FocusHeatmapProps) {
           aria-label={tr("Daily focus minutes. Use the arrow keys to move between days.")}
           style={{ '--heatmap-weeks': weeks } as CSSProperties}
         >
-          {[[1, tr("Mon")], [3, tr("Wed")], [5, tr("Fri")]].map(([row, label]) => (
-            <span key={label} className="focus-heatmap-weekday" style={{ gridRow: Number(row) + 2 }} aria-hidden="true">{label}</span>
+          {([[1, tr("Mon")], [3, tr("Wed")], [5, tr("Fri")]] as const).map(([weekday, label]) => (
+            <span key={label} className="focus-heatmap-weekday" style={{ gridRow: (weekday + weekdayIndex(SUNDAY)) % 7 + 2 }} aria-hidden="true">{label}</span>
           ))}
           {days.map(({ date, key }, index) => {
             if (date.getDate() !== 1 && (index !== 0 || date.getDate() > 21)) return null;

@@ -40,6 +40,9 @@ interface NotesViewProps {
   onSaveFolders: (folders: NoteFolder[]) => void;
   onSaveNotesAndFolders: (notes: Note[], folders: NoteFolder[]) => void;
   onOpenAll?: () => void;
+  /** Open this note, or a new one when the id is null. */
+  request?: { noteId: string | null } | null;
+  onRequestHandled?: () => void;
   theme: ThemeId;
 }
 
@@ -74,6 +77,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
   onSaveFolders,
   onSaveNotesAndFolders,
   onOpenAll,
+  request,
+  onRequestHandled,
   theme,
 }) => {
   const currentTheme = THEMES[theme];
@@ -127,6 +132,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
     setDraftContent(note.content);
     setDraftFolderId(note.folderId || '');
   };
+
+  useEffect(() => {
+    if (!request) return;
+    const note = notes.find(item => item.id === request.noteId);
+    // Text that is not saved yet stays on screen.
+    if (!unsavedDraft) {
+      if (note) openEdit(note);
+      else if (request.noteId === null) openCreate();
+    }
+    onRequestHandled?.();
+    // Each request is answered once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
 
   const closeEditor = () => {
     setEditingNoteId(null);

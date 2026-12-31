@@ -14,7 +14,8 @@ Local packages are unsigned unless a signing identity is configured.
 ## Using Control
 
 Press **Ctrl+1** through **Ctrl+5** for Tasks, Planner, Focus, Notes and Stats.
-**Ctrl+6** opens Settings and **Ctrl+K** opens the command palette. Capture a
+**Ctrl+,** or **Ctrl+6** opens Settings and **Ctrl+K** opens the command palette.
+Press **Alt** to show the menu, which lists the other shortcuts. Capture a
 quick note with **Ctrl+Shift+N**, or use the tray menu if the shortcut is taken.
 
 Closing an idle window keeps Control in the system tray. Click its icon to

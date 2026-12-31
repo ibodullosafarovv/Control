@@ -28,8 +28,7 @@ export function SoftwareUpdatesPanel({ status, focusSessionActive, check, restar
 }) {
   const busy = status.phase === 'checking' || status.phase === 'downloading' || status.phase === 'installing';
   return (
-    <section className="settings-panel liquid-glass ui-radius-panel border" aria-labelledby="software-updates-heading">
-      <h3 id="software-updates-heading">{tr("Software Updates")}</h3>
+    <>
       <div className="settings-row">
         <span>
           <strong>{status.version ? `Control ${status.version}` : 'Control'}</strong>
@@ -49,8 +48,8 @@ export function SoftwareUpdatesPanel({ status, focusSessionActive, check, restar
       {status.phase === 'downloading' && (
         <progress className="w-full" aria-label={tr("Update download progress")} max={100} value={status.percent} />
       )}
-      {error && <p className="settings-backup-note" role="alert">{error}</p>}
-    </section>
+      {error && <p className="settings-warning" role="alert">{error}</p>}
+    </>
   );
 }
 
