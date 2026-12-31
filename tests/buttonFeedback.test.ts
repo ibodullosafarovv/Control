@@ -45,7 +45,7 @@ describe('button feedback', () => {
     expect(css).toMatch(/\.focus-heatmap-day:active \{/);
     expect(css).toMatch(/\[role="option"\], \.feedback-attachment\):active \{/);
     const ring = readFileSync(join(root, 'components/DayRing.css'), 'utf8');
-    expect(ring).toContain('.day-ring-block.is-mine:hover > .day-ring-fill');
-    expect(ring).toContain('.day-ring-block.is-mine:active > .day-ring-fill');
+    expect(ring).toContain('.day-ring-block:hover > .day-ring-fill');
+    expect(ring).toContain('.day-ring-block:active > .day-ring-fill');
   });
 });

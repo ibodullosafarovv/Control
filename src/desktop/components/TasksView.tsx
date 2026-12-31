@@ -3,7 +3,7 @@ import { priorityQueue, queuePriorities, taskQueuePriority, type QueuePriority }
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { Calendar, CalendarClock, CalendarX2, Check, ChevronDown, FolderSync, PanelRight, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Calendar, CalendarArrowUp, CalendarClock, CalendarX2, Check, ChevronDown, FolderSync, PanelRight, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { TaskItem, ObsidianConfig, ControlSession, DayPlan, GoogleTaskSyncStatus } from '../types';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -12,6 +12,7 @@ import { TaskQueueRow, type QueueActions } from './TaskQueueRow';
 import { Glide, type Landing } from './Glide';
 import { DayColumn, type DayColumnHandle } from './DayColumn';
 import { carry } from '../features/planner/carry';
+import { EVENING } from '../features/planner/planDay';
 import type { PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
 import { dueReviews, gradeReview } from '../services/reviews';
 import { UnsentGoogleTasks } from './UnsentGoogleTasks';
@@ -34,7 +35,8 @@ interface TasksViewProps extends TaskComposerProps, TaskActions {
   /** True while auth/blocking is starting; prevents duplicate start flows. */
   isStartingSession?: boolean;
   onOpenPlanner?: (taskId?: string) => void;
-  onPlanDay?: () => void;
+  /** Gives every open task a time on a day, or only one of them. Returns the new blocks. */
+  onPlanDay?: (date: string, taskId?: string) => { taskId: string; blockId: string }[];
   /** Shows today beside the list. */
   plans?: Record<string, DayPlan>;
   onSavePlan?: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
@@ -269,8 +271,22 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const findTime = (task: TaskItem) => {
-    day.current?.reveal(task.id);
-    if (!onFindTime(task.id, task.scheduledDate && task.scheduledDate > todayKey ? task.scheduledDate : todayKey)) onNoRoom();
+    const date = task.scheduledDate && task.scheduledDate > todayKey ? task.scheduledDate : todayKey;
+    day.current?.reveal(task.id, date);
+    if (!onFindTime(task.id, date)) onNoRoom();
+  };
+  const nextDay = new Date(`${todayKey}T12:00:00`);
+  nextDay.setDate(nextDay.getDate() + 1);
+  const tomorrowKey = localDayKey(nextDay);
+  const isEvening = queueClock.getHours() * 60 + queueClock.getMinutes() >= EVENING;
+  const [planMenu, setPlanMenu] = useState<{ x: number; y: number } | null>(null);
+  const planDay = (date: string, taskId?: string) => {
+    // Where the rows are now, before any of them moves.
+    const rows = new Map([...document.querySelectorAll<HTMLElement>('.task-queue-section [data-queue-task-id]')]
+      .map(row => [row.dataset.queueTaskId, row.getBoundingClientRect()]));
+    const planned = onPlanDay?.(date, taskId) ?? [];
+    setOpened(null);
+    day.current?.arrive(planned.map(item => ({ blockId: item.blockId, from: rows.get(item.taskId) })), date);
   };
   const closeTask = () => {
     const id = opened?.id;
@@ -303,6 +319,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       ] },
       { items: task.completed ? [] : [
         ...(task.scheduledTime && task.scheduledDate! >= todayKey ? [] : [{ label: tr("Find a time"), icon: <CalendarClock size={14} />, onSelect: () => findTime(task) }]),
+        ...(onPlanDay && (!task.scheduledDate || task.scheduledDate < tomorrowKey || (task.scheduledDate === tomorrowKey && !task.scheduledTime))
+          ? [{ label: tr("Plan for tomorrow"), icon: <CalendarArrowUp size={14} />, onSelect: () => planDay(tomorrowKey, id) }] : []),
         ...(onOpenPlanner && task.source !== 'calendar' ? [{ label: tr("Schedule in Planner"), icon: <Calendar size={14} />, onSelect: () => onOpenPlanner(id) }] : []),
         ...(task.scheduledDate ? [{ label: tr("Take off the calendar"), icon: <CalendarX2 size={14} />, onSelect: () => onTakeOffCalendar(id) }] : []),
       ] },
@@ -338,7 +356,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </p>
           </div>
           <div className="task-hero-actions">
-            {onPlanDay && <button onClick={onPlanDay} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> {tr("Plan my day")}</button>}
+            {onPlanDay && <button type="button" onClick={() => planDay(isEvening ? tomorrowKey : todayKey)} className="control-quiet-button" title={tr("Right-click to choose the day")}
+              onContextMenu={event => { event.preventDefault(); setPlanMenu({ x: event.clientX, y: event.clientY }); }}
+              onKeyDown={event => {
+                if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+                event.preventDefault();
+                const box = event.currentTarget.getBoundingClientRect();
+                setPlanMenu({ x: box.left, y: box.bottom + 4 });
+              }}><Calendar size={15} aria-hidden="true" /> {isEvening ? tr("Plan tomorrow") : tr("Plan my day")}</button>}
             {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} aria-busy={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? tr("Syncing…") : tr("Sync Obsidian")}</button>}
             {obsidianFeedback && <span className="task-sync-status" role="status">{obsidianFeedback}</span>}
           </div>
@@ -404,6 +429,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
         panel={details && !opened?.anchor ? <TaskPanel key={openedTask.id} {...details} /> : null} />}
 
       {details && opened?.anchor && <TaskCard key={openedTask.id} {...details} anchor={opened.anchor} />}
+      {planMenu && <Menu label={tr("Plan my day")} at={planMenu} onClose={() => setPlanMenu(null)} groups={[{ items: [
+        { label: tr("Plan today"), icon: <Calendar size={14} />, onSelect: () => planDay(todayKey) },
+        { label: tr("Plan tomorrow"), icon: <CalendarArrowUp size={14} />, onSelect: () => planDay(tomorrowKey) },
+      ] }]} />}
       {menu && <Menu label={stripDateSuffix(menu.task.title)} at={menu.at} groups={menuGroups(menu.task)} onClose={() => setMenu(null)} />}
     </div>
   );

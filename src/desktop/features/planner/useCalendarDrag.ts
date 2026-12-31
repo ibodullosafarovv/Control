@@ -55,11 +55,13 @@ interface CalendarDragOptions {
   /** Whether letting go here takes the block off the calendar. */
   isAway?: (block: ScheduleBlock, x: number, y: number) => boolean;
   onTakeOff?: (block: ScheduleBlock) => void;
+  /** Minutes under the pointer when the day is not drawn as rows of hours. */
+  timeAt?: (x: number, y: number) => number | null;
 }
 
 export function useCalendarDrag({
   calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks,
-  persistBlocksForDate, openRangeModal, scrollRef, landing, isAway, onTakeOff,
+  persistBlocksForDate, openRangeModal, scrollRef, landing, isAway, onTakeOff, timeAt,
 }: CalendarDragOptions) {
   const dragRef = useRef<DragSession | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
@@ -97,6 +99,8 @@ export function useCalendarDrag({
     const rect = el.getBoundingClientRect();
     return ((clientY - rect.top) / hourHeightRef.current) * 60;
   };
+
+  const minutesAt = ({ clientX, clientY }: { clientX: number; clientY: number }) => timeAt ? timeAt(clientX, clientY) : minutesFromClientY(clientY);
 
   const dateFromClientX = (clientX: number): string | null => {
     if (calendarView !== 'week') return selectedDateRef.current;
@@ -161,7 +165,7 @@ export function useCalendarDrag({
   };
 
   const previewAt = (session: DragSession, event: PointerEvent): DragPreviewState | null => {
-    const raw = minutesFromClientY(event.clientY);
+    const raw = minutesAt(event);
     if (raw === null) return null;
     const snapped = snapMinutes(raw);
     if (session.mode === 'create') {
@@ -300,7 +304,7 @@ export function useCalendarDrag({
   };
 
   const startCardDrag = (e: ReactPointerEvent, block: ScheduleBlock, mode: 'move' | 'resize' | 'resize-start') => {
-    const raw = minutesFromClientY(e.clientY);
+    const raw = minutesAt(e);
     beginDrag(e, {
       mode,
       block,
@@ -312,7 +316,7 @@ export function useCalendarDrag({
   };
 
   const startCreateDrag = (e: ReactPointerEvent, date: string) => {
-    const raw = minutesFromClientY(e.clientY);
+    const raw = minutesAt(e);
     if (raw === null) return;
     beginDrag(e, {
       mode: 'create',

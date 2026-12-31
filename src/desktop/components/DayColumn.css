@@ -8,6 +8,17 @@
 /* A task that is being carried needs to see the day, not its own details. */
 .day-side:has(> .day-column:not([data-hidden])) > .task-panel { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
 
+.day-column-head { display: flex; min-height: 28px; align-items: center; }
+.day-column-head > button { width: 28px; min-height: 28px; color: var(--control-secondary); }
+.day-column-head > button:last-child { margin-inline-start: auto; }
+.day-column-body { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.day-column-body > .day-column-scroll[data-hidden] { position: absolute; inset: 0; visibility: hidden; }
+.day-column-body > .day-ring { flex: none; }
+
+/* A new block on its way from the list. */
+.day-flying, .day-flying-dot { position: fixed !important; z-index: 60; margin: 0 !important; pointer-events: none; }
+.day-flying-dot { width: 18px; height: 18px; border-radius: 50%; }
+
 /* In a narrow window the day folds into a strip of its colours. Pointing at it, or carrying a task, opens it. */
 @media (max-width: 899px) {
   .day-side { position: absolute; z-index: 5; top: 0; bottom: 0; right: 0; width: 46px; transition: width 220ms cubic-bezier(.16, 1, .3, 1), box-shadow 220ms ease; }
@@ -16,7 +27,8 @@
   .day-side:hover:not([data-open]) { transition-delay: 90ms; }
   .day-side:not(:hover, :focus-within, [data-open]) {
     & .day-column { padding: 10px 6px 0; }
-    & :is(h2, .day-column-all-day, .day-column-hours > span, .day-column-hours > p, b, small) { display: none; }
+    & :is(.day-column-head, .day-column-all-day, .day-ring text, .day-ring-middle, .day-ring-now, .day-column-hours > span, .day-column-hours > p, b, small) { display: none; }
+    & .day-ring { margin-block: 4px auto; }
     & .day-column-blocks { left: 0; }
     & .day-column-hours { background: none; }
     & .day-column-now { left: 0; }

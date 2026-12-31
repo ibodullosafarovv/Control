@@ -1,28 +1,28 @@
 import type { ControlAppData, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
 import { hhmmToMinutes, minutesToHHMM } from '../../services/calendarGrid';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
-import { fitBlockToTiming, taskTiming } from '../../services/taskTiming';
+import { fitBlockToTiming, taskTiming, type TaskTiming } from '../../services/taskTiming';
 import { blockSpan, dropTask, freeSpans, nearestStart, placementsByTask, placeTask, type Span } from './placeTask';
 import { saveTaskWithPlannerLink } from '../../services/googleTaskData';
 import { savePlan } from './savePlan';
 import type { PlannerSaveOptions } from './usePlannerBlocks';
 
-type Google = Pick<GoogleSyncStatus, 'tasks' | 'calendarAccountId'>;
+export type Google = Pick<GoogleSyncStatus, 'tasks' | 'calendarAccountId'>;
 
 const DAY_START = 8 * 60;
 const DAY_END = 24 * 60 - 1;
 
-const isOwn = (block: ScheduleBlock, task: TaskItem) => blockMirrorsTask(block) &&
+export const isOwn = (block: ScheduleBlock, task: TaskItem) => blockMirrorsTask(block) &&
   (block.taskId === task.id || (!block.taskId && task.source === 'calendar' && block.id === task.sourceId));
 
-function save(data: ControlAppData, date: string, blocks: ScheduleBlock[], google: Google, options: PlannerSaveOptions): ControlAppData {
+export function save(data: ControlAppData, date: string, blocks: ScheduleBlock[], google: Google, options: PlannerSaveOptions): ControlAppData {
   const plan = data.plans[date];
   return savePlan(data, date, {
     date, goals: plan?.goals ?? [], timeWindows: plan?.timeWindows ?? [], blocks, isApproved: true, updatedAt: new Date().toISOString(),
   }, { ...options, baseBlocks: plan?.blocks ?? [] }, google);
 }
 
-const busyOn = (data: ControlAppData, date: string): Span[] =>
+export const busyOn = (data: ControlAppData, date: string): Span[] =>
   (data.plans[date]?.blocks ?? []).filter(block => !block.allDay).map(blockSpan);
 
 /** The next five minutes, or eight in the morning on a day that has not come yet. */
@@ -45,15 +45,13 @@ export function findTime(data: ControlAppData, taskId: string, date: string, fro
   let next = data;
   let wanted = from;
   for (const block of missed) {
-    // An all-day block has no length of its own, so it takes the task's.
-    const timed = block.allDay ? fitBlockToTiming({ ...block, allDay: undefined, startTime: '00:00', googleStart: undefined, googleEnd: undefined }, timing) : block;
+    const timed = timedBlock(block, timing);
     if (!timed) break;
     const span = blockSpan(timed);
     const length = span.end - span.start;
     const start = nearestStart(freeSpans(busyOn(next, date), { start: wanted, end: DAY_END }), length, wanted);
     if (start === undefined) break;
-    const moved = { ...timed, date, startTime: minutesToHHMM(start), endTime: minutesToHHMM(start + length) };
-    next = save(next, date, [...(next.plans[date]?.blocks ?? []), moved], google, { movedFrom: { date: block.date, blockId: block.id }, editedBlock: block });
+    next = moveBlockTo(next, block, timed, date, start, google);
     wanted = start + length + (block.cycleIndex == null ? 0 : timing.rest);
   }
   if (missed.length && next === data) return undefined;
@@ -63,13 +61,30 @@ export function findTime(data: ControlAppData, taskId: string, date: string, fro
     busy: busyOn(next, date), within: { start: Math.min(wanted, DAY_END), end: DAY_END },
   });
   if (blocks.length) next = save(next, date, [...(next.plans[date]?.blocks ?? []), ...blocks], google, { expectedTask: current, placingCycles: true });
-  if (next === data) return undefined;
-  // A task that was partly done on an earlier day would still count as late.
-  const planned = next.tasks.find(item => item.id === taskId)!;
-  const first = openBlocksOf(next, planned).filter(block => block.date >= date && !block.allDay)
+  return next === data ? undefined : notLate(next, taskId, date);
+}
+
+/** An all-day block has no length of its own, so it takes the task's. */
+export const timedBlock = (block: ScheduleBlock, timing: TaskTiming): ScheduleBlock | undefined => block.allDay
+  ? fitBlockToTiming({ ...block, allDay: undefined, startTime: '00:00', googleStart: undefined, googleEnd: undefined }, timing) : block;
+
+/** Move a block that was missed to a new day and time, or only a new time. */
+export function moveBlockTo(data: ControlAppData, block: ScheduleBlock, timed: ScheduleBlock, date: string, start: number, google: Google): ControlAppData {
+  const { start: from, end } = blockSpan(timed);
+  const moved = { ...timed, date, startTime: minutesToHHMM(start), endTime: minutesToHHMM(start + end - from) };
+  const blocks = data.plans[date]?.blocks ?? [];
+  return block.date === date
+    ? save(data, date, blocks.map(item => item.id === block.id ? moved : item), google, {})
+    : save(data, date, [...blocks, moved], google, { movedFrom: { date: block.date, blockId: block.id }, editedBlock: block });
+}
+
+/** A task that was partly done on an earlier day would still count as late. */
+export function notLate(data: ControlAppData, taskId: string, date: string): ControlAppData {
+  const planned = data.tasks.find(item => item.id === taskId)!;
+  const first = openBlocksOf(data, planned).filter(block => block.date >= date && !block.allDay)
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))[0];
-  if (!first || (planned.scheduledDate && planned.scheduledDate >= date)) return next;
-  return { ...next, tasks: next.tasks.map(item => item === planned ? { ...item, scheduledDate: first.date, scheduledTime: first.startTime } : item) };
+  if (!first || (planned.scheduledDate && planned.scheduledDate >= date)) return data;
+  return { ...data, tasks: data.tasks.map(item => item === planned ? { ...item, scheduledDate: first.date, scheduledTime: first.startTime } : item) };
 }
 
 /** Put a new task exactly at the time that was typed with it. */
