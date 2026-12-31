@@ -3,7 +3,7 @@
 /** How far a flick carries on after the fingers lift. */
 const CARRY_MS = 200;
 /** Stiffness of the settling spring. Higher arrives sooner. */
-const OMEGA = 0.0135;
+const OMEGA = 0.022;
 
 /** Pulling past the first or last page gives less and less. */
 export function rubber(distance: number): number {
