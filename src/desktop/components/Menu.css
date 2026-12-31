@@ -1,13 +1,13 @@
 .control-menu {
   position: fixed; z-index: 90; box-sizing: border-box; min-width: 180px; max-width: 280px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 5px;
-  border-radius: 12px; background: var(--control-surface); outline: none; font-size: var(--control-text-label);
+  border-radius: var(--control-radius-panel); background: var(--control-surface); outline: none; font-size: var(--control-text-label);
   box-shadow: 0 0 0 1px rgb(var(--control-shadow-rgb) / 8%), 0 12px 32px rgb(var(--control-shadow-rgb) / 22%);
 }
 .control-shell[data-theme-mode="dark"] .control-menu { background: color-mix(in srgb, var(--control-surface) 92%, white); box-shadow: 0 12px 32px rgb(var(--control-shadow-rgb) / 60%); }
 .control-menu > [role="group"] + [role="group"] { margin-block-start: 5px; padding-block-start: 5px; border-block-start: 1px solid var(--control-border); }
 .control-menu p { padding: 5px 9px 3px; color: var(--control-secondary); font-size: 11px; }
 .control-menu button {
-  display: flex; width: 100%; min-height: 30px; align-items: center; gap: 9px; padding: 4px 9px; border-radius: 8px;
+  display: flex; width: 100%; min-height: 30px; align-items: center; gap: 9px; padding: 4px 9px; border-radius: var(--control-radius-control);
   text-align: start; font-weight: var(--control-weight-medium); outline: none;
 }
 .control-menu button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

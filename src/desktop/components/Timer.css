@@ -54,7 +54,7 @@
 .timer-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .timer-controls button {
   display: inline-flex; min-width: 116px; height: 44px; align-items: center; justify-content: center; gap: 9px; padding-inline: 20px;
-  border-radius: 13px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--control-text-body); font-weight: var(--control-weight-medium); white-space: nowrap;
+  border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--control-text-body); font-weight: var(--control-weight-medium); white-space: nowrap;
 }
 .timer-controls button.is-main { --button-tint: var(--control-canvas); background: var(--timer-ink); color: var(--control-canvas); }
 .timer-controls button:disabled { color: var(--control-secondary); opacity: .55; cursor: default; }
@@ -63,16 +63,16 @@
 .timer-bar {
   position: absolute; z-index: 43; bottom: var(--timer-bar-gap); left: 50%; translate: -50% 0; box-sizing: border-box;
   display: flex; width: var(--timer-bar-width); height: var(--timer-bar-height); align-items: center; gap: 4px; padding: 6px;
-  border-radius: 16px; background: linear-gradient(color-mix(in srgb, var(--timer-color) 12%, transparent) 0 100%), var(--control-surface);
+  border-radius: var(--control-radius-panel); background: linear-gradient(color-mix(in srgb, var(--timer-color) 12%, transparent) 0 100%), var(--control-surface);
   box-shadow: 0 10px 30px rgb(var(--control-shadow-rgb) / 16%), 0 1px 4px rgb(var(--control-shadow-rgb) / 8%);
   opacity: 0; transition: opacity 120ms ease;
 }
 .timer-bar[data-shown] { z-index: 45; opacity: 1; transition: opacity 180ms ease 150ms; }
 .control-shell[data-theme-mode="dark"] .timer-bar { box-shadow: 0 10px 30px rgb(var(--control-shadow-rgb) / 60%); }
-.timer-bar-c { position: relative; display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 12px; }
+.timer-bar-c { position: relative; display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: var(--control-radius-control); }
 .timer-bar-c > .timer-c { position: absolute; inset: 2px; }
 .timer-bar-c .timer-c path { stroke-width: 52; }
-.timer-bar-open { display: flex; min-width: 0; flex: 1; height: 44px; align-items: center; gap: 12px; padding-inline: 10px 12px; border-radius: 12px; text-align: start; }
+.timer-bar-open { display: flex; min-width: 0; flex: 1; height: 44px; align-items: center; gap: 12px; padding-inline: 10px 12px; border-radius: var(--control-radius-control); text-align: start; }
 .timer-bar-text { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
 .timer-bar-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--control-text-body); font-weight: var(--control-weight-medium); }
 .timer-bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--control-secondary); font-size: var(--control-text-caption); font-variant-numeric: tabular-nums; }
@@ -90,7 +90,7 @@
 .timer-card { --section-accent: var(--control-accent); }
 .timer-card > h2 { padding-block-end: 8px; font-size: 1.0625rem; font-weight: var(--control-weight-semibold); }
 .timer-card-tasks { max-height: 168px; margin-inline: -8px; padding-block-end: 6px; overflow-y: auto; }
-.timer-card-tasks button { display: flex; width: 100%; min-height: 32px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 9px; text-align: start; }
+.timer-card-tasks button { display: flex; width: 100%; min-height: 32px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: var(--control-radius-control); text-align: start; }
 .timer-card-tasks button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timer-card-tasks button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 8%, transparent); font-weight: var(--control-weight-semibold); }
 .timer-card-tasks button:disabled { color: var(--control-secondary); text-decoration: line-through; }

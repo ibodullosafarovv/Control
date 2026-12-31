@@ -43,10 +43,10 @@
   --control-control-height: 34px;
   --control-pill-inset: 3px;
   --control-pill-height: calc(var(--control-control-height) + 2 * var(--control-pill-inset));
-  /* Slightly rounded. What sits inside a pill is rounder by the pill's inset, so the corners run parallel. */
-  --control-radius-pill: 13px;
-  --control-radius-control: 10px;
-  --control-radius-panel: 16px;
+  /* Buttons and fields are pills, and larger surfaces share their curve. */
+  --control-radius-pill: calc(var(--control-pill-height) / 2);
+  --control-radius-control: var(--control-radius-pill);
+  --control-radius-panel: var(--control-radius-pill);
   --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
   --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
 }

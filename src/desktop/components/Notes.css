@@ -45,10 +45,10 @@
 .note-body .md-em { font-style: italic; }
 .note-body .md-strike { text-decoration: line-through; }
 .note-body :is(.md-code, .md-pre, .md-table) { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .92em; font-feature-settings: 'zero'; }
-.note-body .md-code { padding: 1px 6px; border-radius: 7px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.note-body .md-code { padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, currentColor 9%, transparent); }
 .note-page .note-body .md-pre { padding-inline: 12px; background: color-mix(in srgb, currentColor 6%, transparent); }
-.note-page .note-body .md-pre-first { padding-block-start: 6px; border-start-start-radius: 14px; border-start-end-radius: 14px; }
-.note-page .note-body .md-pre-last { padding-block-end: 6px; border-end-start-radius: 14px; border-end-end-radius: 14px; }
+.note-page .note-body .md-pre-first { padding-block-start: 6px; border-start-start-radius: 18px; border-start-end-radius: 18px; }
+.note-page .note-body .md-pre-last { padding-block-end: 6px; border-end-start-radius: 18px; border-end-end-radius: 18px; }
 .note-body .md-sign { color: var(--control-secondary); }
 .note-body .md-link { color: color-mix(in srgb, var(--section-accent) 72%, currentColor); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .note-body .md-link[data-url] { cursor: pointer; }
