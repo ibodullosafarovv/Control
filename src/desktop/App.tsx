@@ -1324,6 +1324,17 @@ export const App: React.FC = () => {
     showNotice(`${event.shiftKey ? tr("Redone") : tr("Undone")}${name ? `: ${name}` : ''}`);
   });
 
+  // Fetch the other pages once the first one is up, so none of them loads during a swipe.
+  useEffect(() => {
+    if (!isLoaded) return;
+    const idle = window.requestIdleCallback(() => {
+      void import('./components/PlannerView');
+      void import('./components/NotesView');
+      void import('./components/HistoryView');
+    }, { timeout: 2000 });
+    return () => window.cancelIdleCallback(idle);
+  }, [isLoaded]);
+
   // Global Keyboard Shortcuts (Cmd+Z, Cmd+K for Command Palette & Cmd+1-6 for Sections)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1355,10 +1366,11 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectTab]);
 
-  useSectionSwipe(activeTab, (tab, direction) => {
+  const pageOf = (tab: NavTab) => tab === 'launcher' ? 'tasks' : tab === 'timer' && activeSession ? 'session' : tab;
+  const besidePages = useSectionSwipe(activeTab, pageOf, (tab) => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
-    selectTab(tab, { kind: 'slide', direction });
+    setActiveTab(tab, { kind: 'swipe' });
   }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (loadFailure && !isLoaded) return <RecoveryScreen health={loadFailure} onReload={reloadWorkspace} />;
@@ -1428,7 +1440,7 @@ export const App: React.FC = () => {
       {/* Main Content Workspace */}
       <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
-        <PageStage page={activeTab === 'launcher' ? 'tasks' : activeTab === 'timer' && activeSession ? 'session' : activeTab}
+        <PageStage page={pageOf(activeTab)} beside={besidePages}
           enter={enter} alive={activeSession ? 'session' : undefined} sectionOf={page => page === 'session' ? 'timer' : page}>{(page, showing) => <>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {page === 'tasks' && (
@@ -1511,7 +1523,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {page === 'timer' &&
+        {page === 'timer' && !activeSession &&
           (completedSessionSummary ? (
             <SessionCompletionView
               session={completedSessionSummary}

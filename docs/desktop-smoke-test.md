@@ -18,7 +18,7 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] A completed session appears in history. One under a minute is not saved, and Control says so.
 - [ ] Deleting a task, note, mode, folder, planned item or session offers Undo.
 - [ ] ⌘Z takes back the last changes one by one and ⇧⌘Z repeats them; in a field with text they only affect the text.
-- [ ] A two-finger swipe moves the page with the fingers and springs back when it stops short.
+- [ ] A two-finger swipe moves the page and its neighbour with the fingers the whole way, can be caught while it settles, and springs back when it stops short.
 - [ ] Search opens or adds a task without starting a timer.
 
 ## Integrations and recovery

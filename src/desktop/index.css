@@ -97,8 +97,9 @@
 }
 .control-page[hidden] { display: none; }
 .control-page[data-page-active] { z-index: 1; }
-/* A page growing over another needs the window's own background. */
-.control-page[data-cover] { background: var(--ambient-image), var(--control-canvas); }
+/* Each page brings its own background, so pages never show through each other. */
+.control-page { background: var(--ambient-image), var(--control-canvas); }
+.control-pages[data-moving] > .control-page { will-change: translate; }
 
 /* Days and weeks slide sideways. Only what moves is clipped, and only while it moves. */
 .control-turn[data-turning] { overflow-x: clip; }
@@ -1465,12 +1466,7 @@ button.focus-rule-tile { cursor: pointer; color: var(--control-secondary); }
   to { opacity: 1; }
 }
 
-.focus-launcher .focus-timer-panel,
-.focus-launcher .focus-blocking-rules {
-  animation: focus-panel-enter 260ms ease-out both;
-}
-.focus-launcher .focus-blocking-rules { animation-delay: 45ms; }
-.focus-launcher-time, .focus-rule-items { animation: focus-text-enter 170ms ease-out; }
+.focus-rule-items { animation: focus-text-enter 170ms ease-out; }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   html:not([data-reduced-motion="true"]) .focus-launcher-card > * {
@@ -1543,10 +1539,11 @@ html, body { overscroll-behavior-x: none; }
 .task-priority-list { min-height: 42px; padding-bottom: 6px; }
 /* Keep every row reachable by keyboard and direct links. Let Chromium skip
    offscreen layout, except when a menu needs to paint outside its row. */
-.task-priority-list > .task-queue-row:not(:has(.task-row-options[open])) {
+/* A skipped row only gets its real height one frame late, so the first ones are always drawn. */
+.task-priority-list > .task-queue-row:not(:has(.task-row-options[open]), :nth-child(-n + 12)) {
   content-visibility: auto;
-  /* Close to a real row, so the list keeps its length while it scrolls. */
-  contain-intrinsic-block-size: auto 58px;
+  /* What a real row measures without its padding, so nothing moves once it is drawn. */
+  contain-intrinsic-block-size: auto 41px;
 }
 .task-list-pane { container-type: inline-size; }
 .task-list-pane:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }

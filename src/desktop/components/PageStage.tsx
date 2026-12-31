@@ -1,14 +1,16 @@
 import React from 'react';
 import { motionOff } from '../hooks/motionOff';
 
-/** How a page arrives: over the old one, pushed in from a side, or out of something on screen. */
-export type Enter = { kind: 'fade' } | { kind: 'slide'; direction: 1 | -1 } | { kind: 'grow'; from: DOMRect };
+/** How a page arrives: over the old one, out of something on screen, or by hand, when the swipe moves it. */
+export type Enter = { kind: 'fade' } | { kind: 'grow'; from: DOMRect } | { kind: 'swipe' };
 
 interface PageStageProps {
   page: string;
   enter?: Enter;
   /** A page that keeps running while another one shows. */
   alive?: string;
+  /** Pages next to this one while a swipe moves them. */
+  beside: string[];
   sectionOf: (page: string) => string;
   children: (page: string, active: boolean) => React.ReactNode;
 }
@@ -16,9 +18,7 @@ interface PageStageState { page: string; leaving: string[] }
 interface Place { x: number; opacity: number }
 interface Before { places: Map<string, Place>; ghost?: HTMLElement }
 
-const EASE = 'cubic-bezier(.16, 1, .3, 1)';
-const FADE_MS = 140;
-const SLIDE_MS = 420;
+const FADE_MS = 160;
 const GROW_MS = 480;
 
 /**
@@ -31,13 +31,11 @@ export class PageStage extends React.Component<PageStageProps, PageStageState> {
   state: PageStageState = { page: this.props.page, leaving: [] };
   private root = React.createRef<HTMLDivElement>();
   private animations: Animation[] = [];
-  /** Where each page lies on the strip, in page widths. */
-  private spots = new Map<string, number>();
   private ghost?: HTMLElement;
 
-  static getDerivedStateFromProps({ page }: PageStageProps, state: PageStageState): PageStageState | null {
+  static getDerivedStateFromProps({ page, enter }: PageStageProps, state: PageStageState): PageStageState | null {
     if (page === state.page) return null;
-    return { page, leaving: motionOff() ? [] : [...state.leaving.filter(item => item !== page), state.page] };
+    return { page, leaving: motionOff() || enter?.kind === 'swipe' ? [] : [...state.leaving.filter(item => item !== page), state.page] };
   }
 
   private pages() {
@@ -45,7 +43,7 @@ export class PageStage extends React.Component<PageStageProps, PageStageState> {
   }
 
   getSnapshotBeforeUpdate(_props: PageStageProps, previous: PageStageState): Before | null {
-    if (previous.page === this.state.page || motionOff()) return null;
+    if (previous.page === this.state.page || motionOff() || this.props.enter?.kind === 'swipe') return null;
     const pages = this.pages();
     const places = new Map(pages.map(element => {
       const style = getComputedStyle(element);
@@ -63,44 +61,32 @@ export class PageStage extends React.Component<PageStageProps, PageStageState> {
     this.animations.forEach(animation => animation.cancel());
     this.animations = [];
     this.ghost?.remove();
+    if (this.props.enter?.kind === 'swipe') return;
     const pages = this.pages();
-    pages.forEach(element => { element.style.translate = ''; delete element.dataset.cover; });
-    if (!before) { this.spots.clear(); return; }
+    pages.forEach(element => { element.style.translate = ''; });
+    if (!before) return;
 
     const enter = this.props.enter ?? { kind: 'fade' };
     const old = before.places.get(previous.page) ?? { x: 0, opacity: 1 };
-    const oldSpot = this.spots.get(previous.page) ?? 0;
-    this.spots.set(previous.page, oldSpot);
-    const spot = enter.kind === 'slide' ? this.spots.get(page) ?? oldSpot + enter.direction : oldSpot;
-    const known = this.spots.has(page) && before.places.has(page) && previous.leaving.includes(page);
-    this.spots.set(page, spot);
-    const width = this.root.current!.clientWidth;
-    const play = (element: HTMLElement, frames: Keyframe[], duration: number, easing = EASE) =>
+    const known = before.places.has(page) && previous.leaving.includes(page);
+    const play = (element: HTMLElement, frames: Keyframe[], duration: number, easing: string) =>
       this.animations.push(element.animate(frames, { duration, easing, fill: 'both' }));
 
+    // Every page has its own background, so the old one stays whole underneath.
     for (const element of pages) {
       const id = element.dataset.page!;
-      if (id !== page && !this.state.leaving.includes(id)) continue;
-      if (enter.kind === 'slide') {
-        const from = id !== page || known ? before.places.get(id)!.x : old.x + (spot - oldSpot) * width;
-        play(element, [{ translate: `${from}px` }, { translate: `${((this.spots.get(id) ?? oldSpot) - spot) * width}px` }], SLIDE_MS);
-      } else if (id === page) {
-        if (enter.kind === 'fade') {
-          play(element, [{ opacity: known ? 1 - old.opacity : 0 }, { opacity: 1 }], FADE_MS, 'ease-out');
-        } else {
-          const box = element.getBoundingClientRect();
-          const { top, right, bottom, left } = enter.from;
-          element.dataset.cover = '';
-          play(element, [
-            { clipPath: `inset(${Math.max(0, top - box.top)}px ${Math.max(0, box.right - right)}px ${Math.max(0, box.bottom - bottom)}px ${Math.max(0, left - box.left)}px round 20px)` },
-            { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
-          ], GROW_MS, 'cubic-bezier(.32, .72, 0, 1)');
-        }
+      if (id !== page) {
+        const x = before.places.get(id)?.x;
+        if (x) play(element, [{ translate: `${x}px` }, { translate: `${x}px` }], FADE_MS, 'linear');
+      } else if (enter.kind === 'grow') {
+        const box = element.getBoundingClientRect();
+        const { top, right, bottom, left } = enter.from;
+        play(element, [
+          { clipPath: `inset(${Math.max(0, top - box.top)}px ${Math.max(0, box.right - right)}px ${Math.max(0, box.bottom - bottom)}px ${Math.max(0, left - box.left)}px round 20px)` },
+          { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
+        ], GROW_MS, 'cubic-bezier(.32, .72, 0, 1)');
       } else {
-        const place = before.places.get(id) ?? old;
-        const hold = { translate: `${place.x}px` };
-        play(element, [{ ...hold, opacity: place.opacity }, { ...hold, opacity: enter.kind === 'fade' ? 0 : place.opacity }],
-          enter.kind === 'fade' ? FADE_MS : GROW_MS, 'ease-out');
+        play(element, [{ opacity: known ? 1 - old.opacity : 0 }, { opacity: 1 }], FADE_MS, 'ease-out');
       }
     }
     if (before.ghost) {
@@ -122,8 +108,6 @@ export class PageStage extends React.Component<PageStageProps, PageStageState> {
       this.animations = [];
       this.ghost?.remove();
       this.ghost = undefined;
-      this.spots.clear();
-      this.pages().forEach(element => { delete element.dataset.cover; });
       this.setState({ leaving: [] });
     }, () => undefined);
   }
@@ -131,10 +115,10 @@ export class PageStage extends React.Component<PageStageProps, PageStageState> {
   componentWillUnmount() { this.animations.forEach(animation => animation.cancel()); }
 
   render() {
-    const { alive, sectionOf, children } = this.props;
+    const { alive, beside, sectionOf, children } = this.props;
     const { page, leaving } = this.state;
     // A steady order, because moving a page in the document would reset its scrolling.
-    const shown = [...new Set([page, ...leaving, ...(alive ? [alive] : [])])].sort();
+    const shown = [...new Set([page, ...leaving, ...beside, ...(alive ? [alive] : [])])].sort();
     return (
       <div ref={this.root} className="control-pages">
         {shown.map(id => {
@@ -142,7 +126,7 @@ export class PageStage extends React.Component<PageStageProps, PageStageState> {
           return (
             <div key={id} data-page={id} data-page-active={active || undefined} data-section={sectionOf(id)}
               className="control-page" inert={!active} aria-hidden={!active || undefined}
-              hidden={!active && !leaving.includes(id)}>
+              hidden={!active && !leaving.includes(id) && !beside.includes(id)}>
               {children(id, active)}
             </div>
           );
