@@ -1,6 +1,6 @@
 {
   "name": "control",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Personal Study & Control System for macOS and Windows",
   "main": "dist-electron/services/electron/main.js",
   "scripts": {

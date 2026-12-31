@@ -7,6 +7,7 @@ import { Autolink, parser, Strikethrough, Table } from '@lezer/markdown';
 import type { SyntaxNodeRef } from '@lezer/common';
 import { tr } from '../language';
 import { isRule, lineMark, linkAddress, nextMark, type LineMark } from '../services/noteMarkdown';
+import { closersAhead, closing, emptyPair, emptyStyle, typeSign } from '../services/noteTyping';
 
 export interface NoteBodyHandle { focus: (at: number) => void }
 
@@ -131,6 +132,8 @@ function dress(view: EditorView, held: boolean, before: string): { all: Decorati
     }
   };
 
+  const quoted = (number: number) => number > 0 && number <= doc.lines && !!markOf(state, doc.line(number))?.quote;
+
   for (const { from, to } of view.visibleRanges) {
     for (let at = from; at <= to;) {
       const line = doc.lineAt(at);
@@ -139,7 +142,7 @@ function dress(view: EditorView, held: boolean, before: string): { all: Decorati
       if (mark) {
         const { list } = mark;
         const names = [
-          mark.heading && `md-h md-h${mark.heading}`, mark.quote && 'md-quote', list && 'md-list', list?.done && 'md-done',
+          mark.heading && `md-h md-h${mark.heading}`, mark.quote && 'md-quote', mark.quote && !quoted(line.number - 1) && 'md-quote-first', mark.quote && !quoted(line.number + 1) && 'md-quote-last', list && 'md-list', list?.done && 'md-done',
         ].filter(Boolean).join(' ');
         all.push(Decoration.line({ attributes: { class: names, ...(list ? { style: `--depth:${mark.depth}` } : {}) } }).range(line.from));
         const text = list && (/\d/.test(list.marker) ? list.marker : '•');
@@ -224,6 +227,55 @@ function toggleTask(view: EditorView, line: Line): boolean {
   return true;
 }
 
+/** Brackets and style signs close themselves, and typing the closing one steps over it. */
+const typing = EditorView.inputHandler.of((view, from, to, text) => {
+  const { state } = view;
+  const { main } = state.selection;
+  if (text.length !== 1 || view.composing || from !== main.from || to !== main.to) return false;
+  const line = state.doc.lineAt(from);
+  if (!main.empty) {
+    const close = closing(text);
+    if (!close || to > line.to) return false;
+    view.dispatch({ changes: [{ from, insert: text }, { from: to, insert: close }], selection: { anchor: from + 1, head: to + 1 }, userEvent: 'input.type' });
+    return true;
+  }
+  const [before, after] = [state.sliceDoc(line.from, from), state.sliceDoc(from, line.to)];
+  const block = inCode(state, line);
+  // The end of a code block that is there already.
+  if (block && text === '`' && before === '``' && !after && line.number < state.doc.lines) {
+    const next = state.doc.line(line.number + 1);
+    if (next.text === '```') {
+      view.dispatch({ changes: { from: line.from, to: next.from }, selection: { anchor: line.from + 3 }, userEvent: 'input.type' });
+      return true;
+    }
+  }
+  const node = syntaxTree(state).resolveInner(from, -1);
+  const typed = typeSign(before, after, text, block || (node.name === 'InlineCode' && node.to > from));
+  if (!typed) return false;
+  view.dispatch('over' in typed
+    ? { selection: { anchor: from + typed.over }, userEvent: 'select' }
+    : { changes: { from, to: from + (typed.drop ?? 0), insert: typed.insert }, selection: { anchor: from + typed.caret }, scrollIntoView: true, userEvent: 'input.type' });
+  return true;
+});
+
+/** Leave the signs that close themselves. At the end of a line only, or from anywhere. */
+const stepOut = (atEnd: boolean): Command => view => {
+  const now = place(view.state);
+  if (!now || inCode(view.state, now.line)) return false;
+  const [before, after] = [view.state.sliceDoc(now.line.from, now.at), view.state.sliceDoc(now.at, now.line.to)];
+  const empty = emptyStyle(before, after);
+  if (atEnd && empty && empty === after.length) {
+    // Three on their own are a line across the page; fewer were never used.
+    const from = empty > 2 && before.trim().length === empty ? now.at : now.at - empty;
+    view.dispatch({ changes: { from, to: now.at + empty }, userEvent: 'delete' });
+    return false;
+  }
+  const ahead = empty ? 0 : closersAhead(before, after);
+  if (!ahead || (atEnd && ahead < after.length)) return false;
+  view.dispatch({ selection: { anchor: now.at + ahead }, userEvent: 'select' });
+  return !atEnd;
+};
+
 const enter: Command = view => {
   const now = place(view.state);
   if (!now?.mark || now.at < now.start) return false;
@@ -255,6 +307,10 @@ const enter: Command = view => {
 
 const backspace: Command = view => {
   const now = place(view.state);
+  if (now && emptyPair(view.state.sliceDoc(now.line.from, now.at), view.state.sliceDoc(now.at, now.line.to))) {
+    view.dispatch({ changes: { from: now.at - 1, to: now.at + 1 }, userEvent: 'delete.backward' });
+    return true;
+  }
   if (!now?.mark || now.at !== now.start) return deleteCharBackward(view);
   view.dispatch({ changes: { from: now.line.from, to: now.start }, userEvent: 'delete.backward' });
   return true;
@@ -339,13 +395,14 @@ export function NoteBody({ ref, value, onChange, onBlur, onLeave, onJoin }: Note
       state: EditorState.create({
         doc: agreed.current,
         extensions: [
-          markdown, history(), dressed, keepOut, EditorView.lineWrapping, placeholder(tr("Write")),
+          markdown, history(), dressed, keepOut, typing, EditorView.lineWrapping, placeholder(tr("Write")),
           EditorView.contentAttributes.of({ 'aria-label': tr("Note content"), spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
           EditorView.updateListener.of(update => {
             if (update.docChanged && !update.transactions.some(item => item.annotation(Transaction.remote))) change(update.state.doc.toString());
           }),
           EditorView.domEventHandlers({ blur: () => { blur(); } }),
           Prec.high(keymap.of([
+            { key: 'Enter', run: stepOut(true) },
             { key: 'Enter', run: enter },
             { key: 'Mod-Enter', run: view => toggleTask(view, view.state.doc.lineAt(view.state.selection.main.head)) },
             { key: 'Backspace', run: view => {
@@ -364,6 +421,7 @@ export function NoteBody({ ref, value, onChange, onBlur, onLeave, onJoin }: Note
               leave();
               return true;
             } },
+            { key: 'Tab', run: stepOut(false) },
             { key: 'Tab', run: shift(false), shift: shift(true) },
             { key: 'Mod-b', run: wrap('**') },
             { key: 'Mod-i', run: wrap('*') },
