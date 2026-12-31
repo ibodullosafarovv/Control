@@ -28,6 +28,8 @@ import { tabForShortcut } from './components/navigation';
 import { TasksView } from './components/TasksView';
 import { ActiveSessionView } from './components/ActiveSessionView';
 import { SessionCompletionView } from './components/SessionCompletionView';
+import type { TimerOrigin } from './components/TimerStage';
+import { blockForSession, shareAt, timerColor } from './services/timerView';
 import { LeaveLockModal } from './components/LeaveLockModal';
 import { CommandPalette } from './components/CommandPalette';
 import { useSessionBlocking } from './features/session/useSessionBlocking';
@@ -111,12 +113,22 @@ export const App: React.FC = () => {
   const telemetryToggleRef = useRef(0);
   /** `back` is the page that Settings was opened from, and `group` the part of Settings to open. */
   const [{ tab: activeTab, enter, back, group }, setView] = useState<{ tab: NavTab; enter?: Enter; back: NavTab; group?: SettingsGroup }>({ tab: 'timer', back: 'timer' });
-  const setActiveTab = useCallback((tab: NavTab, enter?: Enter, group?: SettingsGroup) =>
+  // The timer fills the window over the page, or runs in a bar below it.
+  const [timer, setTimer] = useState<{ open: boolean; origin: TimerOrigin }>({ open: false, origin: null });
+  const setTimerOpen = useCallback((open: boolean) => setTimer(current => ({ ...current, open })), []);
+  const showTab = useCallback((tab: NavTab, enter?: Enter, group?: SettingsGroup) =>
     setView(view => ({ tab, enter, group, back: view.tab === 'settings' ? view.back : view.tab })), []);
+  const setActiveTab = useCallback((tab: NavTab, enter?: Enter, group?: SettingsGroup) => {
+    setTimerOpen(false);
+    showTab(tab, enter, group);
+  }, [setTimerOpen, showTab]);
   // Keep the current view visible while React loads the next tab's module.
   const selectTab = useCallback((tab: NavTab, enter?: Enter, group?: SettingsGroup) => {
-    React.startTransition(() => setActiveTab(tab, enter, group));
-  }, [setActiveTab]);
+    // While a session runs, Focus is the timer.
+    if (tab === 'timer' && activeSessionRef.current) return setTimerOpen(true);
+    setTimerOpen(false);
+    React.startTransition(() => showTab(tab, enter, group));
+  }, [setTimerOpen, showTab]);
   // What was pressed last, so a timer can grow out of the task that started it.
   const pressed = useRef<{ box: DOMRect; at: number } | null>(null);
   useEffect(() => {
@@ -144,7 +156,8 @@ export const App: React.FC = () => {
     else page?.querySelector<HTMLElement>('.task-plan-button')?.click();
     setTaskCommand(null);
   }, [taskCommand, activeTab]);
-  const closeSettings = useCallback(() => selectTab(back), [back, selectTab]);
+  // Straight to the page, even when that is Focus and a session runs.
+  const closeSettings = useCallback(() => React.startTransition(() => setActiveTab(back)), [back, setActiveTab]);
   useEffect(() => {
     if (activeTab !== 'settings') return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -157,7 +170,7 @@ export const App: React.FC = () => {
 
   // Active Session state & Completed Session state
   const [activeSession, setActiveSession] = useState<ActiveSessionState | null>(null);
-  const [completedSessionSummary, setCompletedSessionSummary] = useState<ControlSession | null>(null);
+  const [finished, setFinished] = useState<{ session: ControlSession; color: string; share: number; blockId: string | null } | null>(null);
   const [failedSessionCompletion, setFailedSessionCompletion] = useState<ControlSession | null>(null);
   const finishingSessionRef = useRef(false);
   const [isStartingSession, setIsStartingSession] = useState<boolean>(false);
@@ -165,8 +178,8 @@ export const App: React.FC = () => {
   const restoreSession = useCallback((session: ActiveSessionState) => {
     activeSessionRef.current = session;
     setActiveSession(session);
-    setActiveTab('timer');
-  }, [setActiveTab]);
+    setTimer({ open: true, origin: null });
+  }, []);
   const workspace = useWorkspaceData(restoreSession);
   const { data, dataRef, isLoaded, loadFailure, reloadWorkspace, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus } = workspace;
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -828,8 +841,8 @@ export const App: React.FC = () => {
     }
     activeSessionRef.current = startedSession;
     setActiveSession(startedSession);
-    setCompletedSessionSummary(null);
-    setActiveTab('timer', origin ? { kind: 'grow', from: origin } : undefined);
+    setFinished(null);
+    setTimer({ open: true, origin: origin ?? 'bar' });
     if (newTask) syncToObsidianIfEnabled();
     return true;
     } finally {
@@ -1141,7 +1154,13 @@ export const App: React.FC = () => {
         activeSessionRef.current = null;
         setActiveSession(null);
         setFailedSessionCompletion(null);
-        setCompletedSessionSummary(keep ? sessionSummary : null);
+        if (keep) {
+          const { plans, tasks } = dataRef.current;
+          const blockId = blockForSession(plans[toLocalDateStr(new Date())]?.blocks ?? [], tasks, sessionSummary, active.sourceBlockId);
+          setFinished({ session: sessionSummary, color: timerColor(active), share: shareAt(active, Date.now()), blockId });
+          // Under the full timer, Focus makes way for the day the C flies back to.
+          if (blockId) setView(view => view.tab === 'timer' ? { ...view, tab: 'tasks', enter: undefined } : view);
+        } else setFinished(null);
         if (!keep) showNotice(tr("Under a minute of focus, so this session was not saved."));
         autoExecEndWaiterRef.current?.();
         autoExecEndWaiterRef.current = null;
@@ -1150,7 +1169,7 @@ export const App: React.FC = () => {
     } finally {
       finishingSessionRef.current = false;
     }
-  }, [commitWorkspaceUpdate, showNotice]);
+  }, [commitWorkspaceUpdate, dataRef, showNotice]);
 
   // Cancel session — B-05: never silently drop real work. Sessions with
   // ≥60s of accumulated control are recorded as cancelled so History/Stats
@@ -1171,9 +1190,7 @@ export const App: React.FC = () => {
       showNotice(tr("Under a minute of focus, so this session was not saved."));
       return { ...prev, activeSession: null };
     });
-    setCompletedSessionSummary(null);
-    setActiveTab('tasks');
-  }, [setActiveTab, updateAndPersistData, showNotice]);
+  }, [updateAndPersistData, showNotice]);
 
   // Immediate exit app (no time restriction)
   const handleConfirmLeave = async () => {
@@ -1368,7 +1385,7 @@ export const App: React.FC = () => {
     if (result === 'failed') alert(tr("Control could not restore this backup, so your current data was kept. If Google is syncing, try again in a moment."));
     if (result !== 'done') return;
     forget();
-    setCompletedSessionSummary(null);
+    setFinished(null);
     showNotice(tr("Backup restored. Your previous data is in the safety copies folder."));
   };
 
@@ -1462,13 +1479,14 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectTab]);
 
-  const pageOf = (tab: NavTab) => tab === 'launcher' ? 'tasks' : tab === 'timer' && activeSession ? 'session' : tab;
+  const pageOf = (tab: NavTab) => tab === 'launcher' ? 'tasks' : tab;
+  const timerOpen = timer.open && !!(activeSession || finished);
   const besidePages = useSectionSwipe(activeTab, pageOf, (tab) => {
     setIsCommandPaletteOpen(false);
     // Settings lies beside no other page, so a swipe there only goes back.
     if (activeTab === 'settings') closeSettings();
     else setActiveTab(tab, { kind: 'swipe' });
-  }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
+  }, isLoaded && !timerOpen && !feedbackOpen && !isLeaveModalOpen);
 
   if (loadFailure && !isLoaded) return <RecoveryScreen health={loadFailure} onReload={reloadWorkspace} />;
   if (!isLoaded) return <WorkspaceLoading />;
@@ -1478,6 +1496,8 @@ export const App: React.FC = () => {
   const focusBlocking = data.settings.quickFocusBlocking ?? data.settings.blockingEnabled;
 
   const startTask = (task: TaskItem, presetOverride?: StudyMode) => {
+    // Only one session can run, so show that one.
+    if (activeSessionRef.current) return setTimerOpen(true);
     void handleStartSession(presetOverride ?? modeFor([task.modeId], data.modes, focusMode), [task.id]);
   };
 
@@ -1525,6 +1545,7 @@ export const App: React.FC = () => {
           settings: { ...current.settings, theme: currentTheme.isDark ? 'light' : 'dark', followSystemTheme: false },
         }))}
         onOpenReport={() => setFeedbackOpen(true)}
+        inert={timerOpen}
       />
 
       <StorageBanner
@@ -1537,10 +1558,10 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
+      <main inert={timerOpen} data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
         <PageStage page={pageOf(activeTab)} beside={besidePages}
-          enter={enter} alive={activeSession ? 'session' : undefined} sectionOf={page => page === 'session' ? 'timer' : page}>{(page, showing) => <>
+          enter={enter}>{page => <>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
         {page === 'tasks' && (
           <TasksView
@@ -1570,79 +1591,8 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Tab 2: Control Timer (Active Session View / Session Completion Summary) */}
-        {/* The timer stays mounted while other tabs are visible. A hidden
-            unmount used to stop the blocker and freeze phase transitions. */}
-        {page === 'session' && activeSession && (
-          <div className="control-scroll-under-toolbar flex-1 flex flex-col overflow-hidden min-h-0">
-            <ActiveSessionView
-              sessionState={activeSession}
-              allTasks={data.tasks}
-              modes={data.modes}
-              blockingActive={sessionBlockingActive}
-              blockingError={sessionBlockingError}
-              isVisible={showing}
-              onSwitchModeForRemaining={(modeId) => {
-                const m = data.modes.find((x) => x.id === modeId);
-                if (!m || !activeSessionRef.current) return;
-                handleUpdateSessionState({
-                  ...activeSessionRef.current,
-                  modeId: m.id,
-                  modeName: m.name,
-                  modeIcon: m.icon || 'Shield',
-                  modeColor: m.color || '#38bdf8',
-                  blocklist: m.blocklist,
-                  blockedApps: m.blockedApps || [],
-                  allowlist: m.allowlist || [],
-                  allowedApps: m.allowedApps || [],
-                  websiteRestrictionMode: m.websiteRestrictionMode || 'blocklist',
-                  appRestrictionMode: m.appRestrictionMode || 'blocklist',
-                  blockingStrategy: m.blockingStrategy,
-                  countTowardStats: m.countTowardStats ?? true,
-                  allowBreakWebsites: m.allowBreakWebsites !== false,
-                });
-              }}
-              onUpdateSessionState={handleUpdateSessionState}
-              onUpdateTask={handleUpdateTask}
-              onCycleCompleted={handleCycleCompleted}
-              onAddTask={handleAddTask}
-              onAddQueueTask={handleAddQueueTask}
-              onAddExistingTaskToQueue={handleAddExistingTaskToQueue}
-              onFinishSession={handleFinishSession}
-              onRetryCompletion={failedSessionCompletion?.id === activeSession.id
-                ? () => { void handleFinishSession(failedSessionCompletion); }
-                : undefined}
-              onCancelSession={handleCancelSession}
-              onRequestLeave={() => setIsLeaveModalOpen(true)}
-              theme={theme}
-              settings={data.settings}
-              onToggleSound={handleToggleSound}
-              onWorkSeconds={handleWorkSeconds}
-              externalFinishSignal={autoExecFinishSignal}
-              externalFinishSessionId={autoExecFinishSessionId}
-            />
-          </div>
-        )}
-
-        {page === 'timer' && !activeSession &&
-          (completedSessionSummary ? (
-            <SessionCompletionView
-              session={completedSessionSummary}
-              onReturnToLauncher={() => {
-                setCompletedSessionSummary(null);
-                setActiveTab('timer');
-              }}
-              onViewHistory={() => {
-                setCompletedSessionSummary(null);
-                selectTab('history');
-              }}
-              onViewTasks={() => {
-                setCompletedSessionSummary(null);
-                setActiveTab('tasks');
-              }}
-              theme={theme}
-            />
-          ) : (
+        {/* Tab 2: Focus */}
+        {page === 'timer' && (
             <FocusLauncher
               minutes={focusMinutes}
               blocking={focusBlocking}
@@ -1659,8 +1609,9 @@ export const App: React.FC = () => {
               onStrictness={(sessionStrictness) => handleSaveSettings({ ...dataRef.current.settings, sessionStrictness })}
               onStart={startFocus}
               onOpenModes={(id) => { setOpenModeId(id); selectTab('modes'); }}
+              onOpenTimer={activeSession ? () => setTimerOpen(true) : undefined}
             />
-          ))}
+          )}
 
         {/* Tab 4: Day Planner & Smart Calendar */}
         {page === 'planner' && (
@@ -1752,6 +1703,71 @@ export const App: React.FC = () => {
         </>}</PageStage>
         </Suspense>
       </main>
+
+      {/* The timer stays mounted while other pages show, so phases, blocking and
+          the scheduled end never depend on what is on screen. */}
+      {activeSession ? (
+        <ActiveSessionView
+          key={activeSession.id}
+          sessionState={activeSession}
+          allTasks={data.tasks}
+          modes={data.modes}
+          blockingActive={sessionBlockingActive}
+          blockingError={sessionBlockingError}
+          open={timerOpen}
+          origin={timer.origin}
+          onOpenChange={setTimerOpen}
+          onSwitchModeForRemaining={(modeId) => {
+            const m = data.modes.find((x) => x.id === modeId);
+            if (!m || !activeSessionRef.current) return;
+            handleUpdateSessionState({
+              ...activeSessionRef.current,
+              modeId: m.id,
+              modeName: m.name,
+              modeIcon: m.icon || 'Shield',
+              modeColor: m.color || '#38bdf8',
+              blocklist: m.blocklist,
+              blockedApps: m.blockedApps || [],
+              allowlist: m.allowlist || [],
+              allowedApps: m.allowedApps || [],
+              websiteRestrictionMode: m.websiteRestrictionMode || 'blocklist',
+              appRestrictionMode: m.appRestrictionMode || 'blocklist',
+              blockingStrategy: m.blockingStrategy,
+              countTowardStats: m.countTowardStats ?? true,
+              allowBreakWebsites: m.allowBreakWebsites !== false,
+            });
+          }}
+          onUpdateSessionState={handleUpdateSessionState}
+          onUpdateTask={handleUpdateTask}
+          onCycleCompleted={handleCycleCompleted}
+          onAddTask={handleAddTask}
+          onAddQueueTask={handleAddQueueTask}
+          onAddExistingTaskToQueue={handleAddExistingTaskToQueue}
+          onFinishSession={handleFinishSession}
+          onRetryCompletion={failedSessionCompletion?.id === activeSession.id
+            ? () => { void handleFinishSession(failedSessionCompletion); }
+            : undefined}
+          onCancelSession={handleCancelSession}
+          onRequestLeave={() => setIsLeaveModalOpen(true)}
+          theme={theme}
+          settings={data.settings}
+          onToggleSound={handleToggleSound}
+          onWorkSeconds={handleWorkSeconds}
+          externalFinishSignal={autoExecFinishSignal}
+          externalFinishSessionId={autoExecFinishSessionId}
+        />
+      ) : finished && (
+        <SessionCompletionView
+          key={finished.session.id}
+          {...finished}
+          openTask={data.tasks.find(task => !task.completed && finished.session.taskIds?.includes(task.id))}
+          open={timerOpen}
+          onOpenChange={setTimerOpen}
+          onFinishTask={(task) => handleEditTask(task.id, { completed: true, completedAt: new Date().toISOString() })}
+          onViewHistory={() => { setFinished(null); selectTab('history'); }}
+          onClose={() => { setFinished(null); setTimerOpen(false); }}
+        />
+      )}
 
       {/* Omni Spotlight Command Palette (Cmd+K) */}
       <CommandPalette

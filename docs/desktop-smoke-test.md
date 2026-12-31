@@ -14,7 +14,10 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] A calendar event remains an event, not an executable task.
 - [ ] Moving a block preserves its duration; events can be resized and task blocks cannot.
 - [ ] Changing a task's time resizes its upcoming Planner blocks, and Focus shows the same time.
-- [ ] Timer controls respond, including after switching workspaces.
+- [ ] Starting a task opens the timer over the whole window. Its arrow slides it into a bar below the other pages, and the bar opens it again.
+- [ ] Pause, Finished it and Stop respond. The ··· menu has skipping, ±5 minutes, sound, full screen, and the session's tasks and blocking.
+- [ ] Guarded holds Finish, Stop and skipping back for 15 seconds; Locked does not allow them.
+- [ ] During a session the logo in the Dock fills up (on Windows, the taskbar button shows progress). It is normal again after stopping and after quitting.
 - [ ] A completed session appears in Stats, where the days, the modes and the week add up to the same time. One under a minute is not saved, and Control says so.
 - [ ] Deleting a task, note, mode, folder, planned item or session offers Undo.
 - [ ] ⌘Z takes back the last changes one by one and ⇧⌘Z repeats them; in a field with text they only affect the text.

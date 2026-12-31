@@ -18,11 +18,13 @@ interface HeaderProps {
   isDark: boolean;
   onToggleColorMode: () => void;
   onOpenReport: () => void;
+  /** Covered by the timer. */
+  inert?: boolean;
 }
 
 export function Header({
   activeTab, onSelectTab, activeSession, onOpenSettings, onOpenCommandPalette,
-  isDark, onToggleColorMode, onOpenReport,
+  isDark, onToggleColorMode, onOpenReport, inert,
 }: HeaderProps) {
   const colorModeLabel = isDark ? tr("Switch to light mode") : tr("Switch to dark mode");
   const activePage = activeTab === 'launcher' ? 'tasks' : activeTab;
@@ -45,7 +47,7 @@ export function Header({
   });
 
   return (
-    <header className="control-header window-drag-region z-40">
+    <header className="control-header window-drag-region z-40" inert={inert}>
       <div className="control-header-navigation">
         <LiquidSegmentedControl
           navigation

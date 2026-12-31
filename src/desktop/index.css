@@ -102,9 +102,8 @@
 .control-pages { position: absolute; inset: 0; overflow: clip; }
 .control-page {
   position: absolute; inset: 0; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden;
-  padding-block-start: var(--control-toolbar-height);
+  padding-block: var(--control-toolbar-height) var(--timer-bar-room, 0px);
 }
-.control-page[hidden] { display: none; }
 .control-page[data-page-active] { z-index: 1; }
 /* Each page brings its own background, so pages never show through each other. */
 .control-page { background: var(--ambient-image), var(--control-canvas); }
@@ -127,8 +126,7 @@
 }
 
 :is(.control-workspace, .control-page) > .control-scroll-inset,
-:is(.control-workspace, .control-page) > .control-scroll-under-toolbar > .control-scroll-inset,
-:is(.control-workspace, .control-page) > .control-scroll-under-toolbar > .session-workspace {
+:is(.control-workspace, .control-page) > .control-scroll-under-toolbar > .control-scroll-inset {
   padding-block-start: calc(var(--control-toolbar-height) + var(--control-page-inset));
 }
 
@@ -402,21 +400,6 @@
 .task-primary-button { background: var(--control-accent); color: var(--control-on-accent); }
 .task-primary-button:disabled { opacity: .5; cursor: default; }
 
-.control-eyebrow { color: var(--section-accent, var(--control-accent)); }
-
-.control-eyebrow {
-  color: var(--control-accent);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .11em;
-  text-transform: uppercase;
-}
-
-.task-target,
-.control-dial {
-  background: var(--control-surface);
-}
-.task-target { border-radius: var(--control-radius-control); border-inline-start: 3px solid var(--control-accent); }
 .task-session-panel { background: var(--control-surface); }
 
 .task-mode-option {
@@ -438,8 +421,6 @@
 
 .task-mode-option:focus-visible { outline: 2px solid var(--control-accent); outline-offset: -2px; }
 
-.control-dial { border: 0; background: transparent; }
-
 .control-display {
   font-weight: var(--control-weight-medium);
   font-variant-numeric: tabular-nums;
@@ -447,31 +428,6 @@
   line-height: 1.05;
 }
 
-.session-workspace {
-  gap: var(--control-space-6);
-  padding: var(--control-page-inset);
-}
-
-.session-hero { gap: var(--control-space-5); }
-.session-hero .control-dial { gap: var(--control-space-4); padding-block: var(--control-space-5); }
-.session-controls { gap: var(--control-space-4); }
-.session-main-controls { gap: var(--control-space-3); }
-
-@media (max-height: 720px) {
-  .session-workspace { --control-page-inset: var(--control-space-4); gap: var(--control-space-4); }
-  .session-hero { gap: var(--control-space-3); }
-  .session-hero .control-dial { gap: var(--control-space-3); padding-block: var(--control-space-3); }
-  .session-hero .control-display { font-size: clamp(66px, 13vh, 100px); }
-}
-
-.control-progress {
-  appearance: none;
-  overflow: hidden;
-  border-radius: var(--control-radius-control);
-}
-
-.control-progress::-webkit-progress-bar { background: color-mix(in srgb, currentColor 12%, transparent); }
-.control-progress::-webkit-progress-value { background: var(--control-accent); border-radius: inherit; }
 
 @layer base {
   * {
@@ -940,26 +896,6 @@
   transform: translateY(-50%);
   pointer-events: none;
 }
-
-.focus-options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--control-space-2);
-}
-
-.focus-options > button:not([class]) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
-  border-radius: var(--control-radius-control);
-  color: var(--control-secondary);
-  font-size: 12px;
-}
-
-.focus-options :disabled { opacity: 0.55; cursor: default; }
 
 .focus-blocking-rules {
   display: grid;

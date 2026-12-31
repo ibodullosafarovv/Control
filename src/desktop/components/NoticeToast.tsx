@@ -22,7 +22,7 @@ export function NoticeToast({ notice, theme, onClose }: { notice: Notice; theme:
   }, [notice.id, notice.action, onClose]);
 
   return (
-    <div role="status" className="fixed bottom-6 left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 ui-radius-panel border px-4 py-3 text-sm font-semibold shadow-xl"
+    <div role="status" className="fixed bottom-[calc(24px+var(--timer-bar-room,0px))] left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 ui-radius-panel border px-4 py-3 text-sm font-semibold shadow-xl"
       style={{ backgroundColor: theme.bgSecondary, borderColor: theme.border, color: theme.textPrimary }}>
       <span className={notice.action ? 'min-w-0' : 'min-w-0 truncate'}>{notice.message}</span>
       {notice.action && (
