@@ -54,7 +54,7 @@ import { taskTiming } from './services/taskTiming';
 import { stripDateSuffix } from './services/taskTitles';
 import { planDay, planMessage } from './features/planner/planDay';
 import { findTime, openBlocksOf, placeAt, planFrom, scheduleTask, takeOffCalendar } from './features/planner/findTime';
-import type { NewTask } from './components/TaskComposer';
+import type { NewTask } from './services/newTask';
 import { hhmmToMinutes, toLocalDateStr } from './services/calendarGrid';
 import { formatDayTime } from './services/formatDate';
 import { deleteMode, modeUsage } from './services/modeDeletion';
@@ -1795,8 +1795,8 @@ export const App: React.FC = () => {
         onOpenTask={(task) => { selectTab('tasks'); setTaskNavigation({ taskId: task.id }); }}
         onOpenNote={(noteId) => { selectTab('notes'); setNoteRequest({ noteId }); }}
         onOpenEvent={(block) => { setPlannerTaskId(null); setPlannerDate(block.date); selectTab('planner'); revealBlock(block.id); }}
-        onAddTask={(title) => {
-          const task = handleAddTask(title);
+        onAddTask={(title, options) => {
+          const task = handleAddTask(title, options);
           showNotice(language === 'ru' ? `Добавлено в задачи: «${task.title}»` : `Added “${task.title}” to Tasks`);
         }}
       />

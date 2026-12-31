@@ -10,6 +10,7 @@ import { useModalFocus } from '../hooks/useModalFocus';
 import { findEvents, findNotes, searchCommands } from '../services/commandSearch';
 import { formatTime12h } from '../services/calendarGrid';
 import { nearDay } from '../services/formatDate';
+import { readNewTask, type NewTask } from '../services/newTask';
 import { localDayKey } from '../services/progress';
 import { stripDateSuffix } from '../services/taskTitles';
 import { shortcutLabel } from '../services/platform';
@@ -27,7 +28,7 @@ interface CommandPaletteProps {
   theme: ThemeId;
   focusMinutes: number;
   onStartSession: (mode: StudyMode) => void;
-  onAddTask: (title: string) => void;
+  onAddTask: (title: string, options?: NewTask) => void;
   onOpenTask: (task: TaskItem) => void;
   onStartTask: (task: TaskItem) => void;
   onOpenNote: (noteId: string) => void;
@@ -199,12 +200,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   ];
 
   const { results: filtered, selected } = searchCommands(allItems, query);
-  const newTitle = query.trim();
-  // Adding a task comes last and is never what Enter does by default.
+  const written = readNewTask(query, modes);
+  // "tomorrow" on its own leaves no title, so it stays the title.
+  const newTitle = written.title || query.trim();
+  const newParts = written.title ? written.parts : [];
+  // Adding a task comes last. Enter only does it by default when nothing was found and the words clearly describe a task.
   const createIndex = newTitle ? filtered.length : -1;
   const count = filtered.length + (newTitle ? 1 : 0);
-  const selectedIndex = chosenIndex ?? selected;
-  const addTask = () => { onAddTask(newTitle); onClose(); };
+  const selectedIndex = chosenIndex ?? (!filtered.length && newParts.length ? createIndex : selected);
+  const addTask = () => { onAddTask(newTitle, written.title ? written.options : undefined); onClose(); };
 
   // Keyboard navigation inside palette
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -374,7 +378,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     className="text-xs"
                     style={{ color: currentTheme.textSecondary }}
                   >
-                    {tr("Adds it to Tasks without starting a timer")}
+                    {newParts.map(({ label }) => label).join(' · ') || tr("Adds it to Tasks without starting a timer")}
                   </span>
                 </div>
               </div>
