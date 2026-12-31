@@ -1247,7 +1247,7 @@ export const App: React.FC = () => {
   };
 
   const handleSavePlan = (date: string, plan: DayPlan, options?: PlannerSaveOptions) => {
-    const step = change((prev) => savePlan(prev, date, plan, options, googleStatus));
+    const step = change((prev) => savePlan(prev, date, plan, options, googleStatus), options?.undoKey);
     syncToObsidianIfEnabled();
     const kept = new Set(plan.blocks.map(block => block.id));
     const gone = options?.baseBlocks?.filter(block => !kept.has(block.id)) ?? [];
@@ -1604,7 +1604,6 @@ export const App: React.FC = () => {
         {/* Tab 4: Day Planner & Smart Calendar */}
         {page === 'planner' && (
           <PlannerView
-            autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
             initialDate={plannerDate}
             onInitialDateHandled={() => setPlannerDate(null)}
             initialTaskId={plannerTaskId}
@@ -1615,6 +1614,13 @@ export const App: React.FC = () => {
             plans={data.plans}
             tasks={data.tasks}
             onSavePlan={handleSavePlan}
+            onEditTask={handleEditTask}
+            onScheduleTask={handleScheduleTask}
+            onFindTime={handleFindTime}
+            onNoRoom={() => showNotice(tr("No free time left that day."))}
+            onTakeOffCalendar={handleTakeOffCalendar}
+            onDeleteTask={handleDeleteTask}
+            onStartControlWithTask={startTask}
             onOpenCalendarSettings={() => setPreferencesSection('calendar')}
             onStartBlockInTimer={(block) => {
               const current = dataRef.current;

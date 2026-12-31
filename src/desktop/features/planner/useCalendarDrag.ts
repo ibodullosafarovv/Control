@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { DayPlan, ScheduleBlock } from '../../types';
 import {
   createRange, DRAG_THRESHOLD_PX, hhmmToMinutes, makeCopy, minutesToHHMM, moveRange,
   resizeRange, resizeStartRange, snapMinutes,
 } from '../../services/calendarGrid';
 import { blockMirrorsTask } from '../../services/scheduleBlockKind';
+import { edgeHold, sideAt } from './edgeHold';
 import { edgeScroll } from './edgeScroll';
+import { canBeWholeDay, toWholeDay } from './wholeDay';
 import type { PlannerSaveOptions } from './usePlannerBlocks';
 
 interface DragPreviewState {
@@ -16,6 +18,8 @@ interface DragPreviewState {
   end: number;
   title: string;
   altCopy: boolean;
+  /** Held over the row for the whole day. */
+  allDay?: boolean;
   /** Held outside the calendar, where letting go takes it off. */
   away?: { x: number; y: number };
 }
@@ -55,11 +59,23 @@ interface CalendarDragOptions {
   /** Whether letting go here takes the block off the calendar. */
   isAway?: (block: ScheduleBlock, x: number, y: number) => boolean;
   onTakeOff?: (block: ScheduleBlock) => void;
+  /** Turns to the next or previous day or week while something is held at that edge. */
+  onTurn?: (direction: -1 | 1) => void;
+  wholeDay?: {
+    rowRef: RefObject<HTMLElement | null>;
+    /** The block with a time, once it is dropped on the hours. */
+    timed: (block: ScheduleBlock, date: string, start: number) => ScheduleBlock | undefined;
+  };
 }
+
+/** Something for the whole day has no place under the pointer, so it hangs a little below it. */
+const HOLD = 8;
+/** Days slide while they change. Their frame stays where it is. */
+const frameOf = (element: HTMLElement) => (element.closest('.control-turn') ?? element).getBoundingClientRect();
 
 export function useCalendarDrag({
   calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks,
-  persistBlocksForDate, openRangeModal, scrollRef, landing, isAway, onTakeOff,
+  persistBlocksForDate, openRangeModal, scrollRef, landing, isAway, onTakeOff, onTurn, wholeDay,
 }: CalendarDragOptions) {
   const dragRef = useRef<DragSession | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
@@ -83,6 +99,8 @@ export function useCalendarDrag({
   blocksRef.current = blocks;
   const selectedDateRef = useRef(selectedDate);
   selectedDateRef.current = selectedDate;
+  const daysRef = useRef(weekDaysInfo);
+  daysRef.current = weekDaysInfo;
   const persistRef = useRef(persistBlocksForDate);
   persistRef.current = persistBlocksForDate;
 
@@ -102,10 +120,10 @@ export function useCalendarDrag({
     if (calendarView !== 'week') return selectedDateRef.current;
     const el = weekEventsRef.current;
     if (!el) return null;
-    const rect = el.getBoundingClientRect();
+    const rect = frameOf(el);
     if (rect.width <= 0) return null;
     const idx = Math.max(0, Math.min(6, Math.floor(((clientX - rect.left) / rect.width) * 7)));
-    return weekDaysInfo[idx]?.dateStr ?? null;
+    return daysRef.current[idx]?.dateStr ?? null;
   };
 
   const detachDragListeners = () => {
@@ -118,28 +136,32 @@ export function useCalendarDrag({
     toDate: string,
     start: number,
     end: number,
-    altCopy: boolean
+    altCopy: boolean,
+    allDay = false,
   ) => {
-    const startTime = minutesToHHMM(start);
-    const endTime = minutesToHHMM(end);
     const persist = persistRef.current;
     const currentPlans = plansRef.current;
     const selDate = selectedDateRef.current;
     const source = currentPlans[block.date]?.blocks.find(item => item.id === block.id);
     if (!source) return;
+    // The preview is never shorter than a quarter hour, but a move keeps the real length.
+    const length = hhmmToMinutes(source.endTime) - hhmmToMinutes(source.startTime);
+    const moved = allDay ? toWholeDay(source, toDate)
+      : source.allDay ? wholeDay?.timed(source, toDate, start)
+      : { ...source, date: toDate, startTime: minutesToHHMM(start), endTime: minutesToHHMM(length > 0 ? start + length : end) };
+    if (!moved) return;
     const target = currentPlans[toDate]?.blocks || (toDate === selDate ? blocksRef.current : []);
     if (altCopy) {
       const copy = makeCopy(
-        source,
+        moved,
         toDate,
-        startTime,
-        endTime,
+        moved.startTime,
+        moved.endTime,
         () => `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
       );
       persist(toDate, [...target, copy]);
       return;
     }
-    const moved = { ...source, date: toDate, startTime, endTime };
     if (toDate === source.date) {
       persist(toDate, target.map(item => item.id === source.id ? moved : item));
     } else {
@@ -176,6 +198,7 @@ export function useCalendarDrag({
         return {
           ...shared, mode: 'move', date: dateFromClientX(event.clientX) || session.origDate,
           ...moveRange(session.origStart, session.origEnd, snapMinutes(raw - session.grabOffset) - session.origStart),
+          allDay: !!wholeDay?.rowRef.current && canBeWholeDay(block) && event.clientY < wholeDay.rowRef.current.getBoundingClientRect().bottom,
           altCopy: event.altKey,
           away: isAway?.(block, event.clientX, event.clientY) ? { x: event.clientX, y: event.clientY } : undefined,
         };
@@ -195,10 +218,13 @@ export function useCalendarDrag({
   // Where the block is on screen as it is let go or dropped back.
   const rememberPlace = (blockId?: string) => {
     const grid = calendarView === 'week' ? weekEventsRef.current : dayEventsRef.current;
-    const ghost = grid?.querySelector('[data-calendar-ghost]');
+    const ghost = (grid?.closest('[data-calendar]') ?? grid)?.querySelector('[data-calendar-ghost]');
     if (blockId && ghost) landing?.current.set(blockId, ghost.getBoundingClientRect());
   };
 
+  const turn = useRef(onTurn);
+  turn.current = onTurn;
+  const [holdAt] = useState(() => edgeHold(direction => turn.current?.(direction)));
   const scrollFrame = useRef(0);
   const lastMove = useRef<PointerEvent | null>(null);
   const handleDragMove = (e: PointerEvent) => {
@@ -214,18 +240,26 @@ export function useCalendarDrag({
       const scroll = () => {
         const last = lastMove.current;
         if (!dragRef.current || !last) return;
-        if (edgeScroll(scrollRef?.current, last.clientX, last.clientY)) handleDragMove(last);
+        // Above the hours lies the row for the whole day, which is a place to drop and not an edge.
+        const above = !!wholeDay && last.clientY < (scrollRef?.current?.getBoundingClientRect().top ?? 0);
+        if (!above && edgeScroll(scrollRef?.current, last.clientX, last.clientY)) handleDragMove(last);
         scrollFrame.current = requestAnimationFrame(scroll);
       };
       scrollFrame.current = requestAnimationFrame(scroll);
     }
     const preview = previewAt(s, e);
     if (!preview) return;
+    const grid = weekEventsRef.current ?? dayEventsRef.current;
+    if (onTurn && grid && s.mode === 'move') holdAt(preview.away ? 0 : sideAt(frameOf(grid), e.clientX));
     document.body.style.cursor = preview.altCopy ? 'copy' : dragCursors[preview.mode];
     // Most moves stay inside the same quarter hour and change nothing on screen.
     setDragPreview(current => current && current.start === preview.start && current.end === preview.end && current.date === preview.date &&
-      current.altCopy === preview.altCopy && !current.away && !preview.away ? current : preview);
+      current.altCopy === preview.altCopy && current.allDay === preview.allDay && !current.away && !preview.away ? current : preview);
   };
+
+  // The days changed under a still hand.
+  const aimAgain = useEffectEvent(() => { if (dragRef.current?.active && lastMove.current) handleDragMove(lastMove.current); });
+  useLayoutEffect(() => aimAgain(), [selectedDate]);
 
   const handleDragEnd = (e: PointerEvent) => {
     const session = dragRef.current;
@@ -243,7 +277,7 @@ export function useCalendarDrag({
       openRangeModal?.(preview.date, preview.start, preview.end);
     } else if (session.block) {
       if (preview.mode === 'move') {
-        commitMove(session.block, preview.date, preview.start, preview.end, preview.altCopy);
+        commitMove(session.block, preview.date, preview.start, preview.end, preview.altCopy, preview.allDay);
       } else {
         commitResize(session.block, preview.mode, preview.mode === 'resize' ? preview.end : preview.start);
       }
@@ -290,6 +324,7 @@ export function useCalendarDrag({
     window.addEventListener('keydown', handleDragKey, true);
     dragCleanupRef.current = () => {
       cancelAnimationFrame(scrollFrame.current);
+      holdAt(0);
       window.removeEventListener('pointermove', handleDragMove);
       window.removeEventListener('pointerup', handleDragEnd);
       window.removeEventListener('pointercancel', handleDragCancel);
@@ -301,13 +336,15 @@ export function useCalendarDrag({
 
   const startCardDrag = (e: ReactPointerEvent, block: ScheduleBlock, mode: 'move' | 'resize' | 'resize-start') => {
     const raw = minutesFromClientY(e.clientY);
+    const times = block.allDay ? wholeDay?.timed(block, block.date, 0) : block;
+    if (!times) return;
     beginDrag(e, {
       mode,
       block,
       origDate: block.date,
-      origStart: hhmmToMinutes(block.startTime),
-      origEnd: hhmmToMinutes(block.endTime),
-      grabOffset: mode === 'move' && raw !== null ? raw - hhmmToMinutes(block.startTime) : 0,
+      origStart: hhmmToMinutes(times.startTime),
+      origEnd: hhmmToMinutes(times.endTime),
+      grabOffset: block.allDay ? HOLD : mode === 'move' && raw !== null ? raw - hhmmToMinutes(times.startTime) : 0,
     });
   };
 

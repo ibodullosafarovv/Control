@@ -1,52 +1,47 @@
-import { language, locale, modeLabel, tr } from '../language';
-import { TimePicker } from './TimePicker';
-import { TemporaryNotification } from './TemporaryNotification';
-import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
-import { 
-  Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2,
-  CheckCircle2, Sparkles, X, Edit3,
-  CalendarCheck, ListPlus, MoveRight,
-  Layers, Target, FileText, Bell, RefreshCw
-} from 'lucide-react';
-import { StudyMode, ModeFolder, ControlSession, ThemeId, ScheduleBlock, ScheduleBlockKind, DayPlan, TaskItem } from '../types';
-import { THEMES } from '../styles/themes';
-import { DEFAULT_MODE_ID } from '../services/defaultData';
-import { PlannerAllDay } from './PlannerAllDay';
-import { DynamicIcon } from './DynamicIcon';
-import { Glide, type Landing } from './Glide';
-import { Turn } from './Turn';
-import type { CardAnchor } from './Card';
-import { BlockCard, type BlockDraft, type CardTarget } from './BlockCard';
-import { CycleCard } from './CycleCard';
-import './DayColumn.css';
-import { stripDateSuffix } from '../services/taskTitles';
-import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
-import { useModalFocus } from '../hooks/useModalFocus';
+import { language, tr } from '../language';
+import React, { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  formatTime12h,
-  hhmmToMinutes,
-  layoutTimedBlocks,
-  minutesToHHMM,
-  minutesToY,
-  snapDropMinutes,
-  toLocalDateStr,
-} from '../services/calendarGrid';
-import { fitBlockToTiming, formatTiming, taskBlockName, taskTiming, timingFromBlock, timingWall, type TaskTiming } from '../services/taskTiming';
-import { TaskTimeFields } from './TaskTimeFields';
-import { ModeList } from './ModeList';
-import { groupModesByFolder } from '../services/modeFolders';
-import { blockKindOf, blockMirrorsTask, blockCanUseTimer } from '../services/scheduleBlockKind';
-import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
+  Calendar, CalendarClock, CalendarDays, CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, ClipboardPaste, Copy, CopyPlus, ListPlus, PanelRight, Play, RefreshCw, Trash2,
+} from 'lucide-react';
+import type { ControlSession, DayPlan, ModeFolder, ScheduleBlock, ScheduleBlockKind, StudyMode, TaskItem, ThemeId } from '../types';
 import { carry } from '../features/planner/carry';
+import { addDays, daysTitle, isWeekend, weekOf } from '../features/planner/days';
+import { edgeHold, sideAt } from '../features/planner/edgeHold';
+import { blockSpan, cyclePlanFor, dropTask, needsPlacing, placementsByTask } from '../features/planner/placeTask';
+import { recordedSessions } from '../features/planner/recorded';
+import { removeBlock } from '../features/planner/removeBlock';
+import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { useCalendarDrag } from '../features/planner/useCalendarDrag';
 import { useCalendarViewport } from '../features/planner/useCalendarViewport';
-import { endsTooEarly } from '../features/planner/eventTimes';
-import { usePlannerClock } from '../features/planner/usePlannerClock';
-import { blockSpan, cyclePlanFor, cycleTaskBlock, dropTask, freeTaskBlock, needsPlacing, placementsByTask } from '../features/planner/placeTask';
-import { removeBlock } from '../features/planner/removeBlock';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
-import { defaultGoogleTaskDestination } from '../services/googleTaskData';
+import { usePlannerClock } from '../features/planner/usePlannerClock';
+import { firstBlock, neighbour } from '../features/planner/walkBlocks';
+import { shiftTimes, toTimed } from '../features/planner/wholeDay';
+import { motionOff } from '../hooks/motionOff';
+import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
+import { formatTime12h, hhmmToMinutes, layoutTimedBlocks, makeCopy, minutesToHHMM, minutesToY, snapDropMinutes } from '../services/calendarGrid';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
+import { blockKindOf, blockMirrorsTask } from '../services/scheduleBlockKind';
+import { priorityQueue } from '../services/taskPriorityQueue';
+import { taskTiming, timingWall } from '../services/taskTiming';
+import { stripDateSuffix } from '../services/taskTitles';
+import { THEMES } from '../styles/themes';
+import { BlockCard, type BlockDraft, type CardTarget } from './BlockCard';
+import type { CardAnchor } from './Card';
+import { CycleCard } from './CycleCard';
+import { Glide, type Landing } from './Glide';
+import { LiquidSegmentedControl, type LiquidSegment } from './LiquidSegmentedControl';
+import { Menu, type MenuGroup } from './Menu';
+import { PlannerBlock } from './PlannerBlock';
+import { PlannerMonth } from './PlannerMonth';
+import { PlannerToPlan } from './PlannerToPlan';
+import { PlannerTop } from './PlannerTop';
+import { TaskCard, type TaskActions } from './TaskPanel';
+import { TemporaryNotification } from './TemporaryNotification';
+import { Turn } from './Turn';
+import './DayColumn.css';
+import './Planner.css';
 
 type CalendarView = 'day' | 'week';
 
@@ -55,13 +50,10 @@ const calendarViews = (): readonly LiquidSegment<CalendarView>[] => [
   { value: 'week', label: tr("Week"), color: 'var(--control-planner-accent)' },
 ];
 
-interface PlannerViewProps {
-  autoStartEnabled?: boolean;
+interface PlannerViewProps extends TaskActions {
   /** Day to open on. Today when missing. */
   initialDate?: string | null;
   onInitialDateHandled?: () => void;
-  /** Controlled visibility for a host that drives its own pointer. */
-  toolsOpen?: boolean;
   initialTaskId?: string | null;
   onInitialTaskHandled?: () => void;
   modes: StudyMode[];
@@ -70,100 +62,67 @@ interface PlannerViewProps {
   plans: Record<string, DayPlan>;
   tasks?: TaskItem[];
   onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
+  /** There was no free time for a task that was planned with one click. */
+  onNoRoom: () => void;
   onOpenCalendarSettings: () => void;
   onStartBlockInTimer: (block: ScheduleBlock) => void;
   theme: ThemeId;
 }
 
-// Format 24h HH:mm to Apple-style 12h "9 AM" or "9:30 AM"
-function formatTimeRange12h(startTime: string, endTime: string): string {
-  return `${formatTime12h(startTime)} – ${formatTime12h(endTime)}`;
-}
+/** What a right-click was on: something planned, a task without a time, or an empty hour. */
+type MenuTarget = { block: ScheduleBlock } | { task: TaskItem } | { date: string; start: number };
 
-const EMPTY_DAY = { dateStr: '', dayNum: 0, isCurrentMonth: false, isToday: false, isSelected: false, hasBlocks: false };
+const GAP = 2;
+const HOURS = Array.from({ length: 23 }, (_, index) => index + 1);
+/** A carried task hangs a little below the pointer, so its start time stays visible. */
+const HOLD = 8;
+const noTasks: TaskItem[] = [];
+const noSessions: ControlSession[] = [];
+const newId = () => `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+const blockAnchor = (block: ScheduleBlock, x?: number): CardAnchor => ({ selector: `.planner-calendar [data-block="${CSS.escape(block.id)}"]`, x });
+const taskAnchor = (task: TaskItem): CardAnchor => ({ selector: `[data-backlog-task="${CSS.escape(task.id)}"]` });
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
-  autoStartEnabled = true,
-  initialDate,
-  onInitialDateHandled,
-  toolsOpen,
-  initialTaskId,
-  onInitialTaskHandled,
-  modes,
-  modeFolders,
-  sessions,
-  plans,
-  tasks = [],
-  onSavePlan,
-  onOpenCalendarSettings,
-  onStartBlockInTimer,
-  theme,
+  initialDate, onInitialDateHandled, initialTaskId, onInitialTaskHandled,
+  modes, modeFolders, sessions = noSessions, plans, tasks = noTasks,
+  onSavePlan, onNoRoom, onOpenCalendarSettings, onStartBlockInTimer, theme, ...taskActions
 }) => {
-  const currentTheme = THEMES[theme];
-  const isDark = currentTheme.isDark;
-
-  const START_HOUR = 0;
-  const END_HOUR = 24;
-  const TOTAL_HOURS = END_HOUR - START_HOUR;
-  // Horizontal breathing room for overlapping event columns (Apple Calendar
-  // packs them tightly). Day view has more room than the narrow week columns.
-  const DAY_EVENT_GAP_PX = 3;
-  const WEEK_EVENT_GAP_PX = 2;
-  // Readable minimum card height for *isolated* short events. It is only a
-  // floor: a card is never allowed to grow past the next event that shares its
-  // horizontal space, so packed short events stay inside their real slot.
-  const DAY_MIN_EVENT_HEIGHT = 24;
-  const WEEK_MIN_EVENT_HEIGHT = 20;
-
-  const { date: todayStr, minutes: currentAbsMinutes } = usePlannerClock();
-  const [selectedDate, setSelectedDate] = useState(initialDate || todayStr);
+  const { onEditTask, onFindTime, onTakeOffCalendar, onDeleteTask, onStartControlWithTask } = taskActions;
+  const { date: today, minutes: now } = usePlannerClock();
+  const [selectedDate, setSelectedDate] = useState(initialDate || today);
+  const [view, setView] = useState<CalendarView>('day');
 
   // When the calendar day rolls over, follow it forward if the user was still
   // parked on the previous "today" (never yank them off a day they navigated to).
-  const prevTodayRef = useRef(todayStr);
+  const previousToday = useRef(today);
   useEffect(() => {
-    const prev = prevTodayRef.current;
-    if (prev !== todayStr) {
-      prevTodayRef.current = todayStr;
-      setSelectedDate((cur) => (cur === prev ? todayStr : cur));
-    }
-  }, [todayStr]);
+    const previous = previousToday.current;
+    previousToday.current = today;
+    if (previous !== today) setSelectedDate(current => current === previous ? today : current);
+  }, [today]);
 
-  // View switch: 'day', 'week', or 'plan' (Markdown day plan)
-  const [calendarView, setCalendarView] = useState<CalendarView>('day');
-
-  // Sidebar visibility toggle
-  const sidebarRef = useRef<HTMLElement>(null);
-  const [sidebarOpen, setIsSidebarOpen] = useState(false);
-  const isSidebarOpen = toolsOpen ?? sidebarOpen;
-  const sidebarCloseTimeout = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(sidebarCloseTimeout.current), []);
-
-  const openSidebar = () => {
-    window.clearTimeout(sidebarCloseTimeout.current);
-    setIsSidebarOpen(true);
-  };
-
-  const scheduleSidebarClose = () => {
-    window.clearTimeout(sidebarCloseTimeout.current);
-    // Give the pointer time to cross the gap between the button and panel.
-    sidebarCloseTimeout.current = window.setTimeout(() => setIsSidebarOpen(false), 150);
-  };
+  const week = view === 'week';
+  const days = useMemo(() => week ? weekOf(selectedDate) : [selectedDate], [week, selectedDate]);
+  const showsToday = days.includes(today);
+  const dayNumber = Math.round(Date.parse(`${days[0]}T00:00:00Z`) / 86_400_000);
+  const at = week ? Math.floor(dayNumber / 7) : dayNumber;
+  const step = (direction: 1 | -1) => setSelectedDate(current => addDays(current, direction * (week ? 7 : 1)));
 
   const { blocks, persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate, onSavePlan });
+  const { gridScrollRef, hourHeight, hourHeightRef } = useCalendarViewport(view);
+  const allBlocks = useMemo(() => Object.values(plans).flatMap(plan => plan.blocks), [plans]);
+  const blockById = (id?: string | null) => id ? allBlocks.find(block => block.id === id) : undefined;
+
   const [syncFeedback, setSyncFeedback] = useTemporaryMessage();
   const [requestingSync, setRequestingSync] = useState(false);
   const googleStatus = useGoogleSyncStatus();
   const calendarSyncing = requestingSync || googleStatus.syncing;
-
   const syncCalendar = async () => {
     const api = window.controlAPI?.googleCalendar;
     if (!api || !googleStatus.connected || googleStatus.phase === 'auth_required') {
       onOpenCalendarSettings();
       return;
     }
-
     setRequestingSync(true);
     setSyncFeedback(null);
     try {
@@ -180,176 +139,161 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
   };
 
-  // Mini Month Calendar state (for left sidebar)
-  const [miniCalendarMonth, setMiniCalendarMonth] = useState<Date>(() => new Date(selectedDate + 'T00:00:00'));
-
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [menu, setMenu] = useState<{ target: MenuTarget; at: { x: number; y: number } } | null>(null);
   // The open card, and where a new block on it would go.
   const [card, setCard] = useState<{ target: CardTarget; anchor: CardAnchor } | null>(null);
   const [draft, setDraft] = useState<BlockDraft | null>(null);
-  // Choosing when a backlog task happens.
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const openTask = tasks.find(task => task.id === openTaskId);
+  // Choosing when a task without a time happens.
   const [placing, setPlacing] = useState<{ taskId: string; start: number } | null>(null);
   const placingTask = tasks.find(task => task.id === placing?.taskId && !task.completed);
+  /** What the arrow keys and the copy keys act on. */
+  const [selected, setSelected] = useState<string | null>(null);
+  const copied = useRef<ScheduleBlock | null>(null);
 
-  const { gridScrollRef, hourHeight, hourHeightRef } = useCalendarViewport(calendarView);
+  const addAt = (date: string, start: number, end: number, options: { allDay?: boolean; kind?: ScheduleBlockKind } = {}) => {
+    setSelected(null);
+    setCard({ target: { date, start, end, ...options }, anchor: { selector: options.allDay ? `[data-whole="${date}"]` : '.planner-calendar [data-calendar-ghost]' } });
+  };
+  const openBlock = (block: ScheduleBlock, x?: number) => setCard({ target: { block }, anchor: blockAnchor(block, x) });
+  // A day chosen on the card is shown, so the thing being edited stays in sight.
+  const cardDate = blockById(card?.target.block?.id)?.date;
+  const followCard = useEffectEvent(() => { if (cardDate && !days.includes(cardDate)) setSelectedDate(cardDate); });
+  useEffect(() => followCard(), [cardDate]);
 
-  // Keep the mini month following date navigation.
-  useEffect(() => {
-    setMiniCalendarMonth(new Date(selectedDate + 'T00:00:00'));
-  }, [selectedDate]);
+  const takeOff = (block: ScheduleBlock) => {
+    const task = taskForPlannerBlock(tasks, block);
+    // Its own block made this task, so removing that block would delete the task as well.
+    if (task && !block.taskId) onTakeOffCalendar(task.id);
+    else removeBlock(block, plans, persistBlocksForDate);
+  };
+  const canTakeOff = (block: ScheduleBlock) => {
+    const task = taskForPlannerBlock(tasks, block);
+    return !!task && !task.completed && block.status !== 'completed';
+  };
 
-  // A backlog task held over the grid, shown as the blocks it will become.
   const landing = useRef<Landing>(new Map());
-  const cancelCarry = useRef<(() => void) | null>(null);
-  useEffect(() => () => cancelCarry.current?.(), []);
-  const [aimed, setAimed] = useState<ScheduleBlock[]>([]);
-  const openRangeModal = (date: string, start: number, end: number, allDay = false) =>
-    setCard({ target: { date, start, end, allDay }, anchor: { selector: allDay ? '.planner-all-day' : '[data-calendar-ghost]' } });
-
-  // Ticking a task off finishes its blocks here too.
-  const finishedTasks = useMemo(() => new Set(tasks.filter(task => task.completed)
-    .flatMap(task => task.sourceId ? [task.id, task.sourceId] : [task.id])), [tasks]);
-
-  const isSelectedToday = selectedDate === todayStr;
-  const todayTasks = useMemo(() => {
-    return (plans[todayStr]?.blocks ?? [])
-      .filter(blockMirrorsTask)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  }, [plans, todayStr]);
-
-  // Calculate 7 days for the active week view (Monday to Sunday)
-  const weekDaysInfo = useMemo(() => {
-    const d = new Date(selectedDate + 'T00:00:00');
-    const day = d.getDay();
-    const diffToMonday = (day === 0 ? -6 : 1) - day;
-    const monday = new Date(d);
-    monday.setDate(d.getDate() + diffToMonday);
-
-    const labels = [tr("MON"), tr("TUE"), tr("WED"), tr("THU"), tr("FRI"), tr("SAT"), tr("SUN")];
-    return Array.from({ length: 7 }, (_, i) => {
-      const cur = new Date(monday);
-      cur.setDate(monday.getDate() + i);
-      const curDateStr = toLocalDateStr(cur);
-      return {
-        dateStr: curDateStr,
-        dayName: labels[i],
-        dayNum: cur.getDate(),
-        isToday: curDateStr === todayStr,
-        isSelected: curDateStr === selectedDate,
-      };
-    });
-  }, [selectedDate, todayStr]);
-
+  const rowRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLElement>(null);
+  const overSide = (x: number, y: number) => {
+    const box = sideRef.current?.getBoundingClientRect();
+    return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
   const {
-    dragPreview, dayEventsRef, weekEventsRef, minutesFromClientY, dateFromClientX,
-    isClickSuppressed, startCardDrag, startCreateDrag,
+    dragPreview, dayEventsRef, weekEventsRef, minutesFromClientY, dateFromClientX, isClickSuppressed, startCardDrag, startCreateDrag, moveBlock,
   } = useCalendarDrag({
-    calendarView, weekDaysInfo, hourHeightRef, selectedDate, plans, blocks,
-    persistBlocksForDate, openRangeModal, scrollRef: gridScrollRef, landing,
+    calendarView: view, weekDaysInfo: useMemo(() => days.map(dateStr => ({ dateStr })), [days]), hourHeightRef, selectedDate, plans, blocks,
+    persistBlocksForDate, openRangeModal: addAt, scrollRef: gridScrollRef, landing,
+    // Only a task still exists once its block is gone, so only its blocks go back to the list.
+    isAway: (block, x, y) => canTakeOff(block) && overSide(x, y), onTakeOff: takeOff, onTurn: step,
+    wholeDay: { rowRef, timed: (block, date, start) => toTimed(block, date, start, taskForPlannerBlock(tasks, block), modes) },
   });
+  const held = dragPreview && dragPreview.mode !== 'create' ? dragPreview : null;
+  const heldBlock = blockById(held?.blockId);
+  const heldId = held && !held.altCopy ? held.blockId : undefined;
 
-  // Calculate position of the live current-time indicator line (Apple Red).
-  // Uses minutesToY — the exact same coordinate system as event cards and the
-  // drag ghost — so the line always agrees with event edges.
-  const currentTimeLineTop = minutesToY(currentAbsMinutes, START_HOUR, hourHeight);
+  const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
+  const finishedSources = useMemo(() => new Set(tasks.flatMap(task => task.completed && task.sourceId ? [task.sourceId] : [])), [tasks]);
+  const isDone = (block: ScheduleBlock) => {
+    const task = block.taskId ? tasksById.get(block.taskId) : undefined;
+    return block.status === 'completed' || !!task?.completed || finishedSources.has(block.id) ||
+      (block.cycleIndex != null && (task?.cyclesCompleted ?? 0) >= block.cycleIndex);
+  };
+  const colorOf = (block?: ScheduleBlock) => block?.modeColor || modes.find(mode => mode.id === block?.modeId)?.color || 'var(--control-accent)';
 
-  // Open Add Block pre-filled with clicked hour & date
-  const handleSlotClick = (hour: number, minute: number = 0, targetDate: string = selectedDate) => {
-    if (isClickSuppressed()) return; // a drag just ended here
-    openRangeModal(targetDate, hour * 60 + minute, Math.min(END_HOUR * 60, (hour + 1) * 60 + minute));
+  const placed = useMemo(() => placementsByTask(allBlocks), [allBlocks]);
+  const toPlan = useMemo(() => priorityQueue(tasks.filter(task => needsPlacing(task, modes, placed)), today, '').ordered, [tasks, modes, placed, today]);
+
+  const scrollToMinutes = (minutes: number, smooth = false) => {
+    const scroller = gridScrollRef.current;
+    scroller?.scrollTo({ top: minutesToY(minutes, 0, hourHeightRef.current) - scroller.clientHeight / 3, behavior: smooth && !motionOff() ? 'smooth' : 'auto' });
   };
 
-  const handleEditBlock = (block: ScheduleBlock, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (e.detail && isClickSuppressed()) return; // a drag just ended here
-    openBlockEditor(block, e.detail ? e.clientX : undefined);
-  };
-  const openBlockEditor = (block: ScheduleBlock, x?: number) => setCard({
-    target: { block }, anchor: { selector: block.allDay ? '.planner-all-day' : `[data-glide="${CSS.escape(block.id)}"]`, x },
-  });
-
-  const handleDeleteBlock = (block: ScheduleBlock, e: React.MouseEvent) => {
-    e.stopPropagation();
-    removeBlock(block, plans, persistBlocksForDate);
-  };
-
-  const placedByTask = useMemo(() => placementsByTask(Object.values(plans).flatMap(plan => plan.blocks)), [plans]);
-  const taskCyclePlan = (task: TaskItem) => cyclePlanFor(task, modes, placedByTask);
-  const unscheduledTasks = tasks.filter(task => needsPlacing(task, modes, placedByTask));
-
-  // Quick schedule: opens the cycle picker pre-filled for this task (name,
-  // mode, remaining cycles) so each cycle becomes its own movable block.
-  const handleScheduleTask = (task: TaskItem) => {
-    if (task.source === 'calendar') {
-      setSyncFeedback({ message: tr("That task is already on the calendar."), type: 'info' });
-      return;
-    }
-    const taskMode = task.modeId ? modes.find((m) => m.id === task.modeId) : undefined;
-    const timing = taskTiming(task, modes);
-    const duration = taskMode ? timing.work : timingWall(timing);
-    const plan = taskCyclePlan(task);
-    if (!plan.remaining || (!taskMode && plan.hasFreeBlock)) {
+  // Opens the cycle picker for this task (mode, remaining cycles), so each
+  // cycle becomes its own movable block.
+  const chooseTime = (task: TaskItem) => {
+    const mode = modes.find(item => item.id === task.modeId);
+    const plan = cyclePlanFor(task, modes, placed);
+    if (task.source === 'calendar' || !plan.remaining || (!mode && plan.hasFreeBlock)) {
       setSyncFeedback({ message: tr("That task is already scheduled."), type: 'info' });
       return;
     }
-    const targetDate = task.scheduledDate || selectedDate;
-
-    // Find first free slot after 09:00 as the suggested first cycle start.
-    let candidateStartMins = 9 * 60;
-    const sorted = (plans[targetDate]?.blocks ?? []).filter(block => !block.allDay)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
-    for (const b of sorted) {
-      const [bStartH, bStartM] = b.startTime.split(':').map(Number);
-      const [bEndH, bEndM] = b.endTime.split(':').map(Number);
-      const bStart = bStartH * 60 + bStartM;
-      const bEnd = bEndH * 60 + bEndM;
-      if (candidateStartMins + duration <= bStart) break;
-      if (candidateStartMins < bEnd) candidateStartMins = bEnd + 10;
+    const timing = taskTiming(task, modes);
+    const length = mode ? timing.work : timingWall(timing);
+    const date = task.scheduledDate || selectedDate;
+    // Suggest the first free time from nine, or from now on today.
+    let start = date === today ? Math.max(9 * 60, Math.ceil((now + 1) / 5) * 5) : 9 * 60;
+    for (const span of (plans[date]?.blocks ?? []).filter(block => !block.allDay).map(blockSpan).sort((a, b) => a.start - b.start)) {
+      if (start + length <= span.start) break;
+      if (start < span.end) start = span.end + 10;
     }
-    if (candidateStartMins > 24 * 60 - duration) candidateStartMins = 9 * 60;
-
-    if (task.scheduledDate) setSelectedDate(task.scheduledDate);
-    const wanted = !placedByTask.has(task.id) && task.scheduledTime ? hhmmToMinutes(task.scheduledTime) : candidateStartMins;
-    setPlacing({ taskId: task.id, start: wanted });
-    const scroller = gridScrollRef.current;
-    if (scroller) scroller.scrollTop = minutesToY(wanted, START_HOUR, hourHeightRef.current) - scroller.clientHeight / 3;
+    if (start > 24 * 60 - length) start = 9 * 60;
+    if (!placed.has(task.id) && task.scheduledTime) start = hhmmToMinutes(task.scheduledTime);
+    setSelectedDate(date);
+    setPlacing({ taskId: task.id, start });
+    scrollToMinutes(start);
   };
 
-  // Drag a backlog task onto the grid. It lands exactly where its preview is;
-  // the + button opens the picker for anything more detailed.
-  const startTaskCarry = (event: React.PointerEvent<HTMLDivElement>, task: TaskItem) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
-    let placed: ScheduleBlock[] = [];
+  // Carry a task from the list onto the hours. It lands exactly where its preview is.
+  const [aimed, setAimed] = useState<ScheduleBlock[]>([]);
+  const [carriedId, setCarriedId] = useState<string | null>(null);
+  const cancelCarry = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelCarry.current?.(), []);
+  const plansRef = useRef(plans);
+  plansRef.current = plans;
+  const aimAgain = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => { aimAgain.current?.(); }, [selectedDate]);
+  const turnRef = useRef(step);
+  turnRef.current = step;
+  const [holdAt] = useState(() => edgeHold(direction => turnRef.current(direction)));
+  useEffect(() => () => holdAt(0), [holdAt]);
+  const carryTask = (event: React.PointerEvent, task: TaskItem, onEnd: () => void) => {
+    if (event.button !== 0) return;
+    let landed: ScheduleBlock[] = [];
+    let last = { x: event.clientX, y: event.clientY };
     const aim = (x: number, y: number) => {
+      last = { x, y };
       const box = gridScrollRef.current?.getBoundingClientRect();
       const minutes = minutesFromClientY(y);
       const date = dateFromClientX(x);
-      const overTools = !!sidebarRef.current?.contains(document.elementFromPoint(x, y));
-      placed = !box || minutes === null || !date || overTools || x < box.left || x > box.right || y < box.top || y > box.bottom
-        ? [] : dropTask(task, date, snapDropMinutes(minutes - 8), plansRef.current, modes).blocks;
-      const next = placed;
-      setAimed(current => current.map(block => block.date + block.startTime).join() === next.map(block => block.date + block.startTime).join() ? current : next);
-      return placed.length > 0;
+      const inside = !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && !overSide(x, y);
+      landed = inside && minutes !== null && date ? dropTask(task, date, snapDropMinutes(minutes - HOLD), plansRef.current, modes).blocks : [];
+      const next = landed;
+      const key = (list: ScheduleBlock[]) => list.map(block => block.date + block.startTime).join();
+      setAimed(current => key(current) === key(next) ? current : next);
+      holdAt(inside ? sideAt(box, x) : 0);
+      return landed.length > 0;
     };
     cancelCarry.current?.();
     cancelCarry.current = carry(event, {
-      label: stripDateSuffix(task.title),
-      color: modes.find(mode => mode.id === task.modeId)?.color,
-      onStart: () => {},
+      label: stripDateSuffix(task.title), color: modes.find(mode => mode.id === task.modeId)?.color,
+      onStart: () => {
+        // In a narrow window focus would keep the list open over the calendar.
+        (document.activeElement as HTMLElement | null)?.blur();
+        aimAgain.current = () => { aim(last.x, last.y); };
+        setCarriedId(task.id);
+      },
       onMove: aim,
       onEnd: point => {
         if (point) aim(point.x, point.y);
         cancelCarry.current = null;
+        aimAgain.current = null;
+        holdAt(0);
         setAimed([]);
-        if (!point || !placed.length) return;
-        const ghosts = gridScrollRef.current?.querySelectorAll('[data-calendar-ghost]');
-        placed.forEach((block, index) => { if (ghosts?.[index]) landing.current.set(block.id, ghosts[index].getBoundingClientRect()); });
-        const date = placed[0].date;
-        persistBlocksForDate(date, [...(plansRef.current[date]?.blocks ?? []), ...placed], { expectedTask: task, placingCycles: true });
+        setCarriedId(null);
+        onEnd();
+        if (!point || !landed.length) return;
+        const ghosts = document.querySelectorAll('.planner-calendar [data-calendar-ghost]');
+        landed.forEach((block, index) => { if (ghosts[index]) landing.current.set(block.id, ghosts[index].getBoundingClientRect()); });
+        const date = landed[0].date;
+        persistRef.current(date, [...(plansRef.current[date]?.blocks ?? []), ...landed], { expectedTask: task, placingCycles: true });
       },
     });
   };
-  const plansRef = useRef(plans);
-  plansRef.current = plans;
+  const persistRef = useRef(persistBlocksForDate);
+  persistRef.current = persistBlocksForDate;
 
   // The requested day is used once, so the next visit opens on today again.
   useEffect(() => {
@@ -362,994 +306,275 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Open the existing scheduler when arriving from a task.
   useEffect(() => {
     if (!initialTaskId) return;
-    const task = tasks.find((item) => item.id === initialTaskId && !item.completed);
-    if (task) handleScheduleTask(task);
+    const task = tasks.find(item => item.id === initialTaskId && !item.completed);
+    if (task) chooseTime(task);
     onInitialTaskHandled?.();
     // The request is consumed once; subsequent planner edits must not reopen it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTaskId]);
 
-  // Generate hour slots array: [6, 7, 8, ... 22]
-  const hourSlots = Array.from({ length: TOTAL_HOURS }, (_, i) => START_HOUR + i);
+  const recorded = useMemo(() => recordedSessions(sessions, days, modes), [sessions, days, modes]);
+  const columns = useMemo(() => days.map(date => ({ date, ...layoutTimedBlocks(plans[date]?.blocks ?? []) })), [days, plans]);
 
-  // Mini Month Calendar computation for sidebar
-  const miniCalendarDays = useMemo(() => {
-    const year = miniCalendarMonth.getFullYear();
-    const month = miniCalendarMonth.getMonth();
-
-    const firstDayIndex = new Date(year, month, 1).getDay(); // 0 is Sun
-    const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
-
-    const cells: { dateStr: string; dayNum: number; isCurrentMonth: boolean; isToday: boolean; isSelected: boolean; hasBlocks: boolean }[] = [];
-
-    // Empty lead cells
-    for (let i = 0; i < firstDayIndex; i++) {
-      cells.push(EMPTY_DAY);
-    }
-
-    // Days in current month
-    for (let d = 1; d <= totalDaysInMonth; d++) {
-      const dStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const dayPlan = plans[dStr];
-      const hasPlanBlocks = (dayPlan?.blocks?.length || 0) > 0;
-      cells.push({
-        dateStr: dStr,
-        dayNum: d,
-        isCurrentMonth: true,
-        isToday: dStr === todayStr,
-        isSelected: dStr === selectedDate,
-        hasBlocks: hasPlanBlocks,
-      });
-    }
-
-    // Always six weeks, so nothing below moves between a short month and a long one.
-    while (cells.length < 42) cells.push(EMPTY_DAY);
-
-    return cells;
-  }, [miniCalendarMonth, plans, todayStr, selectedDate]);
-
-  // Mini Month Navigation
-  const handlePrevMiniMonth = () => {
-    setMiniCalendarMonth(new Date(miniCalendarMonth.getFullYear(), miniCalendarMonth.getMonth() - 1, 1));
+  /** Put a copy on a day, keeping its time unless another one is given. */
+  const addCopy = (source: ScheduleBlock, date: string, start?: number) => {
+    const { start: from, end } = blockSpan(source);
+    const times = source.allDay || start === undefined ? { start: from, end } : shiftTimes(source, start - from);
+    const copy = makeCopy(source, date, minutesToHHMM(times.start), minutesToHHMM(times.end), newId);
+    persistBlocksForDate(date, [...(plans[date]?.blocks ?? []), copy]);
+    if (!days.includes(date)) setSelectedDate(date);
+    select(copy.id);
   };
-  const handleNextMiniMonth = () => {
-    setMiniCalendarMonth(new Date(miniCalendarMonth.getFullYear(), miniCalendarMonth.getMonth() + 1, 1));
+  const duplicate = (block: ScheduleBlock) => {
+    const { start, end } = blockSpan(block);
+    // Right after the first one, or over it when the day is full.
+    addCopy(block, block.date, end + end - start < 24 * 60 ? end : start);
+  };
+  const paste = (date: string, start?: number) => {
+    const source = copied.current;
+    if (!source) return;
+    // Exactly on top of the first one it could not be seen.
+    if (start === undefined && blockById(source.id)?.date === date && blockById(source.id)?.startTime === source.startTime) duplicate(source);
+    else addCopy(source, date, start);
   };
 
-  // Reuse the visible week's wall-clock times across zoom and day changes.
-  const weekStart = weekDaysInfo[0].dateStr;
-  const recordedByDay = useMemo(() => {
-    const map = new Map<string, { startMins: number; mins: number; title: string; color: string }[]>();
-    const firstDay = new Date(weekStart + 'T00:00:00');
-    const from = firstDay.getTime();
-    const until = firstDay.setDate(firstDay.getDate() + 7);
-    for (const s of sessions || []) {
-      if (s.status !== 'completed' || !s.startTime || !s.endTime) continue;
-      const timestamp = Date.parse(s.startTime);
-      if (!(timestamp >= from && timestamp < until)) continue;
-      const start = new Date(timestamp);
-      const end = new Date(s.endTime);
-      if (Number.isNaN(end.getTime()) || end <= start) continue;
-      const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
-      const startMins = start.getHours() * 60 + start.getMinutes();
-      const mins = Math.max(10, Math.round((end.getTime() - start.getTime()) / 60000));
-      const list = map.get(key) || [];
-      list.push({
-        startMins, mins,
-        title: `${s.modeName} · ${s.actualWorkMinutes}m recorded`,
-        color: modes.find((m) => m.id === s.modeId)?.color || currentTheme.accent,
-      });
-      map.set(key, list);
-    }
-    return map;
-  }, [sessions, weekStart, modes, currentTheme.accent]);
+  // Moving something puts it in another column, so its focus has to follow.
+  const focusNext = useRef<string | null>(null);
+  const select = (id: string) => { focusNext.current = id; setSelected(id); };
+  useEffect(() => {
+    const id = focusNext.current;
+    const element = id && document.querySelector<HTMLElement>(`.planner-calendar [data-block="${CSS.escape(id)}"]`);
+    if (!element) return;
+    focusNext.current = null;
+    (element.querySelector<HTMLElement>('.planner-block-open') ?? element).focus({ preventScroll: true });
+    const scroller = gridScrollRef.current;
+    if (!scroller?.contains(element)) return;
+    const [box, frame] = [element.getBoundingClientRect(), scroller.getBoundingClientRect()];
+    if (box.top < frame.top) scroller.scrollTop += box.top - frame.top - 24;
+    else if (box.bottom > frame.bottom) scroller.scrollTop += Math.min(box.bottom - frame.bottom + 24, box.top - frame.top - 24);
+  }, [selected, plans, days, gridScrollRef]);
 
-  // Side-by-side cascade lanes for overlapping grid events (day view).
-  // All-day events stay outside the timed grid: a 00:00–
-  // 23:59 block would otherwise cover the whole day and force everything
-  // into one cascade cluster.
-  const allDayItems = calendarView === 'week'
-    ? weekDaysInfo.flatMap(({ dateStr, dayName, dayNum }) => (plans[dateStr]?.blocks ?? [])
-      .filter(block => block.allDay)
-      .map(block => ({ block, dayLabel: `${dayName} ${dayNum}` })))
-    : blocks.filter(block => block.allDay).map(block => ({ block }));
-  const columns = useMemo(() => {
-    const dates = calendarView === 'day' ? [selectedDate] : weekDaysInfo.map(day => day.dateStr);
-    return Object.fromEntries(dates.map(date => [date, layoutTimedBlocks(plans[date]?.blocks ?? [])]));
-  }, [calendarView, selectedDate, weekDaysInfo, plans]);
-  const day = columns[selectedDate];
-
-  // Moving through days and weeks.
-  const showsToday = calendarView === 'day' ? isSelectedToday : weekDaysInfo.some(item => item.isToday);
-  const dayNumber = Math.round(Date.parse(`${selectedDate}T00:00:00Z`) / 86_400_000);
-  const weekNumber = Math.round(Date.parse(`${weekStart}T00:00:00Z`) / 604_800_000);
-  const dateTitle = (() => {
-    const label = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00:00`).toLocaleDateString(locale(), options);
-    return calendarView === 'day' ? label(selectedDate, { weekday: 'short', month: 'short', day: 'numeric' })
-      : `${label(weekStart, { month: 'short', day: 'numeric' })} – ${label(weekDaysInfo[6].dateStr, { month: 'short', day: 'numeric' })}`;
-  })();
-  const step = (direction: 1 | -1) => setSelectedDate(current => {
-    const date = new Date(`${current}T00:00:00`);
-    date.setDate(date.getDate() + direction * (calendarView === 'day' ? 1 : 7));
-    return toLocalDateStr(date);
-  });
-  const handleArrowKey = useEffectEvent((event: KeyboardEvent) => {
-    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-    if (!direction || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const handleKey = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as Element;
-    if (document.querySelector('[role="dialog"]') || target.closest?.('input, select, textarea, #planner-sidebar')) return;
+    if (event.defaultPrevented || document.querySelector('[role="dialog"], .control-menu') ||
+        target.closest?.('input, select, textarea, [contenteditable="true"], .planner-side')) return;
+    const block = blockById(selected);
+    const shown = block && days.includes(block.date) ? block : undefined;
+    const use = (run: () => void) => { event.preventDefault(); event.stopPropagation(); run(); };
+
+    if (event.metaKey || event.ctrlKey) {
+      if (event.altKey || event.shiftKey) return;
+      // By key position too, because a Russian layout sends another letter.
+      const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.code.replace('Key', '').toLowerCase();
+      if (letter === 'c' && shown) use(() => { copied.current = shown; });
+      else if (letter === 'd' && shown) use(() => duplicate(shown));
+      else if (letter === 'v' && copied.current) use(() => paste(pointer.current && dateFromClientX(pointer.current.x) || selectedDate));
+      return;
+    }
+    if (shown && !event.altKey && !event.shiftKey && (event.key === 'Delete' || event.key === 'Backspace')) {
+      use(() => { if (removeBlock(shown, plans, persistBlocksForDate)) setSelected(null); });
+      return;
+    }
+    if (shown && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
+      const box = document.querySelector(blockAnchor(shown).selector)?.getBoundingClientRect();
+      if (box) use(() => setMenu({ target: { block: shown }, at: { x: box.left + 24, y: box.top + 24 } }));
+      return;
+    }
+    if (event.key === 'Escape' && selected) { setSelected(null); (document.activeElement as HTMLElement | null)?.blur(); return; }
+    if (!event.key.startsWith('Arrow') || event.shiftKey) return;
     // Tabs move with the arrows for keyboard users. After a mouse click, the arrows belong to the calendar.
     if (target.closest?.('.liquid-segmented') && !target.hasAttribute('data-pointer-focus')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    step(direction);
+    const arrow = event.key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
+    const sideways = arrow === 'ArrowLeft' ? -1 : arrow === 'ArrowRight' ? 1 : 0;
+
+    if (event.altKey) {
+      if (!shown || (shown.allDay && !sideways)) return;
+      use(() => {
+        const date = addDays(shown.date, sideways);
+        const { start, end } = shiftTimes(shown, sideways ? 0 : arrow === 'ArrowDown' ? 15 : -15);
+        if (date === shown.date && minutesToHHMM(start) === shown.startTime) return;
+        moveBlock(shown, date, start, end, false, !!shown.allDay);
+        if (!days.includes(date)) setSelectedDate(date);
+        select(shown.id);
+      });
+      return;
+    }
+    const next = !shown ? sideways ? undefined : firstBlock(days, plans, today, now)
+      : sideways && !week ? undefined : neighbour(shown, arrow, days, plans);
+    if (next) use(() => select(next.id));
+    else if (sideways) use(() => { setSelected(null); step(sideways); });
   });
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => handleArrowKey(event);
+    const onKeyDown = (event: KeyboardEvent) => handleKey(event);
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
-  // What is being held, drawn where it will land.
-  const renderGhosts = (date: string) => {
-    const held = dragPreview?.date === date ? dragPreview : null;
-    const heldBlock = held?.blockId ? Object.values(plans).flatMap(plan => plan.blocks).find(block => block.id === held.blockId) : undefined;
-    const colorOf = (block?: ScheduleBlock) => block?.modeColor || modes.find(mode => mode.id === block?.modeId)?.color || currentTheme.accent;
-    const ghosts = held
-      ? [{ start: held.start, end: held.end, title: held.mode === 'create' ? tr("New task") : stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
-      : draft?.date === date ? [{ ...draft, color: draft.color || currentTheme.accent, copy: false, range: true }]
-      : aimed.filter(block => block.date === date).map(block => ({
-        ...blockSpan(block), title: stripDateSuffix(block.modeName), color: colorOf(block), copy: false, range: false,
-      }));
-    const heightOf = (ghost: { start: number; end: number }) => Math.max(24, (ghost.end - ghost.start) / 60 * hourHeight - DAY_EVENT_GAP_PX);
-    return ghosts.map((ghost, index) => (
-      <div
-        key={`ghost-${index}`} className="calendar-ghost" data-calendar-ghost data-small={heightOf(ghost) < 40 || undefined}
-        style={{
-          '--block': ghost.color, translate: `0 ${minutesToY(ghost.start, START_HOUR, hourHeight)}px`,
-          height: heightOf(ghost),
-        } as React.CSSProperties}
-      >
-        <b>{ghost.title}</b>
-        <small>{ghost.range ? formatTimeRange12h(minutesToHHMM(ghost.start), minutesToHHMM(ghost.end)) : formatTime12h(minutesToHHMM(ghost.start))}{ghost.copy ? tr(" · copy") : ''}</small>
-      </div>
-    ));
+
+  const canStart = (block: ScheduleBlock) => blockKindOf(block) === 'task' && block.timerEnabled !== false && !isDone(block);
+  const menuGroups = (target: MenuTarget): MenuGroup[] => {
+    if ('block' in target) {
+      const block = blockById(target.block.id);
+      if (!block) return [];
+      return [
+        { items: [
+          { label: tr("Open"), icon: <PanelRight size={14} />, onSelect: () => openBlock(block) },
+          ...(canStart(block) ? [{ label: tr("Start focus"), icon: <Play size={14} />, onSelect: () => onStartBlockInTimer(block) }] : []),
+        ] },
+        { items: [
+          { label: tr("Copy"), icon: <Copy size={14} />, onSelect: () => { copied.current = block; } },
+          { label: tr("Duplicate"), icon: <CopyPlus size={14} />, onSelect: () => duplicate(block) },
+        ] },
+        { items: [canTakeOff(block) ? { label: tr("Take off the calendar"), icon: <CalendarX2 size={14} />, onSelect: () => takeOff(block) }
+          : { label: tr("Delete"), icon: <Trash2 size={14} />, danger: true, onSelect: () => { removeBlock(block, plans, persistBlocksForDate); } }] },
+      ];
+    }
+    if ('task' in target) {
+      const task = tasks.find(item => item.id === target.task.id);
+      if (!task) return [];
+      const day = task.scheduledDate && task.scheduledDate > today ? task.scheduledDate : selectedDate < today ? today : selectedDate;
+      return [
+        { items: [
+          { label: tr("Open"), icon: <PanelRight size={14} />, onSelect: () => setOpenTaskId(task.id) },
+          { label: tr("Start focus"), icon: <Play size={14} />, onSelect: () => onStartControlWithTask(task) },
+        ] },
+        { items: [
+          { label: tr("Find a time"), icon: <CalendarClock size={14} />, onSelect: () => { if (onFindTime(task.id, day)) setSelectedDate(day); else onNoRoom(); } },
+          { label: tr("Choose a time"), icon: <Calendar size={14} />, onSelect: () => chooseTime(task) },
+        ] },
+        { items: [{ label: tr("Delete"), icon: <Trash2 size={14} />, danger: true, onSelect: () => onDeleteTask(task.id) }] },
+      ];
+    }
+    const { date, start } = target;
+    return [
+      { items: [
+        { label: tr("New event"), icon: <CalendarPlus size={14} />, onSelect: () => addAt(date, start, start + 60) },
+        { label: tr("New task"), icon: <ListPlus size={14} />, onSelect: () => addAt(date, start, start + 60, { kind: 'task' }) },
+      ] },
+      { items: copied.current ? [{ label: tr("Paste"), icon: <ClipboardPaste size={14} />, onSelect: () => paste(date, start) }] : [] },
+    ];
   };
+
+  const handlers = {
+    onOpen: (block: ScheduleBlock, event: MouseEvent<HTMLElement>) => {
+      if (event.detail && isClickSuppressed()) return; // a drag just ended here
+      event.currentTarget.focus({ preventScroll: true });
+      openBlock(block, event.detail ? event.clientX : undefined);
+    },
+    onMenu: (block: ScheduleBlock, event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setSelected(block.id);
+      setMenu({ target: { block }, at: { x: event.clientX, y: event.clientY } });
+    },
+    onGrab: startCardDrag,
+    onSelect: setSelected,
+  };
+  /** The half hour under the pointer, or nothing when something else is there. */
+  const emptyAt = (event: React.PointerEvent | MouseEvent) => {
+    if ((event.target as HTMLElement).closest('[data-block]')) return null;
+    const minutes = minutesFromClientY(event.clientY);
+    const date = dateFromClientX(event.clientX);
+    return minutes === null || !date ? null : { date, start: Math.max(0, Math.min(23 * 60, Math.floor(minutes / 30) * 30)) };
+  };
+
+  // What is being held or drawn, over the days so it stays in the hand while they turn.
+  const ghosts = held
+    ? held.away || held.allDay ? [] : [{ ...held, title: stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
+    : dragPreview ? [{ ...dragPreview, title: tr("New event"), color: 'var(--control-accent)', copy: false, range: true }]
+    : draft ? [{ ...draft, color: draft.color || 'var(--control-accent)', copy: false, range: true }]
+    : aimed.map(block => ({ ...blockSpan(block), date: block.date, title: stripDateSuffix(block.modeName), color: colorOf(block), copy: false, range: false }));
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden select-none">
-      <TemporaryNotification feedback={syncFeedback} onDismiss={() => setSyncFeedback(null)} isDark={isDark} />
+    <div className="planner control-scroll-under-toolbar flex-1 flex min-h-0 overflow-hidden select-none"
+      onPointerMove={event => { pointer.current = (event.target as Element).closest('.planner-calendar') ? { x: event.clientX, y: event.clientY } : null; }}
+      onPointerLeave={() => { pointer.current = null; }}
+      onFocus={event => {
+        // Cards and menus are drawn elsewhere, and leaving for them keeps the selection.
+        if (event.currentTarget.contains(event.target) && !(event.target as Element).closest('[data-block]')) setSelected(null);
+      }}>
+      <TemporaryNotification feedback={syncFeedback} onDismiss={() => setSyncFeedback(null)} isDark={THEMES[theme].isDark} />
 
-      <div className="relative isolate flex-1 min-h-0 flex flex-col overflow-hidden">
-        <div
-          className="absolute left-0 top-0 bottom-0 w-3 z-30"
-          onMouseEnter={openSidebar}
-          onMouseLeave={scheduleSidebarClose}
-          aria-hidden="true"
-        />
-        <div className="planner-toolbar">
-          <div className="planner-toolbar-start">
-          <button
-            type="button"
-            id="planner-tools-button"
-            aria-label={tr("Planner tools")}
-            aria-controls="planner-sidebar"
-            aria-expanded={isSidebarOpen}
-            title={tr("Planner tools")}
-            onMouseEnter={openSidebar}
-            onMouseLeave={scheduleSidebarClose}
-            onFocus={openSidebar}
-            onBlur={(event) => {
-              if (!event.relatedTarget?.closest('#planner-sidebar')) setIsSidebarOpen(false);
-            }}
-            onClick={(event) => {
-              openSidebar();
-              if (event.detail === 0) requestAnimationFrame(() => sidebarRef.current?.focus());
-            }}
-            className="control-pill planner-action justify-self-start"
-          >
-            <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-            <span className="planner-tools-label">{tr("Planner tools")}</span>
-            {unscheduledTasks.length > 0 && (
-              <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
-                {unscheduledTasks.length}
-              </span>
-            )}
-          </button>
-          <div className="control-pill planner-dates" role="group" aria-label={tr("Date")}>
-            <button type="button" aria-label={calendarView === 'day' ? tr("Previous day") : tr("Previous week")} onClick={() => step(-1)}><ChevronLeft aria-hidden="true" className="size-4" /></button>
-            <span aria-live="polite">{dateTitle}</span>
-            <button type="button" aria-label={calendarView === 'day' ? tr("Next day") : tr("Next week")} onClick={() => step(1)}><ChevronRight aria-hidden="true" className="size-4" /></button>
+      <div className="planner-main">
+        <header className="planner-head">
+          <h1 className="control-page-title" aria-live="polite">{daysTitle(days, today)}</h1>
+          <div className="planner-arrows" role="group" aria-label={tr("Date")}>
+            <button type="button" className="control-icon-button" aria-label={week ? tr("Previous week") : tr("Previous day")} onClick={() => step(-1)}><ChevronLeft size={17} aria-hidden="true" /></button>
+            <button type="button" className="control-quiet-button" onClick={() => { setSelectedDate(today); scrollToMinutes(now, true); }}>{tr("Today")}</button>
+            <button type="button" className="control-icon-button" aria-label={week ? tr("Next week") : tr("Next day")} onClick={() => step(1)}><ChevronRight size={17} aria-hidden="true" /></button>
           </div>
-          {!showsToday && <button type="button" className="control-pill planner-action" onClick={() => setSelectedDate(todayStr)}>{tr("Today")}</button>}
-          </div>
-          <LiquidSegmentedControl
-            aria-label={tr("Planner view")}
-            className="planner-view-switcher"
-            segments={calendarViews()}
-            value={calendarView}
-            onChange={setCalendarView}
-          />
-          <button
-            type="button"
-            className="control-pill planner-action justify-self-end"
-            aria-busy={calendarSyncing}
-            disabled={calendarSyncing}
-            onClick={() => void syncCalendar()}
-          >
-            <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 text-sky-400 ${calendarSyncing ? 'motion-safe:animate-spin' : ''}`} />
-            {calendarSyncing ? tr("Syncing…") : tr("Sync")}
-          </button>
-        </div>
+          <LiquidSegmentedControl aria-label={tr("Planner view")} className="planner-view-switcher" segments={calendarViews()} value={view} onChange={setView} />
+          <button type="button" id="planner-tools-button" className="control-icon-button" aria-label={tr("Planner tools")} title={tr("Planner tools")}
+            aria-expanded={toolsOpen} aria-controls="planner-tools" onClick={() => setToolsOpen(open => !open)}><CalendarDays size={16} aria-hidden="true" /></button>
+          <button type="button" className="control-icon-button" aria-label={calendarSyncing ? tr("Syncing…") : tr("Sync")} title={calendarSyncing ? tr("Syncing…") : tr("Sync")}
+            aria-busy={calendarSyncing} disabled={calendarSyncing} onClick={() => void syncCalendar()}><RefreshCw size={15} aria-hidden="true" className={calendarSyncing ? 'motion-safe:animate-spin' : ''} /></button>
+          {toolsOpen && <PlannerMonth shown={selectedDate} today={today} plans={plans} isDone={isDone} onPick={setSelectedDate} onClose={() => setToolsOpen(false)} />}
+        </header>
 
-        {calendarView === 'week' && (
-              <div
-                className="absolute bottom-13 left-0 right-0 z-30 flex pointer-events-none"
-              >
-                {/* Gutter spacer */}
-                <div className="w-16 shrink-0" />
-
-                {/* 7 Columns Header */}
-                <Turn at={weekNumber} className="relative h-12 flex-1">
-                <div className="absolute inset-0 grid grid-cols-7">
-                  {weekDaysInfo.map((col) => (
-                    <div
-                      key={col.dateStr}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          setSelectedDate(col.dateStr);
-                          setCalendarView('day');
-                        }
-                      }}
-                      onClick={() => {
-                        setSelectedDate(col.dateStr);
-                        setCalendarView('day');
-                      }}
-                      className="py-1 text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer pointer-events-auto"
-                    >
-                      <span className="text-[10px] font-semibold" style={{ color: currentTheme.textSecondary }}>
-                        {col.dayName}
-                      </span>
-                      <span
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                          col.isToday
-                            ? 'bg-[#d92d20] text-white shadow-sm'
-                            : col.isSelected
-                            ? 'bg-sky-700 text-white'
-                            : ''
-                        }`}
-                        style={{ color: col.isToday || col.isSelected ? '#ffffff' : currentTheme.textPrimary }}
-                      >
-                        {col.dayNum}
-                      </span>
+        <div className="planner-calendar" data-calendar data-week={week || undefined} style={{ '--days': days.length } as CSSProperties}>
+          <PlannerTop rowRef={rowRef} days={days} at={at} today={today} wholeDay={date => (plans[date]?.blocks ?? []).filter(block => block.allDay)}
+            colorOf={colorOf} isDone={isDone} selected={selected} heldId={heldId}
+            aimed={held?.allDay && !held.away ? { date: held.date, title: stripDateSuffix(held.title), color: colorOf(heldBlock) } : undefined}
+            onOpenDay={date => { setSelectedDate(date); setView('day'); }} onAdd={date => { if (!isClickSuppressed()) addAt(date, 9 * 60, 10 * 60, { allDay: true }); }} {...handlers} />
+          <div ref={gridScrollRef} data-drag-scroll className="planner-scroll">
+            <div className="planner-hours" style={{ height: 24 * hourHeight, '--hour': `${hourHeight}px` } as CSSProperties}
+              onPointerDown={event => { const place = emptyAt(event); if (place) startCreateDrag(event, place.date); }}
+              onClick={event => { const place = emptyAt(event); if (place && !isClickSuppressed()) addAt(place.date, place.start, place.start + 60); }}
+              onContextMenu={event => {
+                const place = emptyAt(event);
+                event.preventDefault();
+                if (place) setMenu({ target: place, at: { x: event.clientX, y: event.clientY } });
+              }}>
+              {HOURS.map(hour => (
+                <span key={hour} aria-hidden="true" data-near={showsToday && Math.abs(now - hour * 60) / 60 * hourHeight < 14 || undefined} style={{ top: hour * hourHeight }}>{formatTime12h(minutesToHHMM(hour * 60))}</span>
+              ))}
+              {showsToday && <span className="planner-now-time" style={{ top: minutesToY(now, 0, hourHeight) }}>{formatTime12h(minutesToHHMM(now))}</span>}
+              {/* The days themselves. Hours stay put while they slide. */}
+              <Turn key={view} at={at} className="planner-frame">
+                <Glide rootRef={week ? weekEventsRef : dayEventsRef} order={[plans, !!dragPreview]} scene={`${view}-${days[0]}-${hourHeight}`} landing={landing} className="planner-days">
+                  {columns.map(({ date, timed, layout, horizons }) => (
+                    <div key={date} className="planner-day" data-quiet={isWeekend(date) || date < today || undefined}>
+                      {recorded.get(date)?.map((item, index) => (
+                        <i key={index} className="planner-recorded" title={item.title} style={{ top: minutesToY(item.start, 0, hourHeight), height: Math.max(8, item.minutes / 60 * hourHeight - 4), background: item.color }} />
+                      ))}
+                      {timed.map(block => {
+                        const mode = modes.find(item => item.id === block.modeId);
+                        return (
+                          <PlannerBlock key={block.id} block={block} color={colorOf(block)} place={layout[block.id]} horizon={horizons.get(block.id)} hourHeight={hourHeight}
+                            narrow={week} detail={week ? undefined : mode?.name} done={isDone(block)} held={heldId === block.id} selected={selected === block.id}
+                            onStart={canStart(block) ? () => onStartBlockInTimer(block) : undefined} {...handlers} />
+                        );
+                      })}
+                      {date === today && <div data-current-time={today} className="planner-now" style={{ top: minutesToY(now, 0, hourHeight) }} />}
                     </div>
                   ))}
-                </div>
-                </Turn>
-              </div>
-
-        )}
-
-        {isSidebarOpen && (
-          <aside
-            id="planner-sidebar"
-            ref={sidebarRef}
-            tabIndex={-1}
-            aria-label={tr("Planner tools")}
-            onMouseEnter={openSidebar}
-            onMouseLeave={scheduleSidebarClose}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget?.id !== 'planner-tools-button') {
-                setIsSidebarOpen(false);
-              }
-            }}
-            className="absolute z-50 left-[var(--control-toolbar-inset)] top-[var(--control-toolbar-height)] w-64 max-h-[calc(100%_-_4rem)] overflow-y-auto ui-radius-control border p-3 space-y-4 shadow-xl"
-            style={{
-              backgroundColor: currentTheme.bgCard,
-              borderColor: currentTheme.border,
-            }}
-          >
-            {todayTasks.length > 0 && (
-              <section>
-                <h2 className="mb-1.5 text-xs font-semibold">{tr("Today’s schedule")}</h2>
-                <ul className="space-y-1.5">
-                  {todayTasks.map((block) => {
-                    const title = stripDateSuffix(block.modeName);
-                    return (
-                      <li key={block.id} className="flex items-baseline justify-between gap-2 text-xs">
-                        <span className={`min-w-0 truncate ${finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ? 'line-through opacity-60' : ''}`} title={title}>{title}</span>
-                        <span className="shrink-0 text-[10px] tabular-nums" style={{ color: currentTheme.textSecondary }}>
-                          {block.allDay ? tr("All day") : formatTime12h(block.startTime)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span 
-                  className="text-xs font-bold tracking-tight"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  {miniCalendarMonth.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}
-                </span>
-                <div className="flex items-center space-x-1">
-                  <button
-                    type="button"
-                    aria-label={tr("Previous month")}
-                    onClick={handlePrevMiniMonth}
-                    className="p-1 ui-radius-control cursor-pointer"
-                    style={{ color: currentTheme.textSecondary }}
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={tr("Next month")}
-                    onClick={handleNextMiniMonth}
-                    className="p-1 ui-radius-control cursor-pointer"
-                    style={{ color: currentTheme.textSecondary }}
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Weekday headers: S M T W T F S */}
-              <div className="grid grid-cols-7 text-center text-[10px] font-mono font-bold">
-                {(locale() === 'ru-RU' ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']).map((day, idx) => (
-                  <div key={idx}>{day}</div>
-                ))}
-              </div>
-
-              {/* Days grid */}
-              <div className="grid grid-cols-7 gap-y-1 text-center text-xs">
-                {miniCalendarDays.map((cell, idx) => {
-                  if (!cell.isCurrentMonth) {
-                    return <div key={idx} className="h-6" />;
-                  }
-                  return (
-                    <button
-                      key={idx}
-                      onClick={() => setSelectedDate(cell.dateStr)}
-                      aria-label={new Date(`${cell.dateStr}T00:00:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })}
-                      aria-current={cell.isSelected ? 'date' : undefined}
-                      className={`h-6 w-6 mx-auto rounded-full flex flex-col items-center justify-center relative cursor-pointer ${
-                        cell.isToday
-                          ? 'bg-[#d92d20] text-white font-bold shadow-sm'
-                          : cell.isSelected
-                          ? 'bg-sky-700 text-white font-bold shadow-sm'
-                          : ''
-                      }`}
-                      style={{
-                        color: cell.isToday || cell.isSelected ? '#ffffff' : currentTheme.textPrimary,
-                      }}
-                    >
-                      <span className="text-[11px] leading-none">{cell.dayNum}</span>
-                      {cell.hasBlocks && !cell.isToday && !cell.isSelected && (
-                        <span className="w-1 h-1 rounded-full bg-sky-400 absolute bottom-0.5" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span 
-                  className="text-[10px] font-mono uppercase tracking-wider font-bold flex items-center space-x-1.5"
-                  style={{ color: currentTheme.textMuted }}
-                >
-                  <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-                  <span>{tr("Tasks Backlog")}</span>
-                </span>
-                <span className="text-[10px] font-mono">
-                  {unscheduledTasks.length}
-                </span>
-              </div>
-
-              <div className="space-y-2 pr-1">
-                {unscheduledTasks.map((t) => {
-                  const tMode = modes.find((m) => m.id === t.modeId) || modes[0];
-                  return (
-                    <div
-                      key={t.id}
-                      data-backlog-task={t.id}
-                      onPointerDown={(event) => startTaskCarry(event, t)}
-                      className="p-2.5 ui-radius-panel liquid-glass-card border flex items-center justify-between group transition-all cursor-grab active:cursor-grabbing"
-                      title={tr("Drag onto the calendar to choose a time")}
-                    >
-                      <div className="flex-1 min-w-0 pr-2">
-                        <span
-                          className="text-xs font-semibold truncate block"
-                          style={{ color: currentTheme.textPrimary }}
-                        >
-                          {t.title}
-                        </span>
-                        <span
-                          className="text-[10px] font-mono block"
-                          style={{ color: `color-mix(in srgb, ${tMode.color || currentTheme.accent} 45%, ${currentTheme.textPrimary})` }}
-                        >
-                          {modeLabel(tMode)} · {tMode.blocklist.length + (tMode.blockedApps?.length || 0)} {language === 'ru' ? 'заблокировано' : 'blocked'}
-                          {(() => {
-                            const plan = taskCyclePlan(t);
-                            if (plan.total <= 1) return null;
-                            return (
-                              <span className="text-sky-400">
-                                {' '}· {plan.remaining} {plan.remaining === 1 ? 'cycle' : 'cycles'} left
-                                {plan.done > 0 ? ` (${plan.done}/${plan.total} done)` : ''}
-                              </span>
-                            );
-                          })()}
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={() => handleScheduleTask(t)}
-                        className="p-1.5 ui-radius-control bg-sky-500/15 text-sky-400 text-[11px] font-bold cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
-                        title={tr("Arrange this task's cycles in the day (one movable block per cycle)")}
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                  );
-                })}
-
-                {unscheduledTasks.length === 0 && (
-                  <div
-                    className="text-center py-2 text-xs font-medium space-y-1"
-                    style={{ color: currentTheme.textMuted }}
-                  >
-                    <Sparkles className="w-5 h-5 mx-auto text-emerald-400 opacity-60 mb-2" />
-                    <span>{tr("All tasks scheduled!")}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </aside>
-        )}
-
-        {/* Calendar grid */}
-        <div 
-          ref={gridScrollRef}
-          data-drag-scroll
-          className="flex-1 min-h-0 overflow-y-auto relative flex flex-col"
-          style={{
-            backgroundColor: isDark ? 'rgba(6, 8, 14, 0.65)' : 'rgba(248, 250, 252, 0.65)',
-          }}
-        >
-          {/* =========================================================================
-              VIEW 1: DAY VIEW (Apple Calendar Hourly Timeline)
-              ========================================================================= */}
-          {calendarView === 'day' && (
-            <>
-            <div 
-              className="relative w-full shrink-0"
-              style={{ height: `${TOTAL_HOURS * hourHeight}px` }}
-            >
-              {/* Horizontal Hour Rows */}
-              {hourSlots.map((hour, idx) => {
-                const timeLabel = formatTime12h(`${String(hour).padStart(2, '0')}:00`);
-                return (
-                  <div
-                    key={hour}
-                    className="absolute w-full flex items-start group"
-                    style={{
-                      top: `${idx * hourHeight}px`,
-                      height: `${hourHeight}px`,
-                    }}
-                    onClick={() => handleSlotClick(hour, 0, selectedDate)}
-                  >
-                    {/* Left Apple Hour Label */}
-                    <div
-                      className={`w-16 sm:w-20 pr-3 text-right text-[11px] font-medium select-none shrink-0 ${idx ? '-mt-2' : ''}`}
-                      style={{ color: currentTheme.textMuted }}
-                    >
-                      {timeLabel}
-                    </div>
-
-                    {/* Grid Area with Hairline Borders */}
-                    <div
-                      className="flex-1 h-full border-t relative cursor-pointer hover:bg-current/5 active:bg-current/10 transition-colors"
-                      style={{ borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)' }}
-                      onPointerDown={(e) => startCreateDrag(e, selectedDate)}
-                    >
-                      {/* Subtle 30-minute dashed separator */}
-                      <div
-                        className="absolute w-full top-1/2 border-t border-dashed pointer-events-none"
-                        style={{ borderColor: isDark ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.035)' }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* The day itself. Hours stay put while it slides. */}
-              <Turn at={dayNumber} className="absolute top-0 left-16 sm:left-20 right-0 bottom-0 pointer-events-none">
-              {isSelectedToday && (
-                <div data-current-time={todayStr} className="planner-now" style={{ top: `${currentTimeLineTop}px` }}>
-                  <span className="animate-ping" /><span />
-                </div>
-              )}
-
-              {/* Scheduled Event Cards (Day View) */}
-              <Glide rootRef={dayEventsRef} order={[plans, !!dragPreview]} scene={`day-${selectedDate}-${hourHeight}`} landing={landing} className="absolute inset-0 right-4 pointer-events-none">
-                {day.timed.map((block) => {
-                  const [sH, sM] = block.startTime.split(':').map(Number);
-                  const [eH, eM] = block.endTime.split(':').map(Number);
-
-                  const startAbsMins = sH * 60 + (sM || 0);
-                  const endAbsMins = eH * 60 + (eM || 0);
-                  const effectiveEnd = endAbsMins < startAbsMins ? 24 * 60 : endAbsMins;
-                  const durationMins = Math.max(20, effectiveEnd - startAbsMins);
-
-                  const top = minutesToY(startAbsMins, START_HOUR, hourHeight);
-                  // Height follows the real duration, with a readable floor for
-                  // isolated short events — but the floor is capped at the next
-                  // event sharing this card's horizontal space, so a short block
-                  // can never grow into the one below it.
-                  const naturalHeight = (durationMins / 60) * hourHeight - DAY_EVENT_GAP_PX;
-                  const horizon = day.horizons.get(block.id) ?? 24 * 60;
-                  const horizonHeight = ((horizon - startAbsMins) / 60) * hourHeight - DAY_EVENT_GAP_PX;
-                  const height = Math.max(2, Math.min(Math.max(DAY_MIN_EVENT_HEIGHT, naturalHeight), horizonHeight));
-
-                  const mode = modes.find((m) => m.id === block.modeId);
-                  const kind = blockKindOf(block);
-                  const canStart = kind === 'task' && block.timerEnabled !== false;
-                  const blockColor = block.modeColor || mode?.color || currentTheme.accent;
-                  const place = day.layout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
-                  const narrow = place.width < 1;
-                  const compact = height < 52;
-                  // Per-cycle progress for task-linked blocks: "cycle x of z"
-                  // plus a done state once the task has credited that cycle.
-                  const cycleTask = block.taskId ? (tasks || []).find((t) => t.id === block.taskId) : null;
-                  const cycleDone =
-                    finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ||
-                    (block.cycleIndex != null && (cycleTask?.cyclesCompleted || 0) >= (block.cycleIndex || 0));
-                  const blockLabel =
-                    kind === 'reminder'
-                      ? tr("Reminder")
-                      : kind === 'event'
-                        ? tr("Event")
-                        : block.cycleIndex != null
-                          ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' ✓' : ''}`
-                          : mode
-                            ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
-                            : tr("Planned task");
-                  const statusLabel = cycleDone && block.cycleIndex == null ? `${blockLabel} ✓` : blockLabel;
-                  // Title, time and a separate label row need 78px; shorter
-                  // cards (a default one-hour block) put the label by the time.
-                  const labelRow = height >= 78;
-                  // Apple-style expanding columns: left/width are fractions of the
-                  // day column, so overlapped events sit side by side and spring
-                  // back to full width once their neighbours have ended.
-                  const cardLeft = `calc(${(place.left * 100).toFixed(4)}% + ${DAY_EVENT_GAP_PX}px)`;
-                  const cardWidth = `calc(${(place.width * 100).toFixed(4)}% - ${DAY_EVENT_GAP_PX * 2}px)`;
-
-                  return (
-                    <div
-                      key={block.id}
-                      role="group"
-                      data-glide={block.id}
-                      data-glide-width
-                      aria-label={stripDateSuffix(block.modeName)}
-                      onClick={(e) => handleEditBlock(block, e)}
-                      onPointerDown={(e) => startCardDrag(e, block, 'move')}
-                      className={`absolute ui-radius-control ${compact ? 'px-1.5 py-0.5' : narrow ? 'p-1.5' : 'p-2.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing group flex flex-col justify-between overflow-hidden`}
-                      style={{
-                        top: `${top}px`,
-                        height: `${height}px`,
-                        left: cardLeft,
-                        width: cardWidth,
-                        backgroundColor: isDark ? `${blockColor}22` : `${blockColor}15`,
-                        boxShadow: `inset 3px 0 0 0 ${blockColor}`,
-                        opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
-                      }}
-                      title={cycleDone ? tr("Done — click to edit") : tr("Drag to move · Alt-drag to copy · edit on click")}
-                    >
-                      {/* Mouse clicks and drags use the card; this is its keyboard target. */}
-                      <button type="button" aria-label={`Edit ${stripDateSuffix(block.modeName)}, ${formatTimeRange12h(block.startTime, block.endTime)}`}
-                        className="absolute inset-0 z-10 ui-radius-control pointer-events-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--control-accent)" />
-                      {compact ? (
-                        <>
-                          {/* Compact single line: time stays visible on short events */}
-                          <div className="flex items-center gap-1.5 h-full min-w-0">
-                            <span
-                              className="text-[10px] font-mono font-semibold shrink-0"
-                              style={{ color: currentTheme.textSecondary }}
-                            >
-                              {formatTime12h(block.startTime)}
-                            </span>
-                            <span
-                              className="text-[11px] font-bold truncate tracking-tight"
-                              style={{ color: currentTheme.textPrimary }}
-                            >
-                              {stripDateSuffix(block.modeName)}
-                            </span>
-                          </div>
-                          {/* Hover actions overlay (no room in flow) */}
-                          <div
-                            className="absolute right-1 top-1/2 -translate-y-1/2 flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 items-center gap-0.5 ui-radius-control p-0.5 z-10"
-                            style={{ backgroundColor: isDark ? 'rgba(6,8,14,0.75)' : 'rgba(255,255,255,0.88)' }}
-                          >
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (!canStart) return;
-                                onStartBlockInTimer(block);
-                              }}
-                              disabled={!canStart}
-                              className={`p-1 ui-radius-control shadow-sm ${
-                                !canStart
-                                  ? 'bg-white/5 text-current opacity-30 cursor-not-allowed'
-                                  : 'bg-emerald-500/20 text-emerald-400 cursor-pointer'
-                              }`}
-                              title={
-                                kind !== 'task'
-                                  ? tr("Calendar-only entry — no timer runs")
-                                  : block.timerEnabled === false
-                                    ? tr("Timer is disabled for this session (template setting)")
-                                    : tr("Start Control Session Now")
-                              }
-                            >
-                              <Play className="w-2.5 h-2.5 fill-current" />
-                            </button>
-                            <button
-                              onClick={(e) => handleDeleteBlock(block, e)}
-                              className="p-1 ui-radius-control text-rose-400 cursor-pointer"
-                              title={tr("Delete Block")}
-                            >
-                              <Trash2 className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                      /* Block Header */
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center space-x-1.5">
-                            {kind === 'reminder' ? (
-                              <Bell className="w-3.5 h-3.5 shrink-0" style={{ color: blockColor }} />
-                            ) : kind === 'event' ? (
-                              <CalendarIcon className="w-3.5 h-3.5 shrink-0" style={{ color: blockColor }} />
-                            ) : block.modeIcon || mode ? (
-                              <DynamicIcon name={block.modeIcon || mode!.icon || 'Shield'} className="w-3.5 h-3.5" style={{ color: blockColor }} />
-                            ) : (
-                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: blockColor }} />
-                            )}
-                            <span
-                              className="text-xs font-bold truncate tracking-tight"
-                              style={{ color: currentTheme.textPrimary }}
-                            >
-                              {stripDateSuffix(block.modeName)}
-                            </span>
-                          </div>
-                          <span
-                            className="text-[10px] font-mono block truncate font-semibold mt-0.5"
-                            style={{ color: currentTheme.textSecondary }}
-                          >
-                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}{tr("m)")}{kind !== 'event' && !labelRow && !narrow && ` · ${statusLabel}`}
-                          </span>
-                        </div>
-
-                        {/* Hover Quick Action Buttons */}
-                        <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!canStart) return;
-                              onStartBlockInTimer(block);
-                            }}
-                            disabled={!canStart}
-                            className={`p-1.5 ui-radius-control shadow-sm ${
-                              !canStart
-                                ? 'bg-white/5 text-current opacity-30 cursor-not-allowed'
-                                : 'bg-emerald-500/20 text-emerald-400 cursor-pointer'
-                            }`}
-                            title={
-                              kind !== 'task'
-                                ? tr("Calendar-only entry — no timer runs")
-                                : block.timerEnabled === false
-                                  ? tr("Timer is disabled for this session (template setting)")
-                                  : tr("Start Control Session Now")
-                            }
-                          >
-                            <Play className="w-3 h-3 fill-current" />
-                          </button>
-                          <button
-                            onClick={(e) => handleDeleteBlock(block, e)}
-                            className="p-1.5 ui-radius-control text-rose-400 cursor-pointer"
-                            title={tr("Delete Block")}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                      )}
-
-                      {/* Bottom Metadata: Cycles (hidden on narrow overlap columns) */}
-                      {kind !== 'event' && labelRow && !narrow && (
-                        <div className="flex items-center justify-between text-[10px] font-mono pt-1">
-                          <span
-                            className="px-2 py-0.5 ui-radius-control font-semibold"
-                            style={{
-                              backgroundColor: blockColor + '25',
-                              color: `color-mix(in srgb, ${blockColor} 45%, ${currentTheme.textPrimary})`,
-                            }}
-                          >
-                            {statusLabel}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Top-edge resize handle (drag to change start time) */}
-                      {!compact && !blockMirrorsTask(block) && (
-                        <div
-                          onPointerDown={(e) => startCardDrag(e, block, 'resize-start')}
-                          className="absolute top-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-start justify-center pt-0.5 z-10"
-                          title={tr("Drag to change start time")}
-                        >
-                          <div className="w-8 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
-                        </div>
-                      )}
-
-                      {/* Bottom-edge resize handle */}
-                      {!blockMirrorsTask(block) && <div
-                        onPointerDown={(e) => startCardDrag(e, block, 'resize')}
-                        className="absolute bottom-0 left-0 right-0 h-3 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-end justify-center pb-0.5 z-10"
-                        title={tr("Drag to resize")}
-                      >
-                        <div className="w-10 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
-                      </div>}
-                    </div>
-                  );
-                })}
-                {/* Recorded sessions layer (finished control sessions) */}
-                {(recordedByDay.get(selectedDate) || []).map((r, i) => (
-                  <div
-                    key={`rec-${r.startMins}-${i}`}
-                    className="absolute pointer-events-auto"
-                    style={{
-                      top: minutesToY(r.startMins, START_HOUR, hourHeight),
-                      height: Math.max(8, (r.mins / 60) * hourHeight - 4),
-                      right: 0,
-                      width: '7px',
-                      borderRadius: 999,
-                      backgroundColor: r.color,
-                      opacity: 0.8,
-                      boxShadow: `0 0 8px ${r.color}`,
-                      zIndex: 5,
-                    }}
-                    title={`${r.title} (recorded)`}
-                  />
-                ))}
-                {renderGhosts(selectedDate)}
-              </Glide>
-              </Turn>
-            </div>
-            </>
-          )}
-
-          {/* =========================================================================
-              VIEW 2: WEEK VIEW (Apple Calendar 7-Day Columns Layout)
-              ========================================================================= */}
-          {calendarView === 'week' && (
-            <div className="shrink-0 flex flex-col min-w-[700px]">
-              {/* 7-Day Grid Body */}
-              <div
-                className="relative w-full"
-                style={{ height: `${TOTAL_HOURS * hourHeight}px` }}
-              >
-                {/* Horizontal Hour Rows across week */}
-                {hourSlots.map((hour, idx) => {
-                  const timeLabel = formatTime12h(`${String(hour).padStart(2, '0')}:00`);
-                  return (
-                    <div
-                      key={hour}
-                      className="absolute w-full flex items-start"
-                      style={{
-                        top: `${idx * hourHeight}px`,
-                        height: `${hourHeight}px`,
-                      }}
-                    >
-                      {/* Left Hour Label */}
-                      <div
-                        className={`w-16 pr-2 text-right text-[10px] font-medium select-none shrink-0 ${idx ? '-mt-2' : ''}`}
-                        style={{ color: currentTheme.textMuted }}
-                      >
-                        {timeLabel}
-                      </div>
-
-                      {/* 7 Column Horizontals */}
-                      <div
-                        className="flex-1 h-full border-t grid grid-cols-7 divide-x"
-                        style={{ 
-                          borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
-                        }}
-                      >
-                        {weekDaysInfo.map((col) => (
-                          <div
-                            key={col.dateStr}
-                            className="h-full relative cursor-pointer hover:bg-current/5 active:bg-current/10"
-                            style={{ borderColor: 'inherit' }}
-                            onClick={() => handleSlotClick(hour, 0, col.dateStr)}
-                            onPointerDown={(e) => startCreateDrag(e, col.dateStr)}
-                          >
-                            <div
-                              className="absolute w-full top-1/2 border-t border-dashed pointer-events-none"
-                              style={{ borderColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)' }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <Turn at={weekNumber} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none">
-                {weekDaysInfo.map((col, index) => col.isToday && (
-                  <div key={col.dateStr} data-current-time={todayStr} className="planner-now"
-                    style={{ top: `${currentTimeLineTop}px`, left: `${index / 7 * 100}%`, right: `${(6 - index) / 7 * 100}%` }}><span /></div>
-                ))}
-
-                {/* Blocks for all 7 Days across week */}
-                <Glide rootRef={weekEventsRef} order={[plans, !!dragPreview]} scene={`week-${weekStart}-${hourHeight}`} landing={landing} className="absolute inset-0 pointer-events-none grid grid-cols-7">
-                  {weekDaysInfo.map((col) => {
-                    const { timed, layout, horizons } = columns[col.dateStr];
-                    return (
-                      <div key={col.dateStr} className="relative h-full px-1">
-                        {(recordedByDay.get(col.dateStr) || []).map((r, i) => (
-                          <div
-                            key={`rec-${r.startMins}-${i}`}
-                            className="absolute pointer-events-auto"
-                            style={{
-                              top: minutesToY(r.startMins, START_HOUR, hourHeight),
-                              height: Math.max(8, (r.mins / 60) * hourHeight - 4),
-                              right: 2,
-                              width: '5px',
-                              borderRadius: 999,
-                              backgroundColor: r.color,
-                              opacity: 0.8,
-                              zIndex: 5,
-                            }}
-                            title={`${r.title} (recorded)`}
-                          />
-                        ))}
-                        {timed.map((block) => {
-                          const [sH, sM] = block.startTime.split(':').map(Number);
-                          const [eH, eM] = block.endTime.split(':').map(Number);
-
-                          const startAbsMins = sH * 60 + (sM || 0);
-                          const endAbsMins = eH * 60 + (eM || 0);
-                          const effectiveEnd = endAbsMins < startAbsMins ? 24 * 60 : endAbsMins;
-                          const durationMins = Math.max(20, effectiveEnd - startAbsMins);
-
-                          const top = minutesToY(startAbsMins, START_HOUR, hourHeight);
-                          // Same rule as day view: real duration, readable floor,
-                          // capped at the next event sharing this card's columns.
-                          const naturalHeight = (durationMins / 60) * hourHeight - WEEK_EVENT_GAP_PX;
-                          const horizon = horizons.get(block.id) ?? 24 * 60;
-                          const horizonHeight = ((horizon - startAbsMins) / 60) * hourHeight - WEEK_EVENT_GAP_PX;
-                          const height = Math.max(2, Math.min(Math.max(WEEK_MIN_EVENT_HEIGHT, naturalHeight), horizonHeight));
-
-                          const mode = modes.find((m) => m.id === block.modeId);
-                          const blockColor = block.modeColor || mode?.color || currentTheme.accent;
-                          const place = layout[block.id] || { left: 0, width: 1, lane: 0, span: 1, lanes: 1 };
-                          const compactWeek = height < 44;
-                          const cycleTask = block.taskId ? (tasks || []).find((t) => t.id === block.taskId) : null;
-                          const cycleDone =
-                            finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ||
-                            (block.cycleIndex != null && (cycleTask?.cyclesCompleted || 0) >= (block.cycleIndex || 0));
-                          const weekLeft = `calc(${(place.left * 100).toFixed(4)}% + ${WEEK_EVENT_GAP_PX}px)`;
-                          const weekWidth = `calc(${(place.width * 100).toFixed(4)}% - ${WEEK_EVENT_GAP_PX * 2}px)`;
-
-                          return (
-                            <div
-                              key={block.id}
-                              data-glide={block.id}
-                              data-glide-width
-                              onClick={(e) => handleEditBlock(block, e)}
-                              onPointerDown={(e) => startCardDrag(e, block, 'move')}
-                              className={`absolute ui-radius-control ${compactWeek ? 'px-1 py-0.5' : 'p-1.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing overflow-hidden group flex flex-col justify-between`}
-                              style={{
-                                top: `${top}px`,
-                                height: `${height}px`,
-                                left: weekLeft,
-                                width: weekWidth,
-                                backgroundColor: isDark ? `${blockColor}22` : `${blockColor}18`,
-                                boxShadow: `inset 2px 0 0 0 ${blockColor}`,
-                                opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
-                              }}
-                              title={
-                                block.cycleIndex != null
-                                  ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? tr(" — done") : ''} · drag to move · edit on click`
-                                  : tr("Drag to move · Alt-drag to copy · edit on click")
-                              }
-                            >
-                              <button type="button" aria-label={`Edit ${stripDateSuffix(block.modeName)}, ${col.dayName} ${col.dayNum}, ${formatTimeRange12h(block.startTime, block.endTime)}`}
-                                className="absolute inset-0 z-10 ui-radius-control pointer-events-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--control-accent)" />
-                              {compactWeek ? (
-                                <div className="flex items-center gap-1 h-full min-w-0">
-                                  <span
-                                    className="text-[9px] font-mono font-semibold shrink-0"
-                                    style={{ color: currentTheme.textSecondary }}
-                                  >
-                                    {formatTime12h(block.startTime)}
-                                  </span>
-                                  <span
-                                    className="text-[10px] font-bold block truncate"
-                                    style={{ color: currentTheme.textPrimary }}
-                                  >
-                                    {stripDateSuffix(block.modeName)}
-                                  </span>
-                                </div>
-                              ) : (
-                              <div className="min-w-0">
-                                <span
-                                  className="text-[11px] font-bold block truncate"
-                                  style={{ color: currentTheme.textPrimary }}
-                                >
-                                  {stripDateSuffix(block.modeName)}
-                                </span>
-                                <span
-                                  className="text-[9px] font-mono block"
-                                  style={{ color: currentTheme.textSecondary }}
-                                >
-                                  {formatTime12h(block.startTime)}
-                                </span>
-                              </div>
-                              )}
-                              {/* Top-edge resize handle (drag to change start time) */}
-                              {!compactWeek && !blockMirrorsTask(block) && (
-                                <div
-                                  onPointerDown={(e) => startCardDrag(e, block, 'resize-start')}
-                                  className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-start justify-center pt-px z-10"
-                                  title={tr("Drag to change start time")}
-                                >
-                                  <div className="w-5 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
-                                </div>
-                              )}
-                              {/* Bottom-edge resize handle */}
-                              {!blockMirrorsTask(block) && <div
-                                onPointerDown={(e) => startCardDrag(e, block, 'resize')}
-                                className="absolute bottom-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-end justify-center pb-px z-10"
-                                title={tr("Drag to resize")}
-                              >
-                                <div className="w-6 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
-                              </div>}
-                            </div>
-                          );
-                        })}
-                        {renderGhosts(col.dateStr)}
-                      </div>
-                    );
-                  })}
                 </Glide>
-                </Turn>
+              </Turn>
+              <div className="planner-frame planner-ghosts">
+                {ghosts.map((ghost, index) => {
+                  const column = days.indexOf(ghost.date);
+                  const height = Math.max(24, (ghost.end - ghost.start) / 60 * hourHeight - GAP);
+                  const from = formatTime12h(minutesToHHMM(ghost.start));
+                  return column >= 0 && (
+                    <div key={`ghost-${index}`} className="calendar-ghost" data-calendar-ghost data-small={height < 40 || undefined}
+                      style={{ '--block': ghost.color, translate: `${column * 100}% ${minutesToY(ghost.start, 0, hourHeight)}px`, height } as CSSProperties}>
+                      <b>{ghost.title}</b>
+                      <small>{ghost.range && !week ? `${from} – ${formatTime12h(minutesToHHMM(ghost.end))}` : from}{ghost.copy ? tr(" · copy") : ''}</small>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          )}
-
+          </div>
         </div>
-        <PlannerAllDay
-          key={`${calendarView}-${selectedDate}`}
-          items={allDayItems}
-          modes={modes}
-          finishedTasks={finishedTasks}
-          theme={currentTheme}
-          onAdd={() => openRangeModal(selectedDate, 9 * 60, 10 * 60, true)}
-          onEdit={handleEditBlock}
-        />
       </div>
 
+      <PlannerToPlan sideRef={sideRef} tasks={toPlan} modes={modes} heldId={carriedId ?? undefined} openId={placing?.taskId ?? openTaskId ?? undefined}
+        receiving={!!held?.away} open={!!openTask || !!(menu && 'task' in menu.target)}
+        onCarry={carryTask} onOpen={chooseTime} onMenu={(task, point) => setMenu({ target: { task }, at: point })} />
+
       {placingTask && placing && (
-        <CycleCard key={placing.taskId} task={placingTask} date={selectedDate} start={placing.start} plan={taskCyclePlan(placingTask)}
+        <CycleCard key={placing.taskId} task={placingTask} date={selectedDate} start={placing.start} plan={cyclePlanFor(placingTask, modes, placed)}
           modes={modes} modeFolders={modeFolders} onPreview={setAimed} onClose={() => setPlacing(null)}
           onAdd={added => persistBlocksForDate(selectedDate, [...blocks, ...added], { expectedTask: placingTask, placingCycles: true })} />
       )}
@@ -1358,6 +583,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           modes={modes} modeFolders={modeFolders} tasks={tasks} plans={plans} persistBlocksForDate={persistBlocksForDate}
           onDraft={setDraft} onClose={() => setCard(null)} />
       )}
+      {openTask && (
+        <TaskCard key={openTask.id} {...taskActions} anchor={taskAnchor(openTask)} task={openTask} tasks={tasks} modes={modes} modeFolders={modeFolders}
+          googleTasks={googleStatus.tasks} today={today} onClose={() => setOpenTaskId(null)}
+          onToggle={task => { onEditTask(task.id, { completed: !task.completed, completedAt: task.completed ? undefined : new Date().toISOString() }); }} />
+      )}
+      {menu && <Menu label={'block' in menu.target ? stripDateSuffix(menu.target.block.modeName) : 'task' in menu.target ? stripDateSuffix(menu.target.task.title) : tr("New event")}
+        at={menu.at} groups={menuGroups(menu.target)} onClose={() => setMenu(null)} />}
+      {held?.away && heldBlock && createPortal(
+        <div className="carry-label" style={{ translate: `min(${held.away.x + 12}px, calc(100vw - 100% - 8px)) ${held.away.y - 14}px`, '--c': colorOf(heldBlock) } as CSSProperties} aria-hidden="true">
+          <span>{stripDateSuffix(heldBlock.modeName)}</span><small>{language === 'ru' ? 'Без времени' : 'No time'}</small>
+        </div>, document.body)}
     </div>
   );
 };

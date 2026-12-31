@@ -1,5 +1,7 @@
 # Day Planner Calendar — Interactions
 
+The title shows the day or the week. Beside it are the arrows, **Today**, the choice between Day and Week, a small month with today's schedule, and Google Calendar sync. The names of the days and everything that lasts all day sit above the hours. Weekends and days that are over are slightly greyer, and the red line shows the exact time.
+
 The Day and Week views are a directly manipulable calendar. Everything below works with the mouse; touch keeps native scrolling. All visual states follow the active theme — no interaction adds its own colors except the accent-tinted drop preview.
 
 ## Move an event
@@ -10,11 +12,13 @@ Press on an event card, move more than a few pixels, release:
 - Hold it near the top or bottom edge and the day scrolls.
 - Release snaps the start to **15-minute** increments, preserving the event's duration.
 - In **Week view** you can drag across day columns to move an event to another date.
+- Hold it at the left or right edge and the day or week turns. It turns again while you stay there.
+- Drop it on the row at the top to make it last all day. Drag it back to the hours to give it a time: an event gets an hour, a task its own length. Reminders and single cycles of a task always keep a time.
 - A plain click (no movement) still opens the editor — drags never trigger it, guarded by a short click-suppression window.
 
 ## Drop a task
 
-Drag a task from **Planner tools** onto the grid. It lands where its preview is, even over an event, without asking anything. A task with a mode gets one block per remaining cycle: the first where you drop it, the next ones in free time after their breaks. Use the **+** button to choose the mode, cycles or start time first.
+Tasks without a time are listed under **To plan** beside the calendar. In windows under 900 px wide the list folds into a strip that opens when you point at it or tab into it. Drag a task onto the grid. It lands where its preview is, even over an event, without asking anything. A task with a mode gets one block per remaining cycle: the first where you drop it, the next ones in free time after their breaks. Click the task instead to choose the mode, cycles or start time first. Drag a task's block onto the list to take it off the calendar.
 
 The **Tasks** page shows today beside the list. In windows under 900 px wide it folds into a strip of colours that opens when you point at it, tab into it or carry a task to it:
 
@@ -45,11 +49,26 @@ same as manual editing.
 
 ## Create by dragging
 
-Press on empty grid space and drag: a preview spans the dragged range. Releasing opens a small card **pre-filled** with that date and range. Clicking away adds the item once it has a title and drops it otherwise; Escape always drops it. A plain click keeps the old behavior (1-hour event at the clicked hour).
+Press on empty grid space and drag: a preview spans the dragged range. Releasing opens a small card **pre-filled** with that date and range. Type a name and press Enter. Clicking away also adds the item once it has a title and drops it otherwise; Escape always drops it. A plain click makes a one-hour event at that half hour. It is an event unless you choose Task or Reminder on the card.
 
 ## Duplicate with Alt-drag
 
 Hold **Alt/Option** while moving: the preview label gains a `· copy` tag and releasing creates a duplicate at the target (new id, no Google linkage — it syncs as a new event) while the original stays put. Works within a day and across week columns.
+
+## Menus and keys
+
+Right-click an entry, a task in the list or an empty hour for what you can do with it. For the selected entry:
+
+| Keys | What they do |
+| --- | --- |
+| ↑ ↓ | Select the entry before or after. In a week, ← → go to another day. |
+| Option/Alt + ↑ ↓ | Move it by 15 minutes. |
+| Option/Alt + ← → | Move it by a day. |
+| Command/Ctrl + C, V, D | Copy, paste, duplicate. A paste keeps the time and goes to the day under the pointer. |
+| Enter | Open it. |
+| Delete | Remove it. An entry linked to Google asks first. |
+
+With nothing selected, ← and → move by a day or a week.
 
 ## Cancel
 
@@ -62,8 +81,7 @@ Drops commit through the normal save pipeline (`persistBlocksForDate` → day pl
 - Moved/resized events get fresh `updatedAt` timestamps, so Google Calendar picks them up automatically.
 - Moves keep the block id (including cross-day moves), so existing Google event mappings survive.
 - Copies get fresh ids and no sync metadata, so they can never collide with or overwrite the original remotely.
-- Clicking a block opens its card beside it. Clicking away saves, Escape does not.
-- The arrow buttons and the ← and → keys move by a day or a week. **Today** returns.
+- Clicking a block opens its card beside it. Changes there are saved as you make them, and Command/Ctrl+Z takes them back. A new kind (task, event, reminder) is saved when the card closes.
 
 ## Overlapping events
 
@@ -78,7 +96,7 @@ other:
   ended, the following block expands back across the freed column instead of
   staying narrow. This is what keeps a tight schedule readable.
 - Back-to-back events (one ends exactly when the next starts) get full width and
-  form a fresh group. All-day events live in their own strip above the grid and
+  form a fresh group. All-day events live in their own row above the grid and
   never join the columns; overnight events cluster with the evening instead of
   blanketing the day.
 - Short events (under ~45 minutes) collapse to a compact single line — start

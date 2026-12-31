@@ -104,8 +104,6 @@
 /* Days and weeks slide sideways. Only what moves is clipped, and only while it moves. */
 .control-turn[data-turning] { overflow-x: clip; }
 .control-sheet { position: absolute; inset: 0; pointer-events: none; }
-.planner-now { position: absolute; z-index: 30; left: 0; right: 0; height: 1.5px; translate: 0 -50%; background: #ff3b30; pointer-events: none; }
-.planner-now > span { position: absolute; left: -5px; top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; }
 
 /* Keep focused controls clear of the floating toolbar when scrolling them into view. */
 .control-workspace :is(.control-scroll-under-toolbar, .control-scroll-inset) {
@@ -262,50 +260,9 @@
   }
 }
 
-.control-glass-action:focus-visible,
-.planner-action:focus-visible,
-.planner-all-day > button:focus-visible {
+.control-glass-action:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
-}
-
-/* Align the three controls independently of the widths of the two actions. */
-.planner-toolbar {
-  position: absolute;
-  inset: 0 var(--control-toolbar-inset) auto;
-  z-index: 40;
-  min-height: var(--control-toolbar-height);
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  pointer-events: none;
-}
-
-
-.planner-toolbar > *, .planner-toolbar-start > * { pointer-events: auto; }
-.planner-toolbar > .planner-toolbar-start { display: flex; align-items: center; gap: 8px; pointer-events: none; }
-.planner-dates { display: flex; align-items: center; padding: var(--control-pill-inset); font-size: var(--control-text-caption); font-weight: var(--control-weight-semibold); }
-.planner-dates > span { width: 116px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.planner-dates > button { display: grid; width: var(--control-control-height); height: var(--control-control-height); place-items: center; border-radius: var(--control-radius-pill); color: var(--control-secondary); cursor: pointer; }
-.planner-dates > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-@media (max-width: 1079px) { .planner-tools-label { display: none; } }
-@media (max-width: 899px) { .planner-dates > span { width: 98px; } }
-
-.planner-action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-inline: var(--control-space-3);
-  font-size: var(--control-text-caption);
-  font-weight: var(--control-weight-semibold);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.planner-action:disabled { opacity: .6; cursor: wait; }
-.planner-all-day { padding: var(--control-pill-inset); }
-.planner-all-day > button {
-  height: var(--control-control-height);
-  border-radius: var(--control-radius-pill);
 }
 
 .library-actions {
