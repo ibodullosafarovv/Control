@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useSyncExternalStore } from 'react';
 import type { AffectedRecord, SaveProblem, StoreHealth } from '../types/storeHealth';
 
@@ -45,7 +46,7 @@ export function useStoreHealth(): Snapshot {
 /** "the mode “Deep work” and 2 more items" */
 export function nameRecords(records: AffectedRecord[] | undefined, count = records?.length ?? 0): string {
   const first = records?.[0];
-  if (!first) return count === 1 ? 'one item' : count ? `${count} items` : 'some items';
+  if (!first) return count === 1 ? tr("one item") : count ? `${count} items` : tr("some items");
   const name = first.label ? `the ${first.kind} “${first.label}”` : `one ${first.kind}`;
   if (count <= 1) return name;
   return `${name} and ${count - 1} more ${count === 2 ? 'item' : 'items'}`;
@@ -54,16 +55,16 @@ export function nameRecords(records: AffectedRecord[] | undefined, count = recor
 export function saveProblemText(problem: SaveProblem): { title: string; detail: string } {
   if (problem.reason === 'invalid') {
     return {
-      title: 'Some of your changes aren’t saved.',
+      title: tr("Some of your changes aren’t saved."),
       detail: `Control couldn’t save ${nameRecords(problem.records)}. Everything else is saved.`,
     };
   }
   const detail = {
-    full: 'Your disk is full. Free up some space, then try again.',
-    denied: 'Control isn’t allowed to write to its data folder. Check the folder’s permissions, then try again.',
-    size: 'Your data is larger than Control can save. Save a copy, then delete some old items.',
-    disk: 'Control couldn’t write to its data folder. It will keep trying.',
-    blocked: 'Control isn’t saving right now. Save a copy, then reopen Control.',
+    full: tr("Your disk is full. Free up some space, then try again."),
+    denied: tr("Control isn’t allowed to write to its data folder. Check the folder’s permissions, then try again."),
+    size: tr("Your data is larger than Control can save. Save a copy, then delete some old items."),
+    disk: tr("Control couldn’t write to its data folder. It will keep trying."),
+    blocked: tr("Control isn’t saving right now. Save a copy, then reopen Control."),
   }[problem.reason];
-  return { title: 'Your latest changes aren’t saved.', detail };
+  return { title: tr("Your latest changes aren’t saved."), detail };
 }

@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useSyncExternalStore } from 'react';
 import {
   DayPlan,
@@ -105,14 +106,14 @@ class GoogleSyncClient {
 export const googleSync = new GoogleSyncClient();
 
 export function googleSyncMessage(result: GoogleSyncNowResult): string {
-  if (!result.success) return result.error || 'Google sync failed.';
+  if (!result.success) return result.error || tr("Google sync failed.");
 
   const changes = [];
   if (result.created) changes.push(`${result.created} created`);
   if (result.updated) changes.push(`${result.updated} updated`);
   if (result.deleted) changes.push(`${result.deleted} deleted`);
   if (result.imported) changes.push(`${result.imported} imported`);
-  return changes.length ? `Sync complete — ${changes.join(', ')}.` : 'Google sync finished.';
+  return changes.length ? `Sync complete — ${changes.join(', ')}.` : tr("Google sync finished.");
 }
 
 export function useGoogleSyncStatus(): GoogleSyncStatus {

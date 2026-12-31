@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, ArrowRight, BarChart3, ListTodo, Sparkles } from 'lucide-react';
@@ -79,7 +80,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
         className="text-3xl sm:text-4xl font-bold tracking-tight uppercase mb-1"
         style={{ color: currentTheme.textPrimary }}
       >
-        {endedEarly ? 'SESSION ENDED EARLY' : 'SESSION COMPLETE'}
+        {endedEarly ? tr("SESSION ENDED EARLY") : tr("SESSION COMPLETE")}
       </h1>
 
       <p 
@@ -100,17 +101,17 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
             className="text-xs uppercase font-mono"
             style={{ color: currentTheme.textSecondary }}
           >
-            Control Time
+            {tr("Control Time")}
           </span>
           <span className="text-lg font-bold text-sky-500">
-            {session.actualWorkMinutes || (session.actualWorkSeconds ? '<1' : 0)} min
+            {session.actualWorkMinutes || (session.actualWorkSeconds ? '<1' : 0)} {language === 'ru' ? 'мин' : 'min'}
           </span>
         </div>
 
         {extraCycles > 0 && (
           <div className="flex items-center justify-between border-b pb-3"
             style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
-            <span className="text-xs uppercase font-mono" style={{ color: currentTheme.textSecondary }}>Extra Cycles</span>
+            <span className="text-xs uppercase font-mono" style={{ color: currentTheme.textSecondary }}>{tr("Extra Cycles")}</span>
             <span className="text-sm font-bold" style={{ color: currentTheme.textPrimary }}>{extraCycles}</span>
           </div>
         )}
@@ -126,7 +127,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
                 className="text-xs uppercase font-mono"
                 style={{ color: currentTheme.textSecondary }}
               >
-                Task Completion
+                {tr("Task Completion")}
               </span>
               <span className="text-sm font-bold text-emerald-500">
                 {completedTasks} / {totalTasks}
@@ -138,7 +139,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
                 className="text-xs uppercase font-mono"
                 style={{ color: currentTheme.textSecondary }}
               >
-                Remaining In Queue
+                {tr("Remaining In Queue")}
               </span>
               <span 
                 className="text-xs font-semibold"
@@ -157,7 +158,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
               className="text-[11px] font-mono uppercase block mb-1.5 font-semibold"
               style={{ color: currentTheme.textSecondary }}
             >
-              Completed
+              {tr("Completed")}
             </span>
             <div className="space-y-1">
               {session.completedTaskTitles.map((t, idx) => (
@@ -187,7 +188,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
           }}
         >
           <Sparkles className="w-3.5 h-3.5 group-hover:scale-125 transition-transform" />
-          <span>Back to Focus</span>
+          <span>{tr("Back to Focus")}</span>
           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
         </button>
 
@@ -197,7 +198,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
           style={{ color: currentTheme.textPrimary }}
         >
           <ListTodo className="w-3.5 h-3.5" />
-          <span>Tasks</span>
+          <span>{tr("Tasks")}</span>
         </button>
 
         <button
@@ -206,7 +207,7 @@ export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
           style={{ color: currentTheme.textPrimary }}
         >
           <BarChart3 className="w-3.5 h-3.5" />
-          <span>History</span>
+          <span>{tr("History")}</span>
         </button>
       </div>
     </div>

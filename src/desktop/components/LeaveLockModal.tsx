@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import React, { useEffect } from 'react';
 import { Sparkles, LogOut, ArrowLeft, Minimize2, Compass, Shield } from 'lucide-react';
 import { ThemeId } from '../types';
@@ -14,12 +15,12 @@ interface LeaveLockModalProps {
   activeSessionName?: string;
 }
 
-const MINDFUL_QUOTES = [
-  'Deep work is rare and valuable. Check in with your intention before breaking momentum.',
-  'Most fleeting distractions pass within a moment. You are in control.',
-  'Clarity comes from completion. Protect what you started.',
-  'Your future self will thank you for the control you maintain right now.',
-  'Take a deep breath and center yourself. Every completed block builds mastery.',
+const mindfulQuotes = () => [
+  tr("Deep work is rare and valuable. Check in with your intention before breaking momentum."),
+  tr("Most fleeting distractions pass within a moment. You are in control."),
+  tr("Clarity comes from completion. Protect what you started."),
+  tr("Your future self will thank you for the control you maintain right now."),
+  tr("Take a deep breath and center yourself. Every completed block builds mastery."),
 ];
 
 export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
@@ -40,7 +41,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setQuoteIndex(Math.floor(Math.random() * MINDFUL_QUOTES.length));
+      setQuoteIndex(Math.floor(Math.random() * mindfulQuotes().length));
     }
   }, [isOpen]);
 
@@ -78,7 +79,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label={activeSessionName ? `Exit ${activeSessionName}?` : 'Exit Control?'}
+        aria-label={activeSessionName ? `Exit ${activeSessionName}?` : tr("Exit Control?")}
         className="relative w-full max-w-md p-7 ui-radius-panel border text-center animate-modal-in shadow-2xl z-10 space-y-5"
         style={{
           backgroundColor: isDark ? '#0c0e16' : '#ffffff',
@@ -88,7 +89,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
         {/* Top Header Pill */}
         <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-sky-500/15 border border-sky-500/30 text-sky-400">
           <Shield className="w-3.5 h-3.5" />
-          <span>Exit Control Session</span>
+          <span>{tr("Exit Control Session")}</span>
         </div>
 
         {/* Ambient Center Graphic */}
@@ -110,13 +111,13 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
             className="text-xl font-bold tracking-tight"
             style={{ color: currentTheme.textPrimary }}
           >
-            {activeSessionName ? `Exit ${activeSessionName}?` : 'Exit Control?'}
+            {activeSessionName ? `Exit ${activeSessionName}?` : tr("Exit Control?")}
           </h2>
           <p 
             className="text-xs font-medium leading-relaxed max-w-xs mx-auto px-2"
             style={{ color: currentTheme.textSecondary }}
           >
-            “{MINDFUL_QUOTES[quoteIndex]}”
+            “{mindfulQuotes()[quoteIndex]}”
           </p>
         </div>
 
@@ -132,7 +133,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
             }}
           >
             <Sparkles className="w-4 h-4 fill-current group-hover:scale-110 transition-transform" />
-            <span>Keep going [Esc]</span>
+            <span>{tr("Keep going [Esc]")}</span>
           </button>
 
           {/* Minimize to Menu Bar (Run in background) */}
@@ -146,7 +147,7 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
               style={{ color: currentTheme.textPrimary }}
             >
               <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
-              <span>Minimize to {IS_WINDOWS ? 'system tray' : 'menu bar'}</span>
+              <span>{tr("Minimize to")} {IS_WINDOWS ? tr("system tray") : tr("menu bar")}</span>
             </button>
           )}
 
@@ -156,12 +157,12 @@ export const LeaveLockModal: React.FC<LeaveLockModalProps> = ({
             className="w-full py-3 px-5 ui-radius-control font-semibold text-xs flex items-center justify-center space-x-2 bg-rose-500/15 border border-rose-500/35 text-rose-500 cursor-pointer shadow-md"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>End session &amp; quit</span>
+            <span>{tr("End session & quit")}</span>
           </button>
         </div>
 
         <div className="text-[10px] font-mono pt-1" style={{ color: currentTheme.textMuted }}>
-          Distraction blocks & acoustic alarms are safely restored upon exit.
+          {tr("Distraction blocks & acoustic alarms are safely restored upon exit.")}
         </div>
       </div>
     </div>

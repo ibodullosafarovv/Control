@@ -1,3 +1,4 @@
+import { getLanguage, subscribeLanguage } from './language';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -12,8 +13,15 @@ const root = ReactDOM.createRoot(document.getElementById('root')!);
 // and renders only the tiny capture UI — no app state, no sync.
 const isCapture = new URLSearchParams(window.location.search).has('capture');
 
+document.documentElement.lang = getLanguage();
+
+export function LocalizedWindow() {
+  React.useSyncExternalStore(subscribeLanguage, getLanguage);
+  return isCapture ? <QuickCapture /> : <App />;
+}
+
 root.render(
   <React.StrictMode>
-    {isCapture ? <QuickCapture /> : <App />}
+    <LocalizedWindow />
   </React.StrictMode>
 );

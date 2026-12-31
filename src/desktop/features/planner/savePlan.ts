@@ -1,3 +1,4 @@
+import { tr } from '../../language';
 import { cycleTaskId } from '../../services/sessionFlow';
 import type { ActiveSessionState, ControlAppData, ControlSession, DayPlan, GoogleSyncStatus, ScheduleBlock, TaskItem } from '../../types';
 import { queueTaskCalendarDeletions, saveTaskWithPlannerLink, scheduleAfterRemoval, syncTaskBlocks, taskDestinationForList } from '../../services/googleTaskData';
@@ -18,7 +19,7 @@ function blockTime(block: ScheduleBlock): string | undefined {
 }
 
 function blockTitle(block: ScheduleBlock, modes: ControlAppData['modes']): string {
-  return (block.modeName || modes.find(mode => mode.id === block.modeId)?.name || 'Planned block').trim();
+  return (block.modeName || modes.find(mode => mode.id === block.modeId)?.name || tr("Planned block")).trim();
 }
 
 /** Apply the editor's field changes over the current block, keeping concurrent edits. */

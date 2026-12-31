@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import type { ControlAppData, TaskItem } from '../types';
 import type { SpazioReply, SpazioRequest, SpazioTask } from '../types/spazio';
 import { googleTaskFilter } from './googleDataScope';
@@ -67,7 +68,7 @@ export function mutateSpazioTasks(data: ControlAppData, request: SpazioRequest):
     return reject('This task is no longer linked to this project. Refresh the task list.');
   }
   if (googleTaskFilter(data)(task) && request.action !== 'unlink') {
-    return reject('This task syncs with Google, so it is not available in Spazio.');
+    return reject(tr("This task syncs with Google, so it is not available in Spazio."));
   }
   if (request.action === 'link' && (task.spazioProjectId || task.googleTask || task.source === 'calendar')) {
     return reject('This task cannot be linked. It may already belong to another project.');

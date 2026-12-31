@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { dropTask, blockSpan } from '../features/planner/placeTask';
@@ -108,9 +109,9 @@ export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, on
   const heldId = aimed?.moved?.id ?? (held?.altCopy ? undefined : held?.blockId);
 
   return (
-    <aside className="day-column" aria-label="Today’s plan">
-      <h2 className="control-section-title">Today</h2>
-      {allDay.length > 0 && <ul className="day-column-all-day" aria-label="All day">
+    <aside className="day-column" aria-label={tr("Today’s plan")}>
+      <h2 className="control-section-title">{tr("Today")}</h2>
+      {allDay.length > 0 && <ul className="day-column-all-day" aria-label={tr("All day")}>
         {allDay.map(block => <li key={block.id}>
           <button type="button" style={{ '--block': colorOf(block) } as CSSProperties} onClick={event => open(block, event)}>{stripDateSuffix(block.modeName)}</button>
         </li>)}
@@ -160,12 +161,12 @@ export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, on
           </Glide>
           <div className="day-column-now" data-current-time={today} style={{ top: minutesToY(now, 0, hourHeight) }} aria-hidden="true" />
           {!blocks.length && !ghosts.length && tasks.some(task => !task.completed) &&
-            <p style={{ top: minutesToY(Math.min(now + 40, 22 * 60), 0, hourHeight) }}>Drag a task here</p>}
+            <p style={{ top: minutesToY(Math.min(now + 40, 22 * 60), 0, hourHeight) }}>{tr("Drag a task here")}</p>}
         </div>
       </div>
       {held?.away && heldBlock && createPortal(
         <div className="day-column-away" style={{ left: held.away.x, top: held.away.y }} aria-hidden="true">
-          <b>{stripDateSuffix(heldBlock.modeName)}</b> Take off the day
+          <b>{stripDateSuffix(heldBlock.modeName)}</b> {tr("Take off the day")}
         </div>, document.body)}
     </aside>
   );

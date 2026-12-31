@@ -1,3 +1,4 @@
+import { language, modeLabel, tr } from '../language';
 import { MAX_NOTE_LENGTH } from '../services/limits';
 import { formatClock, formatDay } from '../services/formatDate';
 import React, { useEffect, useState } from 'react';
@@ -111,7 +112,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useTemporaryMessage();
-  const syncLabel = 'Sync to Obsidian';
+  const syncLabel = tr("Sync to Obsidian");
 
   const openCreate = () => {
     setIsCreating(true);
@@ -204,7 +205,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
     const folder = folders.find((f) => f.id === folderId);
     if (!folder) return;
     const contained = notes.filter((n) => n.folderId === folderId).length;
-    if (!confirm(`Delete folder "${folder.name}"?${contained > 0 ? ` Its ${contained} ${contained === 1 ? 'note' : 'notes'} will move to Ungrouped.` : ''}`)) {
+    if (!confirm(language === 'ru' ? `Удалить папку «${folder.name}»? Содержимое (${contained}) останется без папки.` : `Delete folder "${folder.name}"?${contained > 0 ? ` Its ${contained} ${contained === 1 ? 'note' : 'notes'} will move to Ungrouped.` : ''}`)) {
       return;
     }
     const nextNotes = dropOrphanNoteFolderIds(
@@ -263,11 +264,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const handleSyncObsidian = async () => {
     if (!obsidianConfig?.vaultPath) {
-      setSyncFeedback({ type: 'info', message: 'Select an Obsidian vault in Settings first.' });
+      setSyncFeedback({ type: 'info', message: tr("Select an Obsidian vault in Settings first.") });
       return;
     }
     if (!window.controlAPI?.syncNotesToObsidian) {
-      setSyncFeedback({ type: 'error', message: 'Notes sync needs the desktop app.' });
+      setSyncFeedback({ type: 'error', message: tr("Notes sync needs the desktop app.") });
       return;
     }
     setSyncFeedback(null);
@@ -275,10 +276,10 @@ export const NotesView: React.FC<NotesViewProps> = ({
     try {
       const res = await window.controlAPI.syncNotesToObsidian(notes, folders, obsidianConfig);
       setSyncFeedback(res.success
-        ? { type: 'success', message: `Synced ${res.syncedCount} notes (${res.createdCount} new, ${res.updatedCount} updated) → Control/Notes` }
-        : { type: 'error', message: `Sync failed: ${res.error || 'unknown error'}` });
+        ? { type: 'success', message: language === 'ru' ? `Синхронизировано заметок: ${res.syncedCount}. Создано: ${res.createdCount}, обновлено: ${res.updatedCount} → Control/Notes` : `Synced ${res.syncedCount} notes (${res.createdCount} new, ${res.updatedCount} updated) → Control/Notes` }
+        : { type: 'error', message: `${tr("Sync failed")}: ${res.error || tr("unknown error")}` });
     } catch (err) {
-      setSyncFeedback({ type: 'error', message: `Sync failed: ${err instanceof Error ? err.message : String(err)}` });
+      setSyncFeedback({ type: 'error', message: `${tr("Sync failed")}: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
       setIsSyncing(false);
     }
@@ -329,7 +330,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       aria-haspopup="dialog"
       aria-label={`Edit note “${notePreview(note, 80)}”`}
       className="min-w-0 p-4 ui-radius-panel liquid-glass-card border flex flex-col justify-between gap-3 text-left shadow-xl cursor-grab active:cursor-grabbing min-h-[140px] focus-visible:outline-2 focus-visible:outline-(--control-accent)"
-      title="Click to edit · drag onto a folder to organize"
+      title={tr("Click to edit · drag onto a folder to organize")}
     >
       <span className="text-xs leading-relaxed line-clamp-4 whitespace-pre-wrap wrap-anywhere" style={{ color: currentTheme.textPrimary }}>
         {note.content}
@@ -358,7 +359,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         <div className="flex items-center space-x-3">
           <div>
             <h1 className="control-page-title" style={{ color: currentTheme.textPrimary }}>
-              Notes
+              {tr("Notes")}
             </h1>
           </div>
         </div>
@@ -380,19 +381,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
             onClick={() => setIsCreatingFolder(true)}
             className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            title="Create a folder — optionally linked to a mode for auto-filing"
+            title={tr("Create a folder — optionally linked to a mode for auto-filing")}
           >
             <FolderPlus className="w-4 h-4" />
-            <span className="hidden sm:inline">New Folder</span>
+            <span className="hidden sm:inline">{tr("New Folder")}</span>
           </button>
           <button
             onClick={openQuickCapture}
             className="flex items-center space-x-1.5 px-4 py-2.5 ui-radius-control liquid-glass border font-bold text-xs cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            title="Capture from anywhere (global shortcut or tray menu)"
+            title={tr("Capture from anywhere (global shortcut or tray menu)")}
           >
             <Zap className="w-4 h-4 text-amber-500" />
-            <span className="hidden sm:inline">Quick Note</span>
+            <span className="hidden sm:inline">{tr("Quick Note")}</span>
           </button>
           <button
             onClick={openCreate}
@@ -400,7 +401,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
             <Plus className="w-4 h-4" />
-            <span>New Note</span>
+            <span>{tr("New Note")}</span>
           </button>
         </div>
       </div>
@@ -418,7 +419,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               if (e.key === 'Enter') handleCreateFolder();
               if (e.key === 'Escape') { setIsCreatingFolder(false); setNewFolderName(''); }
             }}
-            placeholder="Folder name — e.g. 25 English…"
+            placeholder={tr("Folder name — e.g. 25 English…")}
             className="flex-1 bg-transparent text-sm font-semibold outline-none min-w-0"
             style={{ color: currentTheme.textPrimary }}
           />
@@ -428,14 +429,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
             className="px-3 py-1.5 ui-radius-control text-xs font-bold cursor-pointer disabled:opacity-40 control-filled-button"
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
-            Add
+            {tr("Add")}
           </button>
           <button
             onClick={() => { setIsCreatingFolder(false); setNewFolderName(''); }}
             className="px-3 py-1.5 ui-radius-control text-xs font-semibold cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
           >
-            Cancel
+            {tr("Cancel")}
           </button>
         </div>
       )}
@@ -443,7 +444,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* Grouped notes */}
       {notes.length === 0 ? (
         <div className="py-12 text-center text-xs font-mono" style={{ color: currentTheme.textMuted }}>
-          No notes yet. Use the global shortcut to capture one.
+          {tr("No notes yet. Use the global shortcut to capture one.")}
         </div>
       ) : (
         <div className="space-y-5">
@@ -457,14 +458,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 {...dropHandlers(groupKey, group.folder?.id)}
                 className="space-y-2 ui-radius-control transition-shadow p-1 -m-1"
                 style={isDropTarget ? { boxShadow: `0 0 0 2px ${currentTheme.accent}` } : undefined}
-                title={showGroupHeaders ? 'Drop to move here' : undefined}
+                title={showGroupHeaders ? tr("Drop to move here") : undefined}
               >
                 {showGroupHeaders && (
                   <div className="flex items-center gap-1.5 px-1 group/header">
                     <button
                       onClick={() => setCollapsed((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
                       className="flex items-center gap-2 min-w-0 cursor-pointer control-bare-button"
-                      title={isCollapsed ? 'Expand' : 'Collapse'}
+                      title={isCollapsed ? tr("Expand") : tr("Collapse")}
                     >
                       <ChevronDown
                         className={`w-3.5 h-3.5 shrink-0 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
@@ -498,7 +499,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           className="text-xs font-mono font-bold uppercase tracking-widest truncate"
                           style={{ color: currentTheme.textSecondary }}
                         >
-                          {group.folder ? group.folder.name : 'Ungrouped'}
+                          {group.folder ? group.folder.name : tr("Ungrouped")}
                         </span>
                       )}
                       {group.folder?.modeId && modeNameById.get(group.folder.modeId) && (
@@ -508,7 +509,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             backgroundColor: `${modeColorById.get(group.folder.modeId) || currentTheme.accent}1a`,
                             color: modeColorById.get(group.folder.modeId) || currentTheme.accent,
                           }}
-                          title="Quick notes captured in this mode file here automatically"
+                          title={tr("Quick notes captured in this mode file here automatically")}
                         >
                           ⤷ {modeNameById.get(group.folder.modeId)}
                         </span>
@@ -527,11 +528,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           onBlur={() => setLinkingFolderId(null)}
                           className="px-2 py-1 ui-radius-control liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[150px]"
                           style={{ color: currentTheme.textPrimary }}
-                          title="Link a mode for auto-filing"
+                          title={tr("Link a mode for auto-filing")}
                         >
-                          <option value="">No linked mode</option>
+                          <option value="">{tr("No linked mode")}</option>
                           {modes.map((m) => (
-                            <option key={m.id} value={m.id}>{m.name}</option>
+                            <option key={m.id} value={m.id}>{modeLabel(m)}</option>
                           ))}
                         </select>
                       ) : (
@@ -540,7 +541,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             onClick={() => setEditingFolderId(group.folder!.id)}
                             className="p-1.5 ui-radius-control cursor-pointer"
                             style={{ color: currentTheme.textMuted }}
-                            title="Customize folder"
+                            title={tr("Customize folder")}
                           >
                             <Palette className="w-3 h-3" />
                           </button>
@@ -549,7 +550,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                               onClick={() => setLinkingFolderId(group.folder!.id)}
                               className="p-1.5 ui-radius-control cursor-pointer"
                               style={{ color: group.folder!.modeId ? currentTheme.accent : currentTheme.textMuted }}
-                              title="Link a mode — its quick notes file here automatically"
+                              title={tr("Link a mode — its quick notes file here automatically")}
                             >
                               <Link2 className="w-3 h-3" />
                             </button>
@@ -560,7 +561,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                               }}
                               className="p-1.5 ui-radius-control cursor-pointer"
                               style={{ color: currentTheme.textMuted }}
-                              title="Rename folder"
+                              title={tr("Rename folder")}
                             >
                               <Pencil className="w-3 h-3" />
                             </button>
@@ -568,7 +569,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                               onClick={() => handleDeleteFolder(group.folder!.id)}
                               className="p-1.5 ui-radius-control hover:text-rose-500 cursor-pointer"
                               style={{ color: currentTheme.textMuted }}
-                              title="Delete folder"
+                              title={tr("Delete folder")}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -591,7 +592,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         color: currentTheme.textMuted,
                       }}
                     >
-                      {draggingNoteId ? 'Drop here' : 'No notes yet'}
+                      {draggingNoteId ? tr("Drop here") : tr("No notes yet")}
                     </div>
                   )
                 )}
@@ -613,7 +614,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               tabIndex={-1}
               role="dialog"
               aria-modal="true"
-              aria-label="Customize folder"
+              aria-label={tr("Customize folder")}
               onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setEditingFolderId(null); } }}
               className="relative w-full max-w-md p-6 ui-radius-panel border animate-modal-in shadow-2xl z-10 space-y-5"
               style={{
@@ -623,9 +624,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
-                  Customize Folder
+                  {tr("Customize Folder")}
                 </h2>
-                <button type="button" aria-label="Close" onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer ui-radius-control" style={{ color: currentTheme.textSecondary }}>
+                <button type="button" aria-label={tr("Close")} onClick={() => setEditingFolderId(null)} className="p-1.5 cursor-pointer ui-radius-control" style={{ color: currentTheme.textSecondary }}>
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -639,24 +640,24 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 </div>
                 <div>
                   <div className="text-sm font-semibold" style={{ color: currentTheme.textPrimary }}>{folder.name}</div>
-                  <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Preview</div>
+                  <div className="text-xs" style={{ color: currentTheme.textSecondary }}>{tr("Preview")}</div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-mono mb-1.5" style={{ color: currentTheme.textSecondary }}>Name</label>
+                <label className="block text-xs font-mono mb-1.5" style={{ color: currentTheme.textSecondary }}>{tr("Name")}</label>
                 <input
                   type="text"
                   value={folder.name}
                   onChange={(e) => updateFolder(folder.id, { name: e.target.value })}
                   className="w-full px-4 py-2.5 ui-radius-control liquid-glass-input text-sm outline-none"
                   style={{ color: currentTheme.textPrimary }}
-                  placeholder="Folder name"
+                  placeholder={tr("Folder name")}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-mono mb-2" style={{ color: currentTheme.textSecondary }}>Color</label>
+                <label className="block text-xs font-mono mb-2" style={{ color: currentTheme.textSecondary }}>{tr("Color")}</label>
                 <div className="flex flex-wrap gap-2">
                   {FOLDER_COLORS.map((c) => (
                     <button
@@ -673,7 +674,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-mono mb-2" style={{ color: currentTheme.textSecondary }}>Icon</label>
+                <label className="block text-xs font-mono mb-2" style={{ color: currentTheme.textSecondary }}>{tr("Icon")}</label>
                 <div className="flex flex-wrap gap-1.5">
                   {FOLDER_ICONS.map((icon) => (
                     <button
@@ -698,7 +699,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   className="px-5 py-2 ui-radius-control font-bold text-xs control-filled-button"
                   style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
                 >
-                  Done
+                  {tr("Done")}
                 </button>
               </div>
             </div>
@@ -720,7 +721,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); leaveEditor(); } }}
         role="dialog"
         aria-modal="true"
-        aria-label={isCreating ? 'New note' : 'Edit note'}
+        aria-label={isCreating ? tr("New note") : tr("Edit note")}
         className="relative w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 ui-radius-panel border animate-modal-in shadow-2xl z-10 space-y-4"
         style={{
           backgroundColor: isDark ? '#0c0e16' : '#ffffff',
@@ -729,30 +730,30 @@ export const NotesView: React.FC<NotesViewProps> = ({
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-500">
-            {isCreating ? 'New note' : 'Edit note'}
+            {isCreating ? tr("New note") : tr("Edit note")}
           </span>
-          <button onClick={leaveEditor} aria-label="Close note editor" className="p-1.5 cursor-pointer ui-radius-control" style={{ color: currentTheme.textSecondary }}>
+          <button onClick={leaveEditor} aria-label={tr("Close note editor")} className="p-1.5 cursor-pointer ui-radius-control" style={{ color: currentTheme.textSecondary }}>
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {!isCreating && editingNote && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono" style={{ color: currentTheme.textMuted }}>
-            <span>Created {formatDateTime(editingNote.createdAt)}</span>
-            {editingNote.taskTitle && <span title={`Task id: ${editingNote.taskId || '—'}`}>Task: {editingNote.taskTitle}</span>}
-            {editingNote.modeName && <span>Mode: {editingNote.modeName}</span>}
+            <span>{tr("Created")} {formatDateTime(editingNote.createdAt)}</span>
+            {editingNote.taskTitle && <span title={`Task id: ${editingNote.taskId || '—'}`}>{tr("Task:")} {editingNote.taskTitle}</span>}
+            {editingNote.modeName && <span>{tr("Mode:")} {editingNote.modeName}</span>}
           </div>
         )}
 
         <textarea
           data-dialog-initial-focus
-          aria-label="Note content"
+          aria-label={tr("Note content")}
           value={draftContent}
           onChange={(e) => setDraftContent(e.target.value)}
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveEditor();
           }}
-          placeholder="Write it down… (Markdown supported)"
+          placeholder={tr("Write it down… (Markdown supported)")}
           rows={10}
           className="w-full px-4 py-3 ui-radius-control liquid-glass-input text-sm outline-none resize-y"
           style={{ color: currentTheme.textPrimary }}
@@ -760,7 +761,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs font-mono" style={{ color: currentTheme.textSecondary }}>
-            Folder
+            {tr("Folder")}
           </label>
           <select
             value={draftFolderId}
@@ -768,7 +769,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             className="px-3 py-2 ui-radius-control liquid-glass-input text-xs outline-none cursor-pointer"
             style={{ color: currentTheme.textPrimary }}
           >
-            <option value="">Ungrouped</option>
+            <option value="">{tr("Ungrouped")}</option>
             {folders.map((f) => (
               <option key={f.id} value={f.id}>{f.name}</option>
             ))}
@@ -781,7 +782,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               style={{ color: currentTheme.textMuted }}
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
+              <span>{tr("Delete")}</span>
             </button>
           )}
           <button
@@ -789,7 +790,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             className="px-4 py-2 ui-radius-control text-xs font-semibold cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
           >
-            Cancel
+            {tr("Cancel")}
           </button>
           <button
             onClick={saveEditor}
@@ -798,11 +799,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
             style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Save {shortcutLabel('↵')}</span>
+            <span>{tr("Save")} {shortcutLabel('↵')}</span>
           </button>
         </div>
         <p className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
-          {shortcutLabel('↵')} or closing saves · Cancel discards · markdown supported · origin YAML is added on Obsidian export
+          {shortcutLabel('↵')} {tr("or closing saves · Cancel discards · markdown supported · origin YAML is added on Obsidian export")}
         </p>
       </div>
     </div>
@@ -816,12 +817,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
         <section aria-labelledby="overview-notes-heading" data-section="notes" className="control-notes-panel ui-radius-control border p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="overview-notes-heading" className="flex items-center gap-2 text-sm font-bold">
-              <StickyNote size={16} aria-hidden="true" /> Notes
+              <StickyNote size={16} aria-hidden="true" /> {tr("Notes")}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={onOpenAll} className="control-quiet-button">View all</button>
+              <button type="button" onClick={onOpenAll} className="control-quiet-button">{tr("View all")}</button>
               <button type="button" onClick={openCreate} className="control-quiet-button">
-                <Plus size={15} aria-hidden="true" /> New note
+                <Plus size={15} aria-hidden="true" /> {tr("New note")}
               </button>
             </div>
           </div>
@@ -836,7 +837,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-(--control-secondary)">No notes yet.</p>
+            <p className="text-xs text-(--control-secondary)">{tr("No notes yet.")}</p>
           )}
         </section>
       ) : fullView}

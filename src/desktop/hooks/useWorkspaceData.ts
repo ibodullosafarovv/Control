@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActiveSessionState, ControlAppData } from '../types';
 import type { SpazioDataChange } from '../types/spazio';
@@ -32,7 +33,7 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
       if (recovered !== stored) void storage.saveData(recovered);
       if (recovered.activeSession?.isPaused && !stored.activeSession?.isPaused) {
         void window.controlAPI?.sendNotification?.(
-          'Session paused', 'Control was closed, so that time was not counted. Resume when you are ready.'
+          tr("Session paused"), tr("Control was closed, so that time was not counted. Resume when you are ready.")
         ).catch(() => undefined);
       }
       setLoadFailure(null);
@@ -99,10 +100,10 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     const stopApply = googleSync.registerApplyHandler((mutations) => storage.afterPendingSaves(() => {
       const previous = dataRef.current;
       const tasksApplied = applyGoogleTaskChanges(previous, mutations);
-      if (!tasksApplied) return { success: false, error: 'Tasks changed while syncing. Control will retry.' };
+      if (!tasksApplied) return { success: false, error: tr("Tasks changed while syncing. Control will retry.") };
       const next = applyMutationsToData(tasksApplied, mutations);
       if (next !== previous) {
-        if (!storage.saveGoogleData(next, mutations.requestId)) return { success: false, error: 'Could not save incoming Google changes.' };
+        if (!storage.saveGoogleData(next, mutations.requestId)) return { success: false, error: tr("Could not save incoming Google changes.") };
         publishData(next);
       }
       return { success: true };

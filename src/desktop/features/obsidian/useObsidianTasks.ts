@@ -1,3 +1,4 @@
+import { tr } from '../../language';
 import { useCallback, useEffect, useRef } from 'react';
 import type { useWorkspaceData } from '../../hooks/useWorkspaceData';
 import { obsidianService } from '../../services/obsidian';
@@ -131,7 +132,7 @@ export function useObsidianTasks(
     const cfg = dataRef.current.settings.obsidian;
     if (!cfg?.enabled || !cfg.vaultPath) return;
     void obsidianService.vaultReady(cfg.vaultPath).then(ready => {
-      if (!ready) onNotice('Obsidian sync is off because Control can’t open your vault. Choose it again in Settings.');
+      if (!ready) onNotice(tr("Obsidian sync is off because Control can’t open your vault. Choose it again in Settings."));
     });
   }, [dataRef, isLoaded, reconcile, onNotice]);
 

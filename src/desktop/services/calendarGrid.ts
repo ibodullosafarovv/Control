@@ -1,3 +1,4 @@
+import { language } from '../language';
 import { ScheduleBlock } from '../types';
 /**
  * Pure calendar-grid math for drag & drop (move / resize / create / copy).
@@ -344,6 +345,7 @@ export function formatTime12h(timeStr: string): string {
   const [hStr, mStr] = timeStr.split(':');
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr || '0', 10);
+  if (language === 'ru') return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   const period = h >= 12 ? 'PM' : 'AM';
   const displayH = h % 12 === 0 ? 12 : h % 12;
   return m === 0 ? `${displayH} ${period}` : `${displayH}:${String(m).padStart(2, '0')} ${period}`;

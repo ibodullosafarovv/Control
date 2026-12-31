@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BlockerHelperStatus } from '../types';
 import { IS_MAC, IS_WINDOWS } from '../services/platform';
@@ -18,7 +19,7 @@ export function WebsiteBlockingSetup() {
       setError('');
     } catch (err) {
       setStatus(null);
-      setError(err instanceof Error ? err.message : 'Could not check website blocking setup.');
+      setError(err instanceof Error ? err.message : tr("Could not check website blocking setup."));
     } finally { setChecking(false); }
   }, []);
 
@@ -39,15 +40,15 @@ export function WebsiteBlockingSetup() {
       setStatus(result.status);
       setError(result.error || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Setup failed. Please try again.');
+      setError(err instanceof Error ? err.message : tr("Setup failed. Please try again."));
       setStatus(null);
     } finally { busyRef.current = false; setBusy(false); }
   };
 
-  if (!IS_MAC) return <div className="website-setup"><div><strong>Website blocking</strong><p>{IS_WINDOWS ? 'Windows asks for administrator approval when website blocking changes.' : 'Website blocking setup is available in the desktop app.'}</p></div></div>;
-  const description = checking ? 'Checking setup…' : status?.ready ? 'Ready for focus sessions.' : status?.outdated ? 'A safety update needs your Mac password once. Websites are not blocked until you approve it.' : status?.installed ? 'Setup needs to be repaired before websites can be blocked.' : status ? 'Approve once to block websites during focus sessions.' : 'Setup status is unavailable.';
+  if (!IS_MAC) return <div className="website-setup"><div><strong>{tr("Website blocking")}</strong><p>{IS_WINDOWS ? tr("Windows asks for administrator approval when website blocking changes.") : tr("Website blocking setup is available in the desktop app.")}</p></div></div>;
+  const description = checking ? tr("Checking setup…") : status?.ready ? tr("Ready for focus sessions.") : status?.outdated ? tr("A safety update needs your Mac password once. Websites are not blocked until you approve it.") : status?.installed ? tr("Setup needs to be repaired before websites can be blocked.") : status ? tr("Approve once to block websites during focus sessions.") : tr("Setup status is unavailable.");
   return <div className="website-setup">
-    <div><strong>Website blocking</strong><p role="status">{description}</p>{error && <p className="website-setup-error" role="alert">{error}</p>}</div>
-    {(!status?.ready || checking) && <button type="button" className="website-setup-button" disabled={busy || checking} onClick={setup}>{busy ? 'Setting up…' : status?.outdated && !error ? 'Update' : error || status?.installed ? 'Try again' : 'Set up'}</button>}
+    <div><strong>{tr("Website blocking")}</strong><p role="status">{description}</p>{error && <p className="website-setup-error" role="alert">{error}</p>}</div>
+    {(!status?.ready || checking) && <button type="button" className="website-setup-button" disabled={busy || checking} onClick={setup}>{busy ? tr("Setting up…") : status?.outdated && !error ? tr("Update") : error || status?.installed ? tr("Try again") : tr("Set up")}</button>}
   </div>;
 }

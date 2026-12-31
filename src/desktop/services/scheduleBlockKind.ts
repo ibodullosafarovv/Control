@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { ScheduleBlock, ScheduleBlockKind } from '../types';
 
 /**
@@ -12,9 +13,9 @@ export const DEFAULT_SCHEDULE_BLOCK_KIND: ScheduleBlockKind = 'task';
 export const SCHEDULE_BLOCK_KIND_ORDER: ScheduleBlockKind[] = ['task', 'event', 'reminder'];
 
 export const SCHEDULE_BLOCK_KIND_LABELS: Record<ScheduleBlockKind, string> = {
-  task: 'Task',
-  event: 'Event',
-  reminder: 'Reminder',
+  get task() { return tr("Task"); },
+  get event() { return tr("Event"); },
+  get reminder() { return tr("Reminder"); },
 };
 
 /** Normalize a persisted block kind, defaulting legacy rows to `task`. */

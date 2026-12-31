@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useState } from 'react';
 import { ChevronUp, Pencil, Shield } from 'lucide-react';
 import type { StudyMode } from '../types';
@@ -68,34 +69,34 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
   const appAllowlist = rules.appRestrictionMode === 'allowlist';
 
   const groups = canBlock ? [
-    { label: 'Blocked websites', items: rules.blocklist, showEmpty: false, websites: true },
-    { label: appAllowlist ? 'Allowed apps' : 'Blocked apps', items: appAllowlist ? rules.allowedApps : rules.blockedApps, showEmpty: appAllowlist, websites: false },
+    { label: tr("Blocked websites"), items: rules.blocklist, showEmpty: false, websites: true },
+    { label: appAllowlist ? tr("Allowed apps") : tr("Blocked apps"), items: appAllowlist ? rules.allowedApps : rules.blockedApps, showEmpty: appAllowlist, websites: false },
     ...(!IS_WINDOWS && rules.websiteRestrictionMode === 'allowlist'
-      ? [{ label: 'Allowed sites', items: rules.allowlist, showEmpty: true, websites: true }]
+      ? [{ label: tr("Allowed sites"), items: rules.allowlist, showEmpty: true, websites: true }]
       : []),
   ].map(({ label, items, showEmpty, websites }) => ({
     label, showEmpty, websites, items: [...new Set((items ?? []).map(item => item.trim()).filter(Boolean))],
   })).filter(group => group.items.length > 0 || group.showEmpty) : [];
 
   return (
-    <section className="focus-blocking-rules task-session-panel" aria-label="Blocking rules">
+    <section className="focus-blocking-rules task-session-panel" aria-label={tr("Blocking rules")}>
       <header className="focus-blocking-heading">
         <span className="focus-shield-icon"><Shield size={17} aria-hidden="true" /></span>
         <div className="focus-blocking-title">
-          <h2 className="control-section-title">Blocking</h2>
+          <h2 className="control-section-title">{tr("Blocking")}</h2>
           <div className="focus-blocking-mode">
             {mode && <span>{mode}</span>}
             <span className="focus-blocking-status" data-active={active}>
-              {status ?? (active ? 'ON' : 'OFF')}
+              {status ?? (active ? tr("ON") : tr("OFF"))}
             </span>
           </div>
         </div>
-        {onEdit && <button type="button" className="control-quiet-button" onClick={onEdit} aria-label="Edit this mode">
-          <Pencil size={14} aria-hidden="true" /> Edit
+        {onEdit && <button type="button" className="control-quiet-button" onClick={onEdit} aria-label={tr("Edit this mode")}>
+          <Pencil size={14} aria-hidden="true" /> {tr("Edit")}
         </button>}
       </header>
       {groups.length === 0 ? (
-        <p className="focus-rules-note">No rules</p>
+        <p className="focus-rules-note">{tr("No rules")}</p>
       ) : (
         <div className="focus-rule-groups">
           {groups.map(({ label, items, websites }) => {
@@ -106,14 +107,14 @@ export function FocusBlockingRules({ mode, rules, active, status, onEdit }: Focu
             return (
               <div className="focus-rule-group" key={label}>
                 <h3>{label}</h3>
-                {entries.length === 0 ? <p>None</p> : (
+                {entries.length === 0 ? <p>{tr("None")}</p> : (
                   <div className="focus-rule-items">
                     {(expanded ? entries : entries.slice(0, previewCount)).map(item => (
                       <FocusRuleTile key={item} item={item} websites={websites} bothXHosts={containsBothXHosts} />
                     ))}
                     {entries.length > previewCount && (
                       <button type="button" className="focus-rule-tile" aria-expanded={expanded}
-                        aria-label={`${expanded ? 'Show fewer' : 'Show all'} ${label.toLowerCase()}`}
+                        aria-label={`${expanded ? tr("Show fewer") : tr("Show all")} ${label.toLowerCase()}`}
                         onClick={() => setExpandedGroups(expanded
                           ? expandedGroups.filter(group => group !== label)
                           : [...expandedGroups, label])}>

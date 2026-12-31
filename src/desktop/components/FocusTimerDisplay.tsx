@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import type { CSSProperties } from 'react';
 
 interface FocusTimerDisplayProps {
@@ -21,7 +22,7 @@ export function FocusTimerDisplay({ secondsLeft, progress, accent, color }: Focu
         style={{ '--control-accent': accent } as CSSProperties}
         max={1}
         value={Math.min(1, Math.max(0, progress))}
-        aria-label="Session phase progress"
+        aria-label={tr("Session phase progress")}
       />
     </>
   );

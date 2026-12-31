@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import { FocusTimerDisplay } from './FocusTimerDisplay';
 import { blockingLocked } from '../services/sessionRules';
 import { countExtraCycle, workByDay, workedTime } from '../services/sessionRecord';
@@ -159,7 +160,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           isPaused: false,
         });
       }
-      document.title = 'Control — Personal Study System';
+      document.title = tr("Control — Personal Study System");
     };
   }, []);
 
@@ -345,7 +346,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     if (currentTask.targetCount != null && (currentTask.doneCount || 0) < currentTask.targetCount) {
       const done = currentTask.doneCount || 0;
       const label = currentTask.targetCountLabel || 'items';
-      if (!confirm(`"${currentTask.title}": ${done}/${currentTask.targetCount} ${label} done. Mark complete anyway? (Cancel to keep it open and log progress.)`)) {
+      if (!confirm(language === 'ru' ? `«${currentTask.title}»: выполнено ${done}/${currentTask.targetCount}. Всё равно завершить задачу?` : `"${currentTask.title}": ${done}/${currentTask.targetCount} ${label} done. Mark complete anyway? (Cancel to keep it open and log progress.)`)) {
         const raw = prompt(`How many ${label} have you finished? (0–${currentTask.targetCount})`, String(done));
         if (raw !== null) {
           const n = Math.max(0, Math.min(currentTask.targetCount, parseInt(raw, 10) || 0));
@@ -406,9 +407,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           playSound('complete');
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
           void window.controlAPI?.sendNotification(
-            '🎯 Control Session Completed!',
-            onExtraCycle ? `Great job! You ran an extra cycle of ${sessionState.modeName}.`
-              : `Great job! You completed ${nextCompletedCycles} of ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
+            tr("🎯 Control Session Completed!"),
+            onExtraCycle ? language === 'ru' ? `Дополнительный цикл завершён: ${sessionState.modeName}.` : `Great job! You ran an extra cycle of ${sessionState.modeName}.`
+              : language === 'ru' ? `Готово циклов: ${nextCompletedCycles} из ${sessionState.totalCycles} · ${sessionState.modeName}.` : `Great job! You completed ${nextCompletedCycles} of ${sessionState.totalCycles} cycles of ${sessionState.modeName}.`
           );
         });
         return;
@@ -428,7 +429,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
       if (window.controlAPI?.sendNotification) {
         window.controlAPI.sendNotification(
-          isLong ? '☕ Time for a Long Break' : '☕ Time for a Break',
+          isLong ? tr("☕ Time for a Long Break") : tr("☕ Time for a Break"),
           breakStartMessage({
             skipped, label: nameCycle(sessionState.currentCycle), minutes: Math.round(breakSecs / 60),
             long: isLong, waiting: !settings.autoStartBreaks,
@@ -466,7 +467,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
       if (window.controlAPI?.sendNotification) {
         window.controlAPI.sendNotification(
-          '🎯 Break Ended',
+          tr("🎯 Break Ended"),
           breakEndMessage({ label: nameCycle(nextCycle), mode: sessionState.modeName, waiting: !settings.autoStartWork })
         );
       }
@@ -528,7 +529,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         });
         if (!scheduledEndAt) {
           void window.controlAPI?.sendNotification?.(
-            'Session paused', 'Your computer was asleep, so that time was not counted. Resume when you are ready.'
+            tr("Session paused"), tr("Your computer was asleep, so that time was not counted. Resume when you are ready.")
           );
         }
         return;
@@ -757,8 +758,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             onClick={toggleFullScreen}
             className="p-2 rounded-full liquid-glass cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            title="Toggle Fullscreen"
-            aria-label={isFullScreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            title={tr("Toggle Fullscreen")}
+            aria-label={isFullScreen ? tr("Exit fullscreen") : tr("Enter fullscreen")}
           >
             {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -769,7 +770,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         {!sessionState.isPaused && sessionState.phase === 'work' && (
           <div className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: currentTheme.border, color: currentTheme.textSecondary, backgroundColor: currentTheme.bgCard }}>
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: phaseColor }} aria-hidden="true" />
-            <span>Focus session</span>
+            <span>{tr("Focus session")}</span>
           </div>
         )}
         {(sessionState.isPaused || sessionState.phase !== 'work') && <div
@@ -778,10 +779,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         >
           <span className="control-session-dot" data-paused={sessionState.isPaused} aria-hidden="true" />
           {sessionState.isPaused
-            ? 'Paused'
+            ? tr("Paused")
             : sessionState.phase === 'chill' || sessionState.isChillMode
-            ? 'Chill mode'
-            : 'Rest break'}
+            ? tr("Chill mode")
+            : tr("Rest break")}
         </div>}
 
         <div className="control-dial flex w-full flex-col items-center">
@@ -795,8 +796,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             onClick={onToggleSound}
             className="p-2 rounded-full liquid-glass cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            title={isMuted ? 'Unmute Cues [M]' : 'Mute Cues [M]'}
-            aria-label={isMuted ? 'Unmute timer cues' : 'Mute timer cues'}
+            title={isMuted ? tr("Unmute Cues [M]") : tr("Mute Cues [M]")}
+            aria-label={isMuted ? tr("Unmute timer cues") : tr("Mute timer cues")}
           >
             {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -806,7 +807,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           {sessionTasks.length > 0 && <>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
-              {sessionState.isChillMode || currentCycleLabel === 'Cycle 1 of 1' ? 'Current task' : currentCycleLabel}
+              {sessionState.isChillMode || currentCycleLabel === tr("Cycle 1 of 1") ? tr("Current task") : currentCycleLabel}
             </span>
             <span 
               className="text-[11px] font-mono"
@@ -829,21 +830,21 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               <button
                 onClick={handleCompleteCurrentTask}
                 className="flex items-center space-x-2 px-4 py-2 ui-radius-control bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 text-xs font-bold cursor-pointer shrink-0 shadow-[0_0_15px_rgba(52,211,153,0.2)]"
-                title="Mark task done (Timer continues smoothly)"
+                title={tr("Mark task done (Timer continues smoothly)")}
               >
                 <Check className="w-4 h-4" />
-                <span>Mark Done</span>
+                <span>{tr("Mark Done")}</span>
               </button>
             </div>
           ) : (
             <div className="text-emerald-500 text-sm font-semibold flex items-center justify-center space-x-2 py-1">
               <CheckCircle2 className="w-4 h-4" />
-              <span>All queue tasks done</span>
+              <span>{tr("All queue tasks done")}</span>
             </div>
           )}
           {currentTask?.targetCount != null && (
             <div className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
-              Progress: {currentTask.doneCount || 0}/{currentTask.targetCount} {currentTask.targetCountLabel || 'items'}
+              {tr("Progress:")} {currentTask.doneCount || 0}/{currentTask.targetCount} {currentTask.targetCountLabel || 'items'}
               <button
                 className="ml-2 text-sky-500 cursor-pointer control-bare-button"
                 onClick={() => {
@@ -854,19 +855,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                   }
                 }}
               >
-                Log progress
+                {tr("Log progress")}
               </button>
             </div>
           )}
           </>}
           {showTaskList && modes && modes.length > 0 && (
             <div className="text-[11px] font-mono flex items-center gap-2" style={{ color: currentTheme.textSecondary }}>
-              <span>Next cycles</span>
+              <span>{tr("Next cycles")}</span>
               <select
                 className="px-2 py-1 ui-radius-control text-xs cursor-pointer"
                 value={sessionState.modeId}
                 onChange={(e) => onSwitchModeForRemaining?.(e.target.value)}
-                title="Switch mode for remaining cycles (current cycle keeps its timer)"
+                title={tr("Switch mode for remaining cycles (current cycle keeps its timer)")}
               >
                 {modes.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
@@ -888,7 +889,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               onClick={() => setShowTaskList(!showTaskList)}
               className="text-sky-500 flex items-center space-x-1 cursor-pointer control-bare-button"
             >
-              <span>{showTaskList ? 'Hide queue' : sessionTasks.length === 0 ? 'Add a task' : 'Queue'}</span>
+              <span>{showTaskList ? tr("Hide queue") : sessionTasks.length === 0 ? tr("Add a task") : tr("Queue")}</span>
               {showTaskList ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -901,7 +902,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                   const isDone = t.completed;
                   const isCurrent = t.id === currentTask?.id;
                   const cycleIdx = sessionState.taskIds.indexOf(t.id);
-                  const cycleTag = cycleIdx !== -1 && cycleIdx < sessionState.totalCycles ? `Cycle ${cycleIdx + 1}` : 'Queue';
+                  const cycleTag = cycleIdx !== -1 && cycleIdx < sessionState.totalCycles ? language === 'ru' ? `Цикл ${cycleIdx + 1}` : `Cycle ${cycleIdx + 1}` : tr("Queue");
 
                   return (
                     <div
@@ -928,7 +929,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                           : 'liquid-glass hover:border-white/20'
                       }`}
                       style={{ color: isDone ? currentTheme.textMuted : currentTheme.textPrimary }}
-                      title={!isDone ? 'Click to make this the active target' : undefined}
+                      title={!isDone ? tr("Click to make this the active target") : undefined}
                     >
                       <div className="flex items-center space-x-2 flex-1 min-w-0 mr-2">
                         <span className="text-[10px] font-mono px-1.5 py-0.5 ui-radius-control bg-current/10 shrink-0 font-semibold">
@@ -939,7 +940,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                       {isDone && <Check className="w-3.5 h-3.5 text-emerald-500 ml-2 shrink-0" />}
                       {isCurrent && (
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-500 uppercase ml-2 shrink-0 font-bold">
-                          ACTIVE
+                          {tr("ACTIVE")}
                         </span>
                       )}
                     </div>
@@ -953,7 +954,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                   type="text"
                   value={quickTaskInput}
                   onChange={(e) => setQuickTaskInput(e.target.value)}
-                  placeholder="+ Add extra task to this session..."
+                  placeholder={tr("+ Add extra task to this session...")}
                   className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input text-xs outline-none"
                   style={{ color: currentTheme.textPrimary }}
                 />
@@ -966,7 +967,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                     color: currentTheme.accentText,
                   }}
                 >
-                  Add
+                  {tr("Add")}
                 </button>
               </form>
 
@@ -979,18 +980,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
                       onClick={() => setShowExistingSelector(true)}
                       className="text-[11px] font-mono text-sky-400 flex items-center space-x-1 cursor-pointer control-bare-button"
                     >
-                      <span>+ Add from backlog ({backlogTasks.length} available)</span>
+                      <span>{tr("+ Add from backlog (")}{backlogTasks.length} {tr("available)")}</span>
                     </button>
                   ) : (
                     <div className="space-y-1.5 p-2.5 ui-radius-control border border-white/10 bg-black/40">
                       <div className="flex items-center justify-between text-[10px] font-mono mb-1" style={{ color: currentTheme.textMuted }}>
-                        <span>SELECT BACKLOG TASK</span>
+                        <span>{tr("SELECT BACKLOG TASK")}</span>
                         <button
                           type="button"
                           onClick={() => setShowExistingSelector(false)}
                           className="cursor-pointer control-bare-button"
                         >
-                          Cancel
+                          {tr("Cancel")}
                         </button>
                       </div>
                       <div className="max-h-28 overflow-y-auto space-y-1">
@@ -1013,12 +1014,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : sessionState.isPaused ? 'Cycle paused' : 'Cycle running'}{cooldownUntil ? cooldownRemaining > 0 ? ` · Early action available in ${cooldownRemaining}s` : ' · You can now skip or finish' : ''}</p>}
+        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? language === 'ru' ? ({ open: 'Свободный режим', guarded: 'С защитой', strict: 'Строгий режим', locked: 'Без выхода' })[strictness] : `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : sessionState.isPaused ? tr("Cycle paused") : tr("Cycle running")}{cooldownUntil ? cooldownRemaining > 0 ? language === 'ru' ? ` · Доступно через ${cooldownRemaining} с` : ` · Early action available in ${cooldownRemaining}s` : tr(" · You can now skip or finish") : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
         {onRetryCompletion && (
           <div role="alert" className="focus-blocking-error">
-            Control couldn’t save this session.{' '}
-            <button type="button" className="control-quiet-button" onClick={onRetryCompletion}>Retry save</button>
+            {tr("Control couldn’t save this session.")}{' '}
+            <button type="button" className="control-quiet-button" onClick={onRetryCompletion}>{tr("Retry save")}</button>
           </div>
         )}
 
@@ -1038,12 +1039,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             {sessionState.isPaused ? (
               <>
                 <Play className="w-4 h-4 fill-current" />
-                <span>Resume</span>
+                <span>{tr("Resume")}</span>
               </>
             ) : (
               <>
                 <Pause className="w-4 h-4 fill-current" />
-                <span>Pause</span>
+                <span>{tr("Pause")}</span>
               </>
             )}
           </button>
@@ -1054,7 +1055,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
               disabled={noEarlyEnd}
               className="p-3 ui-radius-control liquid-glass cursor-pointer"
               style={{ color: currentTheme.textSecondary }}
-              title="Next Phase [N]"
+              title={tr("Next Phase [N]")}
             >
               <SkipForward className="w-4 h-4" />
             </button>
@@ -1064,30 +1065,30 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
             onClick={attemptFinish}
             disabled={noEarlyEnd}
             className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold ${noEarlyEnd ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-            title={cycleLockReason || 'Finish Session Early [F]'}
+            title={cycleLockReason || tr("Finish Session Early [F]")}
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Finish</span>
+            <span>{tr("Finish")}</span>
           </button>
         </div>
 
-        <div className="focus-options control-metrics" title={scheduledEndAt ? "This session follows the planner’s end time" : undefined}>
-          <button type="button" aria-label="Remove 5 minutes from this phase"
+        <div className="focus-options control-metrics" title={scheduledEndAt ? tr("This session follows the planner’s end time") : undefined}>
+          <button type="button" aria-label={tr("Remove 5 minutes from this phase")}
             disabled={!canAdjustDuration || secondsLeft <= 300}
-            onClick={() => adjustPhase(-300)}>−5 min</button>
-          <button type="button" aria-label="Add 5 minutes to this phase"
+            onClick={() => adjustPhase(-300)}>{tr("−5 min")}</button>
+          <button type="button" aria-label={tr("Add 5 minutes to this phase")}
             disabled={!canAdjustDuration || sessionState.phaseDurationSeconds + 300 > 1440 * 60}
-            onClick={() => adjustPhase(300)}>+5 min</button>
+            onClick={() => adjustPhase(300)}>{tr("+5 min")}</button>
           <button type="button" disabled={!canAdjustBlocking} aria-pressed={blockingRequested}
-            title={selfControl ? 'SelfControl restrictions run until expiry' : undefined}
+            title={selfControl ? tr("SelfControl restrictions run until expiry") : undefined}
             onClick={() => onUpdateSessionState({ ...sessionState, blockingOverride: !blockingRequested })}>
             {blockingActive ? <Shield size={15} /> : <ShieldOff size={15} />}
-            {blockingActive ? 'Blocking active' : blockingRequested ? 'Blocking inactive' : 'Blocking off'}
+            {blockingActive ? tr("Blocking active") : blockingRequested ? tr("Blocking inactive") : tr("Blocking off")}
           </button>
         </div>
 
         <FocusBlockingRules rules={sessionState} active={blockingActive}
-          status={blockingError ? 'Needs attention' : blockingActive ? 'Active' : blockingRequested ? 'Inactive' : 'Off'} />
+          status={blockingError ? tr("Needs attention") : blockingActive ? tr("Active") : blockingRequested ? tr("Inactive") : tr("Off")} />
 
       </div>
     </div>

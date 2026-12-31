@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import type { FeedbackType } from '../types';
 
 /** Pure, renderer-side rules shared by the composer and its tests. */
@@ -45,29 +46,29 @@ export function formatBytes(bytes: number): string {
 
 export function validateComposer(draft: ComposerDraft): ComposerErrors {
   const errors: ComposerErrors = {};
-  if (!isFeedbackType(draft.type)) errors.type = 'Choose a feedback type.';
+  if (!isFeedbackType(draft.type)) errors.type = tr("Choose a feedback type.");
 
   const subject = draft.subject.trim();
-  if (!subject) errors.subject = 'Add a short subject.';
+  if (!subject) errors.subject = tr("Add a short subject.");
   else if (subject.length > MAX_SUBJECT_LENGTH) errors.subject = `Keep the subject under ${MAX_SUBJECT_LENGTH} characters.`;
 
   const description = draft.description.trim();
-  if (description.length < 10) errors.description = 'Tell us a little more (at least 10 characters).';
+  if (description.length < 10) errors.description = tr("Tell us a little more (at least 10 characters).");
   else if (description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Keep the description under ${MAX_DESCRIPTION_LENGTH.toLocaleString()} characters.`;
   }
 
   const email = draft.contactEmail.trim();
   if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) {
-    errors.contactEmail = 'Enter a valid email, or leave this blank.';
+    errors.contactEmail = tr("Enter a valid email, or leave this blank.");
   }
 
   const screenshot = draft.screenshot;
   if (screenshot) {
     if (!(ALLOWED_SCREENSHOT_TYPES as readonly string[]).includes(screenshot.mimeType)) {
-      errors.screenshot = 'Attach a PNG, JPEG, or WebP image.';
+      errors.screenshot = tr("Attach a PNG, JPEG, or WebP image.");
     } else if (screenshot.size <= 0) {
-      errors.screenshot = 'That attachment is empty.';
+      errors.screenshot = tr("That attachment is empty.");
     } else if (screenshot.size > MAX_SCREENSHOT_BYTES) {
       errors.screenshot = `Screenshots must be ${formatBytes(MAX_SCREENSHOT_BYTES)} or smaller.`;
     }
@@ -77,7 +78,7 @@ export function validateComposer(draft: ComposerDraft): ComposerErrors {
 
 /** Chunked to avoid an oversized spread argument on large attachments. */
 export async function encodeFileAsBase64(blob: Blob): Promise<string> {
-  if (blob.size > MAX_SCREENSHOT_BYTES) throw new Error('The screenshot is larger than 5 MB.');
+  if (blob.size > MAX_SCREENSHOT_BYTES) throw new Error(tr("The screenshot is larger than 5 MB."));
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = '';
   const chunkSize = 0x8000;

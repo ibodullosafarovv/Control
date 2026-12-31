@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, Bug, CheckCircle2, Lightbulb, Loader2, MessageSquare, Paperclip, Send, X,
@@ -100,7 +101,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
       setErrors((prev) => ({ ...prev, screenshot: undefined }));
     } catch {
       setScreenshot(null);
-      setErrors((prev) => ({ ...prev, screenshot: 'Could not read that image. Try another file.' }));
+      setErrors((prev) => ({ ...prev, screenshot: tr("Could not read that image. Try another file.") }));
     }
   };
 
@@ -118,7 +119,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
     const api = window.controlAPI;
     if (!api?.submitFeedback || !api.getInstallationId) {
       setStatus('error');
-      setResult({ success: false, error: 'Feedback is only available in the Control app.' });
+      setResult({ success: false, error: tr("Feedback is only available in the Control app.") });
       return;
     }
     setStatus('loading');
@@ -135,7 +136,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
       }
       if (includeDiagnostics && !id) {
         setStatus('error');
-        setResult({ success: false, error: 'Feedback is only available in the Control app.' });
+        setResult({ success: false, error: tr("Feedback is only available in the Control app.") });
         return;
       }
       const response = await api.submitFeedback({
@@ -155,7 +156,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
       setStatus(response.success ? 'success' : 'error');
     } catch {
       setStatus('error');
-      setResult({ success: false, error: 'Feedback could not be sent. Check your connection and try again.' });
+      setResult({ success: false, error: tr("Feedback could not be sent. Check your connection and try again.") });
     }
   };
 
@@ -171,20 +172,20 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Send feedback"
+        aria-label={tr("Send feedback")}
         className="feedback-dialog liquid-glass ui-radius-panel border"
       >
         <header className="feedback-header">
           <div className="feedback-title-wrap">
             <span className="feedback-icon"><MessageSquare size={16} /></span>
             <div>
-              <h2 style={{ color: currentTheme.textPrimary }}>Send feedback</h2>
+              <h2 style={{ color: currentTheme.textPrimary }}>{tr("Send feedback")}</h2>
               <p style={{ color: currentTheme.textSecondary }}>
-                Bug reports and ideas go straight to the Control team.
+                {tr("Bug reports and ideas go straight to the Control team.")}
               </p>
             </div>
           </div>
-          <button type="button" className="control-quiet-button feedback-close" onClick={onClose} aria-label="Close feedback">
+          <button type="button" className="control-quiet-button feedback-close" onClick={onClose} aria-label={tr("Close feedback")}>
             <X size={16} />
           </button>
         </header>
@@ -192,28 +193,28 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
         {status === 'success' ? (
           <div className="feedback-state feedback-state-success" role="status">
             <CheckCircle2 size={26} />
-            <h3>Thanks for helping improve Control.</h3>
-            <p>Your report was sent. We read every one.</p>
-            {result?.id && <p className="feedback-report-id">Report ID: <code>{result.id}</code></p>}
+            <h3>{tr("Thanks for helping improve Control.")}</h3>
+            <p>{tr("Your report was sent. We read every one.")}</p>
+            {result?.id && <p className="feedback-report-id">{tr("Report ID:")} <code>{result.id}</code></p>}
             <div className="feedback-actions">
-              <button type="button" className="control-quiet-button" onClick={resetForm}>Send another</button>
-              <button type="button" className="task-primary-button" onClick={onClose}>Done</button>
+              <button type="button" className="control-quiet-button" onClick={resetForm}>{tr("Send another")}</button>
+              <button type="button" className="task-primary-button" onClick={onClose}>{tr("Done")}</button>
             </div>
           </div>
         ) : (
           <div className="feedback-body">
             <fieldset className="feedback-fieldset">
-              <legend>What is this?</legend>
+              <legend>{tr("What is this?")}</legend>
               <LiquidSegmentedControl
                 className="feedback-segmented"
-                aria-label="Feedback type"
+                aria-label={tr("Feedback type")}
                 value={type}
                 onChange={setType}
                 segments={FEEDBACK_TYPES.map(item => {
                   const Icon = TYPE_ICONS[item];
                   return {
                     value: item,
-                    label: item === 'bug' ? 'Bug' : item === 'feature' ? 'Feature' : 'General',
+                    label: item === 'bug' ? tr("Bug") : item === 'feature' ? tr("Feature") : tr("General"),
                     color: item === 'bug' ? 'var(--settings-coral)' : item === 'feature' ? 'var(--settings-amber)' : 'var(--settings-blue)',
                     icon: <Icon size={14} />,
                   };
@@ -223,40 +224,40 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
             </fieldset>
 
             <label className="feedback-field">
-              <span>Subject</span>
+              <span>{tr("Subject")}</span>
               <input
                 type="text"
                 value={subject}
                 maxLength={MAX_SUBJECT_LENGTH}
                 data-dialog-initial-focus
                 aria-invalid={!!errors.subject}
-                placeholder="A short summary"
+                placeholder={tr("A short summary")}
                 onChange={(event) => setSubject(event.target.value)}
               />
               {errors.subject && <small className="feedback-error" role="alert">{errors.subject}</small>}
             </label>
 
             <label className="feedback-field">
-              <span>Description</span>
+              <span>{tr("Description")}</span>
               <textarea
                 value={description}
                 rows={5}
                 maxLength={MAX_DESCRIPTION_LENGTH}
                 aria-invalid={!!errors.description}
-                placeholder="What happened, or what would you like to see?"
+                placeholder={tr("What happened, or what would you like to see?")}
                 onChange={(event) => setDescription(event.target.value)}
               />
               {errors.description && <small className="feedback-error" role="alert">{errors.description}</small>}
             </label>
 
             <label className="feedback-field">
-              <span>Contact email <em>optional</em></span>
+              <span>{tr("Contact email")} <em>optional</em></span>
               <input
                 type="email"
                 value={contactEmail}
                 maxLength={254}
                 aria-invalid={!!errors.contactEmail}
-                placeholder="Only if you want a reply"
+                placeholder={tr("Only if you want a reply")}
                 onChange={(event) => setContactEmail(event.target.value)}
               />
               {errors.contactEmail && <small className="feedback-error" role="alert">{errors.contactEmail}</small>}
@@ -265,9 +266,9 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
             <div className="feedback-field">
               <label className="feedback-attachment" htmlFor="feedback-screenshot">
                 <Paperclip size={14} />
-                <span>{screenshot ? screenshot.name : 'Attach a screenshot (optional)'}</span>
+                <span>{screenshot ? screenshot.name : tr("Attach a screenshot (optional)")}</span>
                 {screenshot && <small>{formatBytes(screenshot.size)}</small>}
-                <span className="feedback-attachment-choose">Choose image</span>
+                <span className="feedback-attachment-choose">{tr("Choose image")}</span>
               </label>
               <input
                 id="feedback-screenshot"
@@ -286,19 +287,18 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
                 onChange={(event) => setIncludeDiagnostics(event.target.checked)}
               />
               <span>
-                <strong>Include sanitized diagnostics</strong>
-                <small>App version, OS release, architecture, locale, theme, and a random install ID. No file contents.</small>
+                <strong>{tr("Include sanitized diagnostics")}</strong>
+                <small>{tr("App version, OS release, architecture, locale, theme, and a random install ID. No file contents.")}</small>
               </span>
             </label>
 
             <div className="feedback-privacy">
-              <strong>Privacy</strong>
+              <strong>{tr("Privacy")}</strong>
               <p>
-                Sent with every report: your type, subject, description, optional email, and app version.
-                Diagnostics are sent only when you check the box; a screenshot is sent only when you attach one.
+                {tr("Sent with every report: your type, subject, description, optional email, and app version. Diagnostics are sent only when you check the box; a screenshot is sent only when you attach one.")}
               </p>
               <p>
-                Never sent: task names, notes, browsing history, blocked sites, calendar contents, tokens, or secrets.
+                {tr("Never sent: task names, notes, browsing history, blocked sites, calendar contents, tokens, or secrets.")}
               </p>
             </div>
 
@@ -307,15 +307,15 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
                 <AlertCircle size={16} />
                 <span>
                   {result?.rateLimited
-                    ? 'You’ve sent several reports recently. Please try again in a few minutes.'
-                    : (result?.error || 'Feedback could not be sent. Check your connection and try again.')}
+                    ? tr("You’ve sent several reports recently. Please try again in a few minutes.")
+                    : (result?.error || tr("Feedback could not be sent. Check your connection and try again."))}
                 </span>
-                <button type="button" className="control-quiet-button" onClick={() => { void handleSubmit(); }}>Retry</button>
+                <button type="button" className="control-quiet-button" onClick={() => { void handleSubmit(); }}>{tr("Retry")}</button>
               </div>
             )}
 
             <div className="feedback-actions">
-              <button type="button" className="control-quiet-button" onClick={onClose} disabled={status === 'loading'}>Cancel</button>
+              <button type="button" className="control-quiet-button" onClick={onClose} disabled={status === 'loading'}>{tr("Cancel")}</button>
               <button
                 type="button"
                 className="task-primary-button"
@@ -324,7 +324,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({ isOpen, onCl
                 onClick={() => { void handleSubmit(); }}
               >
                 {status === 'loading' ? <Loader2 size={15} className="feedback-spin" /> : <Send size={15} />}
-                {status === 'loading' ? 'Sending…' : 'Send feedback'}
+                {status === 'loading' ? tr("Sending…") : tr("Send feedback")}
               </button>
             </div>
           </div>

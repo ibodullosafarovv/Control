@@ -1,3 +1,4 @@
+import { modeLabel, tr } from '../language';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Play, Plus, X } from 'lucide-react';
 import type { GoogleTaskSyncStatus, ModeFolder, StudyMode, TaskItem, ThemeId } from '../types';
@@ -48,7 +49,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
     : modes.find((m) => m.id === composerMode.modeId) ?? modes[0];
   // Always written on the task, so what is shown here is what runs.
   const composerTiming = composerMode.timing ?? taskTiming({ modeId: selectedMode?.id }, modes);
-  const selectedModeName = selectedMode?.name ?? 'No Mode';
+  const selectedModeName = selectedMode ? modeLabel(selectedMode) : tr("No Mode");
 
   const presetGroups = React.useMemo(
     () => isModeModalOpen ? groupModesByFolder(modes, modeFolders ?? []) : [],
@@ -145,8 +146,8 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="Add a task…"
-          aria-label="New task"
+          placeholder={tr("Add a task…")}
+          aria-label={tr("New task")}
           className="task-composer-input"
         />
         <button
@@ -175,7 +176,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
         </button>
         <button type="submit" disabled={!newTitle.trim()} className="task-primary-button">
           <Plus size={15} aria-hidden="true" />
-          Add Task
+          {tr("Add Task")}
         </button>
       </form>
 
@@ -193,7 +194,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label="Task settings"
+            aria-label={tr("Task settings")}
             className="relative w-full max-w-xl max-h-[calc(100vh-2*var(--control-toolbar-height))] overflow-y-auto px-6 py-5 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
             style={{
               backgroundColor: isDark ? '#0f111c' : '#ffffff',
@@ -202,14 +203,14 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <h2 className="text-lg font-bold">Task settings</h2>
+                <h2 className="text-lg font-bold">{tr("Task settings")}</h2>
                 {newTitle.trim() && <p className="text-sm truncate text-(--control-secondary)">{newTitle.trim()}</p>}
               </div>
               <button
                 onClick={() => setIsModeModalOpen(false)}
                 className="p-1.5 ui-radius-control cursor-pointer"
                 style={{ color: currentTheme.textSecondary }}
-                title="Cancel (Esc)"
+                title={tr("Cancel (Esc)")}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -217,8 +218,8 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
-                <span className="font-semibold">Control mode</span>
-                {modes.length > 0 && <span>Press {modes.length === 1 ? '1' : `1–${Math.min(9, modes.length)}`} or use ↑ ↓</span>}
+                <span className="font-semibold">{tr("Control mode")}</span>
+                {modes.length > 0 && <span>{tr("Press")} {modes.length === 1 ? '1' : `1–${Math.min(9, modes.length)}`} {tr("or use ↑ ↓")}</span>}
               </div>
               <ModeList
                 groups={presetGroups}
@@ -240,7 +241,7 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
             >
               <button type="button" className="control-quiet-button" onClick={applyTaskMode}>
                 <Check size={15} aria-hidden="true" />
-                Apply settings
+                {tr("Apply settings")}
               </button>
 
               <div className="flex items-center space-x-2 w-full sm:w-auto">
@@ -250,10 +251,10 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
                   disabled={!newTitle.trim()}
                   className="flex-1 sm:flex-initial px-4 py-2.5 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center justify-center space-x-1.5"
                   style={{ color: currentTheme.textPrimary }}
-                  title="Add to queue (Shift+Enter)"
+                  title={tr("Add to queue (Shift+Enter)")}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add to Queue</span>
+                  <span>{tr("Add to Queue")}</span>
                 </button>
 
                 <button
@@ -265,10 +266,10 @@ export function TaskComposer({ modes, modeFolders, googleTasks, theme, onAddTask
                     backgroundColor: currentTheme.accent,
                     color: currentTheme.accentText,
                   }}
-                  title="Start control session now (Enter)"
+                  title={tr("Start control session now (Enter)")}
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Start Control Now</span>
+                  <span>{tr("Start Control Now")}</span>
                 </button>
               </div>
             </div>

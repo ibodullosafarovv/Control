@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import type { ActiveSessionState } from '../types';
 
 /**
@@ -243,8 +244,9 @@ export function sleepGapMs(lastTickAt: number, now: number): number {
 
 /** Where the timer is in the plan. Work past the plan is named as extra, never "4 of 4". */
 export function cycleLabel(position: number, planned: number): string {
+  if (language === 'ru') return position <= planned ? `Цикл ${position} из ${planned}` : `Дополнительный цикл ${position - planned}`;
   if (position <= planned) return `Cycle ${position} of ${planned}`;
-  return position - planned === 1 ? 'Extra cycle' : `Extra cycle ${position - planned}`;
+  return position - planned === 1 ? tr("Extra cycle") : `Extra cycle ${position - planned}`;
 }
 
 /** True when the next finished cycle of this task goes beyond its plan. */
@@ -253,21 +255,27 @@ export function isExtraCycle(task: { cycles?: number; cyclesCompleted?: number }
 }
 
 export function breakStartMessage(b: { skipped: boolean; label: string; minutes: number; long: boolean; waiting: boolean }): string {
-  const kind = b.long ? 'long break' : 'break';
-  return `${b.skipped ? 'Cycle skipped.' : `${b.label} done.`} ${b.waiting
+  if (language === 'ru') return `${b.skipped ? 'Цикл пропущен.' : b.label + ' завершён.'} ${b.long ? 'Длинный перерыв' : 'Перерыв'}: ${b.minutes} мин.${b.waiting ? ' Нажмите «Продолжить» для начала.' : ''}`;
+  const kind = b.long ? tr("long break") : 'break';
+  return `${b.skipped ? tr("Cycle skipped.") : `${b.label} done.`} ${b.waiting
     ? `Your ${b.minutes}m ${kind} is ready. Press Resume to start it.` : `Take a ${b.minutes}m ${kind}.`}`;
 }
 
 export function breakEndMessage(b: { label: string; mode: string; waiting: boolean }): string {
+  if (language === 'ru') return `${b.waiting ? 'Нажмите «Продолжить» для запуска' : 'Начало'}: ${b.label} · ${b.mode}.`;
   return b.waiting ? `The timer is paused. Press Resume when you’re ready. Next: ${b.label} for ${b.mode}.`
     : `${b.label} for ${b.mode} has started.`;
 }
 
 /** Why Finish, Skip or Exit is being held back, matching what the timer is doing right now. */
 export function leaveLockMessage(l: { onBreak: boolean; paused: boolean; label: string; locked: boolean }): string {
-  const state = l.onBreak ? 'You’re on a break' : `${l.label} is ${l.paused ? 'paused' : 'still running'}`;
+  if (language === 'ru') {
+    const phase = l.onBreak ? 'Перерыв' : `${l.label} ${l.paused ? 'на паузе' : 'ещё идёт'}`;
+    return `${phase}. ${l.locked ? 'Досрочное завершение недоступно.' : 'Подождите 15 секунд, чтобы завершить сеанс.'}`;
+  }
+  const state = l.onBreak ? tr("You’re on a break") : `${l.label} is ${l.paused ? 'paused' : tr("still running")}`;
   if (l.locked) return `${state}. This session can’t be ended early.`;
-  return `${state}. You can ${l.onBreak ? 'skip it or finish' : 'end it early'} after a 15-second pause to think.`;
+  return `${state}. You can ${l.onBreak ? tr("skip it or finish") : tr("end it early")} after a 15-second pause to think.`;
 }
 
 /** The task a finished cycle counts for: the one worked on longest in it, else the current one. */

@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 import { usePlannerClock } from '../features/planner/usePlannerClock';
@@ -39,9 +40,9 @@ const SWEEP = 270;
 const TASK_COLOR = '#ff5a1f';
 const EVENT_COLOR = '#94a3b8';
 
-const days: readonly LiquidSegment<'today' | 'tomorrow'>[] = [
-  { value: 'today', label: 'Today', color: 'var(--control-planner-accent)' },
-  { value: 'tomorrow', label: 'Tomorrow', color: 'var(--control-planner-accent)' },
+const days = (): readonly LiquidSegment<'today' | 'tomorrow'>[] => [
+  { value: 'today', label: tr("Today"), color: 'var(--control-planner-accent)' },
+  { value: 'tomorrow', label: tr("Tomorrow"), color: 'var(--control-planner-accent)' },
 ];
 
 const clock = (minutes: number) => formatTime12h(minutesToHHMM(minutes));
@@ -227,7 +228,7 @@ export function DayRing({ tasks, modes, plans, autoStartEnabled, onSavePlan, onC
     const [from, to] = [angle(start), Math.max(angle(end), angle(start) + 1.2)];
     const shape = piece(from, to, radius, band);
     const color = colorOf(block);
-    const name = withoutCycleLabel(block.modeName || modes.find(mode => mode.id === block.modeId)?.name || 'Planned');
+    const name = withoutCycleLabel(block.modeName || modes.find(mode => mode.id === block.modeId)?.name || tr("Planned"));
     const room = Math.floor((shape.length - 18) / 7);
     const label = band < 18 || (name.length > room && room < 7) ? '' : name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name;
     // Text on the lower half runs the other way, so it is never upside down.
@@ -268,13 +269,13 @@ export function DayRing({ tasks, modes, plans, autoStartEnabled, onSavePlan, onC
         onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}
       >
         <header>
-          <h2 id={`${id}-title`}>Plan my day</h2>
-          <LiquidSegmentedControl segments={days} value={day} onChange={value => { setDay(value); setMessage(''); }} aria-label="Day to plan" />
-          <button type="button" className="control-icon-button" aria-label="Close without saving" onClick={onClose}><X size={16} aria-hidden="true" /></button>
+          <h2 id={`${id}-title`}>{tr("Plan my day")}</h2>
+          <LiquidSegmentedControl segments={days()} value={day} onChange={value => { setDay(value); setMessage(''); }} aria-label={tr("Day to plan")} />
+          <button type="button" className="control-icon-button" aria-label={tr("Close without saving")} onClick={onClose}><X size={16} aria-hidden="true" /></button>
         </header>
 
         <div className="day-ring-dial">
-          <svg ref={svgRef} viewBox={`0 0 ${SIZE} ${SIZE}`} role="group" aria-label={`${isToday ? 'Today' : 'Tomorrow'}, ${clock(hours.start)} to ${clock(hours.end)}`}>
+          <svg ref={svgRef} viewBox={`0 0 ${SIZE} ${SIZE}`} role="group" aria-label={`${isToday ? tr("Today") : tr("Tomorrow")}, ${clock(hours.start)} to ${clock(hours.end)}`}>
             <defs><linearGradient id={`${id}-body`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ring-top)" /><stop offset="1" stopColor="var(--ring-bottom)" /></linearGradient></defs>
             <path className="day-ring-body" d={arc(FIRST_ANGLE, FIRST_ANGLE + SWEEP, RADIUS)} stroke={`url(#${id}-body)`} />
             {isToday && open.start > hours.start && <path className="day-ring-gone" d={arc(FIRST_ANGLE, angle(open.start), RADIUS)} />}
@@ -292,21 +293,21 @@ export function DayRing({ tasks, modes, plans, autoStartEnabled, onSavePlan, onC
           </svg>
           <div className="day-ring-middle">
             {focused ? <>
-              <strong>{withoutCycleLabel(focused.modeName || 'Planned')}</strong>
+              <strong>{withoutCycleLabel(focused.modeName || tr("Planned"))}</strong>
               <span>{formatTime12h(focused.startTime)} – {formatTime12h(focused.endTime)}</span>
             </> : <>
               <b aria-hidden="true"><Rolling value={Math.floor(freeMinutes / 60)} /><small>h</small><Rolling value={freeMinutes % 60} /><small>min</small></b>
-              <span aria-hidden="true">{isToday ? 'still free today' : 'free tomorrow'}</span>
-              <span className="sr-only">{Math.floor(freeMinutes / 60)} hours {freeMinutes % 60} minutes free</span>
+              <span aria-hidden="true">{isToday ? tr("still free today") : tr("free tomorrow")}</span>
+              <span className="sr-only">{Math.floor(freeMinutes / 60)} hours {freeMinutes % 60} {tr("minutes free")}</span>
             </>}
           </div>
         </div>
 
         <div className="day-ring-side">
-          <h3>To place</h3>
+          <h3>{tr("To place")}</h3>
           {queue.length ? <ul>{queue.map(task => {
             const mine = draft.filter(block => block.taskId === task.id);
-            const elsewhere = mine.length > 0 && mine[0].date !== date ? (isToday ? 'Tomorrow, ' : 'Today, ') : '';
+            const elsewhere = mine.length > 0 && mine[0].date !== date ? (isToday ? tr("Tomorrow, ") : tr("Today, ")) : '';
             const title = stripDateSuffix(task.title);
             const color = modes.find(mode => mode.id === task.modeId)?.color || TASK_COLOR;
             return <li key={task.id}>
@@ -319,11 +320,11 @@ export function DayRing({ tasks, modes, plans, autoStartEnabled, onSavePlan, onC
                 {mine.length ? <X size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
               </button>
             </li>;
-          })}</ul> : <p>{tasks.some(task => !task.completed) ? 'Every task already has a time.' : 'No tasks yet. Add one on the Tasks page first.'}</p>}
+          })}</ul> : <p>{tasks.some(task => !task.completed) ? tr("Every task already has a time.") : tr("No tasks yet. Add one on the Tasks page first.")}</p>}
           <footer>
-            <p role="status">{message || (queue.length ? 'Drag a task onto the C, or click it to use the first free spot.' : '')}</p>
-            {autoStartEnabled && draft.some(block => block.modeId) && <p>Tasks with a mode start by themselves at their time.</p>}
-            <button type="button" className="control-filled-button ui-radius-control" onClick={save}>{draft.length ? 'Add to planner' : 'Done'}</button>
+            <p role="status">{message || (queue.length ? tr("Drag a task onto the C, or click it to use the first free spot.") : '')}</p>
+            {autoStartEnabled && draft.some(block => block.modeId) && <p>{tr("Tasks with a mode start by themselves at their time.")}</p>}
+            <button type="button" className="control-filled-button ui-radius-control" onClick={save}>{draft.length ? tr("Add to planner") : tr("Done")}</button>
           </footer>
         </div>
       </div>

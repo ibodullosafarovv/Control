@@ -1,3 +1,4 @@
+import { language, tr } from './language';
 import { movePriorityTask } from './services/taskPriorityQueue';
 import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -73,7 +74,7 @@ const SettingsView = React.lazy(() => import('./components/SettingsView').then((
 const NotesView = React.lazy(() => import('./components/NotesView').then(({ NotesView }) => ({ default: NotesView })));
 
 const WorkspaceLoading = () => (
-  <div className="flex-1 grid place-items-center text-sm text-slate-500">Loading workspace…</div>
+  <div className="flex-1 grid place-items-center text-sm text-slate-500">{tr("Loading workspace…")}</div>
 );
 
 function resolveMode(data: ControlAppData): StudyMode {
@@ -138,7 +139,7 @@ export const App: React.FC = () => {
   const showStillBlocked = useCallback((error: string, retry: () => void) =>
     setNotice(previous => ({
       id: (previous?.id ?? 0) + 1, message: `Websites may still be blocked. ${error}`,
-      action: { label: 'Try again', run: retry },
+      action: { label: tr("Try again"), run: retry },
     })), []);
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace, showNotice);
   const theme = data.settings.theme;
@@ -446,7 +447,7 @@ export const App: React.FC = () => {
 
   const handleUpdateTask = (task: TaskItem, expected: TaskItem): boolean => {
     if (dataRef.current.tasks.find(item => item.id === task.id) !== expected) {
-      window.alert('This task changed. Review its current values before editing it again.');
+      window.alert(tr("This task changed. Review its current values before editing it again."));
       return false;
     }
     const scheduleError = taskPlannerScheduleError(dataRef.current, expected, task);
@@ -465,20 +466,20 @@ export const App: React.FC = () => {
 
   const handleDeleteTask = (taskId: string) => {
     const task = dataRef.current.tasks.find(item => item.id === taskId);
-    if (task?.spazioProjectId && !confirm(`Delete “${task.title}” from Control and its linked Spazio project?`)) return;
+    if (task?.spazioProjectId && !confirm(language === 'ru' ? `Удалить «${task.title}» из Control и проекта Spazio?` : `Delete “${task.title}” from Control and its linked Spazio project?`)) return;
     if (!task) return;
     const current = dataRef.current;
     const next = deleteTasksFromData(current, item => item.id === taskId, { calendarAccountId: googleStatus.calendarAccountId });
     // Undo covers everything in Control. Only ask first when Google changes too.
     const google = [];
-    if (task.googleTask) google.push('its Google Task');
+    if (task.googleTask) google.push(tr("its Google Task"));
     if ((next.googleTaskCalendarDeletions?.length ?? 0) > (current.googleTaskCalendarDeletions?.length ?? 0)) {
-      google.push('any older copies Control created in Google Calendar');
+      google.push(tr("any older copies Control created in Google Calendar"));
     }
-    if (google.length && !confirm(`Delete “${task.title}” and ${google.join(' and ')}?`)) return;
+    if (google.length && !confirm(language === 'ru' ? `Удалить «${task.title}» и ${google.join(' и ')}?` : `Delete “${task.title}” and ${google.join(tr(" and "))}?`)) return;
     updateAndPersistData(next);
     syncToObsidianIfEnabled();
-    showNotice(`Deleted “${stripDateSuffix(task.title)}”${next.plans !== current.plans ? ' and its Planner blocks' : ''}`, () => {
+    showNotice(language === 'ru' ? `Задача «${stripDateSuffix(task.title)}» удалена` : `Deleted “${stripDateSuffix(task.title)}”${next.plans !== current.plans ? tr(" and its Planner blocks") : ''}`, () => {
       const restored = restoreTask(dataRef.current, current, next, taskId);
       updateAndPersistData(restored.data);
       const active = activeSessionRef.current;
@@ -509,7 +510,7 @@ export const App: React.FC = () => {
       [completed.filter(task => task.googleTask).length, 'Google Tasks'],
       [completed.filter(task => task.spazioProjectId).length, 'Spazio'],
     ].filter(([count]) => count).map(([count, name]) => `${count} linked to ${name}`);
-    if (!confirm(`Delete ${completed.length} completed task${completed.length === 1 ? '' : 's'}${linked.length ? `, including ${linked.join(' and ')}` : ''}?\n\nThis can’t be undone. Your focus time stays in Stats.`)) return;
+    if (!confirm(language === 'ru' ? `Удалить выполненные задачи (${completed.length})${linked.length ? ', включая связанные данные Google и плана' : ''}? Это действие необратимо. Время концентрации останется в статистике.` : `Delete ${completed.length} completed task${completed.length === 1 ? '' : 's'}${linked.length ? `, including ${linked.join(tr(" and "))}` : ''}?\n\nThis can’t be undone. Your focus time stays in Stats.`)) return;
     updateAndPersistData((prev) => deleteTasksFromData(prev, task => task.completed, { keepPlannerBlocks: true }));
     syncToObsidianIfEnabled();
   };
@@ -599,7 +600,7 @@ export const App: React.FC = () => {
       const mins = wallPreview % 60;
       const wallStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
       const titles = taskIds.map((id) => dataRef.current.tasks.find((t) => t.id === id)?.title).filter(Boolean).slice(0, 3).join(', ');
-      if (!confirm(`Start ${totalCycles} block${totalCycles === 1 ? '' : 's'} in ${mode.name}?\n${workMins}m work / ${breakMins}m break · ~${wallStr} total${titles ? `\n${titles}` : ''}`)) {
+      if (!confirm(language === 'ru' ? `Запустить блоки (${totalCycles}) в режиме «${mode.name}»?\nРабота: ${workMins} мин, перерыв: ${breakMins} мин. Всего около ${wallPreview} мин.\n${titles}` : `Start ${totalCycles} block${totalCycles === 1 ? '' : 's'} in ${mode.name}?\n${workMins}m work / ${breakMins}m break · ~${wallStr} total${titles ? `\n${titles}` : ''}`)) {
         return false;
       }
     }
@@ -691,19 +692,19 @@ export const App: React.FC = () => {
       return false;
     };
     if (spazio && (!blockingResult.success || !blocking.enforced || blocking.error)) {
-      return await rollbackSpazioStart(blocking.error || 'This mode did not activate blocking. Check its Shield settings in Control.');
+      return await rollbackSpazioStart(blocking.error || tr("This mode did not activate blocking. Check its Shield settings in Control."));
     }
     if (rules.blockingRequired && (!blockingResult.success || !blocking.enforced || blocking.error)) {
       await blockerClient.stopSessionBlocking();
       setSessionBlockingActive(false);
       setSessionBlockingError(null);
-      alert(blocking.error || 'Blocking could not be started. Check your Shield settings.');
+      alert(blocking.error || tr("Blocking could not be started. Check your Shield settings."));
       return false;
     }
     if (blocking.error) {
       const coverage = blocking.enforced
-        ? 'Only partial blocking is active.'
-        : 'No blocking is active.';
+        ? tr("Only partial blocking is active.")
+        : tr("No blocking is active.");
       // The Planner starts sessions while nobody may be there to answer.
       const continueWithoutFullShield = overrides?.automatic || confirm(
         `Control could not fully enable your Shield. ${coverage}\n\n${blocking.error}\n\nStart the timer anyway?`
@@ -716,7 +717,7 @@ export const App: React.FC = () => {
         return false;
       }
       window.controlAPI?.sendNotification?.(
-        'Shield needs attention',
+        tr("Shield needs attention"),
         `${blocking.error} ${coverage}`
       );
     }
@@ -736,7 +737,7 @@ export const App: React.FC = () => {
       const error = await storage.afterPendingSaves(() => {
         const validation = spazio.validate();
         if (validation) return validation;
-        return commitSpazioData({ activeSession: startedSession }) ? undefined : 'Control could not save the session.';
+        return commitSpazioData({ activeSession: startedSession }) ? undefined : tr("Control could not save the session.");
       });
       if (error) return await rollbackSpazioStart(error);
     } else {
@@ -768,7 +769,7 @@ export const App: React.FC = () => {
     if (!isLoaded || !api?.onSpazioRequest) return;
     const handleRequest = async ({ deadline, request }: SpazioDispatch): Promise<SpazioReply> => {
       const expired = () => Date.now() >= deadline;
-      const timeout = 'The request expired. Refresh before retrying.';
+      const timeout = tr("The request expired. Refresh before retrying.");
       if (expired()) return spazioFailure(timeout);
       const current = dataRef.current;
       if (request.action === 'list' || request.action === 'candidates') return spazioTaskList(current, request);
@@ -776,8 +777,8 @@ export const App: React.FC = () => {
       if (request.action === 'open' || request.action === 'focus') {
         const task = request.taskId ? current.tasks.find(item =>
           item.id === request.taskId && item.spazioProjectId === request.projectId) : undefined;
-        if (request.taskId && !task) return spazioFailure('This task is no longer linked to this project.');
-        if (task && googleTaskFilter(current)(task)) return spazioFailure('This task syncs with Google, so it is not available in Spazio.');
+        if (request.taskId && !task) return spazioFailure(tr("This task is no longer linked to this project."));
+        if (task && googleTaskFilter(current)(task)) return spazioFailure(tr("This task syncs with Google, so it is not available in Spazio."));
         if (request.action === 'open' && task) {
           setPreferencesSection(null);
           setIsCommandPaletteOpen(false);
@@ -786,28 +787,28 @@ export const App: React.FC = () => {
           return spazioSuccess();
         }
         if (task && (task.completed || spazioRevision(task) !== request.revision)) {
-          return spazioFailure('The task changed or is complete. Refresh before starting focus.');
+          return spazioFailure(tr("The task changed or is complete. Refresh before starting focus."));
         }
-        if (activeSessionRef.current || startInFlightRef.current) return spazioFailure('A Control session is already active or starting.');
+        if (activeSessionRef.current || startInFlightRef.current) return spazioFailure(tr("A Control session is already active or starting."));
         const modeId = task?.modeId || request.modeId || current.settings.defaultModeId;
         const mode = current.modes.find(item => item.id === modeId);
-        if (!mode) return spazioFailure('The configured Control mode no longer exists.');
+        if (!mode) return spazioFailure(tr("The configured Control mode no longer exists."));
         if (!hasBlockingRules(mode)) {
-          return spazioFailure('This mode has no blocking rules. Configure its Shield in Control.');
+          return spazioFailure(tr("This mode has no blocking rules. Configure its Shield in Control."));
         }
         if (mode.blockingStrategy === 'selfcontrol' && mode.blocklist.length) {
-          return spazioFailure('This mode uses irreversible SelfControl website blocking. Start it directly in Control.');
+          return spazioFailure(tr("This mode uses irreversible SelfControl website blocking. Start it directly in Control."));
         }
         const validate = () => {
           if (expired()) return timeout;
           const latest = dataRef.current;
-          if (latest.settings.blockingEnabled === false) return 'Enable blocking in Control before starting focus.';
+          if (latest.settings.blockingEnabled === false) return tr("Enable blocking in Control before starting focus.");
           if (latest.modes.find(item => item.id === modeId) !== mode ||
-              (task && !latest.tasks.includes(task))) return 'The task or mode changed while focus was starting.';
-          if (activeSessionRef.current) return 'Another Control session is already active.';
+              (task && !latest.tasks.includes(task))) return tr("The task or mode changed while focus was starting.");
+          if (activeSessionRef.current) return tr("Another Control session is already active.");
           return undefined;
         };
-        let error = 'Control did not start the focus session.';
+        let error = tr("Control did not start the focus session.");
         const started = await startSessionRef.current(mode, task ? [task.id] : [], {
           blockingOverride: true,
           spazio: { validate, report: message => { error = message; } },
@@ -820,14 +821,14 @@ export const App: React.FC = () => {
         const latest = dataRef.current;
         const { reply, tasks } = mutateSpazioTasks(latest, request);
         if (!tasks) return reply;
-        if (!commitSpazioData({ tasks })) return spazioFailure('Control could not save the task change.');
+        if (!commitSpazioData({ tasks })) return spazioFailure(tr("Control could not save the task change."));
         syncToObsidianIfEnabled();
         return reply;
       });
     };
     const unsubscribe = api.onSpazioRequest(dispatch => {
       void handleRequest(dispatch)
-        .catch(() => spazioFailure('Control could not complete the request.'))
+        .catch(() => spazioFailure(tr("Control could not complete the request.")))
         .then(reply => api.replyToSpazio(dispatch.id, reply))
         .catch(() => undefined);
     });
@@ -845,7 +846,7 @@ export const App: React.FC = () => {
     if (!await window.controlAPI?.acknowledgePurposeSessionRequest(request.id).catch(() => false)) return;
     if (!isRecentRequest(request.createdAt)) return;
     if (activeSessionRef.current || startInFlightRef.current) {
-      window.controlAPI?.sendNotification('Session not started', 'A link asked to start a session while one was already running.');
+      window.controlAPI?.sendNotification(tr("Session not started"), tr("A link asked to start a session while one was already running."));
       return;
     }
 
@@ -855,8 +856,8 @@ export const App: React.FC = () => {
       data.modes.find((candidate) => candidate.name.toLowerCase() === wanted.toLowerCase());
     if (!mode) {
       window.controlAPI?.sendNotification(
-        'Purpose could not start a session',
-        'The selected Control Mode no longer exists.'
+        tr("Purpose could not start a session"),
+        tr("The selected Control Mode no longer exists.")
       );
       return;
     }
@@ -950,7 +951,7 @@ export const App: React.FC = () => {
         const finished = new Promise<void>((resolve) => { autoExecEndWaiterRef.current = resolve; });
         setAutoExecFinishSessionId(active.id);
         setAutoExecFinishSignal((n) => n + 1);
-        await Promise.race([finished, new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Scheduled session did not finish.')), 5000))]);
+        await Promise.race([finished, new Promise<void>((_, reject) => setTimeout(() => reject(new Error(tr("Scheduled session did not finish."))), 5000))]);
         return { success: true, ended: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -1064,7 +1065,7 @@ export const App: React.FC = () => {
         setActiveSession(null);
         setFailedSessionCompletion(null);
         setCompletedSessionSummary(keep ? sessionSummary : null);
-        if (!keep) showNotice('Under a minute of focus, so this session was not saved.');
+        if (!keep) showNotice(tr("Under a minute of focus, so this session was not saved."));
         autoExecEndWaiterRef.current?.();
         autoExecEndWaiterRef.current = null;
         return true;
@@ -1090,7 +1091,7 @@ export const App: React.FC = () => {
       const cancelled = unfinishedSession(active, prev.tasks, seconds, Date.now());
       if (isWorthSaving(cancelled)) return recordSession({ ...prev, activeSession: null }, cancelled, active.taskDwellSeconds);
       // S-17: explain the discard instead of silent loss.
-      showNotice('Under a minute of focus, so this session was not saved.');
+      showNotice(tr("Under a minute of focus, so this session was not saved."));
       return { ...prev, activeSession: null };
     });
     setCompletedSessionSummary(null);
@@ -1226,7 +1227,7 @@ export const App: React.FC = () => {
     const session = dataRef.current.sessions.find(item => item.id === sessionId);
     if (!session) return;
     updateAndPersistData(prev => removeSessions(prev, item => item.id === sessionId));
-    showNotice(`Deleted the ${formatDayTime(session.startTime)} session`,
+    showNotice(language === 'ru' ? `Сеанс удалён: ${formatDayTime(session.startTime)}` : `Deleted the ${formatDayTime(session.startTime)} session`,
       () => updateAndPersistData(prev => restoreDeletedSession(prev, session)));
   };
 
@@ -1247,13 +1248,13 @@ export const App: React.FC = () => {
 
   const handleImportBackup = async (file: File) => {
     const sessionRunning = () => activeSessionRef.current || startInFlightRef.current || finishingSessionRef.current;
-    const finishFirst = 'Finish your focus session before restoring a backup. Nothing was changed.';
+    const finishFirst = tr("Finish your focus session before restoring a backup. Nothing was changed.");
     if (sessionRunning()) return alert(finishFirst);
     let raw: unknown;
     try {
       raw = JSON.parse(await file.text());
     } catch {
-      return alert('This file could not be read as a backup. Nothing was changed.');
+      return alert(tr("This file could not be read as a backup. Nothing was changed."));
     }
     const result = await storage.afterPendingSaves((): 'done' | 'busy' | 'invalid' | 'cancelled' | 'failed' => {
       if (sessionRunning()) return 'busy';
@@ -1263,18 +1264,18 @@ export const App: React.FC = () => {
       return restoreWorkspace(next) ? 'done' : 'failed';
     });
     if (result === 'busy') alert(finishFirst);
-    if (result === 'invalid') alert('This is not a valid Control backup. Nothing was changed.');
-    if (result === 'failed') alert('Control could not restore this backup, so your current data was kept. If Google is syncing, try again in a moment.');
+    if (result === 'invalid') alert(tr("This is not a valid Control backup. Nothing was changed."));
+    if (result === 'failed') alert(tr("Control could not restore this backup, so your current data was kept. If Google is syncing, try again in a moment."));
     if (result !== 'done') return;
     setCompletedSessionSummary(null);
-    showNotice('Backup restored. Your previous data is in the safety copies folder.');
+    showNotice(tr("Backup restored. Your previous data is in the safety copies folder."));
   };
 
   const handleDeleteNote = (noteId: string) => {
     const before = dataRef.current.notes ?? [];
     if (!before.some(note => note.id === noteId)) return;
     updateAndPersistData(prev => ({ ...prev, notes: (prev.notes ?? []).filter(note => note.id !== noteId) }));
-    showNotice('Note deleted', () => updateAndPersistData(prev => restoreNote(prev, before, noteId)));
+    showNotice(tr("Note deleted"), () => updateAndPersistData(prev => restoreNote(prev, before, noteId)));
   };
 
   // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)
@@ -1596,7 +1597,7 @@ export const App: React.FC = () => {
 
       {preferencesSection && (
         <div className="control-preferences-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreferencesSection(null); }}>
-          <div ref={preferencesRef} tabIndex={-1} className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label="Settings">
+          <div ref={preferencesRef} tabIndex={-1} className="control-preferences-dialog" role="dialog" aria-modal="true" aria-label={tr("Settings")}>
             <Suspense fallback={<WorkspaceLoading />}>
               <SettingsView settings={data.settings} modes={data.modes} tasks={data.tasks}
                 onSaveSettings={handleSaveSettings} onExportBackup={handleExportBackup} onImportBackup={handleImportBackup}
@@ -1625,7 +1626,7 @@ export const App: React.FC = () => {
         onOpenTask={(task) => { selectTab('tasks'); setTaskNavigation({ taskId: task.id }); }}
         onAddTask={(title) => {
           const task = handleAddTask(title);
-          showNotice(`Added “${task.title}” to Tasks`);
+          showNotice(language === 'ru' ? `Добавлено в задачи: «${task.title}»` : `Added “${task.title}” to Tasks`);
         }}
       />
 

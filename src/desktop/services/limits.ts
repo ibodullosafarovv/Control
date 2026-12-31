@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import type { StudyMode } from '../types';
 
 /**
@@ -40,8 +41,8 @@ export function isVaultTasksFolder(value: unknown): value is string {
 export function vaultFolderProblem(value: string): string | undefined {
   if (isVaultTasksFolder(value)) return undefined;
   if (RESERVED_VAULT_FOLDER.test(value)) return `Control already uses a folder named “${value}”. Choose another name.`;
-  if (/[\\/]/.test(value)) return 'Use one folder name, without slashes.';
-  return 'This folder name can’t be used. Choose another name.';
+  if (/[\\/]/.test(value)) return tr("Use one folder name, without slashes.");
+  return tr("This folder name can’t be used. Choose another name.");
 }
 
 const known = (app: string, location: boolean): boolean => isAppName(app) || (location && isAppLocation(app));

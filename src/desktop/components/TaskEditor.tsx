@@ -1,3 +1,4 @@
+import { modeLabel, tr } from '../language';
 import { formatDay } from '../services/formatDate';
 import { useState, type FormEvent } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
@@ -70,75 +71,75 @@ export function TaskEditor({ task, tasks, modes, googleTasks, theme, onSave, onC
   const input = 'liquid-glass-input ui-radius-control w-full border px-2.5 py-1.5';
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Edit task" tabIndex={-1}
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={tr("Edit task")} tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
         }}
         className="ui-radius-panel w-full max-w-lg max-h-full overflow-y-auto border p-5 shadow-2xl"
         style={{ backgroundColor: colors.isDark ? '#0f111c' : '#ffffff', borderColor: colors.border, color: colors.textPrimary }}>
         <form onSubmit={submit} className="space-y-3 text-sm">
-          <h2 className="font-semibold">Edit task</h2>
+          <h2 className="font-semibold">{tr("Edit task")}</h2>
           <label className="block">
-            Title
+            {tr("Title")}
             <input className={input} value={title} onChange={event => setTitle(event.target.value)} required data-dialog-initial-focus />
           </label>
           <label className="block">
-            Priority
+            {tr("Priority")}
             <select className={input} value={priority} onChange={event => setPriority(event.target.value as TaskPriority)}>
-              <option value="high">High — Important work that needs attention</option>
-              <option value="medium">Medium — Important, but not urgent</option>
-              <option value="low">Low — Work that can wait</option>
+              <option value="high">{tr("High — Important work that needs attention")}</option>
+              <option value="medium">{tr("Medium — Important, but not urgent")}</option>
+              <option value="low">{tr("Low — Work that can wait")}</option>
             </select>
           </label>
           <label className="block">
-            Mode
+            {tr("Mode")}
             <select className={input} value={modeId} onChange={event => setModeId(event.target.value)}>
-              <option value="">No Mode</option>
-              {modeId && !modes.some(mode => mode.id === modeId) && <option value={modeId}>Unavailable mode</option>}
-              {modes.map(mode => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
+              <option value="">{tr("No Mode")}</option>
+              {modeId && !modes.some(mode => mode.id === modeId) && <option value={modeId}>{tr("Unavailable mode")}</option>}
+              {modes.map(mode => <option key={mode.id} value={mode.id}>{modeLabel(mode)}</option>)}
             </select>
           </label>
           <label className="block">
-            Description
+            {tr("Description")}
             <textarea className={input} value={description} onChange={event => setDescription(event.target.value)} rows={3} />
           </label>
           <div>
-            How long it takes
+            {tr("How long it takes")}
             <TaskTimeFields value={timing} onChange={setTiming} />
           </div>
           <div className="flex items-center justify-between gap-3 text-xs" style={{ color: colors.textSecondary }}>
             <span>
               {planned && task.scheduledDate
                 ? `Planned for ${formatDay(task.scheduledDate)}${task.scheduledTime ? ` at ${formatTime12h(task.scheduledTime)}` : ''}. Move it in the Planner.`
-                : 'Not planned. Choose a day and time in the Planner.'}
+                : tr("Not planned. Choose a day and time in the Planner.")}
             </span>
-            {planned && <button className="control-quiet-button shrink-0" type="button" onClick={() => setPlanned(false)}>Clear date</button>}
+            {planned && <button className="control-quiet-button shrink-0" type="button" onClick={() => setPlanned(false)}>{tr("Clear date")}</button>}
           </div>
           <label className="block">
-            Question target
+            {tr("Question target")}
             <input className={input} type="number" min="1" max="10000" value={target} onChange={event => setTarget(event.target.value)} />
           </label>
           {link && (
             <p className="text-xs" style={{ color: colors.textSecondary }}>
               {googleTasks?.accountId === link.accountId
                 ? googleTasks.lists.find(list => list.id === link.listId)?.title || 'Google Tasks'
-                : 'Linked to another Google account'}
+                : tr("Linked to another Google account")}
             </p>
           )}
           {canChooseParent && (parents.length > 0 || parentId) && (
             <label className="block">
-              Parent task
+              {tr("Parent task")}
               <select className={input} value={parentId} onChange={event => setParentId(event.target.value)}>
-                <option value="">Top-level task</option>
-                {parentId && !parents.some(parent => parent.id === parentId) && <option value={parentId}>Current parent</option>}
-                {parents.map(parent => <option key={parent.id} value={parent.id}>{parent.title || 'Untitled task'}</option>)}
+                <option value="">{tr("Top-level task")}</option>
+                {parentId && !parents.some(parent => parent.id === parentId) && <option value={parentId}>{tr("Current parent")}</option>}
+                {parents.map(parent => <option key={parent.id} value={parent.id}>{parent.title || tr("Untitled task")}</option>)}
               </select>
             </label>
           )}
-          {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>Google Tasks syncs the date. The time stays in Control.</p>}
+          {!!listId && <p className="text-xs" style={{ color: colors.textSecondary }}>{tr("Google Tasks syncs the date. The time stays in Control.")}</p>}
           <div className="flex justify-end gap-2">
-            <button className="control-quiet-button" type="button" onClick={onClose}>Cancel</button>
-            <button className="control-quiet-button" type="submit">Save task</button>
+            <button className="control-quiet-button" type="button" onClick={onClose}>{tr("Cancel")}</button>
+            <button className="control-quiet-button" type="submit">{tr("Save task")}</button>
           </div>
         </form>
       </div>

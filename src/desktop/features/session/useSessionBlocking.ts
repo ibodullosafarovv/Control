@@ -1,3 +1,4 @@
+import { tr } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { ActiveSessionState, ControlAppData } from '../../types';
@@ -48,12 +49,12 @@ export function useSessionBlocking({ isLoaded, activeSession, activeSessionRef, 
         setBlockingError(result.error || null);
         if (result.error && !session) {
           reportStillBlocked(result.error);
-          window.controlAPI?.sendNotification?.('Websites may still be blocked', `${result.error} Open Control to try again.`).catch(
+          window.controlAPI?.sendNotification?.(tr("Websites may still be blocked"), `${result.error} Open Control to try again.`).catch(
             () => undefined
           );
         } else if (result.error && result.error !== lastBlockingErrorRef.current) {
           lastBlockingErrorRef.current = result.error;
-          window.controlAPI?.sendNotification?.('Blocking needs attention', result.error).catch(
+          window.controlAPI?.sendNotification?.(tr("Blocking needs attention"), result.error).catch(
             () => undefined
           );
         }

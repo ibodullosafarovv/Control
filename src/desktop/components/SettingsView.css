@@ -64,3 +64,13 @@
 .settings-content .settings-switch:focus-visible { outline-color: var(--settings-accent); }
 
 .settings-blocking-setup .website-setup { width: 100%; }
+
+.settings-language {
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 5px 8px;
+}

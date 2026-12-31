@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { ControlAppData, ScheduleBlock, ScheduleBlockKind, StudyMode } from '../types';
 import { blockKindOf } from './scheduleBlockKind';
 
@@ -144,7 +145,7 @@ export function computeOccurrences(
         key: occurrenceKey(block.id, date, block.startTime),
         blockId: block.id,
         date,
-        title: block.modeName || (blockKindOf(block) === 'reminder' ? 'Reminder' : 'Scheduled session'),
+        title: block.modeName || (blockKindOf(block) === 'reminder' ? tr("Reminder") : tr("Scheduled session")),
         startTime: block.startTime,
         endTime: block.endTime,
         modeId: block.modeId,

@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { ThemeColors } from '../styles/themes';
@@ -28,9 +29,9 @@ export function NoticeToast({ notice, theme, onClose }: { notice: Notice; theme:
         <button type="button" className="control-quiet-button shrink-0" onClick={() => { onClose(); notice.action?.run(); }}>{notice.action.label}</button>
       )}
       {notice.onUndo && (
-        <button type="button" className="control-quiet-button shrink-0" onClick={() => { notice.onUndo?.(); onClose(); }}>Undo</button>
+        <button type="button" className="control-quiet-button shrink-0" onClick={() => { notice.onUndo?.(); onClose(); }}>{tr("Undo")}</button>
       )}
-      <button type="button" className="shrink-0 cursor-pointer p-1 ui-radius-control" aria-label="Dismiss" onClick={onClose}><X size={14} aria-hidden="true" /></button>
+      <button type="button" className="shrink-0 cursor-pointer p-1 ui-radius-control" aria-label={tr("Dismiss")} onClick={onClose}><X size={14} aria-hidden="true" /></button>
     </div>
   );
 }

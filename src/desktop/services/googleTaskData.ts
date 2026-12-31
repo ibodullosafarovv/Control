@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { isGoogleTask } from './googleDataScope';
 import type { ControlAppData, GoogleApplyMutations, GoogleTaskLink, GoogleTaskSyncStatus, ScheduleBlock, TaskItem } from '../types';
 import { blockMirrorsTask } from './scheduleBlockKind';
@@ -112,12 +113,12 @@ export function scheduleAfterRemoval(task: TaskItem, removed: ScheduleBlock, pla
 
 export function taskPlannerScheduleError(data: ControlAppData, before: TaskItem, after: TaskItem): string | undefined {
   if (followTask(data, before, after)?.overflow) {
-    return 'With this time, a Planner block for this task would run past midnight. Move the block earlier in the Planner first.';
+    return tr("With this time, a Planner block for this task would run past midnight. Move the block earlier in the Planner first.");
   }
   if (!after.scheduledDate || !after.scheduledTime || before.scheduledTime === after.scheduledTime) return;
   const block = plannerPlacement(data, before);
   if (block && hhmmToMinutes(after.scheduledTime) + placementDuration(block) > 1439) {
-    return 'That Planner block would extend past midnight. Choose an earlier time.';
+    return tr("That Planner block would extend past midnight. Choose an earlier time.");
   }
 }
 

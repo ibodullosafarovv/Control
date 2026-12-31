@@ -1,3 +1,4 @@
+import { language, setLanguage, tr } from '../language';
 import { formatDayTime } from '../services/formatDate';
 import SoftwareUpdates from './SoftwareUpdates';
 import { TemporaryNotification } from './TemporaryNotification';
@@ -114,7 +115,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!obsidianConfig.vaultPath) {
       setObsidianFeedback({
         type: 'error',
-        message: 'Please select an Obsidian folder first.',
+        message: tr("Please select an Obsidian folder first."),
       });
       return;
     }
@@ -126,12 +127,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         handleUpdateObsidian({ lastSyncedAt: new Date().toISOString() });
         setObsidianFeedback({
           type: 'success',
-          message: `Synced ${res.syncedCount} tasks (${res.createdCount} new, ${res.updatedCount} updated) to "${res.folder}"`,
+          message: language === 'ru' ? `Синхронизировано задач: ${res.syncedCount}. Создано: ${res.createdCount}, обновлено: ${res.updatedCount}. Папка «${res.folder}».` : `Synced ${res.syncedCount} tasks (${res.createdCount} new, ${res.updatedCount} updated) to "${res.folder}"`,
         });
       } else {
         setObsidianFeedback({
           type: 'error',
-          message: res.error || 'Failed to sync with Obsidian.',
+          message: res.error || tr("Failed to sync with Obsidian."),
         });
       }
     } catch (err: unknown) {
@@ -219,9 +220,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await gcalApi.connect();
       if (res.success) {
-        handleGcalFeedback('success', googleStatus.connected ? 'Google permissions updated.' : 'Connected. Initial sync has started.');
+        handleGcalFeedback('success', googleStatus.connected ? tr("Google permissions updated.") : tr("Connected. Initial sync has started."));
       } else if (res.code !== 'auth_cancelled') {
-        handleGcalFeedback('error', res.error || 'Could not connect to Google.');
+        handleGcalFeedback('error', res.error || tr("Could not connect to Google."));
       }
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
@@ -239,10 +240,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const res = removeLocalData ? await gcalApi.removeLocalData() : await gcalApi.disconnect();
       if (res.success) {
         handleGcalFeedback('success', removeLocalData
-          ? 'Disconnected and removed Google data from this device. Nothing was deleted in your Google account.'
-          : 'Disconnected from Google. Synced events and tasks stay on this device.');
+          ? tr("Disconnected and removed Google data from this device. Nothing was deleted in your Google account.")
+          : tr("Disconnected from Google. Synced events and tasks stay on this device."));
       } else {
-        handleGcalFeedback('error', res.error || 'Could not disconnect.');
+        handleGcalFeedback('error', res.error || tr("Could not disconnect."));
       }
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
@@ -268,19 +269,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSelectGcalCalendar = async (calendarId: string) => {
     if (!gcalApi || !calendarId) return;
-    const res = await gcalApi.selectCalendar(calendarId).catch(() => ({ success: false, error: 'Failed to select calendar.' }));
+    const res = await gcalApi.selectCalendar(calendarId).catch(() => ({ success: false, error: tr("Failed to select calendar.") }));
     if (res.success) {
-      handleGcalFeedback('success', 'Target calendar updated — syncing.');
+      handleGcalFeedback('success', tr("Target calendar updated — syncing."));
       setGcalCalendars((prev) => prev.map((c) => ({ ...c, selected: c.id === calendarId })));
     } else {
-      handleGcalFeedback('error', res.error || 'Failed to select calendar.');
+      handleGcalFeedback('error', res.error || tr("Failed to select calendar."));
     }
   };
 
   const configureGoogle = async (config: { calendarEnabled?: boolean; tasksEnabled?: boolean; selectedListIds?: string[] }) => {
     if (!gcalApi || !taskSync) return;
-    const result = await gcalApi.configure(taskSync.accountId, config).catch(() => ({ success: false, error: 'Could not save Google sync settings.' }));
-    if (!result.success) handleGcalFeedback('error', result.error || 'Could not save Google sync settings.');
+    const result = await gcalApi.configure(taskSync.accountId, config).catch(() => ({ success: false, error: tr("Could not save Google sync settings.") }));
+    if (!result.success) handleGcalFeedback('error', result.error || tr("Could not save Google sync settings."));
   };
 
   const handleToggleAutoSync = (enabled: boolean) => {
@@ -301,7 +302,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         d.log,
       ].join('\n');
       await navigator.clipboard.writeText(text);
-      handleGcalFeedback('success', 'Diagnostics copied — paste them into chat.');
+      handleGcalFeedback('success', tr("Diagnostics copied — paste them into chat."));
     } catch (err) {
       handleGcalFeedback('error', err instanceof Error ? err.message : String(err));
     }
@@ -325,7 +326,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={onBackToTasks}
             className="p-2 ui-radius-control liquid-glass border cursor-pointer"
             style={{ color: currentTheme.textSecondary }}
-            aria-label="Close settings" title="Close settings"
+            aria-label={tr("Close settings")} title={tr("Close settings")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -334,7 +335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="text-2xl font-bold tracking-tight"
               style={{ color: currentTheme.textPrimary }}
             >
-              Settings
+              {tr("Settings")}
             </h1>
           </div>
         </div>
@@ -344,29 +345,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <LiquidSegmentedControl
         navigation
         className="settings-navigation"
-        aria-label="Settings sections"
+        aria-label={tr("Settings sections")}
         value={settingsTab}
         onChange={setSettingsTab}
         segments={([
-          ['general', 'General', SlidersHorizontal, 'var(--settings-blue)'],
-          ['accessibility', 'Accessibility', Accessibility, 'var(--settings-violet)'],
-          ['integrations', 'Integrations', Plug, 'var(--settings-green)'],
-          ['automation', 'Automation', Zap, 'var(--settings-amber)'],
+          ['general', tr("General"), SlidersHorizontal, 'var(--settings-blue)'],
+          ['accessibility', tr("Accessibility"), Accessibility, 'var(--settings-violet)'],
+          ['integrations', tr("Integrations"), Plug, 'var(--settings-green)'],
+          ['automation', tr("Automation"), Zap, 'var(--settings-amber)'],
         ] as const).map(([value, label, Icon, color]) => ({ value, label, color, icon: <Icon size={16} /> }))}
       />
       <div key={settingsTab} data-settings-section={settingsTab} className="space-y-6 control-preferences-content settings-content">
         <header className="settings-section-heading">
-          <h2>{({ general: 'General', accessibility: 'Accessibility', integrations: 'Integrations', automation: 'Automation' })[settingsTab]}</h2>
-          <p>{({ general: 'Manage startup and keep your data safe.', accessibility: 'Adjust motion and typography.', integrations: 'Connect Control with the tools you use.', automation: 'Choose how your planned sessions start.' })[settingsTab]}</p>
+          <h2>{({ general: tr("General"), accessibility: tr("Accessibility"), integrations: tr("Integrations"), automation: tr("Automation") })[settingsTab]}</h2>
+          <p>{({ general: tr("Manage startup and keep your data safe."), accessibility: tr("Adjust motion and typography."), integrations: tr("Connect Control with the tools you use."), automation: tr("Choose how your planned sessions start.") })[settingsTab]}</p>
         </header>
         {settingsTab === 'integrations' && <LiquidSegmentedControl
           navigation
           className="settings-integration-navigation"
-          aria-label="Integrations"
+          aria-label={tr("Integrations")}
           value={integrationTab}
           onChange={setIntegrationTab}
           segments={[
-            { value: 'calendar', label: 'Google Calendar & Tasks', color: '#4285f4', icon: <span className="integration-tab-logos"><img src={googleCalendarLogo} alt="" /><img src={googleTasksLogo} alt="" /></span> },
+            { value: 'calendar', label: tr("Google Calendar & Tasks"), color: '#4285f4', icon: <span className="integration-tab-logos"><img src={googleCalendarLogo} alt="" /><img src={googleTasksLogo} alt="" /></span> },
             { value: 'obsidian', label: 'Obsidian', color: '#7c3aed', icon: <img className="integration-tab-logo" src={obsidianLogo} alt="" /> },
           ]}
         />}
@@ -381,20 +382,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="font-bold text-xs block"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  Reduce Animations & Motion
+                  {tr("Reduce Animations & Motion")}
                 </span>
                 <span 
                   className="text-[11px]"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Instantly reveal states and disable motion blur effects
+                  {tr("Instantly reveal states and disable motion blur effects")}
                 </span>
               </div>
               <input
                 type="checkbox"
                 checked={!!settings.reducedMotion}
                 onChange={(e) => handleUpdate({ reducedMotion: e.target.checked })}
-                aria-label="Reduce animations and motion"
+                aria-label={tr("Reduce animations and motion")}
                 role="switch" className="settings-switch"
               />
             </div>
@@ -408,20 +409,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="font-bold text-xs block"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  Dyslexia-Friendly Typography
+                  {tr("Dyslexia-Friendly Typography")}
                 </span>
                 <span 
                   className="text-[11px]"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Switches to a high-legibility typeface designed for easier reading
+                  {tr("Switches to a high-legibility typeface designed for easier reading")}
                 </span>
               </div>
               <input
                 type="checkbox"
                 checked={!!settings.dyslexicFont}
                 onChange={(e) => handleUpdate({ dyslexicFont: e.target.checked })}
-                aria-label="Dyslexia-friendly typography"
+                aria-label={tr("Dyslexia-friendly typography")}
                 role="switch" className="settings-switch"
               />
             </div>
@@ -444,14 +445,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Obsidian
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold border border-purple-500/30">
-                    {!obsidianConfig.enabled || !obsidianConfig.vaultPath ? 'Not connected' : vaultLost ? 'Choose the vault again' : 'Enabled'}
+                    {!obsidianConfig.enabled || !obsidianConfig.vaultPath ? tr("Not connected") : vaultLost ? tr("Choose the vault again") : tr("Enabled")}
                   </span>
                 </div>
                 <p 
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Sync tasks as Markdown in your vault.
+                  {tr("Sync tasks as Markdown in your vault.")}
                 </p>
               </div>
             </div>
@@ -459,7 +460,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Main Enable Switch */}
             <label className="settings-primary-toggle">
               <input type="checkbox" role="switch" className="settings-switch"
-                checked={obsidianConfig.enabled} aria-label="Enable Obsidian sync"
+                checked={obsidianConfig.enabled} aria-label={tr("Enable Obsidian sync")}
                 onChange={(e) => handleUpdateObsidian({ enabled: e.target.checked })} />
             </label>
           </div>
@@ -474,7 +475,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     style={{ color: currentTheme.textPrimary }}
                   >
                     <FolderOpen className="w-3.5 h-3.5 text-purple-400" />
-                    <span>Vault</span>
+                    <span>{tr("Vault")}</span>
                   </label>
                   <div className="flex items-center space-x-2">
                     {obsidianConfig.vaultPath && (
@@ -482,10 +483,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={handleRevealObsidianFolder}
                         className="px-2.5 py-1 ui-radius-control liquid-glass border text-[11px] font-medium flex items-center space-x-1 cursor-pointer"
                         style={{ color: currentTheme.textSecondary }}
-                        title={IS_WINDOWS ? 'Reveal in File Explorer' : 'Reveal in Finder'}
+                        title={IS_WINDOWS ? tr("Reveal in File Explorer") : tr("Reveal in Finder")}
                       >
                         <ExternalLink className="w-3 h-3" />
-                        <span>{IS_WINDOWS ? 'Reveal in Explorer' : 'Reveal in Finder'}</span>
+                        <span>{IS_WINDOWS ? tr("Reveal in Explorer") : tr("Reveal in Finder")}</span>
                       </button>
                     )}
                     <button
@@ -493,7 +494,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="px-3 py-1.5 ui-radius-control bg-purple-600 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center space-x-1.5"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
-                      <span>{obsidianConfig.vaultPath ? 'Change Folder...' : 'Choose Folder...'}</span>
+                      <span>{obsidianConfig.vaultPath ? tr("Change Folder...") : tr("Choose Folder...")}</span>
                     </button>
                   </div>
                 </div>
@@ -506,10 +507,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     color: obsidianConfig.vaultPath ? currentTheme.textPrimary : currentTheme.textMuted,
                   }}
                 >
-                  {obsidianConfig.vaultPath || 'No vault selected.'}
+                  {obsidianConfig.vaultPath || tr("No vault selected.")}
                 </div>
 
-                {vaultLost && <p role="alert" className="text-xs font-semibold text-amber-500">Control can’t open this folder, so nothing is syncing. If it’s on another disk, connect the disk. Otherwise choose the folder again.</p>}
+                {vaultLost && <p role="alert" className="text-xs font-semibold text-amber-500">{tr("Control can’t open this folder, so nothing is syncing. If it’s on another disk, connect the disk. Otherwise choose the folder again.")}</p>}
 
                 {/* Subfolder Name Option */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -518,7 +519,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="text-[11px] font-mono block mb-1"
                       style={{ color: currentTheme.textSecondary }}
                     >
-                      Tasks subfolder within Control/ (optional)
+                      {tr("Tasks subfolder within Control/ (optional)")}
                     </label>
                     <input
                       type="text"
@@ -532,11 +533,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       aria-invalid={!!folderProblem}
                       aria-describedby={folderProblem ? 'vault-folder-problem' : undefined}
-                      placeholder="e.g. Tasks"
+                      placeholder={tr("e.g. Tasks")}
                       className="w-full px-3 py-1.5 ui-radius-control liquid-glass-input border text-xs font-mono outline-none"
                       style={{ color: currentTheme.textPrimary }}
                     />
-                    {folderProblem && <p id="vault-folder-problem" role="alert" className="text-xs font-semibold text-amber-500 mt-1">{folderProblem} Until then, Control keeps using “{obsidianConfig.folderName || 'Tasks'}”.</p>}
+                    {folderProblem && <p id="vault-folder-problem" role="alert" className="text-xs font-semibold text-amber-500 mt-1">{folderProblem} {tr("Until then, Control keeps using “")}{obsidianConfig.folderName || 'Tasks'}”.</p>}
                   </div>
 
                   <div className="flex flex-col justify-end">
@@ -544,7 +545,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="text-[11px] leading-relaxed"
                       style={{ color: currentTheme.textSecondary }}
                     >
-                      Task notes include properties, tags, and checkboxes.
+                      {tr("Task notes include properties, tags, and checkboxes.")}
                     </span>
                   </div>
                 </div>
@@ -556,7 +557,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs font-bold block"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  Task files
+                  {tr("Task files")}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
@@ -571,10 +572,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div className="flex items-center space-x-1.5">
                       <Layers className="w-3.5 h-3.5 text-purple-400" />
-                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Both</span>
+                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>{tr("Both")}</span>
                     </div>
                     <p className="text-[10px] mt-1 leading-normal" style={{ color: currentTheme.textSecondary }}>
-                      One note per task and a shared task list.
+                      {tr("One note per task and a shared task list.")}
                     </p>
                   </button>
 
@@ -590,10 +591,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div className="flex items-center space-x-1.5">
                       <FileText className="w-3.5 h-3.5 text-sky-400" />
-                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Individual Notes</span>
+                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>{tr("Individual Notes")}</span>
                     </div>
                     <p className="text-[10px] mt-1 leading-normal" style={{ color: currentTheme.textSecondary }}>
-                      One note for each task.
+                      {tr("One note for each task.")}
                     </p>
                   </button>
 
@@ -609,10 +610,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div className="flex items-center space-x-1.5">
                       <FileText className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>Single Backlog</span>
+                      <span className="text-xs font-bold" style={{ color: currentTheme.textPrimary }}>{tr("Single Backlog")}</span>
                     </div>
                     <p className="text-[10px] mt-1 leading-normal" style={{ color: currentTheme.textSecondary }}>
-                      All tasks in one note.
+                      {tr("All tasks in one note.")}
                     </p>
                   </button>
                 </div>
@@ -620,12 +621,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="settings-options">
                 <label className="settings-row">
-                  <span><strong>Automatic sync</strong><small>Sync when tasks are added, edited, or completed.</small></span>
+                  <span><strong>{tr("Automatic sync")}</strong><small>{tr("Sync when tasks are added, edited, or completed.")}</small></span>
                   <input type="checkbox" role="switch" className="settings-switch" checked={obsidianConfig.autoSync}
                     onChange={(e) => handleUpdateObsidian({ autoSync: e.target.checked })} />
                 </label>
                 <label className="settings-row">
-                  <span><strong>Include completed tasks</strong><small>Keep completed tasks in Obsidian.</small></span>
+                  <span><strong>{tr("Include completed tasks")}</strong><small>{tr("Keep completed tasks in Obsidian.")}</small></span>
                   <input type="checkbox" role="switch" className="settings-switch" checked={obsidianConfig.includeCompleted}
                     onChange={(e) => handleUpdateObsidian({ includeCompleted: e.target.checked })} />
                 </label>
@@ -644,12 +645,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }`}
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingObsidian ? 'animate-spin' : ''}`} />
-                    <span>{isSyncingObsidian ? 'Syncing to Obsidian...' : 'Sync now'}</span>
+                    <span>{isSyncingObsidian ? tr("Syncing to Obsidian...") : tr("Sync now")}</span>
                   </button>
 
                   {obsidianConfig.lastSyncedAt && (
                     <span className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
-                      Last synced: {formatDayTime(obsidianConfig.lastSyncedAt)}
+                      {tr("Last synced:")} {formatDayTime(obsidianConfig.lastSyncedAt)}
                     </span>
                   )}
                 </div>
@@ -673,17 +674,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="font-bold text-sm"
                     style={{ color: currentTheme.textPrimary }}
                   >
-                    Google Calendar & Tasks
+                    {tr("Google Calendar & Tasks")}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 font-bold border border-sky-500/30">
-                    {!gcalApi ? 'Unavailable' : googleStatus.connected ? 'Connected' : 'Not connected'}
+                    {!gcalApi ? tr("Unavailable") : googleStatus.connected ? tr("Connected") : tr("Not connected")}
                   </span>
                 </div>
                 <p
                   className="text-xs font-medium mt-0.5"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Sync calendar events and tasks with your Google account.
+                  {tr("Sync calendar events and tasks with your Google account.")}
                 </p>
               </div>
             </div>
@@ -691,7 +692,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Connect / Disconnect actions */}
             {!gcalApi ? (
               <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
-                Not available in this build
+                {tr("Not available in this build")}
               </span>
             ) : !googleStatus.connected ? (
               <button
@@ -700,7 +701,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
-                <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Connect Google'}</span>
+                <span>{gcalBusy === 'connect' ? tr("Waiting for Google…") : tr("Connect Google")}</span>
               </button>
             ) : confirmDisconnect ? (
               <div className="flex items-center space-x-2">
@@ -710,7 +711,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <Link2Off className="w-3.5 h-3.5" />
-                  <span>{gcalBusy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}</span>
+                  <span>{gcalBusy === 'disconnect' ? tr("Disconnecting…") : tr("Disconnect")}</span>
                 </button>
                 <button
                   onClick={() => void handleGcalDisconnect(true)}
@@ -718,14 +719,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="flex items-center space-x-1.5 px-3 py-2 ui-radius-control bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>{gcalBusy === 'remove' ? 'Removing…' : 'Disconnect and remove local data'}</span>
+                  <span>{gcalBusy === 'remove' ? tr("Removing…") : tr("Disconnect and remove local data")}</span>
                 </button>
                 <button
                   onClick={() => setConfirmDisconnect(false)}
                   className="px-3 py-2 ui-radius-control liquid-glass border text-xs font-bold cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </button>
               </div>
             ) : (
@@ -735,7 +736,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 style={{ color: currentTheme.textSecondary }}
               >
                 <Link2Off className="w-3.5 h-3.5" />
-                <span>Disconnect</span>
+                <span>{tr("Disconnect")}</span>
               </button>
             )}
           </div>
@@ -747,12 +748,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {gcalApi && googleStatus.connected && confirmDisconnect && (
             <div className="p-4 ui-radius-control border border-rose-500/30 bg-rose-500/10 space-y-2.5 animate-modal-in">
               <span className="text-xs font-bold text-rose-400">
-                Disconnect Google?
+                {tr("Disconnect Google?")}
               </span>
               <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
-                Both options stop syncing and revoke Control’s access. <strong>Disconnect</strong> keeps synced events and tasks on this
-                device. <strong>Disconnect and remove local data</strong> also removes events and tasks that came from Google and the
-                Google links on your own items from this device. Nothing is deleted in your Google account.
+                {tr("Both options stop syncing and revoke Control’s access.")} <strong>{tr("Disconnect")}</strong> {tr("keeps synced events and tasks on this device.")} <strong>{tr("Disconnect and remove local data")}</strong> {tr("also removes events and tasks that came from Google and the Google links on your own items from this device. Nothing is deleted in your Google account.")}
               </p>
             </div>
           )}
@@ -762,9 +761,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="p-4 ui-radius-control border space-y-2.5" data-google-local-data={googleStatus.localData}>
               <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
                 {googleStatus.localData === 'present'
-                  ? 'Events and tasks synced from Google are still on this device.'
-                  : 'Google data on this device cannot be decrypted, so Google sync is paused.'}
-                {' '}Removing it does not delete anything in your Google account.
+                  ? tr("Events and tasks synced from Google are still on this device.")
+                  : tr("Google data on this device cannot be decrypted, so Google sync is paused.")}
+                {' '}{tr("Removing it does not delete anything in your Google account.")}
               </p>
               <button
                 type="button"
@@ -772,7 +771,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 disabled={gcalBusy === 'remove'}
                 className="control-quiet-button"
               >
-                <Trash2 className="w-3.5 h-3.5" /> {gcalBusy === 'remove' ? 'Removing…' : 'Remove Google data from this device'}
+                <Trash2 className="w-3.5 h-3.5" /> {gcalBusy === 'remove' ? tr("Removing…") : tr("Remove Google data from this device")}
               </button>
             </div>
           )}
@@ -782,7 +781,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="p-4 ui-radius-panel liquid-glass-card border space-y-3">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
                 <span className="font-semibold" style={{ color: currentTheme.textPrimary }}>
-                  {googleStatus.userEmail || 'Connected'}
+                  {googleStatus.userEmail || tr("Connected")}
                 </span>
                 <span className="flex items-center space-x-1.5" style={{ color: currentTheme.textSecondary }}>
                   <span
@@ -790,33 +789,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                   <span>
                     {googleStatus.syncing
-                      ? 'Syncing…'
+                      ? tr("Syncing…")
                       : googleStatus.phase === 'auth_required'
-                        ? 'Authorization expired — reconnect'
+                        ? tr("Authorization expired — reconnect")
                         : googleStatus.phase === 'offline'
-                          ? 'Offline (will sync when back online)'
+                          ? tr("Offline (will sync when back online)")
                           : googleStatus.phase === 'error'
-                            ? googleStatus.lastError || 'Error'
-                            : 'Idle'}
+                            ? googleStatus.lastError || tr("Error")
+                            : tr("Idle")}
                   </span>
                 </span>
                 {googleStatus.lastSyncedAt && (
                   <span style={{ color: currentTheme.textSecondary }}>
-                    Calendar last synced {formatDayTime(googleStatus.lastSyncedAt)}
+                    {tr("Calendar last synced")} {formatDayTime(googleStatus.lastSyncedAt)}
                   </span>
                 )}
-                {googleStatus.pendingOps > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.pendingOps} pending</span>}
-                {(googleStatus.conflictCount || 0) > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.conflictCount} conflicts</span>}
+                {googleStatus.pendingOps > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.pendingOps} {language === 'ru' ? 'в очереди' : 'pending'}</span>}
+                {(googleStatus.conflictCount || 0) > 0 && <span style={{ color: currentTheme.textSecondary }}>{googleStatus.conflictCount} {language === 'ru' ? 'конфликтов' : 'conflicts'}</span>}
               </div>
 
               {(googleStatus.needsReauth || googleStatus.phase === 'auth_required') && (
                 <div className="p-4 ui-radius-control border border-amber-500/30 bg-amber-500/10 space-y-2.5 animate-modal-in">
                   <div className="flex items-center space-x-2 text-xs font-bold text-amber-500">
                     <AlertCircle className="w-4 h-4" />
-                    <span>Authorization expired</span>
+                    <span>{tr("Authorization expired")}</span>
                   </div>
                   <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                    Reconnect to keep syncing. Your planner data and mappings are kept.
+                    {tr("Reconnect to keep syncing. Your planner data and mappings are kept.")}
                   </p>
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                     <button
@@ -825,7 +824,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="flex items-center space-x-1.5 px-4 py-2 ui-radius-control bg-sky-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'connect' ? 'animate-spin' : ''}`} />
-                      <span>{gcalBusy === 'connect' ? 'Waiting for Google…' : 'Reconnect'}</span>
+                      <span>{gcalBusy === 'connect' ? tr("Waiting for Google…") : tr("Reconnect")}</span>
                     </button>
                   </div>
                 </div>
@@ -835,7 +834,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-start space-x-2 text-[11px] text-amber-500">
                   <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                   <span>
-                    Google sign-in tokens are stored without encryption from your operating system.
+                    {tr("Google sign-in tokens are stored without encryption from your operating system.")}
                   </span>
                 </div>
               )}
@@ -846,24 +845,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {taskSync && (
                 <fieldset disabled={googleStatus.syncing || gcalBusy !== null || googleStatus.phase === 'connecting'} className="space-y-2 text-xs">
-                  <legend className="sr-only">Google sync options</legend>
+                  <legend className="sr-only">{tr("Google sync options")}</legend>
                   <label className="settings-row settings-sync-row">
-                    <span>Sync calendar events</span><input type="checkbox" role="switch" className="settings-switch" checked={googleStatus.calendarEnabled !== false}
+                    <span>{tr("Sync calendar events")}</span><input type="checkbox" role="switch" className="settings-switch" checked={googleStatus.calendarEnabled !== false}
                       onChange={event => void configureGoogle({ calendarEnabled: event.target.checked })} />
                   </label>
                   <label className="settings-row settings-sync-row">
-                    <span>Sync tasks</span><input type="checkbox" role="switch" className="settings-switch" checked={taskSync.enabled} disabled={!taskSync.authorized}
+                    <span>{tr("Sync tasks")}</span><input type="checkbox" role="switch" className="settings-switch" checked={taskSync.enabled} disabled={!taskSync.authorized}
                       onChange={event => void configureGoogle({ tasksEnabled: event.target.checked })} />
                   </label>
-                  {(!taskSync.authorized || taskSync.error?.includes('access was denied')) && (
+                  {(!taskSync.authorized || taskSync.error?.includes(tr("access was denied"))) && (
                     <>
                       <GoogleSyncDisclosure />
-                      <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>Authorize Google Tasks</button>
+                      <button type="button" className="control-quiet-button" onClick={() => void handleGcalConnect()}>{tr("Authorize Google Tasks")}</button>
                     </>
                   )}
                   {taskSync.authorized && taskSync.enabled && (
                     <div className="space-y-1.5 pl-5">
-                      <p>Choose task lists to sync. To send a Control task to Google, choose a list when adding or editing it in Tasks or Planner.</p>
+                      <p>{tr("Choose task lists to sync. To send a Control task to Google, choose a list when adding or editing it in Tasks or Planner.")}</p>
                       {taskSync.lists.map(list => (
                         <label key={list.id} className="flex items-center gap-2">
                           <input type="checkbox" checked={taskSync.selectedListIds.includes(list.id)}
@@ -872,11 +871,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           {list.title}
                         </label>
                       ))}
-                      {!taskSync.lists.length && <p>No Google task lists available.</p>}
+                      {!taskSync.lists.length && <p>{tr("No Google task lists available.")}</p>}
                     </div>
                   )}
                   {taskSync.lastSyncedAt && !taskSync.error && (
-                    <p>Tasks last synced {formatDayTime(taskSync.lastSyncedAt)}</p>
+                    <p>{tr("Tasks last synced")} {formatDayTime(taskSync.lastSyncedAt)}</p>
                   )}
                   {taskSync.error && <p className="text-amber-500" role="status">{taskSync.error}</p>}
                   <UnsentGoogleTasks status={taskSync} />
@@ -890,7 +889,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="text-[11px] font-mono block mb-1"
                     style={{ color: currentTheme.textSecondary }}
                   >
-                    Calendar for new events
+                    {tr("Calendar for new events")}
                   </label>
                   <select
                     value={googleStatus.calendarId || 'primary'}
@@ -907,8 +906,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {gcalCalendars.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.summary}
-                        {c.primary ? ' (primary)' : ''}
-                        {c.accessRole === 'reader' || c.accessRole === 'freeBusyReader' ? ' — read only' : ''}
+                        {c.primary ? tr(" (primary)") : ''}
+                        {c.accessRole === 'reader' || c.accessRole === 'freeBusyReader' ? tr(" — read only") : ''}
                       </option>
                     ))}
                   </select>
@@ -916,7 +915,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="flex items-end">
                   <label className="flex items-center justify-between w-full px-1 pb-1.5 text-[11px] cursor-pointer" style={{ color: currentTheme.textPrimary }}>
-                    <span>Background Calendar sync</span>
+                    <span>{tr("Background Calendar sync")}</span>
                     <input
                       type="checkbox"
                       checked={googleCalendarConfig.autoSync !== false}
@@ -935,17 +934,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control bg-sky-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${gcalBusy === 'sync' ? 'animate-spin' : ''}`} />
-                  <span>Sync Now</span>
+                  <span>{tr("Sync Now")}</span>
                 </button>
                 <button
                   onClick={() => handleGcalSync(true)}
                   disabled={gcalBusy !== null}
                   className="flex items-center space-x-1.5 px-3.5 py-1.5 ui-radius-control liquid-glass border disabled:opacity-60 text-xs font-bold cursor-pointer"
                   style={{ color: currentTheme.textPrimary }}
-                  title="Full re-sync from Google (rebuilds sync token, re-imports everything)"
+                  title={tr("Full re-sync from Google (rebuilds sync token, re-imports everything)")}
                 >
                   <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Full Resync</span>
+                  <span>{tr("Full Resync")}</span>
                 </button>
               </div>
             </div>
@@ -953,19 +952,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {!gcalApi && (
             <p className="text-[11px] pt-2 border-t border-white/5" style={{ color: currentTheme.textSecondary }}>
-              Google Calendar sync requires the desktop app. Open Control in Electron to connect.
+              {tr("Google Calendar sync requires the desktop app. Open Control in Electron to connect.")}
             </p>
           )}
 
           {gcalApi && (
             <details className="pt-2 border-t border-white/5">
-              <summary className="cursor-pointer text-xs font-semibold control-bare-button">Troubleshooting</summary>
+              <summary className="cursor-pointer text-xs font-semibold control-bare-button">{tr("Troubleshooting")}</summary>
               <button
                 onClick={handleCopyDiagnostics}
                 className="mt-2 control-quiet-button"
-                title="Copy sanitized sync diagnostics (no tokens or secrets) for troubleshooting"
+                title={tr("Copy sanitized sync diagnostics (no tokens or secrets) for troubleshooting")}
               >
-                Copy diagnostics
+                {tr("Copy diagnostics")}
               </button>
             </details>
           )}
@@ -986,42 +985,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 <div className="flex items-center space-x-2">
                   <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-                    Start planned sessions automatically
+                    {tr("Start planned sessions automatically")}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30">
-                    Scheduler
+                    {tr("Scheduler")}
                   </span>
                 </div>
                 <p className="text-xs font-medium mt-0.5" style={{ color: currentTheme.textSecondary }}>
-                  Starts planned blocks automatically when their time arrives
+                  {tr("Starts planned blocks automatically when their time arrives")}
                 </p>
               </div>
             </div>
             <label className="settings-primary-toggle">
-              <span>{autoExecute.enabled ? 'On' : 'Off'}</span>
+              <span>{autoExecute.enabled ? tr("On") : tr("Off")}</span>
               <input type="checkbox" role="switch" className="settings-switch" checked={autoExecute.enabled}
-                aria-label="Start planned sessions automatically"
+                aria-label={tr("Start planned sessions automatically")}
                 onChange={(e) => handleUpdateAutoExecute({ enabled: e.target.checked })} />
             </label>
           </div>
 
           {autoExecute.enabled && (
             <p className="text-[10px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-              Runs while Control is open, even minimized. Manual sessions take priority; starts
-              more than 10 minutes late are skipped. Quitting stops execution.
+              {tr("Runs while Control is open, even minimized. Manual sessions take priority; starts more than 10 minutes late are skipped. Quitting stops execution.")}
             </p>
           )}
         </div>
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Reminders</h3>
+          <h3>{tr("Reminders")}</h3>
           <label className="settings-row">
-            <span><strong>Remind me before planned sessions</strong><small>Works with or without automatic starts, while Control is open.</small></span>
+            <span><strong>{tr("Remind me before planned sessions")}</strong><small>{tr("Works with or without automatic starts, while Control is open.")}</small></span>
             <input type="checkbox" role="switch" className="settings-switch" checked={autoExecute.reminders}
               onChange={(e) => handleUpdateAutoExecute({ reminders: e.target.checked })} />
           </label>
           {autoExecute.reminders && (
             <label className="settings-row">
-              <span><strong>Minutes before</strong></span>
+              <span><strong>{tr("Minutes before")}</strong></span>
               <input type="number" min={1} max={120} value={autoExecute.notifyLeadMinutes}
                 onChange={(e) => {
                   const v = parseInt(e.target.value, 10);
@@ -1034,43 +1032,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-start space-x-2 text-[11px] text-amber-500">
               <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>
-                Native notifications are unavailable here — reminders can't be delivered.
+                {tr("Native notifications are unavailable here — reminders can't be delivered.")}
                 {IS_WINDOWS
-                  ? ' On Windows, enable them in Settings → System → Notifications → Control.'
-                  : ' On macOS, enable them in System Settings → Notifications → Control.'}
+                  ? tr(" On Windows, enable them in Settings → System → Notifications → Control.")
+                  : tr(" On macOS, enable them in System Settings → Notifications → Control.")}
               </span>
             </div>
           )}
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Breaks</h3>
+          <h3>{tr("Breaks")}</h3>
           <label className="settings-row">
-            <span><strong>Continue after a break</strong><small>Start the next focus block by itself. When off, the timer waits for you.</small></span>
+            <span><strong>{tr("Continue after a break")}</strong><small>{tr("Start the next focus block by itself. When off, the timer waits for you.")}</small></span>
             <input type="checkbox" role="switch" className="settings-switch" checked={settings.autoStartWork}
               onChange={(e) => handleUpdate({ autoStartWork: e.target.checked })} />
           </label>
         </section>
         </>}
         {settingsTab === 'general' && <>
+        <section className="settings-panel liquid-glass ui-radius-panel border">
+          <label className="settings-row">
+            <strong>{language === 'ru' ? 'Язык' : 'Language'}</strong>
+            <select className="settings-language" value={language}
+              onChange={event => setLanguage(event.target.value === 'ru' ? 'ru' : 'en')}>
+              <option value="en" lang="en">English</option>
+              <option value="ru" lang="ru">Русский</option>
+            </select>
+          </label>
+        </section>
         <SoftwareUpdates focusSessionActive={focusSessionActive} />
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Blocking</h3>
+          <h3>{tr("Blocking")}</h3>
           <label className="settings-row">
-            <span><strong>Enable blocking</strong><small>{blockingLocked ? 'Blocking stays enabled during this protected session.' : 'Allow focus sessions to block the websites and apps in their mode.'}</small></span>
+            <span><strong>{tr("Enable blocking")}</strong><small>{blockingLocked ? tr("Blocking stays enabled during this protected session.") : tr("Allow focus sessions to block the websites and apps in their mode.")}</small></span>
             <input type="checkbox" checked={settings.blockingEnabled !== false} disabled={blockingLocked}
               onChange={(event) => handleUpdate({ blockingEnabled: event.target.checked })} role="switch" className="settings-switch" />
           </label>
           <div className="settings-row settings-blocking-setup"><WebsiteBlockingSetup /></div>
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Startup</h3>
+          <h3>{tr("Startup")}</h3>
           {typeof window !== 'undefined' && window.controlAPI?.isPortable ? (
             <div className="settings-row">
-              <span><strong>Portable edition</strong><small>Install Control to enable launch at Windows sign-in and control:// links.</small></span>
+              <span><strong>{tr("Portable edition")}</strong><small>{tr("Install Control to enable launch at Windows sign-in and control:// links.")}</small></span>
             </div>
           ) : (
             <label className="settings-row">
-              <span><strong>Launch at {PLATFORM_NAME} login</strong><small>Open Control automatically when you sign in.</small></span>
+              <span><strong>{tr("Launch at")} {PLATFORM_NAME}{language === 'en' && ' login'}</strong><small>{tr("Open Control automatically when you sign in.")}</small></span>
               <input type="checkbox" checked={settings.launchAtLogin} onChange={async (e) => {
                 const enabled = e.target.checked;
                 const saved = await window.controlAPI?.setLaunchAtLogin(enabled).catch(() => false);
@@ -1079,21 +1087,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }} role="switch" className="settings-switch" />
             </label>
           )}
-          {startupError && <p role="alert">Could not update the startup setting. Check your system settings and try again.</p>}
+          {startupError && <p role="alert">{tr("Could not update the startup setting. Check your system settings and try again.")}</p>}
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Privacy</h3>
+          <h3>{tr("Privacy")}</h3>
           <label className="settings-row">
-            <span><strong>App activity</strong><small>Records which app is in front, so Stats can show where your time went. It stays on this computer. Turning it off keeps what was already recorded.</small></span>
+            <span><strong>{tr("App activity")}</strong><small>{tr("Records which app is in front, so Stats can show where your time went. It stays on this computer. Turning it off keeps what was already recorded.")}</small></span>
             <input type="checkbox" checked={settings.activityTracking?.enabled !== false}
               onChange={(event) => handleUpdate({ activityTracking: { enabled: event.target.checked } })} role="switch" className="settings-switch" />
           </label>
           <label className="settings-row">
             <span>
-              <strong>Anonymous usage telemetry</strong>
+              <strong>{tr("Anonymous usage telemetry")}</strong>
               <small>
-                Off by default. Sends one anonymous “app opened” event per UTC day. A random install ID is generated in Control
-                and shared with that event — it is never derived from your machine.
+                {tr("Off by default. Sends one anonymous “app opened” event per UTC day. A random install ID is generated in Control and shared with that event — it is never derived from your machine.")}
               </small>
             </span>
             <input
@@ -1104,33 +1111,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </label>
           <p className="settings-backup-note">
-            Telemetry never includes task names, notes, browsing history, blocked sites, or calendar contents.
-            Turning this off stops future events immediately.
+            {tr("Telemetry never includes task names, notes, browsing history, blocked sites, or calendar contents. Turning this off stops future events immediately.")}
           </p>
           <LegalLinks />
         </section>
         <section className="settings-panel liquid-glass ui-radius-panel border">
-          <h3>Backup and restore</h3>
-          <p>Export your Control data as a JSON backup, or restore from a previous backup.</p>
+          <h3>{tr("Backup and restore")}</h3>
+          <p>{tr("Export your Control data as a JSON backup, or restore from a previous backup.")}</p>
           <div className="settings-backup-actions">
-            <button type="button" className="task-primary-button" onClick={onExportBackup}><Download size={15} /> Export backup</button>
-            <label className="control-quiet-button"><Upload size={15} /> Restore backup<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
+            <button type="button" className="task-primary-button" onClick={onExportBackup}><Download size={15} /> {tr("Export backup")}</button>
+            <label className="control-quiet-button"><Upload size={15} /> {tr("Restore backup")}<input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" /></label>
           </div>
           <p className="settings-backup-note">
-            Restoring replaces your current data. Control asks first and saves a safety copy, without items synced from Google.
+            {tr("Restoring replaces your current data. Control asks first and saves a safety copy, without items synced from Google.")}
           </p>
           {window.controlAPI?.openBackupFolder && (
-            <button type="button" className="control-quiet-button" onClick={() => void window.controlAPI?.openBackupFolder()}>Show safety copies</button>
+            <button type="button" className="control-quiet-button" onClick={() => void window.controlAPI?.openBackupFolder()}>{tr("Show safety copies")}</button>
           )}
           {window.controlAPI?.storeCopies && (
             <details className="settings-backup-copies">
-              <summary>Automatic copies</summary>
-              <p className="settings-backup-note">Control keeps one copy a day for 7 days and one before each new version. Restoring keeps your current data as another copy.</p>
+              <summary>{tr("Automatic copies")}</summary>
+              <p className="settings-backup-note">{tr("Control keeps one copy a day for 7 days and one before each new version. Restoring keeps your current data as another copy.")}</p>
               <StoreCopies onRestored={onCopyRestored} disabled={focusSessionActive} />
             </details>
           )}
           <p className="settings-backup-note">
-            Backups are not encrypted and include events and tasks synced from Google. Store them somewhere you trust.
+            {tr("Backups are not encrypted and include events and tasks synced from Google. Store them somewhere you trust.")}
           </p>
         </section>
         </>}

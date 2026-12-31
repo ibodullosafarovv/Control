@@ -1,3 +1,4 @@
+import { language, modeLabel, tr } from '../language';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Search, CheckSquare, Timer, Calendar, Sliders, BarChart3, Settings,
@@ -76,7 +77,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-timer',
       category: 'Navigation',
-      title: 'Focus',
+      title: tr("Focus"),
       icon: <Timer className="w-4 h-4 text-emerald-500" />,
       action: () => { onSelectTab('timer'); onClose(); },
       badge: shortcutLabel(shortcutForTab('timer') ?? ''),
@@ -84,7 +85,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-tasks',
       category: 'Navigation',
-      title: 'Tasks',
+      title: tr("Tasks"),
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
       action: () => { onSelectTab('tasks'); onClose(); },
       badge: shortcutLabel(shortcutForTab('tasks') ?? ''),
@@ -92,7 +93,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-planner',
       category: 'Navigation',
-      title: 'Planner',
+      title: tr("Planner"),
       icon: <Calendar className="w-4 h-4 text-violet-500" />,
       action: () => { onSelectTab('planner'); onClose(); },
       badge: shortcutLabel(shortcutForTab('planner') ?? ''),
@@ -100,7 +101,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-notes',
       category: 'Navigation',
-      title: 'Notes',
+      title: tr("Notes"),
       icon: <StickyNote className="w-4 h-4 text-amber-500" />,
       action: () => { onSelectTab('notes'); onClose(); },
       badge: shortcutLabel(shortcutForTab('notes') ?? ''),
@@ -108,7 +109,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-history',
       category: 'Navigation',
-      title: 'Stats',
+      title: tr("Stats"),
       icon: <BarChart3 className="w-4 h-4 text-cyan-500" />,
       action: () => { onSelectTab('history'); onClose(); },
       badge: shortcutLabel(shortcutForTab('history') ?? ''),
@@ -116,7 +117,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-settings',
       category: 'Navigation',
-      title: 'Settings',
+      title: tr("Settings"),
       icon: <Settings className="w-4 h-4 text-slate-400" />,
       action: () => { onSelectTab('settings'); onClose(); },
       badge: shortcutLabel(shortcutForTab('settings') ?? ''),
@@ -124,47 +125,47 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     {
       id: 'nav-modes',
       category: 'Navigation',
-      title: 'Modes',
+      title: tr("Modes"),
       icon: <Sliders className="w-4 h-4 text-pink-500" />,
       action: () => { onSelectTab('modes'); onClose(); },
-      badge: 'Modes',
+      badge: tr("Modes"),
     },
 
     // 2. Study Modes Quick Launch
     ...modes.map((m) => ({
       id: `mode-${m.id}`,
-      category: 'Modes' as const,
-      title: `Start ${m.name}`,
+      category: "Modes" as const,
+      title: `${language === 'ru' ? 'Запустить' : 'Start'} ${modeLabel(m)}`,
       startsSession: true,
-      subtitle: `${focusMinutes} min · ${m.blocklist.length} sites · ${(m.blockedApps || []).length} apps blocked`,
+      subtitle: language === 'ru' ? `${focusMinutes} мин · Сайтов: ${m.blocklist.length} · Приложений: ${(m.blockedApps || []).length}` : `${focusMinutes} min · ${m.blocklist.length} sites · ${(m.blockedApps || []).length} apps blocked`,
       icon: <Play className="w-4 h-4 text-emerald-500 fill-current" />,
       action: () => {
         onStartSession(m);
         onClose();
       },
-      badge: 'Launch',
+      badge: tr("Launch"),
     })),
 
     // Tasks open first. Starting one is a separate, clearly named choice.
     ...openTasks.map((t) => ({
       id: `open-${t.id}`,
-      category: 'Tasks' as const,
+      category: "Tasks" as const,
       title: stripDateSuffix(t.title),
       icon: <CheckSquare className="w-4 h-4 text-sky-500" />,
       action: () => { onOpenTask(t); onClose(); },
-      badge: 'Open',
+      badge: tr("Open"),
     })),
     ...(query.trim() ? openTasks : []).map((t) => ({
       id: `task-${t.id}`,
       startsSession: true,
-      category: 'Tasks' as const,
-      title: `Start: ${stripDateSuffix(t.title)}`,
+      category: "Tasks" as const,
+      title: language === 'ru' ? `Начать: ${stripDateSuffix(t.title)}` : `Start: ${stripDateSuffix(t.title)}`,
       icon: <Play className="w-4 h-4 text-emerald-500 fill-current" />,
       action: () => {
         onStartTask(t);
         onClose();
       },
-      badge: 'Start timer',
+      badge: tr("Start timer"),
     })),
   ];
 
@@ -210,7 +211,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Commands"
+        aria-label={tr("Commands")}
         className="relative w-full max-w-2xl ui-radius-panel border shadow-2xl z-10 overflow-hidden flex flex-col animate-modal-in max-h-[75vh]"
         style={{
           backgroundColor: isDark ? '#0e101a' : '#ffffff',
@@ -227,7 +228,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-label="Search commands or tasks"
+            aria-label={tr("Search commands or tasks")}
             aria-expanded={count > 0}
             aria-controls="command-palette-results"
             aria-autocomplete="list"
@@ -238,7 +239,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setChosenIndex(null);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search commands or tasks…"
+            placeholder={tr("Search commands or tasks…")}
             className="flex-1 bg-transparent text-base font-semibold outline-none placeholder-slate-500"
             style={{ color: currentTheme.textPrimary }}
           />
@@ -251,7 +252,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Results List */}
-        <div id="command-palette-results" role="listbox" aria-label="Results" className="flex-1 overflow-y-auto p-3 space-y-1">
+        <div id="command-palette-results" role="listbox" aria-label={tr("Results")} className="flex-1 overflow-y-auto p-3 space-y-1">
           {filtered.map((item, index) => {
             const isSelected = selectedIndex === index;
 
@@ -338,18 +339,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     className="text-sm font-bold block"
                     style={{ color: currentTheme.textPrimary }}
                   >
-                    Add task “{newTitle}”
+                    {tr("Add task “")}{newTitle}”
                   </span>
                   <span 
                     className="text-xs"
                     style={{ color: currentTheme.textSecondary }}
                   >
-                    Adds it to Tasks without starting a timer
+                    {tr("Adds it to Tasks without starting a timer")}
                   </span>
                 </div>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-500 font-bold">
-                Add
+                {tr("Add")}
               </span>
             </div>
           )}
@@ -364,13 +365,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           }}
         >
           <div className="flex items-center space-x-3">
-            <span>↑↓ Navigate</span>
+            <span>{tr("↑↓ Navigate")}</span>
             <span>·</span>
-            <span>{selectedIndex < 0 ? '↓ Choose first' : '↵ Select'}</span>
+            <span>{selectedIndex < 0 ? tr("↓ Choose first") : tr("↵ Select")}</span>
             <span>·</span>
-            <span>ESC Close</span>
+            <span>{tr("ESC Close")}</span>
           </div>
-          <span>Control Spotlight</span>
+          <span>{tr("Control Spotlight")}</span>
         </div>
       </div>
     </div>

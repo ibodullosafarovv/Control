@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import { GoalPicker } from './TimePicker';
 import React, { useState } from 'react';
 import { CheckCircle2, ChevronDown, Trash2, Calendar, MonitorSmartphone, ShieldAlert, Clock3, TrendingUp, Target, Flame } from 'lucide-react';
@@ -113,6 +114,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const formatHoursMins = (mins: number) => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
+    if (language === 'ru') return h ? `${h} ч ${m} мин` : `${m} мин`;
     if (h === 0) return `${m}m`;
     return `${h}h ${m}m`;
   };
@@ -129,7 +131,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <h1 
               className="control-page-title"
             >
-              History & Stats
+              {tr("History & Stats")}
             </h1>
           </div>
         </div>
@@ -137,7 +139,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {sessions.length > 0 && (
           <button
             onClick={() => {
-              if (confirm(`Delete all ${sessions.length} sessions from your history?\n\nThis can’t be undone. Focus time, streaks and the time shown on tasks change too. Sessions from older versions can’t be taken off task times.`)) {
+              if (confirm(language === 'ru' ? `Удалить все сеансы (${sessions.length})? Действие необратимо. Изменятся время концентрации, серии и время задач. Время старых версий не вычитается.` : `Delete all ${sessions.length} sessions from your history?\n\nThis can’t be undone. Focus time, streaks and the time shown on tasks change too. Sessions from older versions can’t be taken off task times.`)) {
                 onClearAllSessions();
               }
             }}
@@ -145,60 +147,60 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             style={{ color: currentTheme.textMuted }}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear History</span>
+            <span>{tr("Clear History")}</span>
           </button>
         )}
       </div>
 
-      <section className="p-5 ui-radius-panel liquid-glass-card border" aria-label="Focus overview">
-        <h2 className="control-section-title mb-5">Overview</h2>
+      <section className="p-5 ui-radius-panel liquid-glass-card border" aria-label={tr("Focus overview")}>
+        <h2 className="control-section-title mb-5">{tr("Overview")}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-5">
           <div className="flex gap-3 min-w-0">
             <Clock3 className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
             <div className="min-w-0">
-              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Total focus time</div>
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>{tr("Total focus time")}</div>
               <div className="control-metric-value control-overall-focus-value">{formatHoursMins(totalMinutesAllTime)}</div>
-              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Lifetime</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>{tr("Lifetime")}</div>
             </div>
           </div>
           <div className="flex gap-3 min-w-0 sm:border-l sm:pl-5" style={{ borderColor: currentTheme.border }}>
             <TrendingUp className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
             <div className="min-w-0">
-              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Daily average</div>
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>{tr("Daily average")}</div>
               <div className="control-metric-value">{formatHoursMins(Math.round(recentMinutes / 30))}</div>
-              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Last 30 days</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>{tr("Last 30 days")}</div>
             </div>
           </div>
           <div className="flex gap-3 min-w-0 sm:border-l sm:pl-5" style={{ borderColor: currentTheme.border }}>
             <Calendar className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
             <div className="min-w-0">
-              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Active days</div>
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>{tr("Active days")}</div>
               <div className="control-metric-value">{activeDays}</div>
-              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Lifetime</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>{tr("Lifetime")}</div>
             </div>
           </div>
           <div className="flex gap-3 min-w-0 sm:border-l sm:pl-5" style={{ borderColor: currentTheme.border }}>
             <Flame className="w-5 h-5 shrink-0 text-[var(--section-accent)]" />
             <div className="min-w-0">
-              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>Current streak</div>
-              <div className="control-metric-value">{streak} {streak === 1 ? 'day' : 'days'}</div>
-              <div className="text-xs" style={{ color: currentTheme.textMuted }}>Daily goal met</div>
+              <div className="text-xs" style={{ color: currentTheme.textSecondary }}>{tr("Current streak")}</div>
+              <div className="control-metric-value">{streak} {language === 'ru' ? 'дн.' : streak === 1 ? 'day' : 'days'}</div>
+              <div className="text-xs" style={{ color: currentTheme.textMuted }}>{tr("Daily goal met")}</div>
             </div>
           </div>
         </div>
         <div className="mt-5 pt-4 border-t space-y-2" style={{ borderColor: currentTheme.border }}>
           <div className="flex items-center justify-between gap-3 text-xs font-semibold">
-            <span className="flex items-center gap-2"><Target className="w-4 h-4" />Daily goal</span>
+            <span className="flex items-center gap-2"><Target className="w-4 h-4" />{tr("Daily goal")}</span>
             <div className="flex items-center gap-1">
               <span>{todayMinutes} /</span>
               <GoalPicker value={goalMinutes} onChange={onChangeDailyGoal} inline />
             </div>
           </div>
-          <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }} role="progressbar" aria-label="Daily focus goal" aria-valuemin={0} aria-valuemax={goalMinutes} aria-valuenow={Math.min(todayMinutes, goalMinutes)}>
+          <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }} role="progressbar" aria-label={tr("Daily focus goal")} aria-valuemin={0} aria-valuemax={goalMinutes} aria-valuenow={Math.min(todayMinutes, goalMinutes)}>
             <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round((todayMinutes / goalMinutes) * 100))}%`, backgroundColor: 'var(--section-accent)' }} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: currentTheme.textMuted }}>
-            <span>{todayMinutes >= goalMinutes ? 'Daily goal met' : `${goalMinutes - todayMinutes} minutes remaining`}</span>
+            <span>{todayMinutes >= goalMinutes ? tr("Daily goal met") : language === 'ru' ? `Осталось ${goalMinutes - todayMinutes} мин` : `${goalMinutes - todayMinutes} minutes remaining`}</span>
             <span>{Math.round((todayMinutes / goalMinutes) * 100)}%</span>
           </div>
         </div>
@@ -216,7 +218,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 className="font-bold text-sm"
                 style={{ color: currentTheme.textPrimary }}
               >
-                This Week
+                {tr("This Week")}
               </span>
             </div>
             {digest.deltaPct !== null && (
@@ -227,7 +229,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     : 'bg-amber-500/15 text-amber-500'
                 }`}
               >
-                {digest.deltaPct > 0 ? '+' : ''}{digest.deltaPct}% vs this time last week
+                {digest.deltaPct > 0 ? '+' : ''}{digest.deltaPct}{tr("% vs this time last week")}
               </span>
             )}
           </div>
@@ -240,16 +242,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               className="text-[11px] pb-1.5"
               style={{ color: currentTheme.textMuted }}
             >
-              {digest.sessionsCount} {digest.sessionsCount === 1 ? 'session' : 'sessions'} · {digest.activeDays}/7 days
+              {language === 'ru' ? `Сеансов: ${digest.sessionsCount} · Дней: ${digest.activeDays}/7` : <>{digest.sessionsCount} {digest.sessionsCount === 1 ? 'session' : 'sessions'} · {digest.activeDays}/7 days</>}
             </span>
           </div>
 
           {(digest.sessionsCount > 0 || digest.tasksCompleted > 0) && (
             <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
-                { label: 'Tasks done', value: String(digest.tasksCompleted) },
-                { label: 'Best day', value: digest.bestDay ? `${digest.bestDay.name.split(' ')[0]} · ${formatHoursMins(digest.bestDay.minutes)}` : '—' },
-                { label: 'Top mode', value: digest.topMode ? `${digest.topMode.name} · ${formatHoursMins(digest.topMode.minutes)}` : '—' },
+                { label: tr("Tasks done"), value: String(digest.tasksCompleted) },
+                { label: tr("Best day"), value: digest.bestDay ? `${digest.bestDay.name.split(' ')[0]} · ${formatHoursMins(digest.bestDay.minutes)}` : '—' },
+                { label: tr("Top mode"), value: digest.topMode ? `${digest.topMode.name} · ${formatHoursMins(digest.topMode.minutes)}` : '—' },
               ].map((stat) => (
                 <div key={stat.label} className="min-w-0 space-y-0.5">
                   <dt
@@ -278,7 +280,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <div className="flex items-center space-x-2">
             <MonitorSmartphone className="w-4 h-4 text-[var(--section-accent)]" />
             <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-              App Activity
+              {tr("App Activity")}
             </span>
           </div>
 
@@ -329,7 +331,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             })}
           </div>
           <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
-            {todayTrackedMins}m tracked today across {todayUsage.length} {todayUsage.length === 1 ? 'app' : 'apps'}
+            {todayTrackedMins}{tr("m tracked today across")} {todayUsage.length} {todayUsage.length === 1 ? 'app' : 'apps'}
           </span>
         </div>
       )}
@@ -340,16 +342,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <div className="flex items-center space-x-2">
             <ShieldAlert className="w-4 h-4 text-rose-500" />
             <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-              Distraction Autopsy
+              {tr("Distraction Autopsy")}
             </span>
             <span className="text-[11px]" style={{ color: currentTheme.textMuted }}>
-              past 7 days
+              {tr("past 7 days")}
             </span>
           </div>
 
           <p className="text-xs" style={{ color: currentTheme.textSecondary }}>
-            Shield terminated <span className="font-bold" style={{ color: currentTheme.textPrimary }}>{recentDistractions.length}</span> app
-            {recentDistractions.length === 1 ? '' : 's'} mid-control this week:
+            {tr("Shield terminated")} <span className="font-bold" style={{ color: currentTheme.textPrimary }}>{recentDistractions.length}</span> app
+            {recentDistractions.length === 1 ? '' : 's'} {tr("mid-control this week:")}
           </p>
           <div className="space-y-2">
             {offenders.map((o) => {
@@ -365,7 +367,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       {o.name} <span className="font-mono text-rose-500">×{o.count}</span>
                     </span>
                     <span className="text-[11px] block" style={{ color: currentTheme.textMuted }}>
-                      last caught {timeAgo(o.lastT)}{o.modeName ? ` during ${o.modeName}` : ''}
+                      {tr("last caught")} {timeAgo(o.lastT)}{o.modeName ? ` during ${o.modeName}` : ''}
                     </span>
                   </div>
                   {onSaveModes && modes.length > 0 && (
@@ -375,7 +377,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         onChange={(e) => setBlockTargets((prev) => ({ ...prev, [o.name]: e.target.value }))}
                         className="px-2 py-1.5 ui-radius-control liquid-glass-input text-[11px] outline-none cursor-pointer max-w-[110px]"
                         style={{ color: currentTheme.textPrimary }}
-                        title="Mode to block this app in"
+                        title={tr("Mode to block this app in")}
                       >
                         {modes.map((m) => (
                           <option key={m.id} value={m.id}>{m.name}</option>
@@ -393,7 +395,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
                         title={`Block ${o.name} in the selected mode`}
                       >
-                        Block
+                        {tr("Block")}
                       </button>
                     </span>
                   )}
@@ -406,7 +408,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       <SessionArchive
         sessions={sessions}
-        totalLabel={validSessions.length ? `${formatHoursMins(totalMinutesAllTime)} focused all time` : undefined}
+        totalLabel={validSessions.length ? `${formatHoursMins(totalMinutesAllTime)} ${language === 'ru' ? 'за всё время' : 'focused all time'}` : undefined}
         onDeleteSession={onDeleteSession}
         theme={theme}
       />
@@ -429,7 +431,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-5">
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-            Session Archive ({sessions.length})
+            {tr("Session Archive (")}{sessions.length})
           </span>
           {totalLabel && (
             <span className="text-xs" style={{ color: currentTheme.textSecondary }}>
@@ -442,7 +444,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
 
       <div className="space-y-2 px-6 pb-6">
         {sessions.slice(0, limit).map((s) => {
-          const dateStr = formatDayTime(s.startTime) || 'Unknown date';
+          const dateStr = formatDayTime(s.startTime) || tr("Unknown date");
           const extra = Object.values(s.extraCycles ?? {}).reduce((sum, count) => sum + count, 0);
 
           return (
@@ -476,9 +478,9 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
                     className="text-xs"
                     style={{ color: currentTheme.textSecondary }}
                   >
-                    {dateStr} · {s.actualWorkMinutes || (s.actualWorkSeconds ? '<1' : 0)}m controlled
+                    {dateStr} · {s.actualWorkMinutes || (s.actualWorkSeconds ? '<1' : 0)}{tr("m controlled")}
                     {s.plannedWorkMinutes != null && s.actualWorkMinutes < s.plannedWorkMinutes ? ` / ${s.plannedWorkMinutes}m planned` : ''}
-                    {s.finishedEarly ? ' · finished early' : ''}
+                    {s.finishedEarly ? tr(" · finished early") : ''}
                     {extra ? ` · ${extra} extra ${extra === 1 ? 'cycle' : 'cycles'}` : ''}
                     {s.skippedPhases ? ` · ${s.skippedPhases} skipped` : ''}
                     {s.wallMinutes != null ? ` · ${s.wallMinutes}m wall` : ''}
@@ -493,7 +495,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
                     style={{ color: currentTheme.textSecondary }}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>{s.tasksCompleted} tasks</span>
+                    <span>{s.tasksCompleted} {language === 'ru' ? 'задач' : 'tasks'}</span>
                   </span>
                 )}
 
@@ -501,7 +503,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
                   onClick={() => onDeleteSession(s.id)}
                   className="p-1.5 hover:text-rose-500 cursor-pointer ui-radius-control"
                   style={{ color: currentTheme.textMuted }}
-                  title="Delete session"
+                  title={tr("Delete session")}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -512,7 +514,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
 
         {limit > 0 && limit < sessions.length && (
           <button type="button" className="control-quiet-button" onClick={() => setLimit(count => count + batchSize)}>
-            Show more sessions
+            {tr("Show more sessions")}
           </button>
         )}
 
@@ -521,7 +523,7 @@ function SessionArchive({ sessions, theme, onDeleteSession, totalLabel }: Archiv
             className="py-12 text-center text-xs"
             style={{ color: currentTheme.textMuted }}
           >
-            No control sessions recorded yet. Start your first session to build your streak!
+            {tr("No control sessions recorded yet. Start your first session to build your streak!")}
           </div>
         )}
       </div>

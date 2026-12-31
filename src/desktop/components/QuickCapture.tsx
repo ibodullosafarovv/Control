@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import React, { useEffect, useRef, useState } from 'react';
 import { THEMES } from '../styles/themes';
 import { shortcutLabel } from '../services/platform';
@@ -45,7 +46,7 @@ export const QuickCapture: React.FC<QuickCaptureProps> = ({
         onDismiss();
         return;
       }
-      setError(res?.error || 'Could not save the note.');
+      setError(res?.error || tr("Could not save the note."));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -68,10 +69,10 @@ export const QuickCapture: React.FC<QuickCaptureProps> = ({
           className="font-mono text-[10px] font-bold tracking-[0.18em] uppercase"
           style={{ color: t.textMuted }}
         >
-          Quick Note
+          {tr("Quick Note")}
         </span>
         <span className="font-mono text-[10px]" style={{ color: t.textMuted }}>
-          Esc to dismiss
+          {tr("Esc to dismiss")}
         </span>
       </div>
       <textarea
@@ -82,7 +83,7 @@ export const QuickCapture: React.FC<QuickCaptureProps> = ({
           if (e.key === 'Escape') onDismiss();
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void save();
         }}
-        placeholder="Capture it before it evaporates…"
+        placeholder={tr("Capture it before it evaporates…")}
         className="flex-1 resize-none ui-radius-control p-3 text-sm outline-none"
         style={{
           backgroundColor: t.bgSecondary,
@@ -98,7 +99,7 @@ export const QuickCapture: React.FC<QuickCaptureProps> = ({
       )}
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         <span className="font-mono text-[10px] flex-1" style={{ color: t.textMuted }}>
-          Saves to your current task &amp; mode
+          {tr("Saves to your current task & mode")}
         </span>
         <button
           onClick={() => void save()}
@@ -106,7 +107,7 @@ export const QuickCapture: React.FC<QuickCaptureProps> = ({
           className="px-4 py-1.5 ui-radius-control text-xs font-bold cursor-pointer disabled:opacity-40 control-filled-button"
           style={{ backgroundColor: t.accent, color: t.accentText }}
         >
-          {saving ? 'Saving…' : `Save ${shortcutLabel('↵')}`}
+          {saving ? tr("Saving…") : `Save ${shortcutLabel('↵')}`}
         </button>
       </div>
     </div>

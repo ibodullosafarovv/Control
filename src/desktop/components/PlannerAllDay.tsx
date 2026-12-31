@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { Calendar, CheckCircle2, ChevronUp, Plus } from 'lucide-react';
 import { blockMirrorsTask } from '../services/scheduleBlockKind';
@@ -55,7 +56,7 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
           onClick={() => setShowItems(visible => !visible)}
         >
           <Calendar aria-hidden="true" className="size-3.5 shrink-0" style={{ color: theme.textSecondary }} />
-          All day
+          {tr("All day")}
           {items.length > 0 && (
             <>
               <span
@@ -96,8 +97,8 @@ export function PlannerAllDay({ items, modes, finishedTasks, theme, onAdd, onEdi
         </div>
         <button
           type="button"
-          aria-label="Add all-day item"
-          title="Add all-day item"
+          aria-label={tr("Add all-day item")}
+          title={tr("Add all-day item")}
           className="grid aspect-square shrink-0 cursor-pointer place-items-center"
           style={{ backgroundColor: `color-mix(in srgb, ${theme.accent} 12%, ${theme.bgCard})`, color: theme.accent }}
           onClick={() => { setShowItems(false); onAdd(); }}

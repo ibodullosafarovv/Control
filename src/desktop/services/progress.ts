@@ -1,3 +1,4 @@
+import { locale } from '../language';
 import type { ControlSession, TaskItem } from '../types';
 
 /** Local-calendar YYYY-MM-DD key (wall-clock day, not UTC). */
@@ -222,7 +223,7 @@ export function computeWeeklyDigest(
     if (!bestDay || minutes > bestDay.minutes) {
       const [y, m, d] = key.split('-').map(Number);
       bestDay = {
-        name: new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long' }),
+        name: new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: 'long' }),
         minutes,
       };
     }

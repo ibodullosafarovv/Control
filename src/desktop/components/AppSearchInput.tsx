@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import React, { useState, useEffect, useRef } from 'react';
 import { AppWindow, FolderOpen, Search } from 'lucide-react';
 import { ThemeId } from '../types';
@@ -20,7 +21,7 @@ interface AppSearchInputProps {
 
 export const AppSearchInput: React.FC<AppSearchInputProps> = ({
   theme,
-  placeholder = 'Search apps & websites to block...',
+  placeholder = tr("Search apps & websites to block..."),
   disableApps = false,
   disableDomains = false,
   existingRules,
@@ -107,7 +108,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
             setSearch(null);
             setIsOpen(true);
           }}
-          aria-label="Search apps and websites"
+          aria-label={tr("Search apps and websites")}
           onFocus={() => setIsOpen(true)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setIsOpen(false);
@@ -133,35 +134,35 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
           style={{ color: currentTheme.textPrimary }}
         >
           {!preview ? (
-            <p role="status" className="text-xs">Finding {service.name} rules…</p>
+            <p role="status" className="text-xs">{tr("Finding")} {service.name} {tr("rules…")}</p>
           ) : (
             <>
               <h3 className="text-sm font-semibold">{service.name} rules</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="min-w-0">
-                  <h4 className="font-semibold mb-1" style={{ color: currentTheme.textSecondary }}>Websites</h4>
+                  <h4 className="font-semibold mb-1" style={{ color: currentTheme.textSecondary }}>{tr("Websites")}</h4>
                   <ul className="space-y-1">
                     {preview.domains.map(domain => (
                       <li key={domain} className="break-words">
                         {domain}
                         {alreadySaved({ apps: [], domains: [domain] }) && (
-                          <span className="ml-2" style={{ color: currentTheme.textMuted }}>Already added</span>
+                          <span className="ml-2" style={{ color: currentTheme.textMuted }}>{tr("Already added")}</span>
                         )}
                       </li>
                     ))}
                   </ul>
                 </div>
                 <div className="min-w-0">
-                  <h4 className="font-semibold mb-1" style={{ color: currentTheme.textSecondary }}>Installed apps</h4>
+                  <h4 className="font-semibold mb-1" style={{ color: currentTheme.textSecondary }}>{tr("Installed apps")}</h4>
                   {preview.apps.length === 0 ? (
-                    <p style={{ color: currentTheme.textMuted }}>No matching app installed</p>
+                    <p style={{ color: currentTheme.textMuted }}>{tr("No matching app installed")}</p>
                   ) : (
                     <ul className="space-y-1">
                       {preview.apps.map(app => (
                         <li key={app.path} className="break-words" title={app.path}>
                           {app.name}
                           {alreadySaved({ apps: [app], domains: [] }) && (
-                            <span className="ml-2" style={{ color: currentTheme.textMuted }}>Already added</span>
+                            <span className="ml-2" style={{ color: currentTheme.textMuted }}>{tr("Already added")}</span>
                           )}
                         </li>
                       ))}
@@ -176,7 +177,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                 className="px-3 py-2 ui-radius-control text-xs font-semibold cursor-pointer disabled:cursor-default disabled:opacity-60 control-filled-button"
                 style={{ backgroundColor: currentTheme.accent, color: currentTheme.accentText }}
               >
-                {newCount === 0 ? 'All rules already added' : `Add ${newCount} ${newCount === 1 ? 'rule' : 'rules'}`}
+                {newCount === 0 ? tr("All rules already added") : language === 'ru' ? `Добавить правила (${newCount})` : `Add ${newCount} ${newCount === 1 ? 'rule' : 'rules'}`}
               </button>
             </>
           )}
@@ -185,7 +186,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
 
       {isOpen && !service && query.trim() && results && !hasAny && (
         <p role="status" className="mt-2 text-xs" style={{ color: currentTheme.textSecondary }}>
-          No matching app or website. Enter a full website domain to add it.
+          {tr("No matching app or website. Enter a full website domain to add it.")}
         </p>
       )}
 
@@ -206,7 +207,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                 >
                   <span className="inline-flex items-center space-x-1">
                     <AppWindow className="w-3 h-3" />
-                    <span>Applications</span>
+                    <span>{tr("Applications")}</span>
                   </span>
                 </span>
               </div>
@@ -241,7 +242,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                     </span>
                   )}
                   <span className="text-xs font-semibold truncate whitespace-nowrap">{app.name}</span>
-                  {alreadySaved({ apps: [app], domains: [] }) && <span className="text-[10px]">Already added</span>}
+                  {alreadySaved({ apps: [app], domains: [] }) && <span className="text-[10px]">{tr("Already added")}</span>}
                   <span
                     className="text-[10px] font-mono ml-auto flex items-center space-x-1 shrink-0"
                     style={{ color: currentTheme.textMuted }}
@@ -260,7 +261,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                 >
                   <span className="inline-flex items-center space-x-1">
                     <span className="text-emerald-500">●</span>
-                    <span>Websites</span>
+                    <span>{tr("Websites")}</span>
                   </span>
                 </span>
               </div>
@@ -282,7 +283,7 @@ export const AppSearchInput: React.FC<AppSearchInputProps> = ({
                     <BrandIcon name={domain} size={15} fallback="globe" fallbackColor="#10b981" />
                   </span>
                   <span className="text-xs font-mono truncate whitespace-nowrap">{domain}</span>
-                  {alreadySaved({ apps: [], domains: [domain] }) && <span className="text-[10px]">Already added</span>}
+                  {alreadySaved({ apps: [], domains: [domain] }) && <span className="text-[10px]">{tr("Already added")}</span>}
                 </button>
               ))}
           </div>

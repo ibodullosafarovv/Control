@@ -1,10 +1,11 @@
+import { tr } from '../language';
 import { useState } from 'react';
 import type { TaskTiming } from '../services/taskTiming';
 
-const fields = [
-  { key: 'work', label: 'Focus', unit: ' (min)', hint: 'Minutes per focus block.', min: 1, max: 1440 },
-  { key: 'rest', label: 'Break', unit: ' (min)', hint: 'Minutes between blocks.', min: 0, max: 60 },
-  { key: 'cycles', label: 'Cycles', unit: '', hint: 'How many blocks run.', min: 1, max: 12 },
+const fields = () => [
+  { key: 'work', label: tr("Focus"), unit: tr(" (min)"), hint: tr("Minutes per focus block."), min: 1, max: 1440 },
+  { key: 'rest', label: tr("Break"), unit: tr(" (min)"), hint: tr("Minutes between blocks."), min: 0, max: 60 },
+  { key: 'cycles', label: tr("Cycles"), unit: '', hint: tr("How many blocks run."), min: 1, max: 12 },
 ] as const;
 
 /** The only place a task's length is typed. */
@@ -13,7 +14,7 @@ export function TaskTimeFields({ value, onChange }: { value: TaskTiming; onChang
   const [draft, setDraft] = useState<{ key: keyof TaskTiming; text: string } | null>(null);
   return (
     <div className="grid grid-cols-3 gap-2.5">
-      {fields.map(({ key, label, unit, hint, min, max }) => {
+      {fields().map(({ key, label, unit, hint, min, max }) => {
         const step = (delta: number) => {
           setDraft(null);
           onChange({ ...value, [key]: Math.max(min, Math.min(max, value[key] + delta)) });

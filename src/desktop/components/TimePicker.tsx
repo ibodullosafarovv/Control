@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import { useEffect, useRef, useState } from 'react';
 import { Clock3 } from 'lucide-react';
 import { formatTime12h } from '../services/calendarGrid';
@@ -45,7 +46,7 @@ function Wheel({ label, value, max, onChange, format = pad }: { label: string; v
   </div>;
 }
 
-export function TimePicker({ value, onChange, label = 'Time', allowClear = false }: { value: string; onChange(event: ChangeEvent): void; label?: string; allowClear?: boolean; className?: string; style?: React.CSSProperties }) {
+export function TimePicker({ value, onChange, label = tr("Time"), allowClear = false }: { value: string; onChange(event: ChangeEvent): void; label?: string; allowClear?: boolean; className?: string; style?: React.CSSProperties }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const [hour, minute] = /^\d{2}:\d{2}$/.test(value) ? value.split(':').map(Number) : [9, 0];
@@ -57,11 +58,11 @@ export function TimePicker({ value, onChange, label = 'Time', allowClear = false
   }, [open]);
   const set = (h: number, m: number) => onChange({ target: { value: `${pad(h)}:${pad(m)}` } });
   return <div className="time-picker" ref={root} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-    <button type="button" className="time-picker-trigger" aria-label={`${label}: ${value ? formatTime12h(value) : 'not set'}`} aria-expanded={open} onClick={() => setOpen(!open)}><Clock3 size={14} /><span>{value ? formatTime12h(value) : 'Set time'}</span></button>
+    <button type="button" className="time-picker-trigger" aria-label={`${label}: ${value ? formatTime12h(value) : tr("not set")}`} aria-expanded={open} onClick={() => setOpen(!open)}><Clock3 size={14} /><span>{value ? formatTime12h(value) : tr("Set time")}</span></button>
     {open && <div className="time-picker-popover" role="group" aria-label={label}>
-      <div className="time-picker-head"><span>{label}</span><button type="button" onClick={() => setOpen(false)}>Done</button></div>
-      <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} format={h => formatTime12h(`${pad(h)}:00`)} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
-      {allowClear && value && <button type="button" className="time-picker-clear" onClick={() => { onChange({ target: { value: '' } }); setOpen(false); }}>Clear time</button>}
+      <div className="time-picker-head"><span>{label}</span><button type="button" onClick={() => setOpen(false)}>{tr("Done")}</button></div>
+      <div className="time-picker-wheels"><Wheel label={`${label} hours`} value={hour} max={23} format={h => language === 'ru' ? pad(h) : formatTime12h(`${pad(h)}:00`)} onChange={h => set(h, minute)} /><span className="time-picker-colon">:</span><Wheel label={`${label} minutes`} value={minute} max={59} onChange={m => set(hour, m)} /></div>
+      {allowClear && value && <button type="button" className="time-picker-clear" onClick={() => { onChange({ target: { value: '' } }); setOpen(false); }}>{tr("Clear time")}</button>}
     </div>}
   </div>;
 }
@@ -77,9 +78,9 @@ export function GoalPicker({ value, onChange, inline = false }: { value: number;
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
-  const format = (minutes: number) => `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 ? `${minutes % 60}m` : ''}`.trim();
+  const format = (minutes: number) => language === 'ru' ? `${minutes} мин` : `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h ` : ''}${minutes % 60 ? `${minutes % 60}m` : ''}`.trim();
   if (inline) return <span>
-    <input className="goal-picker-input" type="text" inputMode="numeric" aria-label="Daily goal in minutes" value={draft}
+    <input className="goal-picker-input" type="text" inputMode="numeric" aria-label={tr("Daily goal in minutes")} value={draft}
       onChange={e => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
       onBlur={e => {
         const next = Number(e.currentTarget.value);
@@ -89,15 +90,15 @@ export function GoalPicker({ value, onChange, inline = false }: { value: number;
           setDraft(String(bounded));
         } else setDraft(String(value));
       }}
-      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(String(value)); e.currentTarget.value = String(value); e.currentTarget.blur(); } }} /> min
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(String(value)); e.currentTarget.value = String(value); e.currentTarget.blur(); } }} /> {language === 'ru' ? 'мин' : 'min'}
   </span>;
   return <div className={`time-picker goal-picker${inline ? ' goal-picker-inline' : ''}`} ref={root} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-    <button type="button" className="time-picker-trigger" aria-expanded={open} aria-label={`Daily goal: ${format(value)}`} onClick={() => setOpen(!open)}>{inline ? <strong>{value} min</strong> : <><Clock3 size={14}/><span>Daily goal</span><strong>{format(value)}</strong></>}</button>
-    {open && <div className="time-picker-popover" role="group" aria-label="Daily goal">
-      <div className="time-picker-head"><span>Daily goal</span><button type="button" onClick={() => setOpen(false)}>Done</button></div>
+    <button type="button" className="time-picker-trigger" aria-expanded={open} aria-label={`${tr("Daily goal")}: ${format(value)}`} onClick={() => setOpen(!open)}>{inline ? <strong>{value} {language === 'ru' ? 'мин' : 'min'}</strong> : <><Clock3 size={14}/><span>{tr("Daily goal")}</span><strong>{format(value)}</strong></>}</button>
+    {open && <div className="time-picker-popover" role="group" aria-label={tr("Daily goal")}>
+      <div className="time-picker-head"><span>{tr("Daily goal")}</span><button type="button" onClick={() => setOpen(false)}>{tr("Done")}</button></div>
       <div className="goal-picker-presets">{[30, 60, 120, 180, 240].map(n => <button type="button" key={n} className={n === value ? 'selected' : ''} onClick={() => { if (n !== value) { onChange(n); window.controlAPI?.timePickerHaptic?.(); } }}>{format(n)}</button>)}</div>
-      <div className="goal-picker-caption">Adjust in 15 minute steps</div>
-      <div className="time-picker-wheels"><Wheel label="Daily goal, 15 minute increments" value={Math.max(0, Math.min(47, Math.round(value / 15) - 1))} max={47} format={n => format((n + 1) * 15)} onChange={n => onChange((n + 1) * 15)} /></div>
+      <div className="goal-picker-caption">{tr("Adjust in 15 minute steps")}</div>
+      <div className="time-picker-wheels"><Wheel label={tr("Daily goal, 15 minute increments")} value={Math.max(0, Math.min(47, Math.round(value / 15) - 1))} max={47} format={n => format((n + 1) * 15)} onChange={n => onChange((n + 1) * 15)} /></div>
     </div>}
   </div>;
 }

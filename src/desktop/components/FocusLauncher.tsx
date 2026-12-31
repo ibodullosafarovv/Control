@@ -1,3 +1,4 @@
+import { language, modeLabel, tr } from '../language';
 import { useState } from 'react';
 import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck, ShieldAlert } from 'lucide-react';
 import './FocusStrictness.css';
@@ -10,11 +11,11 @@ import { taskTiming } from '../services/taskTiming';
 import { modeFor, NO_MODE } from '../services/sessionRules';
 import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 
-const strictnessLevels = [
-  { value: 'open', label: 'Open', color: '#3a9d80', icon: <LockOpen size={15} /> },
-  { value: 'guarded', label: 'Guarded', color: '#4a92de', icon: <ShieldCheck size={15} /> },
-  { value: 'strict', label: 'Strict', color: '#d99238', icon: <ShieldAlert size={15} /> },
-  { value: 'locked', label: 'Locked', color: '#d56573', icon: <LockKeyhole size={15} /> },
+const strictnessLevels = () => [
+  { value: 'open', label: language === 'ru' ? 'Свободный' : 'Open', color: '#3a9d80', icon: <LockOpen size={15} /> },
+  { value: 'guarded', label: tr("Guarded"), color: '#4a92de', icon: <ShieldCheck size={15} /> },
+  { value: 'strict', label: tr("Strict"), color: '#d99238', icon: <ShieldAlert size={15} /> },
+  { value: 'locked', label: tr("Locked"), color: '#d56573', icon: <LockKeyhole size={15} /> },
 ] as const;
 
 interface FocusLauncherProps {
@@ -70,17 +71,17 @@ export function FocusLauncher({
     <section className="focus-launcher control-scroll-under-toolbar" aria-labelledby="focus-heading">
       <div className="focus-launcher-content control-scroll-inset control-page-flow">
         <header className="control-page-header">
-          <h1 id="focus-heading" className="control-page-title">Focus</h1>
+          <h1 id="focus-heading" className="control-page-title">{tr("Focus")}</h1>
           <button type="button" className="control-quiet-button" onClick={onOpenModes}>
-            <Sliders size={15} aria-hidden="true" /> Modes
+            <Sliders size={15} aria-hidden="true" /> {tr("Modes")}
           </button>
         </header>
         <div className="focus-launcher-card">
           <div className="focus-timer-panel task-session-panel">
             <div className="focus-launcher-time control-display">
-              {timing ? <span role="text" aria-label={`${timing.work} minutes, set on the task`}>{String(timing.work).padStart(2, '0')}</span>
-              : <input type="text" inputMode="numeric" className="focus-duration-digits" aria-label="Focus duration in minutes"
-                title="Edit focus duration in minutes (1–1440)"
+              {timing ? <span role="text" aria-label={language === 'ru' ? `${timing.work} мин, задано в задаче` : `${timing.work} minutes, set on the task`}>{String(timing.work).padStart(2, '0')}</span>
+              : <input type="text" inputMode="numeric" className="focus-duration-digits" aria-label={tr("Focus duration in minutes")}
+                title={tr("Edit focus duration in minutes (1–1440)")}
                 aria-invalid={durationDraft !== null && !validDuration}
                 value={durationText}
                 disabled={starting}
@@ -109,17 +110,17 @@ export function FocusLauncher({
             </div>
             {timing && (
               <p className="focus-task-time" role="status">
-                {cycles > 1 ? `${cycles} blocks of ${timing.work} min, ${timing.rest} min breaks. ` : ''}Set on the task. Change it in Tasks.
+                {cycles > 1 ? language === 'ru' ? `Блоков: ${cycles} по ${timing.work} мин, перерыв ${timing.rest} мин. ` : `${cycles} blocks of ${timing.work} min, ${timing.rest} min breaks. ` : ''}{tr("Set on the task. Change it in Tasks.")}
               </p>
             )}
             <div className="focus-launcher-actions">
               {openTasks.length > 0 && (
                 <div className="focus-task-picker">
-                  <select aria-label="Focus task" value={selectedTaskId} disabled={starting}
+                  <select aria-label={tr("Focus task")} value={selectedTaskId} disabled={starting}
                     onChange={(event) => setTaskId(event.target.value)}>
-                    <option value="">{selectedTaskId ? 'No task' : 'Choose a task'}</option>
+                    <option value="">{selectedTaskId ? tr("No task") : tr("Choose a task")}</option>
                     {openTasks.map((task) => (
-                      <option key={task.id} value={task.id}>{stripDateSuffix(task.title) || 'Untitled task'}</option>
+                      <option key={task.id} value={task.id}>{stripDateSuffix(task.title) || tr("Untitled task")}</option>
                     ))}
                   </select>
                   <ChevronDown size={13} aria-hidden="true" />
@@ -127,11 +128,11 @@ export function FocusLauncher({
               )}
               <button type="button" className="task-primary-button task-start-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, mode)} disabled={starting || (needsBlocking && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
-                {starting ? 'Starting…' : 'Start Focus'}
+                {starting ? tr("Starting…") : tr("Start Focus")}
               </button>
-              <button type="button" className="control-quiet-button focus-shield-toggle" aria-label="Blocking for quick focus"
+              <button type="button" className="control-quiet-button focus-shield-toggle" aria-label={tr("Blocking for quick focus")}
                 aria-pressed={protectedSession}
-                title={blockingAvailable ? (protectedSession ? 'Blocking on' : 'Blocking off') : 'Blocking is disabled in Settings or in this mode'}
+                title={blockingAvailable ? (protectedSession ? tr("Blocking on") : tr("Blocking off")) : tr("Blocking is disabled in Settings or in this mode")}
                 disabled={starting || !blockingAvailable || strictness !== 'open'} onClick={() => onBlocking(!blocking)}>
                 <ShieldIcon size={17} aria-hidden="true" />
               </button>
@@ -142,25 +143,25 @@ export function FocusLauncher({
           <header className="focus-blocking-heading">
             <span className="focus-shield-icon"><LockKeyhole size={17} aria-hidden="true" /></span>
             <div className="focus-blocking-title">
-              <h2 id="focus-strictness-title" className="control-section-title">Session strictness</h2>
-              <div className="focus-blocking-mode">Applies to every session you start, here, in Tasks or in the Planner</div>
+              <h2 id="focus-strictness-title" className="control-section-title">{tr("Session strictness")}</h2>
+              <div className="focus-blocking-mode">{tr("Applies to every session you start, here, in Tasks or in the Planner")}</div>
             </div>
           </header>
           <div className="focus-strictness-control" inert={starting} aria-disabled={starting || undefined}>
-            <LiquidSegmentedControl segments={strictnessLevels} value={strictness} onChange={onStrictness}
-              aria-label="Session strictness" className="focus-strictness-segmented" />
+            <LiquidSegmentedControl segments={strictnessLevels()} value={strictness} onChange={onStrictness}
+              aria-label={tr("Session strictness")} className="focus-strictness-segmented" />
           </div>
           <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
-            {strictness === 'locked' ? 'Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.' :
-              strictness === 'strict' ? 'Blocking is required; skipping and ending early are disabled.' :
-              strictness === 'guarded' ? 'Blocking is required. Skip or finish after a 15-second cooldown.' :
-              'Blocking is optional. You can skip a phase or finish early.'}
+            {strictness === 'locked' ? tr("Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.") :
+              strictness === 'strict' ? tr("Blocking is required; skipping and ending early are disabled.") :
+              strictness === 'guarded' ? tr("Blocking is required. Skip or finish after a 15-second cooldown.") :
+              tr("Blocking is optional. You can skip a phase or finish early.")}
           </p>
-          {noMode && <p className="focus-strictness-description" role="status">This task has no mode, so nothing will be blocked.</p>}
-          {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? 'Enable blocking in Settings → General to start.' : 'Choose a mode with blocking to start.'}</p>}
+          {noMode && <p className="focus-strictness-description" role="status">{tr("This task has no mode, so nothing will be blocked.")}</p>}
+          {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? tr("Enable blocking in Settings → General to start.") : tr("Choose a mode with blocking to start.")}</p>}
         </section>
         <div className="focus-launcher-card">
-          <FocusBlockingRules mode={mode.name} rules={mode} onEdit={noMode ? undefined : () => setEditing(true)}
+          <FocusBlockingRules mode={modeLabel(mode)} rules={mode} onEdit={noMode ? undefined : () => setEditing(true)}
             active={protectedSession} />
         </div>
         {editing && <ModeEditor mode={mode} theme={theme} onClose={() => setEditing(false)}

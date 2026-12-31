@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import type { CompanionCommand, Note } from '../types';
 
 /** A link is an answer to something just clicked. Older ones are never acted on. */
@@ -15,12 +16,12 @@ const quote = (text: string, limit: number) => {
 
 export function sessionLinkQuestion(modeName: string, task: string): string {
   return [
-    'A link or another app wants to start a focus session.',
+    tr("A link or another app wants to start a focus session."),
     '',
     `Mode: ${modeName}`,
     ...(task.trim() ? [`New task: ${quote(task, 200)}`] : []),
     '',
-    'Start it?',
+    tr("Start it?"),
   ].join('\n');
 }
 

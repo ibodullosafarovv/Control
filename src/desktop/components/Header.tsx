@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { tr } from '../language';
 import { Settings, Search, Moon, Sun, MessageSquare } from 'lucide-react';
 import type { ActiveSessionState } from '../types';
 import { shortcutLabel } from '../services/platform';
@@ -24,17 +24,17 @@ export function Header({
   activeTab, onSelectTab, activeSession, onOpenPreferences, onOpenCommandPalette,
   isDark, onToggleColorMode, onOpenReport,
 }: HeaderProps) {
-  const colorModeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const colorModeLabel = isDark ? tr("Switch to light mode") : tr("Switch to dark mode");
   const activePage = activeTab === 'launcher' ? 'tasks' : activeTab;
   const selectedPage = navigation.find(({ id }) => id === activePage)?.id ?? null;
   const sessionPaused = activeSession?.isPaused ?? null;
-  const segments = useMemo(() => navigation.map(({ id, label, icon: Icon }) => {
+  const segments = navigation.map(({ id, label, icon: Icon }) => {
     const showStatus = id === 'timer' && sessionPaused !== null;
     return {
       value: id,
-      label,
+      label: tr(label),
       color: `var(--control-${id}-accent)`,
-      description: showStatus ? (sessionPaused ? 'Session paused' : 'Session in progress') : undefined,
+      description: showStatus ? (sessionPaused ? tr("Session paused") : tr("Session in progress")) : undefined,
       icon: (
         <>
           <Icon size={16} />
@@ -42,7 +42,7 @@ export function Header({
         </>
       ),
     };
-  }), [sessionPaused]);
+  });
 
   return (
     <header className="control-header window-drag-region z-40">
@@ -50,7 +50,7 @@ export function Header({
         <LiquidSegmentedControl
           navigation
           className="control-nav"
-          aria-label="Control navigation"
+          aria-label={tr("Control navigation")}
           segments={segments}
           value={selectedPage}
           onChange={onSelectTab}
@@ -59,11 +59,11 @@ export function Header({
 
       <div className="control-header-actions">
         <GlassActionGroup actions={[
-          { label: 'Search', title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
-          { label: 'Open settings', title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
+          { label: tr("Search"), title: `Search (${shortcutLabel('K')})`, color: '#4b9fe8', onClick: onOpenCommandPalette, children: <Search size={16} aria-hidden="true" /> },
+          { label: tr("Open settings"), title: `Settings (${shortcutLabel(',')})`, color: '#8b9099', onClick: () => onOpenPreferences('settings'), children: <Settings size={16} aria-hidden="true" /> },
         ]} />
         <GlassAction label={colorModeLabel} title={colorModeLabel} color="#e5a83d" onClick={onToggleColorMode}>{isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</GlassAction>
-        <GlassAction label="Open report form" title="Report" color="#e77d83" onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
+        <GlassAction label={tr("Open report form")} title={tr("Report")} color="#e77d83" onClick={onOpenReport}><MessageSquare size={16} aria-hidden="true" /></GlassAction>
       </div>
     </header>
   );

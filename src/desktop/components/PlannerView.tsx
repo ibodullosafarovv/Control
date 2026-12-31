@@ -1,3 +1,4 @@
+import { language, locale, modeLabel, tr } from '../language';
 import { TimePicker } from './TimePicker';
 import { TemporaryNotification } from './TemporaryNotification';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -45,17 +46,17 @@ import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 
 type CalendarView = 'day' | 'week';
 
-const eventColors = [
-  { name: 'Blue', value: '#38bdf8' }, { name: 'Green', value: '#10b981' },
-  { name: 'Amber', value: '#f59e0b' }, { name: 'Purple', value: '#8b5cf6' },
-  { name: 'Rose', value: '#f43f5e' }, { name: 'Pink', value: '#ec4899' },
-  { name: 'Cyan', value: '#06b6d4' }, { name: 'Lime', value: '#84cc16' },
-  { name: 'Slate', value: '#64748b' },
+const eventColors = () => [
+  { name: tr("Blue"), value: '#38bdf8' }, { name: tr("Green"), value: '#10b981' },
+  { name: tr("Amber"), value: '#f59e0b' }, { name: tr("Purple"), value: '#8b5cf6' },
+  { name: tr("Rose"), value: '#f43f5e' }, { name: tr("Pink"), value: '#ec4899' },
+  { name: tr("Cyan"), value: '#06b6d4' }, { name: tr("Lime"), value: '#84cc16' },
+  { name: tr("Slate"), value: '#64748b' },
 ];
 
-const calendarViews: readonly LiquidSegment<CalendarView>[] = [
-  { value: 'day', label: 'Day', color: 'var(--control-planner-accent)' },
-  { value: 'week', label: 'Week', color: 'var(--control-planner-accent)' },
+const calendarViews = (): readonly LiquidSegment<CalendarView>[] => [
+  { value: 'day', label: tr("Day"), color: 'var(--control-planner-accent)' },
+  { value: 'week', label: tr("Week"), color: 'var(--control-planner-accent)' },
 ];
 
 interface PlannerViewProps {
@@ -180,7 +181,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       }
       setSyncFeedback({ type: result.success ? 'success' : 'error', message: googleSyncMessage(result) });
     } catch (err) {
-      setSyncFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Google Calendar sync failed.' });
+      setSyncFeedback({ type: 'error', message: err instanceof Error ? err.message : tr("Google Calendar sync failed.") });
     } finally {
       setRequestingSync(false);
     }
@@ -265,7 +266,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const monday = new Date(d);
     monday.setDate(d.getDate() + diffToMonday);
 
-    const labels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    const labels = [tr("MON"), tr("TUE"), tr("WED"), tr("THU"), tr("FRI"), tr("SAT"), tr("SUN")];
     return Array.from({ length: 7 }, (_, i) => {
       const cur = new Date(monday);
       cur.setDate(monday.getDate() + i);
@@ -336,7 +337,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       (isTaskEntry && editorTask && taskBlockName(blockTitle.trim() || editorTask.title, editingBlock ?? {})) ||
       blockTitle.trim() ||
       chosenMode?.name ||
-      (blockKind === 'reminder' ? 'Reminder' : blockKind === 'event' ? 'Event' : 'Planned task');
+      (blockKind === 'reminder' ? tr("Reminder") : blockKind === 'event' ? tr("Event") : tr("Planned task"));
     const targetDate = blockDate || selectedDate;
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
@@ -423,16 +424,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     // S-13: confirm downstream effects instead of silent delete.
     const bits: string[] = [];
     const kind = blockKindOf(block);
-    if (block.googleCalendarEventId) bits.push('linked Google event');
-    if (kind === 'task' && block.timerEnabled !== false) bits.push('scheduled auto-run');
-    if (kind === 'reminder') bits.push('its reminder notification');
+    if (block.googleCalendarEventId) bits.push(tr("linked Google event"));
+    if (kind === 'task' && block.timerEnabled !== false) bits.push(tr("scheduled auto-run"));
+    if (kind === 'reminder') bits.push(tr("its reminder notification"));
     if (kind === 'task') {
-      if (block.taskId) bits.push('its link to the task cycle');
-      else bits.push('mirrored task');
+      if (block.taskId) bits.push(tr("its link to the task cycle"));
+      else bits.push(tr("mirrored task"));
     }
-    const suffix = bits.length ? ` This also removes ${bits.join(', ')}.` : '';
-    const keepNote = kind === 'task' ? ' Completed mirrored tasks are kept.' : '';
-    if (!confirm(`Delete "${block.modeName}" (${block.allDay ? 'all day' : formatTimeRange12h(block.startTime, block.endTime)})?${suffix}${keepNote}`)) return;
+    const suffix = bits.length ? ` ${locale() === 'ru-RU' ? 'Также удаляются:' : 'This also removes'} ${bits.join(', ')}.` : '';
+    const keepNote = kind === 'task' ? tr(" Completed mirrored tasks are kept.") : '';
+    if (!confirm(`${tr("Delete")} "${block.modeName}" (${block.allDay ? tr("all day") : formatTimeRange12h(block.startTime, block.endTime)})?${suffix}${keepNote}`)) return;
     const targetDate = block.date || selectedDate;
     const datePlan = plans[targetDate];
     const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
@@ -450,7 +451,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // A grid drop supplies its own date/start and overrides the suggested slot.
   const handleScheduleTask = (task: TaskItem, drop?: { date: string; startMinutes: number }) => {
     if (task.source === 'calendar') {
-      setSyncFeedback({ message: 'That task is already on the calendar.', type: 'info' });
+      setSyncFeedback({ message: tr("That task is already on the calendar."), type: 'info' });
       return;
     }
     const taskMode = task.modeId ? modes.find((m) => m.id === task.modeId) : undefined;
@@ -458,7 +459,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const duration = taskMode ? timing.work : timingWall(timing);
     const plan = taskCyclePlan(task);
     if (!plan.remaining || (!taskMode && plan.hasFreeBlock)) {
-      setSyncFeedback({ message: 'That task is already scheduled.', type: 'info' });
+      setSyncFeedback({ message: tr("That task is already scheduled."), type: 'info' });
       return;
     }
     const targetDate = drop?.date || task.scheduledDate || selectedDate;
@@ -570,12 +571,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     if (!taskMode) {
       const block = freeTaskBlock(task, modes, selectedDate, cycleModalStart);
       if (!block) {
-        setSyncFeedback({ message: 'That does not fit before midnight. Choose an earlier start.', type: 'error' });
+        setSyncFeedback({ message: tr("That does not fit before midnight. Choose an earlier start."), type: 'error' });
         return;
       }
       persistBlocksForDate(selectedDate, [...blocks, block], { expectedTask: task, placingCycles: true });
       setSyncFeedback({
-        message: `Scheduled "${stripDateSuffix(task.title)}" — just planned time, no mode. Drag it to reposition.`,
+        message: language === 'ru' ? `«${stripDateSuffix(task.title)}» в плане без режима. Перетащите для переноса.` : `Scheduled "${stripDateSuffix(task.title)}" — just planned time, no mode. Drag it to reposition.`,
         type: 'success',
       });
       setCycleModalTaskId(null);
@@ -597,7 +598,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     if (newBlocks.length !== indices.length) {
       setSyncFeedback({
-        message: 'No room left today for those cycles — pick an earlier start or fewer cycles.',
+        message: tr("No room left today for those cycles — pick an earlier start or fewer cycles."),
         type: 'error',
       });
       return;
@@ -605,7 +606,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     persistBlocksForDate(selectedDate, [...blocks, ...newBlocks], { expectedTask: task, placingCycles: true });
     setSyncFeedback({
-      message: `Scheduled ${newBlocks.length} cycle${newBlocks.length === 1 ? '' : 's'} for "${stripDateSuffix(task.title)}" — drag each to its own time. ${autoStartEnabled ? "Sessions start automatically while Control is open." : "Start each session manually in Planner."}`,
+      message: language === 'ru' ? `«${stripDateSuffix(task.title)}»: циклов в плане — ${newBlocks.length}. Перетащите для переноса.` : `Scheduled ${newBlocks.length} cycle${newBlocks.length === 1 ? '' : 's'} for "${stripDateSuffix(task.title)}" — drag each to its own time. ${autoStartEnabled ? tr("Sessions start automatically while Control is open.") : tr("Start each session manually in Planner.")}`,
       type: 'success',
     });
     setCycleModalTaskId(null);
@@ -710,7 +711,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     const heldBlock = held?.blockId ? Object.values(plans).flatMap(plan => plan.blocks).find(block => block.id === held.blockId) : undefined;
     const colorOf = (block?: ScheduleBlock) => block?.modeColor || modes.find(mode => mode.id === block?.modeId)?.color || currentTheme.accent;
     const ghosts = held
-      ? [{ start: held.start, end: held.end, title: held.mode === 'create' ? 'New event' : stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
+      ? [{ start: held.start, end: held.end, title: held.mode === 'create' ? tr("New event") : stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
       : aimed.filter(block => block.date === date).map(block => ({
         ...blockSpan(block), title: stripDateSuffix(block.modeName), color: colorOf(block), copy: false, range: false,
       }));
@@ -724,7 +725,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         } as React.CSSProperties}
       >
         <b>{ghost.title}</b>
-        <small>{ghost.range ? formatTimeRange12h(minutesToHHMM(ghost.start), minutesToHHMM(ghost.end)) : formatTime12h(minutesToHHMM(ghost.start))}{ghost.copy ? ' · copy' : ''}</small>
+        <small>{ghost.range ? formatTimeRange12h(minutesToHHMM(ghost.start), minutesToHHMM(ghost.end)) : formatTime12h(minutesToHHMM(ghost.start))}{ghost.copy ? tr(" · copy") : ''}</small>
       </div>
     ));
   };
@@ -743,10 +744,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <button
             type="button"
             id="planner-tools-button"
-            aria-label="Planner tools"
+            aria-label={tr("Planner tools")}
             aria-controls="planner-sidebar"
             aria-expanded={isSidebarOpen}
-            title="Planner tools"
+            title={tr("Planner tools")}
             onMouseEnter={openSidebar}
             onMouseLeave={scheduleSidebarClose}
             onFocus={openSidebar}
@@ -760,7 +761,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             className="control-pill planner-action justify-self-start"
           >
             <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-            <span>Planner tools</span>
+            <span>{tr("Planner tools")}</span>
             {unscheduledTasks.length > 0 && (
               <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
                 {unscheduledTasks.length}
@@ -768,9 +769,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             )}
           </button>
           <LiquidSegmentedControl
-            aria-label="Planner view"
+            aria-label={tr("Planner view")}
             className="planner-view-switcher"
-            segments={calendarViews}
+            segments={calendarViews()}
             value={calendarView}
             onChange={setCalendarView}
           />
@@ -782,7 +783,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             onClick={() => void syncCalendar()}
           >
             <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 text-sky-400 ${calendarSyncing ? 'motion-safe:animate-spin' : ''}`} />
-            {calendarSyncing ? 'Syncing…' : 'Sync'}
+            {calendarSyncing ? tr("Syncing…") : tr("Sync")}
           </button>
         </div>
 
@@ -800,7 +801,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       key={col.dateStr}
                       role="button"
                       tabIndex={0}
-                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                      aria-label={new Date(col.dateStr + 'T00:00:00').toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault();
@@ -841,7 +842,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             id="planner-sidebar"
             ref={sidebarRef}
             tabIndex={-1}
-            aria-label="Planner tools"
+            aria-label={tr("Planner tools")}
             onMouseEnter={openSidebar}
             onMouseLeave={scheduleSidebarClose}
             onBlur={(event) => {
@@ -857,7 +858,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           >
             {todayTasks.length > 0 && (
               <section>
-                <h2 className="mb-1.5 text-xs font-semibold">Today’s schedule</h2>
+                <h2 className="mb-1.5 text-xs font-semibold">{tr("Today’s schedule")}</h2>
                 <ul className="space-y-1.5">
                   {todayTasks.map((block) => {
                     const title = stripDateSuffix(block.modeName);
@@ -865,7 +866,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <li key={block.id} className="flex items-baseline justify-between gap-2 text-xs">
                         <span className={`min-w-0 truncate ${finishedTasks.has(block.taskId ?? block.id) || block.status === 'completed' ? 'line-through opacity-60' : ''}`} title={title}>{title}</span>
                         <span className="shrink-0 text-[10px] tabular-nums" style={{ color: currentTheme.textSecondary }}>
-                          {block.allDay ? 'All day' : formatTime12h(block.startTime)}
+                          {block.allDay ? tr("All day") : formatTime12h(block.startTime)}
                         </span>
                       </li>
                     );
@@ -880,12 +881,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="text-xs font-bold tracking-tight"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  {miniCalendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                  {miniCalendarMonth.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}
                 </span>
                 <div className="flex items-center space-x-1">
                   <button
                     type="button"
-                    aria-label="Previous month"
+                    aria-label={tr("Previous month")}
                     onClick={handlePrevMiniMonth}
                     className="p-1 ui-radius-control cursor-pointer"
                     style={{ color: currentTheme.textSecondary }}
@@ -894,7 +895,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    aria-label="Next month"
+                    aria-label={tr("Next month")}
                     onClick={handleNextMiniMonth}
                     className="p-1 ui-radius-control cursor-pointer"
                     style={{ color: currentTheme.textSecondary }}
@@ -906,7 +907,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               {/* Weekday headers: S M T W T F S */}
               <div className="grid grid-cols-7 text-center text-[10px] font-mono font-bold">
-                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, idx) => (
+                {(locale() === 'ru-RU' ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']).map((day, idx) => (
                   <div key={idx}>{day}</div>
                 ))}
               </div>
@@ -921,7 +922,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <button
                       key={idx}
                       onClick={() => setSelectedDate(cell.dateStr)}
-                      aria-label={new Date(`${cell.dateStr}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                      aria-label={new Date(`${cell.dateStr}T00:00:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })}
                       aria-current={cell.isSelected ? 'date' : undefined}
                       className={`h-6 w-6 mx-auto rounded-full flex flex-col items-center justify-center relative cursor-pointer ${
                         cell.isToday
@@ -951,7 +952,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   style={{ color: currentTheme.textMuted }}
                 >
                   <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Tasks Backlog</span>
+                  <span>{tr("Tasks Backlog")}</span>
                 </span>
                 <span className="text-[10px] font-mono">
                   {unscheduledTasks.length}
@@ -967,7 +968,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       data-backlog-task={t.id}
                       onPointerDown={(event) => startTaskCarry(event, t)}
                       className="p-2.5 ui-radius-panel liquid-glass-card border flex items-center justify-between group transition-all cursor-grab active:cursor-grabbing"
-                      title="Drag onto the calendar to choose a time"
+                      title={tr("Drag onto the calendar to choose a time")}
                     >
                       <div className="flex-1 min-w-0 pr-2">
                         <span
@@ -980,7 +981,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           className="text-[10px] font-mono block"
                           style={{ color: `color-mix(in srgb, ${tMode.color || currentTheme.accent} 45%, ${currentTheme.textPrimary})` }}
                         >
-                          {tMode.name} · {tMode.blocklist.length + (tMode.blockedApps?.length || 0)} blocked
+                          {modeLabel(tMode)} · {tMode.blocklist.length + (tMode.blockedApps?.length || 0)} {language === 'ru' ? 'заблокировано' : 'blocked'}
                           {(() => {
                             const plan = taskCyclePlan(t);
                             if (plan.total <= 1) return null;
@@ -997,7 +998,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <button
                         onClick={() => handleScheduleTask(t)}
                         className="p-1.5 ui-radius-control bg-sky-500/15 text-sky-400 text-[11px] font-bold cursor-pointer shrink-0 opacity-80 group-hover:opacity-100"
-                        title="Arrange this task's cycles in the day (one movable block per cycle)"
+                        title={tr("Arrange this task's cycles in the day (one movable block per cycle)")}
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -1011,7 +1012,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     style={{ color: currentTheme.textMuted }}
                   >
                     <Sparkles className="w-5 h-5 mx-auto text-emerald-400 opacity-60 mb-2" />
-                    <span>All tasks scheduled!</span>
+                    <span>{tr("All tasks scheduled!")}</span>
                   </div>
                 )}
               </div>
@@ -1127,14 +1128,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     (block.cycleIndex != null && (cycleTask?.cyclesCompleted || 0) >= (block.cycleIndex || 0));
                   const blockLabel =
                     kind === 'reminder'
-                      ? 'Reminder'
+                      ? tr("Reminder")
                       : kind === 'event'
-                        ? 'Event'
+                        ? tr("Event")
                         : block.cycleIndex != null
                           ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' ✓' : ''}`
                           : mode
                             ? `${mode.name} · ${block.cycles || 1} ${block.cycles === 1 ? 'cycle' : 'cycles'}`
-                            : 'Planned task';
+                            : tr("Planned task");
                   const statusLabel = cycleDone && block.cycleIndex == null ? `${blockLabel} ✓` : blockLabel;
                   // Title, time and a separate label row need 78px; shorter
                   // cards (a default one-hour block) put the label by the time.
@@ -1165,7 +1166,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         boxShadow: `0 4px 16px -2px rgb(var(--control-shadow-rgb) / 25%), inset 3px 0 0 0 ${blockColor}`,
                         opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
                       }}
-                      title={cycleDone ? 'Done — click to edit' : 'Drag to move · Alt-drag to copy · edit on click'}
+                      title={cycleDone ? tr("Done — click to edit") : tr("Drag to move · Alt-drag to copy · edit on click")}
                     >
                       {/* Mouse clicks and drags use the card; this is its keyboard target. */}
                       <button type="button" aria-label={`Edit ${stripDateSuffix(block.modeName)}, ${formatTimeRange12h(block.startTime, block.endTime)}`}
@@ -1206,10 +1207,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               }`}
                               title={
                                 kind !== 'task'
-                                  ? 'Calendar-only entry — no timer runs'
+                                  ? tr("Calendar-only entry — no timer runs")
                                   : block.timerEnabled === false
-                                    ? 'Timer is disabled for this session (template setting)'
-                                    : 'Start Control Session Now'
+                                    ? tr("Timer is disabled for this session (template setting)")
+                                    : tr("Start Control Session Now")
                               }
                             >
                               <Play className="w-2.5 h-2.5 fill-current" />
@@ -1217,7 +1218,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             <button
                               onClick={(e) => handleDeleteBlock(block, e)}
                               className="p-1 ui-radius-control text-rose-400 cursor-pointer"
-                              title="Delete Block"
+                              title={tr("Delete Block")}
                             >
                               <Trash2 className="w-2.5 h-2.5" />
                             </button>
@@ -1248,7 +1249,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             className="text-[10px] font-mono block truncate font-semibold mt-0.5"
                             style={{ color: currentTheme.textSecondary }}
                           >
-                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}m){!labelRow && !narrow && ` · ${statusLabel}`}
+                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}{tr("m)")}{!labelRow && !narrow && ` · ${statusLabel}`}
                           </span>
                         </div>
 
@@ -1268,10 +1269,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             }`}
                             title={
                               kind !== 'task'
-                                ? 'Calendar-only entry — no timer runs'
+                                ? tr("Calendar-only entry — no timer runs")
                                 : block.timerEnabled === false
-                                  ? 'Timer is disabled for this session (template setting)'
-                                  : 'Start Control Session Now'
+                                  ? tr("Timer is disabled for this session (template setting)")
+                                  : tr("Start Control Session Now")
                             }
                           >
                             <Play className="w-3 h-3 fill-current" />
@@ -1279,7 +1280,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           <button
                             onClick={(e) => handleDeleteBlock(block, e)}
                             className="p-1.5 ui-radius-control text-rose-400 cursor-pointer"
-                            title="Delete Block"
+                            title={tr("Delete Block")}
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1307,7 +1308,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         <div
                           onPointerDown={(e) => startCardDrag(e, block, 'resize-start')}
                           className="absolute top-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-start justify-center pt-0.5 z-10"
-                          title="Drag to change start time"
+                          title={tr("Drag to change start time")}
                         >
                           <div className="w-8 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
                         </div>
@@ -1317,7 +1318,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {!blockMirrorsTask(block) && <div
                         onPointerDown={(e) => startCardDrag(e, block, 'resize')}
                         className="absolute bottom-0 left-0 right-0 h-3 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-end justify-center pb-0.5 z-10"
-                        title="Drag to resize"
+                        title={tr("Drag to resize")}
                       >
                         <div className="w-10 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
                       </div>}
@@ -1498,8 +1499,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               }}
                               title={
                                 block.cycleIndex != null
-                                  ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? ' — done' : ''} · drag to move · edit on click`
-                                  : 'Drag to move · Alt-drag to copy · edit on click'
+                                  ? `Cycle ${block.cycleIndex}${block.cyclesTotal ? `/${block.cyclesTotal}` : ''}${cycleDone ? tr(" — done") : ''} · drag to move · edit on click`
+                                  : tr("Drag to move · Alt-drag to copy · edit on click")
                               }
                             >
                               <button type="button" aria-label={`Edit ${stripDateSuffix(block.modeName)}, ${col.dayName} ${col.dayNum}, ${formatTimeRange12h(block.startTime, block.endTime)}`}
@@ -1540,7 +1541,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 <div
                                   onPointerDown={(e) => startCardDrag(e, block, 'resize-start')}
                                   className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-start justify-center pt-px z-10"
-                                  title="Drag to change start time"
+                                  title={tr("Drag to change start time")}
                                 >
                                   <div className="w-5 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
                                 </div>
@@ -1549,7 +1550,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               {!blockMirrorsTask(block) && <div
                                 onPointerDown={(e) => startCardDrag(e, block, 'resize')}
                                 className="absolute bottom-0 left-0 right-0 h-2.5 cursor-ns-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-end justify-center pb-px z-10"
-                                title="Drag to resize"
+                                title={tr("Drag to resize")}
                               >
                                 <div className="w-6 h-1 rounded-full opacity-70" style={{ backgroundColor: blockColor }} />
                               </div>}
@@ -1606,7 +1607,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               tabIndex={-1}
               role="dialog"
               aria-modal="true"
-              aria-label={noMode ? 'Schedule time in the day' : 'Arrange cycles in the day'}
+              aria-label={noMode ? tr("Schedule time in the day") : tr("Arrange cycles in the day")}
               onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setCycleModalTaskId(null); } }}
               className="relative w-full max-w-md p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
               style={{
@@ -1623,12 +1624,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <Layers className="w-3.5 h-3.5" />
                   </div>
                   <h2 className="text-sm font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
-                    {noMode ? 'Schedule Time in the Day' : 'Arrange Cycles in the Day'}
+                    {noMode ? tr("Schedule Time in the Day") : tr("Arrange Cycles in the Day")}
                   </h2>
                 </div>
                 <button
                   type="button"
-                  aria-label="Close"
+                  aria-label={tr("Close")}
                   onClick={() => setCycleModalTaskId(null)}
                   className="p-1 cursor-pointer ui-radius-control"
                   style={{ color: currentTheme.textSecondary }}
@@ -1642,22 +1643,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {stripDateSuffix(task.title)}
                 </span>
                 {noMode
-                  ? ` — ${formatTiming(timing)}, set on the task.`
+                  ? ` — ${formatTiming(timing)}${language === 'ru' ? ', задано в задаче.' : ', set on the task.'}`
                   : plan.total > 1
-                    ? ` — ${plan.done} of ${plan.total} cycles done, ${Math.max(0, plan.total - plan.done)} left.`
-                    : ` — ${formatTiming(timing)}, set on the task.`}{' '}
+                    ? language === 'ru' ? ` — выполнено циклов: ${plan.done} из ${plan.total}.` : ` — ${plan.done} of ${plan.total} cycles done, ${Math.max(0, plan.total - plan.done)} left.`
+                    : ` — ${formatTiming(timing)}${language === 'ru' ? ', задано в задаче.' : ', set on the task.'}`}{' '}
                 {noMode
-                  ? 'Calendar time only — no timer.'
-                  : `Each block is one cycle; drag to reschedule. ${autoStartEnabled ? 'Starts automatically while Control is open.' : 'Start manually from Planner.'}`} 
+                  ? tr("Calendar time only — no timer.")
+                  : `${language === 'ru' ? 'Один блок — один цикл. Перетащите, чтобы изменить время.' : 'Each block is one cycle; drag to reschedule.'} ${autoStartEnabled ? tr("Starts automatically while Control is open.") : tr("Start manually from Planner.")}`}
               </p>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="col-span-2">
                   <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    Mode (optional)
+                    {tr("Mode (optional)")}
                   </label>
                   <select
-                    aria-label="Mode"
+                    aria-label={tr("Mode")}
                     data-dialog-initial-focus
                     value={cycleModalModeId}
                     onChange={(e) => setCycleModalModeId(e.target.value)}
@@ -1665,11 +1666,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     style={{ color: currentTheme.textPrimary }}
                   >
                     <option value="">
-                      No mode — free time block
+                      {tr("No mode — free time block")}
                     </option>
                     {modes.map((mm) => (
                       <option key={mm.id} value={mm.id}>
-                        {mm.name}
+                        {modeLabel(mm)}
                       </option>
                     ))}
                   </select>
@@ -1677,10 +1678,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                 <div>
                   <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    {noMode ? 'Start' : 'First Cycle'}
+                    {noMode ? tr("Start") : tr("First Cycle")}
                   </label>
                   <TimePicker
-                    label={noMode ? "Start" : "First cycle"}
+                    label={noMode ? tr("Start") : tr("First cycle")}
                     value={cycleModalStart}
                     onChange={(e) => setCycleModalStart(e.target.value)}
                     className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
@@ -1691,7 +1692,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {!noMode && plan.remaining > 1 && (
                   <div>
                     <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                      Gap between (min)
+                      {tr("Gap between (min)")}
                     </label>
                     <input
                       type="number"
@@ -1713,10 +1714,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <div className="p-3 ui-radius-control liquid-glass border flex items-center justify-between">
                   <div className="min-w-0">
                     <span className="text-[11px] font-mono uppercase font-semibold block" style={{ color: currentTheme.textSecondary }}>
-                      Cycles to place
+                      {tr("Cycles to place")}
                     </span>
                     <span className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
-                      {work}m each · {plan.remaining} unplaced
+                      {work}{tr("m each ·")} {plan.remaining} {language === 'ru' ? 'без времени' : 'unplaced'}
                     </span>
                   </div>
                   <div className="flex items-center space-x-2">
@@ -1748,10 +1749,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 style={{ color: overflow ? '#f43f5e' : currentTheme.textSecondary }}
               >
                 {overflow
-                  ? "Doesn't fit before midnight — start earlier or place fewer cycles."
+                  ? tr("Doesn't fit before midnight — start earlier or place fewer cycles.")
                   : noMode
-                    ? `Free block from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. No timer, no blocking — it just marks the time.`
-                    : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. ${autoStartEnabled ? 'Control can start these sessions automatically while the app is open.' : 'Start each session from Planner.'}`}
+                    ? language === 'ru' ? `Свободное время с ${formatTime12h(cycleModalStart)} до ${formatTime12h(minutesToHHMM(lastEnd))}. Без таймера и блокировки.` : `Free block from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. No timer, no blocking — it just marks the time.`
+                    : language === 'ru' ? `Блоков: ${count}, с ${formatTime12h(cycleModalStart)} до ${formatTime12h(minutesToHHMM(lastEnd))}. ${autoStartEnabled ? tr("Control can start these sessions automatically while the app is open.") : tr("Start each session from Planner.")}` : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. ${autoStartEnabled ? tr("Control can start these sessions automatically while the app is open.") : tr("Start each session from Planner.")}`}
               </div>
 
               <div className="pt-2 flex items-center justify-end space-x-2">
@@ -1761,7 +1762,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </button>
                 <button
                   type="button"
@@ -1770,7 +1771,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className={`px-5 py-2 ui-radius-control text-xs font-bold shadow-md cursor-pointer text-white ${overflow || unavailable ? 'opacity-50 cursor-not-allowed' : ''}`}
                   style={{ backgroundColor: '#2563eb' }}
                 >
-                  {noMode ? 'Add Block' : `Add ${count} Cycle${count === 1 ? '' : 's'}`}
+                  {noMode ? tr("Add Block") : language === 'ru' ? `Добавить циклы (${count})` : `Add ${count} Cycle${count === 1 ? '' : 's'}`}
                 </button>
               </div>
             </div>
@@ -1790,7 +1791,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label={editingBlockId ? 'Edit day plan item' : 'Add to day plan'}
+            aria-label={editingBlockId ? tr("Edit day plan item") : tr("Add to day plan")}
             onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsEditModalOpen(false); } }}
             className="relative w-full max-w-md max-h-full overflow-y-auto p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
             style={{
@@ -1810,12 +1811,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="text-sm font-bold tracking-tight"
                   style={{ color: currentTheme.textPrimary }}
                 >
-                  {editingBlockId ? 'Edit Day Plan Item' : 'Add to Day Plan'}
+                  {editingBlockId ? tr("Edit Day Plan Item") : tr("Add to Day Plan")}
                 </h2>
               </div>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={tr("Close")}
                 onClick={() => setIsEditModalOpen(false)}
                 className="p-1 cursor-pointer ui-radius-control"
                 style={{ color: currentTheme.textSecondary }}
@@ -1828,12 +1829,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {/* Entry kind: task vs calendar-only event */}
               <div>
                 <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                  What is this?
+                  {tr("What is this?")}
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
-                    { kind: 'task' as const, label: 'Task', hint: 'Task queue', Icon: CheckCircle2 },
-                    { kind: 'event' as const, label: 'Event', hint: 'Calendar only', Icon: CalendarIcon },
+                    { kind: 'task' as const, label: tr("Task"), hint: tr("Task queue"), Icon: CheckCircle2 },
+                    { kind: 'event' as const, label: tr("Event"), hint: tr("Calendar only"), Icon: CalendarIcon },
                   ]).map(({ kind, label, hint, Icon }) => {
                     const selected = blockKind === kind;
                     return (
@@ -1846,8 +1847,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         }`}
                         title={
                           kind === 'task'
-                            ? 'Appears in Tasks; runs the Control timer and blocking when a mode is chosen.'
-                            : 'Calendar only — no task, no timer, no notification.'
+                            ? tr("Appears in Tasks; runs the Control timer and blocking when a mode is chosen.")
+                            : tr("Calendar only — no task, no timer, no notification.")
                         }
                       >
                         <Icon className="w-3.5 h-3.5" style={{ color: selected ? '#38bdf8' : currentTheme.textSecondary }} />
@@ -1859,25 +1860,25 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
                 <p className="text-[10px] mt-1.5 leading-relaxed" style={{ color: currentTheme.textMuted }}>
                   {blockKind === 'task'
-                    ? blockAllDay ? 'Appears in Tasks for the selected day.' : 'Creates a task; pick a mode to run the timer and blocking.'
+                    ? blockAllDay ? tr("Appears in Tasks for the selected day.") : tr("Creates a task; pick a mode to run the timer and blocking.")
                     : blockKind === 'event'
-                      ? 'Calendar only; no task or timer.'
-                      : 'Sends a notification; no task or timer.'}
+                      ? tr("Calendar only; no task or timer.")
+                      : tr("Sends a notification; no task or timer.")}
                 </p>
               </div>
 
               {/* Event Title */}
               <div>
                 <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                  Title
+                  {tr("Title")}
                 </label>
                 <input
                   type="text"
-                  aria-label="Title"
+                  aria-label={tr("Title")}
                   data-dialog-initial-focus
                   value={blockTitle}
                   onChange={(e) => setBlockTitle(e.target.value)}
-                  placeholder={blockKind === 'event' ? 'e.g. Dentist, Team meeting…' : blockKind === 'reminder' ? 'e.g. Submit assignment…' : 'e.g. Proofs & Problem Set, SAT Reading Practice...'}
+                  placeholder={blockKind === 'event' ? tr("e.g. Dentist, Team meeting…") : blockKind === 'reminder' ? tr("e.g. Submit assignment…") : tr("e.g. Proofs & Problem Set, SAT Reading Practice...")}
                   className="w-full px-3.5 py-2.5 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
                   style={{ color: currentTheme.textPrimary }}
                 />
@@ -1885,13 +1886,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
               {blockKind === 'event' ? (
                 <fieldset>
-                  <legend className="text-[11px] font-mono uppercase font-semibold mb-2" style={{ color: currentTheme.textSecondary }}>Color</legend>
+                  <legend className="text-[11px] font-mono uppercase font-semibold mb-2" style={{ color: currentTheme.textSecondary }}>{tr("Color")}</legend>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" aria-label="Default color" aria-pressed={!eventColor} title="Default color"
+                    <button type="button" aria-label={tr("Default color")} aria-pressed={!eventColor} title={tr("Default color")}
                       onClick={() => setEventColor('')}
                       className="color-swatch w-8 h-8 rounded-full"
                       style={{ backgroundColor: currentTheme.accent }} />
-                    {eventColors.map(color => (
+                    {eventColors().map(color => (
                       <button key={color.value} type="button" aria-label={color.name} aria-pressed={eventColor === color.value} title={color.name}
                         onClick={() => setEventColor(color.value)}
                         className="color-swatch w-8 h-8 rounded-full"
@@ -1902,7 +1903,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               ) : (
                 <div className="space-y-1">
                   <div className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    Control Mode (optional)
+                    {tr("Control Mode (optional)")}
                   </div>
                   <ModeList
                     groups={groupModesByFolder(modes, modeFolders ?? [])}
@@ -1920,13 +1921,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {blockKind !== 'reminder' && editingBlock?.cycleIndex == null && (
                 <label className="flex w-fit items-center gap-2 text-xs font-semibold cursor-pointer" style={{ color: currentTheme.textPrimary }}>
                   <input type="checkbox" checked={blockAllDay} onChange={event => setBlockAllDay(event.target.checked)} />
-                  All day
+                  {tr("All day")}
                 </label>
               )}
               <div className={`grid grid-cols-1 gap-2.5 ${blockAllDay ? '' : blockKind === 'task' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
                 <label>
                   <span className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    Date
+                    {tr("Date")}
                   </span>
                   <input
                     type="date"
@@ -1940,10 +1941,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 {!blockAllDay && (<>
                   <div>
                     <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                      Start Time
+                      {tr("Start Time")}
                     </label>
                     <TimePicker
-                      label="Start time"
+                      label={tr("Start time")}
                       value={blockStartTime}
                       onChange={(e) => setBlockStartTime(e.target.value)}
                       className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
@@ -1953,10 +1954,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
                   {blockKind !== 'task' && <div className="time-picker-end">
                     <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                      End Time
+                      {tr("End Time")}
                     </label>
                     <TimePicker
-                      label="End time"
+                      label={tr("End time")}
                       value={blockEndTime}
                       onChange={(e) => setBlockEndTime(e.target.value)}
                       className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
@@ -1970,34 +1971,34 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <div className="space-y-2" style={{ color: currentTheme.textPrimary }}>
                   {!editorTask && (
                     <div>
-                      <span className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>How long it takes</span>
+                      <span className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>{tr("How long it takes")}</span>
                       <TaskTimeFields value={newTiming} onChange={setNewTiming} />
                     </div>
                   )}
                   <p className="p-2.5 ui-radius-control liquid-glass border text-[11px] leading-relaxed"
                     style={{ color: editorOverflow ? '#f43f5e' : currentTheme.textSecondary }}>
                     {editorOverflow
-                      ? "Doesn't fit before midnight. Choose an earlier start."
+                      ? tr("Doesn't fit before midnight. Choose an earlier start.")
                       : `Ends at ${formatTime12h(minutesToHHMM(editorEnd))}.`}{' '}
                     {editorTask && (editingBlock?.cycleIndex != null && editorTiming.cycles > 1
-                      ? `This is block ${editingBlock.cycleIndex} of ${editorTiming.cycles}, ${editorTiming.work}m each. `
+                      ? language === 'ru' ? `Блок ${editingBlock.cycleIndex} из ${editorTiming.cycles}, по ${editorTiming.work} мин. ` : `This is block ${editingBlock.cycleIndex} of ${editorTiming.cycles}, ${editorTiming.work}m each. `
                       : `The task takes ${formatTiming(editorTiming)}. `)}
-                    {editorTask && 'Change its time in Tasks.'}
-                    {!editorMode && ' Without a mode, no timer starts by itself and nothing is blocked.'}
+                    {editorTask && tr("Change its time in Tasks.")}
+                    {!editorMode && tr(" Without a mode, no timer starts by itself and nothing is blocked.")}
                   </p>
                 </div>
               )}
               {editorEndsTooEarly && (
-                <p role="alert" className="text-[11px]" style={{ color: '#f43f5e' }}>The end must be after the start. Choose a later end time.</p>
+                <p role="alert" className="text-[11px]" style={{ color: '#f43f5e' }}>{tr("The end must be after the start. Choose a later end time.")}</p>
               )}
               {blockKind !== 'task' && (
                 <div className="p-2.5 ui-radius-control liquid-glass border text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
                   <span className="font-bold" style={{ color: currentTheme.textPrimary }}>
-                    {blockKind === 'reminder' ? 'Reminder only.' : 'Calendar only.'}
+                    {blockKind === 'reminder' ? tr("Reminder only.") : tr("Calendar only.")}
                   </span>{' '}
                   {blockKind === 'reminder'
-                    ? 'A native notification is sent before it starts. No task is created and no timer or blocking runs.'
-                    : 'No task is created and no timer or blocking runs.'}
+                    ? tr("A native notification is sent before it starts. No task is created and no timer or blocking runs.")
+                    : tr("No task is created and no timer or blocking runs.")}
                 </div>
               )}
             </div>
@@ -2012,7 +2013,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   }}
                   className="px-3.5 py-2 ui-radius-control bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-semibold cursor-pointer"
                 >
-                  Delete
+                  {tr("Delete")}
                 </button>
               ) : <div />}
 
@@ -2023,7 +2024,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer"
                   style={{ color: currentTheme.textSecondary }}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </button>
                 <button
                   type="button"
@@ -2034,7 +2035,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     backgroundColor: '#2563eb',
                   }}
                 >
-                  {editingBlockId ? 'Save changes' : blockKind === 'task' ? 'Add task' : 'Add to Planner'}
+                  {editingBlockId ? tr("Save changes") : blockKind === 'task' ? tr("Add task") : tr("Add to Planner")}
                 </button>
               </div>
             </div>

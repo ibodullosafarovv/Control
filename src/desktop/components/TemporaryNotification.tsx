@@ -1,3 +1,4 @@
+import { tr } from '../language';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import './TemporaryNotification.css';
@@ -16,7 +17,7 @@ export function TemporaryNotification({ feedback, onDismiss, isDark }: Temporary
     <div className={`temporary-notification temporary-notification--${isDark ? 'dark' : 'light'} temporary-notification--${feedback.type}`} role="status">
       <Icon className="temporary-notification__icon" aria-hidden="true" />
       <span>{feedback.message}</span>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss message">
+      <button type="button" onClick={onDismiss} aria-label={tr("Dismiss message")}>
         <X size={15} aria-hidden="true" />
       </button>
     </div>,

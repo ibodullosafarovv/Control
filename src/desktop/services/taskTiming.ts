@@ -1,3 +1,4 @@
+import { language } from '../language';
 import type { ScheduleBlock, StudyMode, TaskItem } from '../types';
 import { hhmmToMinutes, minutesToHHMM } from './calendarGrid';
 import { stripDateSuffix } from './taskTitles';
@@ -31,7 +32,7 @@ export function timingWall({ work, rest, cycles }: TaskTiming): number {
 }
 
 export function formatTiming({ work, cycles }: TaskTiming): string {
-  return cycles > 1 ? `${cycles} × ${work}m` : `${work}m`;
+  return `${cycles > 1 ? `${cycles} × ` : ''}${work}${language === 'ru' ? ' мин' : 'm'}`;
 }
 
 /** A task block carries its task's name, plus which cycle it is. */

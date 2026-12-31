@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import type { ControlAppData } from '../types';
 import { formatDayTime } from './formatDate';
 import { normalizeData } from './storage';
@@ -42,8 +43,8 @@ export function prepareBackup(raw: unknown, current: ControlAppData): ControlApp
 function contents(data: ControlAppData): [string, number][] {
   return [
     ['tasks', data.tasks.length],
-    ['sessions in Stats', data.sessions.length],
-    ['Planner items', Object.values(data.plans).reduce((sum, plan) => sum + plan.blocks.length, 0)],
+    [tr("sessions in Stats"), data.sessions.length],
+    [tr("Planner items"), Object.values(data.plans).reduce((sum, plan) => sum + plan.blocks.length, 0)],
     ['notes', data.notes?.length ?? 0],
     ['modes', data.modes.length],
   ];
@@ -51,12 +52,20 @@ function contents(data: ControlAppData): [string, number][] {
 
 export function restoreQuestion(current: ControlAppData, next: ControlAppData, file: { name: string; lastModified: number }): string {
   const after = contents(next);
+  if (language === 'ru') {
+    const labels = ['Задачи', 'Сеансы', 'Записи плана', 'Заметки', 'Режимы'];
+    return [
+      `Заменить все данные Control копией «${file.name}» от ${formatDayTime(file.lastModified)}?`,
+      ...contents(current).map(([, count], i) => `${labels[i]}: ${count} сейчас → ${after[i][1]} в копии`),
+      tr("Your settings are replaced too. Control saves a safety copy of your current data first."),
+    ].join('\n');
+  }
   return [
     `Replace everything in Control with “${file.name}”?`,
     `Saved ${formatDayTime(file.lastModified)}`,
     '',
     ...contents(current).map(([label, count], i) => `${label}: ${count} now → ${after[i][1]} in the backup`),
     '',
-    'Your settings are replaced too. Control saves a safety copy of your current data first.',
+    tr("Your settings are replaced too. Control saves a safety copy of your current data first."),
   ].join('\n');
 }

@@ -1,3 +1,4 @@
+import { language, tr } from '../language';
 import { extraCyclesByTask } from '../services/sessionRecord';
 import { priorityQueue, queuePriorities, taskQueuePriority } from '../services/taskPriorityQueue';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
@@ -78,14 +79,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
       const res = await obsidianService.syncTasks(tasks, modes, obsidianConfig);
       if (res.success) {
         onObsidianSynced?.(new Date().toISOString());
-        setObsidianFeedback(`Synced ${res.syncedCount} tasks`);
+        setObsidianFeedback(language === 'ru' ? `Задач синхронизировано: ${res.syncedCount}` : `Synced ${res.syncedCount} tasks`);
         setTimeout(() => setObsidianFeedback(null), 3000);
       } else {
-        setObsidianFeedback('Sync failed');
+        setObsidianFeedback(tr("Sync failed"));
         setTimeout(() => setObsidianFeedback(null), 3000);
       }
     } catch {
-      setObsidianFeedback('Sync failed');
+      setObsidianFeedback(tr("Sync failed"));
       setTimeout(() => setObsidianFeedback(null), 3000);
     } finally {
       setIsSyncingObsidian(false);
@@ -137,7 +138,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const removeSpazioLink = (task: TaskItem) => {
-    if (!confirm(`Remove “${task.title}” from its Spazio project?`)) return;
+    if (!confirm(language === 'ru' ? `Отвязать «${task.title}» от проекта Spazio?` : `Remove “${task.title}” from its Spazio project?`)) return;
     const updated = { ...task };
     delete updated.spazioProjectId;
     onUpdateTask(updated, task);
@@ -179,10 +180,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const dueForReview = React.useMemo(() => dueReviews(tasks, todayKey), [tasks, todayKey]);
   const dueIds = React.useMemo(() => new Set(dueForReview.map(task => task.id)), [dueForReview]);
   const GRADES: { label: string; quality: 1 | 3 | 4 | 5 }[] = [
-    { label: 'Again', quality: 1 },
-    { label: 'Hard', quality: 3 },
-    { label: 'Good', quality: 4 },
-    { label: 'Easy', quality: 5 },
+    { label: tr("Again"), quality: 1 },
+    { label: tr("Hard"), quality: 3 },
+    { label: tr("Good"), quality: 4 },
+    { label: tr("Easy"), quality: 5 },
   ];
   const gradeTask = (task: TaskItem, quality: 1 | 3 | 4 | 5) => {
     onUpdateTask({ ...task, review: gradeReview(task.review, quality, todayKey) }, task);
@@ -276,14 +277,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
       <div className="control-page-flow flex flex-col max-w-5xl mx-auto w-full">
         <header className="control-page-header">
           <div className="task-hero-copy">
-            <h1 className="control-page-title">Tasks</h1>
+            <h1 className="control-page-title">{tr("Tasks")}</h1>
             <p className="task-hero-summary control-metrics">
-              {todayMins} of {goalMinutes} min focused today
+              {todayMins} {language === 'ru' ? 'из' : 'of'} {goalMinutes} {tr("min focused today")}
             </p>
           </div>
           <div className="task-hero-actions">
-            {onPlanDay && <button onClick={onPlanDay} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> Plan my day</button>}
-            {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} aria-busy={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? 'Syncing…' : 'Sync Obsidian'}</button>}
+            {onPlanDay && <button onClick={onPlanDay} className="control-quiet-button"><Calendar size={15} aria-hidden="true" /> {tr("Plan my day")}</button>}
+            {obsidianConfig?.enabled && <button onClick={handleManualSyncObsidian} disabled={isSyncingObsidian} aria-busy={isSyncingObsidian} className="control-quiet-button"><FolderSync size={15} className={isSyncingObsidian ? 'animate-spin' : ''} aria-hidden="true" />{isSyncingObsidian ? tr("Syncing…") : tr("Sync Obsidian")}</button>}
             {obsidianFeedback && <span className="task-sync-status" role="status">{obsidianFeedback}</span>}
           </div>
         </header>
@@ -302,7 +303,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
             {/* SECTION 1b: DUE FOR REVIEW (spaced repetition) */}
             {dueForReview.length > 0 && (
-              <TaskDisclosure label={`Reviews due (${dueForReview.length})`}>{() => (
+              <TaskDisclosure label={`${language === 'ru' ? 'К повторению' : 'Reviews due'} (${dueForReview.length})`}>{() => (
                 <div className="space-y-2">
                   {dueForReview.map((task) => {
                     const overdue = (task.review?.dueDay || '') < todayKey;
@@ -323,7 +324,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             className={`text-[10px] font-mono shrink-0 ${overdue ? 'text-amber-500 font-bold' : ''}`}
                             style={overdue ? undefined : { color: currentTheme.textMuted }}
                           >
-                            {overdue ? 'overdue' : 'due today'} · ×{task.review?.reps || 0}
+                            {overdue ? (language === 'ru' ? 'просрочено' : 'overdue') : tr("due today")} · ×{task.review?.reps || 0}
                           </span>
                           <button
                             onClick={() => onStartControlWithTask(task)}
@@ -333,10 +334,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
                               color: currentTheme.textPrimary,
                             }}
-                            title="Start a control session on this review"
+                            title={tr("Start a control session on this review")}
                           >
                             <Play className="w-2.5 h-2.5 fill-current" />
-                            <span>Review</span>
+                            <span>{tr("Review")}</span>
                           </button>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -346,7 +347,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                               onClick={() => gradeTask(task, g.quality)}
                               className="flex-1 px-2 py-1.5 ui-radius-control liquid-glass border text-[11px] font-bold cursor-pointer"
                               style={{ color: currentTheme.textSecondary }}
-                              title={`Grade: ${g.label}`}
+                              title={`${language === 'ru' ? 'Оценка' : 'Grade'}: ${g.label}`}
                             >
                               {g.label}
                             </button>
@@ -361,16 +362,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
             <Glide as="section" aria-labelledby="task-queue-heading" className="task-queue-section" order={[upNextTasks, !!draggedTaskId]} landing={landing} fadeOut>
                 <h2 id="task-queue-heading" className="task-section-heading control-section-title">
-                  Tasks <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
+                  {tr("Tasks")} <span aria-label={`${upNextTasks.length} queued`}>{upNextTasks.length}</span>
                 </h2>
 
-                <span id="task-queue-keyboard-help" className="sr-only">Use up and down arrows to reorder within a group, or left and right arrows to change priority.</span>
+                <span id="task-queue-keyboard-help" className="sr-only">{tr("Use up and down arrows to reorder within a group, or left and right arrows to change priority.")}</span>
                 <span className="sr-only" role="status" aria-live="polite">{queueAnnouncement}</span>
                 {priorities.map(priority => {
                   const group = upNextTasks.filter(task => groupOf(task) === priority);
                   if (!group.length && !draggedTaskId) return null;
                   return <details key={priority} open data-task-priority={priority} className={`task-priority-group task-priority-${priority} ${dropGroup === priority ? 'task-priority-drop' : ''}`}>
-                    <summary data-glide={`group-${priority}`} className="control-task-disclosure"><Flag className="task-priority-flag" size={15} fill="currentColor" aria-hidden="true" />{priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
+                    <summary data-glide={`group-${priority}`} className="control-task-disclosure"><Flag className="task-priority-flag" size={15} fill="currentColor" aria-hidden="true" />{language === 'ru' ? { high: 'Высокий', medium: 'Средний', low: 'Низкий' }[priority] : priority.charAt(0).toUpperCase() + priority.slice(1)} <span>{group.length}</span></summary>
                     <div className="task-queue-list task-priority-list">
                       {group.map(task => (
                         <TaskQueueRow
@@ -391,7 +392,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           dropAfter={dropTarget?.id === task.id ? dropTarget.after : undefined}
                         />
                       ))}
-                      {group.length === 0 && <div className="task-priority-empty">Drop a task here</div>}
+                      {group.length === 0 && <div className="task-priority-empty">{tr("Drop a task here")}</div>}
                     </div>
                   </details>;
                 })}
@@ -400,11 +401,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
             {completed.length > 0 && (
               <TaskDisclosure
                 glide="completed"
-                label={`Completed (${completed.length})`}
+                label={`${tr("Completed")} (${completed.length})`}
                 className="pt-2"
                 revealTarget={!!taskNavigation && tasksById.get(taskNavigation.taskId)?.completed}
               >{() => <>
-                <button onClick={onClearCompletedTasks} className="control-quiet-button"><Trash2 size={15} aria-hidden="true" /> Clear completed</button>
+                <button onClick={onClearCompletedTasks} className="control-quiet-button"><Trash2 size={15} aria-hidden="true" /> {tr("Clear completed")}</button>
 
                 <div className="task-queue-list">
                   {completed.map((task) => (
@@ -418,7 +419,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         <button
                           onClick={event => handleToggle(task, event.currentTarget)}
                           className="text-emerald-500 cursor-pointer shrink-0 control-bare-button"
-                          title="Reopen task"
+                          title={tr("Reopen task")}
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
@@ -431,15 +432,15 @@ export const TasksView: React.FC<TasksViewProps> = ({
                       </div>
 
                       <TaskDetails task={task} modes={modes} parent={parentOf(task)} list={listOf(task)} />
-                      <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>Edit task</button>
+                      <button type="button" className="control-quiet-button" onClick={() => setEditingTask(task)}>{tr("Edit task")}</button>
                       {task.spazioProjectId && (
-                        <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>Remove Spazio link</button>
+                        <button type="button" className="control-quiet-button" onClick={() => removeSpazioLink(task)}>{tr("Remove Spazio link")}</button>
                       )}
                       <button
                         onClick={() => onDeleteTask(task.id)}
                         className="p-1.5 hover:text-rose-500 cursor-pointer ui-radius-control"
                         style={{ color: currentTheme.textMuted }}
-                        title="Delete record"
+                        title={tr("Delete record")}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
