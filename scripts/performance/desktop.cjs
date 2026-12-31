@@ -115,7 +115,7 @@ async function measure(size, queued) {
     assert.equal(await page.evaluate(() => window.controlAPI?.platform), process.platform);
     const tasksStart = performance.now();
     await tab('Tasks').click();
-    const input = page.getByPlaceholder('Add a task…');
+    const input = page.locator('.task-composer-input');
     await input.click();
     const tasksReadyMs = performance.now() - tasksStart;
     if (busy) assert.equal(await page.locator('[data-queue-task-id]').count(), queued);
