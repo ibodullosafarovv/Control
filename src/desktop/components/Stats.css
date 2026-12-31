@@ -1,3 +1,5 @@
+/* The whole width scrolls, so the scrollbar stays at the window's edge. */
+.stats-page.control-page-flow { padding-inline: max(var(--control-page-inset), calc((100% - 64rem) / 2 + var(--control-page-inset))); }
 .stats-panel { display: grid; gap: 14px; min-width: 0; padding: clamp(14px, 2vw, 22px); border-radius: var(--control-radius-panel); background: color-mix(in srgb, var(--section-accent) 7%, var(--control-surface)); }
 .stats-panel > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .stats-muted { color: var(--control-secondary); font-size: 12px; }

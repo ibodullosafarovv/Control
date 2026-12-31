@@ -103,6 +103,7 @@ div.planner-whole-item { background: color-mix(in srgb, var(--block) 34%, var(--
 @media (max-width: 899px) {
   .planner-side:not(:hover, :focus-within, [data-open]) {
     gap: 6px; padding-block-start: 12px;
+    & > .control-section-title { display: none; }
     & .planner-side-count { display: block; color: var(--control-secondary); font-size: 12px; font-weight: 600; text-align: center; }
     & .planner-side-list { gap: 5px; padding-inline: 6px; }
     & .task-priority-group { padding: 3px; border-radius: 9px; }

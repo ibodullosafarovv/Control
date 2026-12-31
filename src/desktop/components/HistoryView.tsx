@@ -128,7 +128,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <div className="control-page-flow control-metrics flex-1 flex flex-col min-h-0 max-w-5xl mx-auto w-full mt-[var(--control-page-inset)] scroll-pt-4 select-none overflow-y-auto">
+    <div className="stats-page control-page-flow control-metrics flex-1 flex flex-col min-h-0 w-full mt-[var(--control-page-inset)] scroll-pt-4 select-none overflow-y-auto">
       {/* Header */}
       <div 
         className="window-drag-region flex items-center justify-between pb-2"
