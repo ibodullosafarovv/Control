@@ -1,21 +1,19 @@
-/* Match Clash's compact proportions for Russian without replacing Latin or numerals. */
+/* Control Display supplies the Russian alphabet alongside Clash Display's Latin. */
 @font-face {
-  font-family: "Control Cyrillic";
-  src: url("../assets/manrope-cyrillic-wght-normal.woff2") format("woff2");
-  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-  font-weight: 200 800;
+  font-family: "Control Display";
+  src: url("../assets/ControlDisplay-Cyrillic.woff2") format("woff2");
+  unicode-range: U+0401, U+0410-044F, U+0451;
+  font-weight: 200 700;
   font-display: swap;
-  size-adjust: 96%;
 }
 
 @font-face {
   font-family: "Clash Display";
   src: local("ClashDisplay-Variable"), local("ClashDisplayVariable-Bold");
   font-weight: 200 700;
-  unicode-range: U+0000-03FF, U+0500-2115, U+2117-10FFFF;
 }
 
 :root:not([data-typography="dyslexic"]) {
-  --font-sans: "Control Cyrillic", "Clash Display", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Control Display", "Clash Display", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-sans);
 }
