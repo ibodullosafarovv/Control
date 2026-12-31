@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { useWorkspaceData } from '../../hooks/useWorkspaceData';
 import { obsidianService } from '../../services/obsidian';
 import { stripDateSuffix } from '../../services/taskTitles';
-import { restoreTask } from '../../services/undoDelete';
+import { undoChange } from '../../services/undo';
 import { applyImport } from './applyImport';
 
 export function useObsidianTasks(
@@ -64,8 +64,15 @@ export function useObsidianTasks(
         onNotice(result.removed.length === 1
           ? `Deleted “${stripDateSuffix(first.title)}”, because its note was deleted in Obsidian`
           : `Deleted ${result.removed.length} tasks, because their notes were deleted in Obsidian`, () => {
-          updateAndPersistData(prev => result.removed.reduce(
-            (data, task) => restoreTask(data, before, result.data, task.id).data, prev));
+          // Only the deletions come back. Edits made in the notes stay.
+          const removed = new Set(result.removed.map(task => task.id));
+          const kept = new Set(Object.values(result.data.plans).flatMap(plan => plan.blocks.map(block => block.id)));
+          const without = {
+            ...before, googleTaskDeletions: result.data.googleTaskDeletions, googleTaskCalendarDeletions: result.data.googleTaskCalendarDeletions,
+            tasks: before.tasks.filter(task => !removed.has(task.id)),
+            plans: Object.fromEntries(Object.entries(before.plans).map(([day, plan]) => [day, { ...plan, blocks: plan.blocks.filter(block => kept.has(block.id)) }])),
+          };
+          updateAndPersistData(prev => undoChange(prev, before, without, { calendarAccountId: calendarAccountRef.current }).data);
           exportRef.current();
         });
       }

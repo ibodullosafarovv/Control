@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
 
 import { obsidianManager } from '../services/electron/obsidian';
 import { deleteTasksFromData } from '../src/desktop/services/googleTaskData';
-import { restoreTask } from '../src/desktop/services/undoDelete';
+import { undoChange } from '../src/desktop/services/undo';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import type { ControlAppData, ObsidianConfig, TaskItem } from '../src/desktop/types';
 
@@ -115,6 +115,6 @@ describe('remembering what to archive', () => {
   it('is forgotten when the deletion is undone', () => {
     const before = data(true);
     const after = deleteTasksFromData(before, item => item.id === 'a');
-    expect(restoreTask(after, before, after, 'a').data).toMatchObject({ obsidianNoteArchive: [], tasks: before.tasks });
+    expect(undoChange(after, before, after).data).toMatchObject({ obsidianNoteArchive: [], tasks: before.tasks });
   });
 });

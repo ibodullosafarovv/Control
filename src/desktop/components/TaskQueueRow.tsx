@@ -14,7 +14,7 @@ export interface QueueActions {
   startTaskDrag: (event: React.PointerEvent<HTMLDivElement>, task: TaskItem) => void;
   moveFromKeyboard: (event: React.KeyboardEvent<HTMLButtonElement>, task: TaskItem) => void;
   handleToggle: (task: TaskItem, button: HTMLButtonElement) => void;
-  setEditingTask: (task: TaskItem) => void;
+  setEditingTask: (task: TaskItem, x?: number) => void;
   removeSpazioLink: (task: TaskItem) => void;
   onStartControlWithTask: (task: TaskItem) => void;
   onOpenPlanner?: (taskId: string) => void;
@@ -93,7 +93,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
         <div className="flex items-center space-x-2 flex-1 min-w-0">
           <div className="min-w-0">
             <span
-              onDoubleClick={() => actions.current.setEditingTask(task)}
+              onDoubleClick={event => actions.current.setEditingTask(task, event.clientX)}
               className="task-row-title min-w-0 wrap-anywhere cursor-pointer hover:underline"
               style={{ color: currentTheme.textPrimary }}
               title={tr("Double click to edit")}

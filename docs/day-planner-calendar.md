@@ -38,7 +38,7 @@ same as manual editing.
 
 ## Create by dragging
 
-Press on empty grid space and drag: a preview spans the dragged range. Releasing opens the event editor **pre-filled** with that date and range — nothing is created until you confirm. A plain click keeps the old behavior (1-hour event at the clicked hour).
+Press on empty grid space and drag: a preview spans the dragged range. Releasing opens a small card **pre-filled** with that date and range. Clicking away adds the item once it has a title and drops it otherwise; Escape always drops it. A plain click keeps the old behavior (1-hour event at the clicked hour).
 
 ## Duplicate with Alt-drag
 
@@ -55,7 +55,8 @@ Drops commit through the normal save pipeline (`persistBlocksForDate` → day pl
 - Moved/resized events get fresh `updatedAt` timestamps, so Google Calendar picks them up automatically.
 - Moves keep the block id (including cross-day moves), so existing Google event mappings survive.
 - Copies get fresh ids and no sync metadata, so they can never collide with or overwrite the original remotely.
-- Edits, deletes, timer start and the event inspector are unchanged.
+- Clicking a block opens its card beside it. Clicking away saves, Escape does not.
+- The arrow buttons and the ← and → keys move by a day or a week. **Today** returns.
 
 ## Overlapping events
 

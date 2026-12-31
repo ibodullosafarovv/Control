@@ -1,7 +1,7 @@
 import { language, locale, modeLabel, tr } from '../language';
 import { TimePicker } from './TimePicker';
 import { TemporaryNotification } from './TemporaryNotification';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Play, Trash2,
   CheckCircle2, Sparkles, X, Edit3,
@@ -14,6 +14,10 @@ import { DEFAULT_MODE_ID } from '../services/defaultData';
 import { PlannerAllDay } from './PlannerAllDay';
 import { DynamicIcon } from './DynamicIcon';
 import { Glide, type Landing } from './Glide';
+import { Turn } from './Turn';
+import type { CardAnchor } from './Card';
+import { BlockCard, type BlockDraft, type CardTarget } from './BlockCard';
+import { CycleCard } from './CycleCard';
 import './DayColumn.css';
 import { stripDateSuffix } from '../services/taskTitles';
 import { useTemporaryMessage } from '../hooks/useTemporaryMessage';
@@ -39,20 +43,12 @@ import { useCalendarViewport } from '../features/planner/useCalendarViewport';
 import { endsTooEarly } from '../features/planner/eventTimes';
 import { usePlannerClock } from '../features/planner/usePlannerClock';
 import { blockSpan, cyclePlanFor, cycleTaskBlock, dropTask, freeTaskBlock, needsPlacing, placementsByTask } from '../features/planner/placeTask';
-import { taskForPlannerBlock } from '../features/planner/savePlan';
+import { removeBlock } from '../features/planner/removeBlock';
 import { usePlannerBlocks, type PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import { googleSyncMessage, useGoogleSyncStatus } from '../services/googleSync';
 
 type CalendarView = 'day' | 'week';
-
-const eventColors = () => [
-  { name: tr("Blue"), value: '#38bdf8' }, { name: tr("Green"), value: '#10b981' },
-  { name: tr("Amber"), value: '#f59e0b' }, { name: tr("Purple"), value: '#8b5cf6' },
-  { name: tr("Rose"), value: '#f43f5e' }, { name: tr("Pink"), value: '#ec4899' },
-  { name: tr("Cyan"), value: '#06b6d4' }, { name: tr("Lime"), value: '#84cc16' },
-  { name: tr("Slate"), value: '#64748b' },
-];
 
 const calendarViews = (): readonly LiquidSegment<CalendarView>[] => [
   { value: 'day', label: tr("Day"), color: 'var(--control-planner-accent)' },
@@ -67,9 +63,6 @@ interface PlannerViewProps {
   /** Controlled visibility for a host that drives its own pointer. */
   toolsOpen?: boolean;
   initialTaskId?: string | null;
-  /** Block of the opened day to edit right away. */
-  initialBlockId?: string | null;
-  onInitialBlockHandled?: () => void;
   onInitialTaskHandled?: () => void;
   modes: StudyMode[];
   modeFolders?: ModeFolder[];
@@ -93,8 +86,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onInitialDateHandled,
   toolsOpen,
   initialTaskId,
-  initialBlockId,
-  onInitialBlockHandled,
   onInitialTaskHandled,
   modes,
   modeFolders,
@@ -190,33 +181,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Mini Month Calendar state (for left sidebar)
   const [miniCalendarMonth, setMiniCalendarMonth] = useState<Date>(() => new Date(selectedDate + 'T00:00:00'));
 
-  // Modal states for Add / Edit Control Block (Apple event inspector sheet)
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [blockEdit, setBlockEdit] = useState<{ block: ScheduleBlock; task?: TaskItem }>();
-  const editingBlock = blockEdit?.block;
-  const editingBlockId = editingBlock?.id;
-  const [blockTitle, setBlockTitle] = useState('');
-  const [blockDate, setBlockDate] = useState(selectedDate);
-  const [blockAllDay, setBlockAllDay] = useState(false);
-  const [blockStartTime, setBlockStartTime] = useState('09:00');
-  const [blockEndTime, setBlockEndTime] = useState('10:00');
-  const [blockModeId, setBlockModeId] = useState<string>('');
-  const [eventColor, setEventColor] = useState('');
-  const [blockKind, setBlockKind] = useState<ScheduleBlockKind>('task');
-  const chosenTaskDestination = defaultGoogleTaskDestination(googleStatus.tasks);
-  // Length of a task being created here. An existing task keeps its own.
-  const [newTiming, setNewTiming] = useState<TaskTiming>({ work: 60, rest: 5, cycles: 1 });
-
-  // Schedule-cycles modal: split one task into per-cycle planner blocks, each
-  // individually movable, each linked back to the task.
-  const [cycleModalTaskId, setCycleModalTaskId] = useState<string | null>(null);
-  const cycleModalTask = tasks.find(task => task.id === cycleModalTaskId && !task.completed);
-  const cycleDialogRef = useModalFocus(!!cycleModalTask);
-  const editDialogRef = useModalFocus(isEditModalOpen);
-  const [cycleModalModeId, setCycleModalModeId] = useState<string>(modes[0]?.id || DEFAULT_MODE_ID);
-  const [cycleModalCount, setCycleModalCount] = useState<number>(1);
-  const [cycleModalGap, setCycleModalGap] = useState<number>(7);
-  const [cycleModalStart, setCycleModalStart] = useState<string>('09:00');
+  // The open card, and where a new block on it would go.
+  const [card, setCard] = useState<{ target: CardTarget; anchor: CardAnchor } | null>(null);
+  const [draft, setDraft] = useState<BlockDraft | null>(null);
+  // Choosing when a backlog task happens.
+  const [placing, setPlacing] = useState<{ taskId: string; start: number } | null>(null);
+  const placingTask = tasks.find(task => task.id === placing?.taskId && !task.completed);
 
   const { gridScrollRef, hourHeight, hourHeightRef } = useCalendarViewport(calendarView);
 
@@ -230,22 +200,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const cancelCarry = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelCarry.current?.(), []);
   const [aimed, setAimed] = useState<ScheduleBlock[]>([]);
-  const openRangeModal = (date: string, start: number, end: number, allDay = false) => {
-    setBlockEdit(undefined);
-    setBlockTitle('');
-    setBlockDate(date);
-    setBlockAllDay(allDay);
-    setBlockStartTime(minutesToHHMM(start));
-    setBlockEndTime(minutesToHHMM(end));
-    // Planning never forces a mode: a fresh block is a plain task unless the
-    // user deliberately picks a mode tile below. An event can be chosen
-    // in the modal when the entry should not enter the task queue.
-    setBlockModeId('');
-    setEventColor('');
-    setBlockKind('task');
-    setNewTiming({ ...taskTiming({}, modes), work: Math.max(1, Math.min(end, 24 * 60 - 1) - start), cycles: 1 });
-    setIsEditModalOpen(true);
-  };
+  const openRangeModal = (date: string, start: number, end: number, allDay = false) =>
+    setCard({ target: { date, start, end, allDay }, anchor: { selector: allDay ? '.planner-all-day' : '[data-calendar-ghost]' } });
 
   // Ticking a task off finishes its blocks here too.
   const finishedTasks = useMemo(() => new Set(tasks.filter(task => task.completed)
@@ -300,146 +256,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     openRangeModal(targetDate, hour * 60 + minute, Math.min(END_HOUR * 60, (hour + 1) * 60 + minute));
   };
 
-  // Open Edit existing block
   const handleEditBlock = (block: ScheduleBlock, e: React.MouseEvent) => {
     e.stopPropagation();
     if (e.detail && isClickSuppressed()) return; // a drag just ended here
-    openBlockEditor(block);
+    openBlockEditor(block, e.detail ? e.clientX : undefined);
   };
-  const openBlockEditor = (block: ScheduleBlock) => {
-    const task = taskForPlannerBlock(tasks, block);
-    setBlockEdit({ block, task });
-    setBlockTitle(task ? stripDateSuffix(task.title) : block.modeName || '');
-    const date = block.date || selectedDate;
-    setBlockDate(date);
-    setBlockAllDay(!!block.allDay);
-    setBlockStartTime(block.allDay ? '09:00' : block.startTime);
-    setBlockEndTime(block.allDay ? '10:00' : block.endTime);
-    setBlockModeId(task && block.status !== 'completed' ? task.modeId ?? '' : block.modeId);
-    setEventColor(block.modeColor || modes.find(mode => mode.id === block.modeId)?.color || '');
-    setBlockKind(blockKindOf(block));
-    setNewTiming(timingFromBlock(block) ?? taskTiming({}, modes));
-    setIsEditModalOpen(true);
-  };
-
-  // Save new or edited block
-  // An event is exactly its start and end. A task block starts where it is
-  // placed and gets its length from the task, so plan and timer always agree.
-  const handleSaveModalBlock = () => {
-    if (editingBlock && !plans[editingBlock.date]?.blocks.some(block => block.id === editingBlock.id)) {
-      setIsEditModalOpen(false);
-      return;
-    }
-    const chosenMode = blockKind === 'event' ? undefined : modes.find((m) => m.id === blockModeId);
-    const noMode = !chosenMode;
-    const isTaskEntry = blockKind === 'task';
-    const finalTitle =
-      (isTaskEntry && editorTask && taskBlockName(blockTitle.trim() || editorTask.title, editingBlock ?? {})) ||
-      blockTitle.trim() ||
-      chosenMode?.name ||
-      (blockKind === 'reminder' ? tr("Reminder") : blockKind === 'event' ? tr("Event") : tr("Planned task"));
-    const targetDate = blockDate || selectedDate;
-    const datePlan = plans[targetDate];
-    const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
-
-    const usesTimer = isTaskEntry && !blockAllDay && !noMode;
-
-    // Preserve a template's timer-off rest block when its mode is unchanged;
-    // switching a free block to a mode turns the timer back on. Calendar-only
-    // entries never run a timer.
-    const editingHadMode = !!editingBlock?.modeId;
-    const timerEnabled = !usesTimer
-      ? false
-      : editingHadMode && !editingBlock?.allDay
-        ? editingBlock?.timerEnabled
-        : undefined;
-
-    const draft: ScheduleBlock = {
-      ...editingBlock,
-      id: editingBlock?.id ?? `block-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      date: targetDate,
-      startTime: blockAllDay ? '00:00' : blockStartTime,
-      endTime: blockAllDay ? '23:59' : blockEndTime,
-      allDay: blockAllDay || undefined,
-      status: editingBlock?.status ?? 'approved',
-      kind: blockKind,
-      modeId: chosenMode?.id || '',
-      modeName: finalTitle,
-      modeIcon: chosenMode?.icon || '',
-      modeColor: blockKind === 'event' ? eventColor : chosenMode?.color || '',
-      workDuration: 0,
-      breakDuration: 0,
-      cycles: 1,
-      timerEnabled,
-    };
-    const block = isTaskEntry ? fitBlockToTiming(draft, editorTiming) : draft;
-    if (!block) return;
-    if (editingBlock && (!!editingBlock.allDay !== blockAllDay || (blockAllDay && editingBlock.date !== targetDate))) {
-      block.googleStart = undefined;
-      block.googleEnd = undefined;
-    }
-    const googleTask = isTaskEntry && chosenTaskDestination && !editingBlock?.taskId
-      ? { blockId: block.id, destination: chosenTaskDestination } : undefined;
-    const updated = editingBlock && editingBlock.date === targetDate
-      ? targetDateBlocks.map(item => item.id === block.id ? block : item)
-      : [...targetDateBlocks, block];
-    persistBlocksForDate(targetDate, updated, {
-      googleTask,
-      newTaskTiming: isTaskEntry && !blockAllDay ? { blockId: block.id, timing: editorTiming } : undefined,
-      editedBlock: editingBlock,
-      expectedTask: blockEdit?.task,
-      movedFrom: editingBlock && editingBlock.date !== targetDate ? { date: editingBlock.date, blockId: block.id } : undefined,
-    });
-
-    setIsEditModalOpen(false);
-  };
-
-  const editorMode = modes.find((m) => m.id === blockModeId);
-  const editorTask = blockEdit?.task;
-  // A finished block is history: keep the length it ran for.
-  const finishedTiming = editingBlock?.status === 'completed' ? timingFromBlock(editingBlock) : undefined;
-  const editorTiming = finishedTiming ?? (editorTask ? taskTiming(editorTask, modes) : newTiming);
-  const editorLength = editingBlock?.cycleIndex != null ? editorTiming.work : timingWall(editorTiming);
-  const editorEnd = hhmmToMinutes(blockStartTime) + editorLength;
-  const editorOverflow = blockKind === 'task' && !blockAllDay && editorEnd > 24 * 60 - 1;
-  const editorEndsTooEarly = blockKind !== 'task' && endsTooEarly(
-    { startTime: blockStartTime, endTime: blockEndTime, allDay: blockAllDay },
-    editingBlock && blockKindOf(editingBlock) !== 'task' ? editingBlock : undefined,
-  );
-
-  const handleEditorKindChange = (kind: ScheduleBlockKind) => {
-    if (kind === blockKind) return;
-    // Carry the length across: an event types its end, a task its minutes.
-    if (blockKind === 'task') {
-      setBlockEndTime(minutesToHHMM(Math.min(24 * 60 - 1, editorEnd)));
-    } else if (kind === 'task') {
-      const length = hhmmToMinutes(blockEndTime) - hhmmToMinutes(blockStartTime);
-      if (length > 0) setNewTiming({ ...newTiming, work: length, cycles: 1 });
-    }
-    setBlockKind(kind);
-  };
+  const openBlockEditor = (block: ScheduleBlock, x?: number) => setCard({
+    target: { block }, anchor: { selector: block.allDay ? '.planner-all-day' : `[data-glide="${CSS.escape(block.id)}"]`, x },
+  });
 
   const handleDeleteBlock = (block: ScheduleBlock, e: React.MouseEvent) => {
     e.stopPropagation();
-    // S-13: confirm downstream effects instead of silent delete.
-    const bits: string[] = [];
-    const kind = blockKindOf(block);
-    if (block.googleCalendarEventId) bits.push(tr("linked Google event"));
-    if (kind === 'task' && block.timerEnabled !== false) bits.push(tr("scheduled auto-run"));
-    if (kind === 'reminder') bits.push(tr("its reminder notification"));
-    if (kind === 'task') {
-      if (block.taskId) bits.push(tr("its link to the task cycle"));
-      else bits.push(tr("mirrored task"));
-    }
-    const suffix = bits.length ? ` ${locale() === 'ru-RU' ? 'Также удаляются:' : 'This also removes'} ${bits.join(', ')}.` : '';
-    const keepNote = kind === 'task' ? tr(" Completed mirrored tasks are kept.") : '';
-    if (!confirm(`${tr("Delete")} "${block.modeName}" (${block.allDay ? tr("all day") : formatTimeRange12h(block.startTime, block.endTime)})?${suffix}${keepNote}`)) return;
-    const targetDate = block.date || selectedDate;
-    const datePlan = plans[targetDate];
-    const targetDateBlocks = datePlan?.blocks || (targetDate === selectedDate ? blocks : []);
-    const updated = targetDateBlocks.filter((b) => b.id !== block.id);
-    persistBlocksForDate(targetDate, updated, { deletedTaskBlock: kind === 'task' ? block : undefined });
-    if (editingBlockId === block.id) setIsEditModalOpen(false);
+    removeBlock(block, plans, persistBlocksForDate);
   };
 
   const placedByTask = useMemo(() => placementsByTask(Object.values(plans).flatMap(plan => plan.blocks)), [plans]);
@@ -448,8 +276,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   // Quick schedule: opens the cycle picker pre-filled for this task (name,
   // mode, remaining cycles) so each cycle becomes its own movable block.
-  // A grid drop supplies its own date/start and overrides the suggested slot.
-  const handleScheduleTask = (task: TaskItem, drop?: { date: string; startMinutes: number }) => {
+  const handleScheduleTask = (task: TaskItem) => {
     if (task.source === 'calendar') {
       setSyncFeedback({ message: tr("That task is already on the calendar."), type: 'info' });
       return;
@@ -462,37 +289,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       setSyncFeedback({ message: tr("That task is already scheduled."), type: 'info' });
       return;
     }
-    const targetDate = drop?.date || task.scheduledDate || selectedDate;
+    const targetDate = task.scheduledDate || selectedDate;
 
     // Find first free slot after 09:00 as the suggested first cycle start.
     let candidateStartMins = 9 * 60;
-    if (!drop) {
-      const sorted = (plans[targetDate]?.blocks ?? []).filter(block => !block.allDay)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime));
-      for (const b of sorted) {
-        const [bStartH, bStartM] = b.startTime.split(':').map(Number);
-        const [bEndH, bEndM] = b.endTime.split(':').map(Number);
-        const bStart = bStartH * 60 + bStartM;
-        const bEnd = bEndH * 60 + bEndM;
-        if (candidateStartMins + duration <= bStart) break;
-        if (candidateStartMins < bEnd) candidateStartMins = bEnd + 10;
-      }
-      if (candidateStartMins > 24 * 60 - duration) candidateStartMins = 9 * 60;
+    const sorted = (plans[targetDate]?.blocks ?? []).filter(block => !block.allDay)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+    for (const b of sorted) {
+      const [bStartH, bStartM] = b.startTime.split(':').map(Number);
+      const [bEndH, bEndM] = b.endTime.split(':').map(Number);
+      const bStart = bStartH * 60 + bStartM;
+      const bEnd = bEndH * 60 + bEndM;
+      if (candidateStartMins + duration <= bStart) break;
+      if (candidateStartMins < bEnd) candidateStartMins = bEnd + 10;
     }
+    if (candidateStartMins > 24 * 60 - duration) candidateStartMins = 9 * 60;
 
-    setCycleModalTaskId(task.id);
-    // A task with no mode (or one pointing at a deleted mode) schedules as a
-    // free-form block by default; picking a mode opts into cycles + timer.
-    setCycleModalModeId(taskMode?.id || '');
-    setCycleModalCount(Math.max(1, plan.remaining));
-    setCycleModalGap(timing.rest);
-    if (drop) {
-      setSelectedDate(drop.date);
-      setCycleModalStart(minutesToHHMM(drop.startMinutes));
-    } else {
-      if (task.scheduledDate) setSelectedDate(task.scheduledDate);
-      setCycleModalStart((!placedByTask.has(task.id) && task.scheduledTime) || minutesToHHMM(candidateStartMins));
-    }
+    if (task.scheduledDate) setSelectedDate(task.scheduledDate);
+    const wanted = !placedByTask.has(task.id) && task.scheduledTime ? hhmmToMinutes(task.scheduledTime) : candidateStartMins;
+    setPlacing({ taskId: task.id, start: wanted });
+    const scroller = gridScrollRef.current;
+    if (scroller) scroller.scrollTop = minutesToY(wanted, START_HOUR, hourHeightRef.current) - scroller.clientHeight / 3;
   };
 
   // Drag a backlog task onto the grid. It lands exactly where its preview is;
@@ -531,19 +348,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const plansRef = useRef(plans);
   plansRef.current = plans;
 
-  // Open one block's editor when arriving from today's column on the Tasks page.
-  useEffect(() => {
-    if (!initialBlockId) return;
-    const block = blocks.find(item => item.id === initialBlockId);
-    if (block) openBlockEditor(block);
-    onInitialBlockHandled?.();
-    // The request is consumed once, like the task request below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialBlockId]);
-
   // The requested day is used once, so the next visit opens on today again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (initialDate) onInitialDateHandled?.(); }, []);
+  useEffect(() => {
+    if (!initialDate) return;
+    setSelectedDate(initialDate);
+    onInitialDateHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDate]);
 
   // Open the existing scheduler when arriving from a task.
   useEffect(() => {
@@ -554,63 +365,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     // The request is consumed once; subsequent planner edits must not reopen it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTaskId]);
-
-  // Confirm the cycle picker: creates ONE movable block per cycle, all linked
-  // to the task (taskId) so starting any of them credits the task, shows
-  // "cycle x of z", and marks exactly that cycle done in the planner.
-  //
-  // With no mode selected the task is scheduled as a single free-form block:
-  // just a time range that starts no timer and blocks nothing.
-  const handleConfirmScheduleCycles = () => {
-    const task = cycleModalTask;
-    if (!task) return;
-    const taskMode = modes.find((m) => m.id === cycleModalModeId);
-    const plan = taskCyclePlan(task);
-    if (!plan.remaining || (!taskMode && plan.hasFreeBlock)) return;
-
-    if (!taskMode) {
-      const block = freeTaskBlock(task, modes, selectedDate, cycleModalStart);
-      if (!block) {
-        setSyncFeedback({ message: tr("That does not fit before midnight. Choose an earlier start."), type: 'error' });
-        return;
-      }
-      persistBlocksForDate(selectedDate, [...blocks, block], { expectedTask: task, placingCycles: true });
-      setSyncFeedback({
-        message: language === 'ru' ? `«${stripDateSuffix(task.title)}» в плане без режима. Перетащите для переноса.` : `Scheduled "${stripDateSuffix(task.title)}" — just planned time, no mode. Drag it to reposition.`,
-        type: 'success',
-      });
-      setCycleModalTaskId(null);
-      return;
-    }
-
-    const indices = plan.missingIndices.slice(0, Math.min(12, cycleModalCount));
-    const work = taskTiming(task, modes).work;
-    const gap = Math.max(0, cycleModalGap);
-    let cursor = hhmmToMinutes(cycleModalStart);
-
-    const newBlocks: ScheduleBlock[] = [];
-    for (const idx of indices) {
-      const block = cycleTaskBlock(task, taskMode, { index: idx, total: plan.total }, work, selectedDate, cursor);
-      if (!block) break;
-      newBlocks.push(block);
-      cursor += work + gap;
-    }
-
-    if (newBlocks.length !== indices.length) {
-      setSyncFeedback({
-        message: tr("No room left today for those cycles — pick an earlier start or fewer cycles."),
-        type: 'error',
-      });
-      return;
-    }
-
-    persistBlocksForDate(selectedDate, [...blocks, ...newBlocks], { expectedTask: task, placingCycles: true });
-    setSyncFeedback({
-      message: language === 'ru' ? `«${stripDateSuffix(task.title)}»: циклов в плане — ${newBlocks.length}. Перетащите для переноса.` : `Scheduled ${newBlocks.length} cycle${newBlocks.length === 1 ? '' : 's'} for "${stripDateSuffix(task.title)}" — drag each to its own time. ${autoStartEnabled ? tr("Sessions start automatically while Control is open.") : tr("Start each session manually in Planner.")}`,
-      type: 'success',
-    });
-    setCycleModalTaskId(null);
-  };
 
   // Generate hour slots array: [6, 7, 8, ... 22]
   const hourSlots = Array.from({ length: TOTAL_HOURS }, (_, i) => START_HOUR + i);
@@ -705,13 +459,45 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     return Object.fromEntries(dates.map(date => [date, layoutTimedBlocks(plans[date]?.blocks ?? [])]));
   }, [calendarView, selectedDate, weekDaysInfo, plans]);
   const day = columns[selectedDate];
+
+  // Moving through days and weeks.
+  const showsToday = calendarView === 'day' ? isSelectedToday : weekDaysInfo.some(item => item.isToday);
+  const dayNumber = Math.round(Date.parse(`${selectedDate}T00:00:00Z`) / 86_400_000);
+  const weekNumber = Math.round(Date.parse(`${weekStart}T00:00:00Z`) / 604_800_000);
+  const dateTitle = (() => {
+    const label = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00:00`).toLocaleDateString(locale(), options);
+    return calendarView === 'day' ? label(selectedDate, { weekday: 'short', month: 'short', day: 'numeric' })
+      : `${label(weekStart, { month: 'short', day: 'numeric' })} – ${label(weekDaysInfo[6].dateStr, { month: 'short', day: 'numeric' })}`;
+  })();
+  const step = (direction: 1 | -1) => setSelectedDate(current => {
+    const date = new Date(`${current}T00:00:00`);
+    date.setDate(date.getDate() + direction * (calendarView === 'day' ? 1 : 7));
+    return toLocalDateStr(date);
+  });
+  const handleArrowKey = useEffectEvent((event: KeyboardEvent) => {
+    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!direction || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const target = event.target as Element;
+    if (document.querySelector('[role="dialog"]') || target.closest?.('input, select, textarea, #planner-sidebar')) return;
+    // Tabs move with the arrows for keyboard users. After a mouse click, the arrows belong to the calendar.
+    if (target.closest?.('.liquid-segmented') && !target.hasAttribute('data-pointer-focus')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    step(direction);
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => handleArrowKey(event);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
   // What is being held, drawn where it will land.
   const renderGhosts = (date: string) => {
     const held = dragPreview?.date === date ? dragPreview : null;
     const heldBlock = held?.blockId ? Object.values(plans).flatMap(plan => plan.blocks).find(block => block.id === held.blockId) : undefined;
     const colorOf = (block?: ScheduleBlock) => block?.modeColor || modes.find(mode => mode.id === block?.modeId)?.color || currentTheme.accent;
     const ghosts = held
-      ? [{ start: held.start, end: held.end, title: held.mode === 'create' ? tr("New event") : stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
+      ? [{ start: held.start, end: held.end, title: held.mode === 'create' ? tr("New task") : stripDateSuffix(held.title), color: colorOf(heldBlock), copy: held.altCopy, range: true }]
+      : draft?.date === date ? [{ ...draft, color: draft.color || currentTheme.accent, copy: false, range: true }]
       : aimed.filter(block => block.date === date).map(block => ({
         ...blockSpan(block), title: stripDateSuffix(block.modeName), color: colorOf(block), copy: false, range: false,
       }));
@@ -741,6 +527,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           aria-hidden="true"
         />
         <div className="planner-toolbar">
+          <div className="planner-toolbar-start">
           <button
             type="button"
             id="planner-tools-button"
@@ -761,13 +548,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             className="control-pill planner-action justify-self-start"
           >
             <CalendarCheck className="w-3.5 h-3.5 text-sky-400" />
-            <span>{tr("Planner tools")}</span>
+            <span className="planner-tools-label">{tr("Planner tools")}</span>
             {unscheduledTasks.length > 0 && (
               <span className="min-w-4 rounded-full bg-sky-500/20 px-1 text-center text-[10px] font-mono text-sky-400">
                 {unscheduledTasks.length}
               </span>
             )}
           </button>
+          <div className="control-pill planner-dates" role="group" aria-label={tr("Date")}>
+            <button type="button" aria-label={calendarView === 'day' ? tr("Previous day") : tr("Previous week")} onClick={() => step(-1)}><ChevronLeft aria-hidden="true" className="size-4" /></button>
+            <span aria-live="polite">{dateTitle}</span>
+            <button type="button" aria-label={calendarView === 'day' ? tr("Next day") : tr("Next week")} onClick={() => step(1)}><ChevronRight aria-hidden="true" className="size-4" /></button>
+          </div>
+          {!showsToday && <button type="button" className="control-pill planner-action" onClick={() => setSelectedDate(todayStr)}>{tr("Today")}</button>}
+          </div>
           <LiquidSegmentedControl
             aria-label={tr("Planner view")}
             className="planner-view-switcher"
@@ -795,7 +589,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <div className="w-16 shrink-0" />
 
                 {/* 7 Columns Header */}
-                <div className="flex-1 grid grid-cols-7">
+                <Turn at={weekNumber} className="relative h-12 flex-1">
+                <div className="absolute inset-0 grid grid-cols-7">
                   {weekDaysInfo.map((col) => (
                     <div
                       key={col.dateStr}
@@ -833,6 +628,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </div>
                   ))}
                 </div>
+                </Turn>
               </div>
 
         )}
@@ -1075,25 +871,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 );
               })}
 
-              {/* Apple Red Current-Time Indicator Line */}
+              {/* The day itself. Hours stay put while it slides. */}
+              <Turn at={dayNumber} className="absolute top-0 left-16 sm:left-20 right-0 bottom-0 pointer-events-none">
               {isSelectedToday && (
-                <div
-                  data-current-time={todayStr}
-                  className="absolute w-full flex items-center z-30 pointer-events-none -translate-y-1/2"
-                  style={{ top: `${currentTimeLineTop}px` }}
-                >
-                  {/* Apple Red Bead Dot */}
-                  <div className="w-16 sm:w-20 pr-2 flex justify-end items-center">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#ff3b30] shadow-[0_0_8px_rgba(255,59,48,0.9)] animate-ping absolute" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#ff3b30] relative z-10" />
-                  </div>
-                  {/* Razor-thin Apple Red Line */}
-                  <div className="flex-1 h-[1.5px] bg-[#ff3b30] shadow-[0_0_6px_rgba(255,59,48,0.7)]" />
+                <div data-current-time={todayStr} className="planner-now" style={{ top: `${currentTimeLineTop}px` }}>
+                  <span className="animate-ping" /><span />
                 </div>
               )}
 
               {/* Scheduled Event Cards (Day View) */}
-              <Glide rootRef={dayEventsRef} order={[plans, !!dragPreview]} scene={`day-${selectedDate}-${hourHeight}`} landing={landing} className="absolute top-0 left-16 sm:left-20 right-4 bottom-0 pointer-events-none">
+              <Glide rootRef={dayEventsRef} order={[plans, !!dragPreview]} scene={`day-${selectedDate}-${hourHeight}`} landing={landing} className="absolute inset-0 right-4 pointer-events-none">
                 {day.timed.map((block) => {
                   const [sH, sM] = block.startTime.split(':').map(Number);
                   const [eH, eM] = block.endTime.split(':').map(Number);
@@ -1346,6 +1133,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 ))}
                 {renderGhosts(selectedDate)}
               </Glide>
+              </Turn>
             </div>
             </>
           )}
@@ -1406,30 +1194,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   );
                 })}
 
-                {/* Apple Red Line on Today's column in Week View */}
-                {weekDaysInfo.some(col => col.isToday) && (
-                  <div
-                    data-current-time={todayStr}
-                    className="absolute w-full flex items-center z-30 pointer-events-none -translate-y-1/2"
-                    style={{ top: `${currentTimeLineTop}px` }}
-                  >
-                    <div className="w-16 pr-2 flex justify-end items-center">
-                      <span className="w-2 h-2 rounded-full bg-[#ff3b30]" />
-                    </div>
-                    <div className="flex-1 grid grid-cols-7">
-                      {weekDaysInfo.map((col) => (
-                        <div key={col.dateStr} className="relative">
-                          {col.isToday && (
-                            <div className="w-full h-[1.5px] bg-[#ff3b30] shadow-[0_0_6px_rgba(255,59,48,0.7)]" />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <Turn at={weekNumber} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none">
+                {weekDaysInfo.map((col, index) => col.isToday && (
+                  <div key={col.dateStr} data-current-time={todayStr} className="planner-now"
+                    style={{ top: `${currentTimeLineTop}px`, left: `${index / 7 * 100}%`, right: `${(6 - index) / 7 * 100}%` }}><span /></div>
+                ))}
 
                 {/* Blocks for all 7 Days across week */}
-                <Glide rootRef={weekEventsRef} order={[plans, !!dragPreview]} scene={`week-${weekStart}-${hourHeight}`} landing={landing} className="absolute top-0 left-16 right-0 bottom-0 pointer-events-none grid grid-cols-7">
+                <Glide rootRef={weekEventsRef} order={[plans, !!dragPreview]} scene={`week-${weekStart}-${hourHeight}`} landing={landing} className="absolute inset-0 pointer-events-none grid grid-cols-7">
                   {weekDaysInfo.map((col) => {
                     const { timed, layout, horizons } = columns[col.dateStr];
                     return (
@@ -1562,6 +1334,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     );
                   })}
                 </Glide>
+                </Turn>
               </div>
             </div>
           )}
@@ -1578,469 +1351,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         />
       </div>
 
-      {/* =========================================================================
-          APPLE EVENT INSPECTOR SHEET (ADD / EDIT CONTROL BLOCK MODAL)
-          ========================================================================= */}
-      {/* Schedule-cycles modal: split one task into per-cycle planner blocks,
-          each individually scheduled. */}
-      {cycleModalTask && (() => {
-        const task = cycleModalTask;
-        const plan = taskCyclePlan(task);
-        const timing = taskTiming(task, modes);
-        const m = modes.find((x) => x.id === cycleModalModeId);
-        const noMode = !m;
-        const work = timing.work;
-        const count = Math.min(12, cycleModalCount, plan.remaining);
-        const gap = Math.max(0, cycleModalGap);
-        const freeDuration = timingWall(timing);
-        const startMins = hhmmToMinutes(cycleModalStart);
-        const lastEnd = noMode
-          ? startMins + freeDuration
-          : startMins + (count - 1) * (work + gap) + work;
-        const overflow = lastEnd > 24 * 60 - 1;
-        const unavailable = !count || (noMode && plan.hasFreeBlock);
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-            <div onClick={() => setCycleModalTaskId(null)} className="absolute inset-0 bg-black/40" />
-            <div
-              ref={cycleDialogRef}
-              tabIndex={-1}
-              role="dialog"
-              aria-modal="true"
-              aria-label={noMode ? tr("Schedule time in the day") : tr("Arrange cycles in the day")}
-              onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setCycleModalTaskId(null); } }}
-              className="relative w-full max-w-md p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
-              style={{
-                backgroundColor: isDark ? '#0e111a' : '#ffffff',
-                borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)',
-              }}
-            >
-              <div
-                className="flex items-center justify-between pb-3 border-b"
-                style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}
-              >
-                <div className="flex items-center space-x-2">
-                  <div className="w-6 h-6 ui-radius-control bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-                    <Layers className="w-3.5 h-3.5" />
-                  </div>
-                  <h2 className="text-sm font-bold tracking-tight" style={{ color: currentTheme.textPrimary }}>
-                    {noMode ? tr("Schedule Time in the Day") : tr("Arrange Cycles in the Day")}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  aria-label={tr("Close")}
-                  onClick={() => setCycleModalTaskId(null)}
-                  className="p-1 cursor-pointer ui-radius-control"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <p className="text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                <span className="font-bold" style={{ color: currentTheme.textPrimary }}>
-                  {stripDateSuffix(task.title)}
-                </span>
-                {noMode
-                  ? ` — ${formatTiming(timing)}${language === 'ru' ? ', задано в задаче.' : ', set on the task.'}`
-                  : plan.total > 1
-                    ? language === 'ru' ? ` — выполнено циклов: ${plan.done} из ${plan.total}.` : ` — ${plan.done} of ${plan.total} cycles done, ${Math.max(0, plan.total - plan.done)} left.`
-                    : ` — ${formatTiming(timing)}${language === 'ru' ? ', задано в задаче.' : ', set on the task.'}`}{' '}
-                {noMode
-                  ? tr("Calendar time only — no timer.")
-                  : `${language === 'ru' ? 'Один блок — один цикл. Перетащите, чтобы изменить время.' : 'Each block is one cycle; drag to reschedule.'} ${autoStartEnabled ? tr("Starts automatically while Control is open.") : tr("Start manually from Planner.")}`}
-              </p>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="col-span-2">
-                  <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    {tr("Mode (optional)")}
-                  </label>
-                  <select
-                    aria-label={tr("Mode")}
-                    data-dialog-initial-focus
-                    value={cycleModalModeId}
-                    onChange={(e) => setCycleModalModeId(e.target.value)}
-                    className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    <option value="">
-                      {tr("No mode — free time block")}
-                    </option>
-                    {modes.map((mm) => (
-                      <option key={mm.id} value={mm.id}>
-                        {modeLabel(mm)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    {noMode ? tr("Start") : tr("First Cycle")}
-                  </label>
-                  <TimePicker
-                    label={noMode ? tr("Start") : tr("First cycle")}
-                    value={cycleModalStart}
-                    onChange={(e) => setCycleModalStart(e.target.value)}
-                    className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
-                    style={{ color: currentTheme.textPrimary }}
-                  />
-                </div>
-
-                {!noMode && plan.remaining > 1 && (
-                  <div>
-                    <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                      {tr("Gap between (min)")}
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={120}
-                      value={cycleModalGap}
-                      onChange={(e) => {
-                        const v = parseInt(e.target.value, 10);
-                        setCycleModalGap(Number.isFinite(v) ? Math.max(0, Math.min(120, v)) : 0);
-                      }}
-                      className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
-                      style={{ color: currentTheme.textPrimary }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {!noMode && (
-                <div className="p-3 ui-radius-control liquid-glass border flex items-center justify-between">
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-mono uppercase font-semibold block" style={{ color: currentTheme.textSecondary }}>
-                      {tr("Cycles to place")}
-                    </span>
-                    <span className="text-[10px] font-mono" style={{ color: currentTheme.textMuted }}>
-                      {work}{tr("m each ·")} {plan.remaining} {language === 'ru' ? 'без времени' : 'unplaced'}
-                    </span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => setCycleModalCount((c) => Math.max(1, c - 1))}
-                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer"
-                      style={{ color: currentTheme.textPrimary }}
-                    >
-                      −
-                    </button>
-                    <span className="w-8 text-center font-mono font-bold text-sm" style={{ color: currentTheme.textPrimary }}>
-                      {count}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCycleModalCount((c) => Math.min(12, plan.remaining, c + 1))}
-                      className="w-7 h-7 ui-radius-control liquid-glass border text-sm font-bold cursor-pointer"
-                      style={{ color: currentTheme.textPrimary }}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div
-                className="p-2.5 ui-radius-control liquid-glass border text-[11px] leading-relaxed"
-                style={{ color: overflow ? '#f43f5e' : currentTheme.textSecondary }}
-              >
-                {overflow
-                  ? tr("Doesn't fit before midnight — start earlier or place fewer cycles.")
-                  : noMode
-                    ? language === 'ru' ? `Свободное время с ${formatTime12h(cycleModalStart)} до ${formatTime12h(minutesToHHMM(lastEnd))}. Без таймера и блокировки.` : `Free block from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. No timer, no blocking — it just marks the time.`
-                    : language === 'ru' ? `Блоков: ${count}, с ${formatTime12h(cycleModalStart)} до ${formatTime12h(minutesToHHMM(lastEnd))}. ${autoStartEnabled ? tr("Control can start these sessions automatically while the app is open.") : tr("Start each session from Planner.")}` : `${count} block${count === 1 ? '' : 's'} from ${formatTime12h(cycleModalStart)} to ${formatTime12h(minutesToHHMM(lastEnd))}. ${autoStartEnabled ? tr("Control can start these sessions automatically while the app is open.") : tr("Start each session from Planner.")}`}
-              </div>
-
-              <div className="pt-2 flex items-center justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setCycleModalTaskId(null)}
-                  className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  {tr("Cancel")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmScheduleCycles}
-                  disabled={overflow || unavailable}
-                  className={`px-5 py-2 ui-radius-control text-xs font-bold shadow-md cursor-pointer text-white ${overflow || unavailable ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  style={{ backgroundColor: '#2563eb' }}
-                >
-                  {noMode ? tr("Add Block") : language === 'ru' ? `Добавить циклы (${count})` : `Add ${count} Cycle${count === 1 ? '' : 's'}`}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-          <div 
-            onClick={() => setIsEditModalOpen(false)}
-            className="absolute inset-0 bg-transparent transition-opacity"
-          />
-
-          <div
-            ref={editDialogRef}
-            tabIndex={-1}
-            role="dialog"
-            aria-modal="true"
-            aria-label={editingBlockId ? tr("Edit day plan item") : tr("Add to day plan")}
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsEditModalOpen(false); } }}
-            className="relative w-full max-w-md max-h-full overflow-y-auto p-6 ui-radius-panel border shadow-2xl z-10 space-y-4 animate-modal-in"
-            style={{
-              backgroundColor: isDark ? '#0e111a' : '#ffffff',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
-            }}
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b"
-              style={{ borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' }}
-            >
-              <div className="flex items-center space-x-2">
-                <div className="w-6 h-6 ui-radius-control bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-                  <CalendarIcon className="w-3.5 h-3.5" />
-                </div>
-                <h2 
-                  className="text-sm font-bold tracking-tight"
-                  style={{ color: currentTheme.textPrimary }}
-                >
-                  {editingBlockId ? tr("Edit Day Plan Item") : tr("Add to Day Plan")}
-                </h2>
-              </div>
-              <button
-                type="button"
-                aria-label={tr("Close")}
-                onClick={() => setIsEditModalOpen(false)}
-                className="p-1 cursor-pointer ui-radius-control"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3.5">
-              {/* Entry kind: task vs calendar-only event */}
-              <div>
-                <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                  {tr("What is this?")}
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {([
-                    { kind: 'task' as const, label: tr("Task"), hint: tr("Task queue"), Icon: CheckCircle2 },
-                    { kind: 'event' as const, label: tr("Event"), hint: tr("Calendar only"), Icon: CalendarIcon },
-                  ]).map(({ kind, label, hint, Icon }) => {
-                    const selected = blockKind === kind;
-                    return (
-                      <button
-                        key={kind}
-                        type="button"
-                        onClick={() => handleEditorKindChange(kind)}
-                        className={`px-2 py-2 ui-radius-control border flex flex-col items-center gap-1 cursor-pointer ${
-                          selected ? 'bg-sky-500/20 border-sky-500/50 shadow-sm' : 'liquid-glass border'
-                        }`}
-                        title={
-                          kind === 'task'
-                            ? tr("Appears in Tasks; runs the Control timer and blocking when a mode is chosen.")
-                            : tr("Calendar only — no task, no timer, no notification.")
-                        }
-                      >
-                        <Icon className="w-3.5 h-3.5" style={{ color: selected ? '#38bdf8' : currentTheme.textSecondary }} />
-                        <span className="text-[11px] font-bold" style={{ color: currentTheme.textPrimary }}>{label}</span>
-                        <span className="text-[9px] font-mono" style={{ color: currentTheme.textSecondary }}>{hint}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[10px] mt-1.5 leading-relaxed" style={{ color: currentTheme.textMuted }}>
-                  {blockKind === 'task'
-                    ? blockAllDay ? tr("Appears in Tasks for the selected day.") : tr("Creates a task; pick a mode to run the timer and blocking.")
-                    : blockKind === 'event'
-                      ? tr("Calendar only; no task or timer.")
-                      : tr("Sends a notification; no task or timer.")}
-                </p>
-              </div>
-
-              {/* Event Title */}
-              <div>
-                <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                  {tr("Title")}
-                </label>
-                <input
-                  type="text"
-                  aria-label={tr("Title")}
-                  data-dialog-initial-focus
-                  value={blockTitle}
-                  onChange={(e) => setBlockTitle(e.target.value)}
-                  placeholder={blockKind === 'event' ? tr("e.g. Dentist, Team meeting…") : blockKind === 'reminder' ? tr("e.g. Submit assignment…") : tr("e.g. Proofs & Problem Set, SAT Reading Practice...")}
-                  className="w-full px-3.5 py-2.5 ui-radius-control liquid-glass-input border text-xs font-semibold outline-none"
-                  style={{ color: currentTheme.textPrimary }}
-                />
-              </div>
-
-              {blockKind === 'event' ? (
-                <fieldset>
-                  <legend className="text-[11px] font-mono uppercase font-semibold mb-2" style={{ color: currentTheme.textSecondary }}>{tr("Color")}</legend>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" aria-label={tr("Default color")} aria-pressed={!eventColor} title={tr("Default color")}
-                      onClick={() => setEventColor('')}
-                      className="color-swatch w-8 h-8 rounded-full"
-                      style={{ backgroundColor: currentTheme.accent }} />
-                    {eventColors().map(color => (
-                      <button key={color.value} type="button" aria-label={color.name} aria-pressed={eventColor === color.value} title={color.name}
-                        onClick={() => setEventColor(color.value)}
-                        className="color-swatch w-8 h-8 rounded-full"
-                        style={{ backgroundColor: color.value }} />
-                    ))}
-                  </div>
-                </fieldset>
-              ) : (
-                <div className="space-y-1">
-                  <div className="text-[11px] font-mono uppercase font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    {tr("Control Mode (optional)")}
-                  </div>
-                  <ModeList
-                    groups={groupModesByFolder(modes, modeFolders ?? [])}
-                    selectedId={blockModeId}
-                    showTimeOnlyHint={!blockAllDay}
-                    onSelect={mode => {
-                      setBlockModeId(mode?.id ?? '');
-                      if (mode && !blockTitle) setBlockTitle(mode.name);
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* Date & Time Range */}
-              {blockKind !== 'reminder' && editingBlock?.cycleIndex == null && (
-                <label className="flex w-fit items-center gap-2 text-xs font-semibold cursor-pointer" style={{ color: currentTheme.textPrimary }}>
-                  <input type="checkbox" checked={blockAllDay} onChange={event => setBlockAllDay(event.target.checked)} />
-                  {tr("All day")}
-                </label>
-              )}
-              <div className={`grid grid-cols-1 gap-2.5 ${blockAllDay ? '' : blockKind === 'task' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
-                <label>
-                  <span className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                    {tr("Date")}
-                  </span>
-                  <input
-                    type="date"
-                    value={blockDate}
-                    onChange={(e) => setBlockDate(e.target.value)}
-                    className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
-                    style={{ color: currentTheme.textPrimary }}
-                  />
-                </label>
-
-                {!blockAllDay && (<>
-                  <div>
-                    <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                      {tr("Start Time")}
-                    </label>
-                    <TimePicker
-                      label={tr("Start time")}
-                      value={blockStartTime}
-                      onChange={(e) => setBlockStartTime(e.target.value)}
-                      className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
-                      style={{ color: currentTheme.textPrimary }}
-                    />
-                  </div>
-
-                  {blockKind !== 'task' && <div className="time-picker-end">
-                    <label className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>
-                      {tr("End Time")}
-                    </label>
-                    <TimePicker
-                      label={tr("End time")}
-                      value={blockEndTime}
-                      onChange={(e) => setBlockEndTime(e.target.value)}
-                      className="w-full px-2.5 py-2 ui-radius-control liquid-glass-input border text-xs font-mono font-bold outline-none"
-                      style={{ color: currentTheme.textPrimary }}
-                    />
-                  </div>}
-                </>)}
-              </div>
-
-              {blockKind === 'task' && !blockAllDay && (
-                <div className="space-y-2" style={{ color: currentTheme.textPrimary }}>
-                  {!editorTask && (
-                    <div>
-                      <span className="text-[11px] font-mono uppercase block mb-1 font-semibold" style={{ color: currentTheme.textSecondary }}>{tr("How long it takes")}</span>
-                      <TaskTimeFields value={newTiming} onChange={setNewTiming} />
-                    </div>
-                  )}
-                  <p className="p-2.5 ui-radius-control liquid-glass border text-[11px] leading-relaxed"
-                    style={{ color: editorOverflow ? '#f43f5e' : currentTheme.textSecondary }}>
-                    {editorOverflow
-                      ? tr("Doesn't fit before midnight. Choose an earlier start.")
-                      : `Ends at ${formatTime12h(minutesToHHMM(editorEnd))}.`}{' '}
-                    {editorTask && (editingBlock?.cycleIndex != null && editorTiming.cycles > 1
-                      ? language === 'ru' ? `Блок ${editingBlock.cycleIndex} из ${editorTiming.cycles}, по ${editorTiming.work} мин. ` : `This is block ${editingBlock.cycleIndex} of ${editorTiming.cycles}, ${editorTiming.work}m each. `
-                      : `The task takes ${formatTiming(editorTiming)}. `)}
-                    {editorTask && tr("Change its time in Tasks.")}
-                    {!editorMode && tr(" Without a mode, no timer starts by itself and nothing is blocked.")}
-                  </p>
-                </div>
-              )}
-              {editorEndsTooEarly && (
-                <p role="alert" className="text-[11px]" style={{ color: '#f43f5e' }}>{tr("The end must be after the start. Choose a later end time.")}</p>
-              )}
-              {blockKind !== 'task' && (
-                <div className="p-2.5 ui-radius-control liquid-glass border text-[11px] leading-relaxed" style={{ color: currentTheme.textSecondary }}>
-                  <span className="font-bold" style={{ color: currentTheme.textPrimary }}>
-                    {blockKind === 'reminder' ? tr("Reminder only.") : tr("Calendar only.")}
-                  </span>{' '}
-                  {blockKind === 'reminder'
-                    ? tr("A native notification is sent before it starts. No task is created and no timer or blocking runs.")
-                    : tr("No task is created and no timer or blocking runs.")}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Actions */}
-            <div className="pt-2 flex items-center justify-between space-x-2">
-              {editingBlockId ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    if (editingBlock) handleDeleteBlock(editingBlock, e);
-                  }}
-                  className="px-3.5 py-2 ui-radius-control bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-semibold cursor-pointer"
-                >
-                  {tr("Delete")}
-                </button>
-              ) : <div />}
-
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2 ui-radius-control liquid-glass border text-xs font-semibold cursor-pointer"
-                  style={{ color: currentTheme.textSecondary }}
-                >
-                  {tr("Cancel")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveModalBlock}
-                  disabled={editorOverflow || editorEndsTooEarly}
-                  className="disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 ui-radius-control text-xs font-bold shadow-md cursor-pointer text-white"
-                  style={{
-                    backgroundColor: '#2563eb',
-                  }}
-                >
-                  {editingBlockId ? tr("Save changes") : blockKind === 'task' ? tr("Add task") : tr("Add to Planner")}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {placingTask && placing && (
+        <CycleCard key={placing.taskId} task={placingTask} date={selectedDate} start={placing.start} plan={taskCyclePlan(placingTask)}
+          modes={modes} modeFolders={modeFolders} onPreview={setAimed} onClose={() => setPlacing(null)}
+          onAdd={added => persistBlocksForDate(selectedDate, [...blocks, ...added], { expectedTask: placingTask, placingCycles: true })} />
+      )}
+      {card && (
+        <BlockCard key={card.target.block ? card.target.block.id : `${card.target.date}-${card.target.start}`} target={card.target} anchor={card.anchor}
+          modes={modes} modeFolders={modeFolders} tasks={tasks} plans={plans} persistBlocksForDate={persistBlocksForDate}
+          onDraft={setDraft} onClose={() => setCard(null)} />
       )}
     </div>
   );

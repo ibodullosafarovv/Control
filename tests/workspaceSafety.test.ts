@@ -4,7 +4,7 @@ import { prepareBackup, restoreQuestion } from '../src/desktop/services/backup';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { deleteTasksFromData } from '../src/desktop/services/googleTaskData';
 import { storage } from '../src/desktop/services/storage';
-import { restoreNote, restoreTask } from '../src/desktop/services/undoDelete';
+import { undoChange } from '../src/desktop/services/undo';
 import type { ControlAppData, Note, ScheduleBlock, TaskItem } from '../src/desktop/types';
 
 const day = '2026-12-29';
@@ -115,11 +115,11 @@ describe('undoing a deletion', () => {
     const after = deleteTasksFromData(before, item => item.id === 'b');
     expect(after.plans[day].blocks).toHaveLength(1);
     const later = { ...after, tasks: after.tasks.map(item => item.id === 'a' ? { ...item, title: 'edited' } : item) };
-    const { data, taskId } = restoreTask(later, before, after, 'b');
-    expect(taskId).toBe('b');
+    const { data, renames } = undoChange(later, before, after);
+    expect(renames.size).toBe(0);
     expect(data.tasks.map(item => item.title)).toEqual(['edited', 'b', 'c']);
     expect(data.plans[day].blocks.map(item => item.id).sort()).toEqual(['b1', 'mine']);
-    expect(restoreTask(data, before, after, 'b').data).toBe(data);
+    expect(undoChange(data, before, after).data).toBe(data);
   });
 
   it('gives a Google task a new identity so its queued deletion cannot remove it', () => {
@@ -130,7 +130,8 @@ describe('undoing a deletion', () => {
     });
     const after = deleteTasksFromData(before, item => item.id === 'g', { calendarAccountId: 'acct' });
     expect(after.googleTaskCalendarDeletions).toHaveLength(1);
-    const { data, taskId } = restoreTask(after, before, after, 'g');
+    const { data, renames } = undoChange(after, before, after);
+    const taskId = renames.get('g')!;
     expect(taskId).not.toBe('g');
     const restored = data.tasks.find(item => item.id === taskId)!;
     expect(restored.googleTask).toEqual({ accountId: 'acct', listId: 'list' });
@@ -145,9 +146,10 @@ describe('undoing a deletion', () => {
 
   it('puts a note back where it was, once', () => {
     const notes = ['1', '2', '3'].map(id => ({ id, content: id, createdAt: day, updatedAt: day }) as Note);
+    const before = store({ notes });
     const data = store({ notes: [notes[0], notes[2]] });
-    const undone = restoreNote(data, notes, '2');
+    const undone = undoChange(data, before, data).data;
     expect(undone.notes?.map(note => note.id)).toEqual(['1', '2', '3']);
-    expect(restoreNote(undone, notes, '2')).toBe(undone);
+    expect(undoChange(undone, before, data).data).toBe(undone);
   });
 });

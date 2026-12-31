@@ -139,7 +139,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {sessions.length > 0 && (
           <button
             onClick={() => {
-              if (confirm(language === 'ru' ? `Удалить все сеансы (${sessions.length})? Действие необратимо. Изменятся время концентрации, серии и время задач. Время старых версий не вычитается.` : `Delete all ${sessions.length} sessions from your history?\n\nThis can’t be undone. Focus time, streaks and the time shown on tasks change too. Sessions from older versions can’t be taken off task times.`)) {
+              if (confirm(language === 'ru' ? `Удалить все сеансы (${sessions.length})? Изменятся время концентрации, серии и время задач. Время старых версий не вычитается.` : `Delete all ${sessions.length} sessions from your history?\n\nFocus time, streaks and the time shown on tasks change too. Sessions from older versions can’t be taken off task times.`)) {
                 onClearAllSessions();
               }
             }}

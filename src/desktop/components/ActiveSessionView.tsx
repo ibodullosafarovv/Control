@@ -340,22 +340,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   }, [externalFinishSignal, externalFinishSessionId, sessionState.id, finishScheduledSession]);
 
   // Complete current task without stopping the timer!
-  // S-02: when a target count exists and progress is partial, confirm.
   const handleCompleteCurrentTask = useCallback(() => {
     if (!currentTask) return;
-    if (currentTask.targetCount != null && (currentTask.doneCount || 0) < currentTask.targetCount) {
-      const done = currentTask.doneCount || 0;
-      const label = currentTask.targetCountLabel || 'items';
-      if (!confirm(language === 'ru' ? `«${currentTask.title}»: выполнено ${done}/${currentTask.targetCount}. Всё равно завершить задачу?` : `"${currentTask.title}": ${done}/${currentTask.targetCount} ${label} done. Mark complete anyway? (Cancel to keep it open and log progress.)`)) {
-        const raw = prompt(`How many ${label} have you finished? (0–${currentTask.targetCount})`, String(done));
-        if (raw !== null) {
-          const n = Math.max(0, Math.min(currentTask.targetCount, parseInt(raw, 10) || 0));
-          onUpdateTask({ ...currentTask, doneCount: n }, currentTask);
-        }
-        return;
-      }
-    }
-
     const updatedTask: TaskItem = {
       ...currentTask,
       completed: true,

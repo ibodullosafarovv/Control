@@ -10,7 +10,9 @@ import { usePlannerClock } from '../features/planner/usePlannerClock';
 import { formatTime12h, layoutTimedBlocks, minutesToHHMM, minutesToY, snapDropMinutes } from '../services/calendarGrid';
 import { blockMirrorsTask } from '../services/scheduleBlockKind';
 import { stripDateSuffix } from '../services/taskTitles';
-import type { DayPlan, ScheduleBlock, StudyMode, TaskItem } from '../types';
+import type { DayPlan, ModeFolder, ScheduleBlock, StudyMode, TaskItem } from '../types';
+import { BlockCard } from './BlockCard';
+import type { CardAnchor } from './Card';
 import { Glide, type Landing } from './Glide';
 import './DayColumn.css';
 
@@ -28,8 +30,8 @@ interface DayColumnProps {
   modes: StudyMode[];
   plans: Record<string, DayPlan>;
   onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
-  onOpenTask: (task: TaskItem) => void;
-  onOpenBlock: (block: ScheduleBlock) => void;
+  modeFolders?: ModeFolder[];
+  onOpenTask: (task: TaskItem, anchor: CardAnchor) => void;
 }
 
 const GAP = 2;
@@ -39,12 +41,13 @@ const HOLD = 8;
 const noDays: { dateStr: string }[] = [];
 const noBlocks: ScheduleBlock[] = [];
 
-export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, onOpenBlock }: DayColumnProps) {
+export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, onOpenTask }: DayColumnProps) {
   const { date: today, minutes: now } = usePlannerClock();
   const { persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate: today, onSavePlan });
   const blocks = plans[today]?.blocks ?? noBlocks;
   const { gridScrollRef, hourHeight, hourHeightRef } = useCalendarViewport('day');
   const landing = useRef<Landing>(new Map());
+  const [card, setCard] = useState<{ block: ScheduleBlock; anchor: CardAnchor } | null>(null);
   const [aimed, setAimed] = useState<{ blocks: ScheduleBlock[]; moved?: ScheduleBlock } | null>(null);
   const aimedRef = useRef(aimed);
 
@@ -100,7 +103,8 @@ export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, on
   const open = (block: ScheduleBlock, event: MouseEvent) => {
     if (event.detail && isClickSuppressed()) return;
     const task = taskForPlannerBlock(tasks, block);
-    if (task && !task.completed) onOpenTask(task); else onOpenBlock(block);
+    const anchor = { selector: `.day-column [data-block="${CSS.escape(block.id)}"]`, x: event.detail ? event.clientX : undefined };
+    if (task && !task.completed) onOpenTask(task, anchor); else setCard({ block, anchor });
   };
   const held = dragPreview && dragPreview.mode !== 'create' ? dragPreview : null;
   const heldBlock = held && blocks.find(block => block.id === held.blockId);
@@ -113,7 +117,7 @@ export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, on
       <h2 className="control-section-title">{tr("Today")}</h2>
       {allDay.length > 0 && <ul className="day-column-all-day" aria-label={tr("All day")}>
         {allDay.map(block => <li key={block.id}>
-          <button type="button" style={{ '--block': colorOf(block) } as CSSProperties} onClick={event => open(block, event)}>{stripDateSuffix(block.modeName)}</button>
+          <button type="button" data-block={block.id} style={{ '--block': colorOf(block) } as CSSProperties} onClick={event => open(block, event)}>{stripDateSuffix(block.modeName)}</button>
         </li>)}
       </ul>}
       <div ref={gridScrollRef} className="day-column-scroll" data-drag-scroll>
@@ -132,7 +136,7 @@ export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, on
               const title = stripDateSuffix(block.modeName);
               return (
                 <button
-                  key={block.id} type="button" data-glide={block.id} data-glide-width title={title}
+                  key={block.id} type="button" data-glide={block.id} data-block={block.id} data-glide-width title={title}
                   className="day-column-block" data-held={heldId === block.id || undefined} data-done={isDone(block) || undefined}
                   data-small={height < 40 || undefined}
                   aria-label={`${title}, ${formatTime12h(block.startTime)} to ${formatTime12h(block.endTime)}`}
@@ -164,6 +168,8 @@ export function DayColumn({ ref, tasks, modes, plans, onSavePlan, onOpenTask, on
             <p style={{ top: minutesToY(Math.min(now + 40, 22 * 60), 0, hourHeight) }}>{tr("Drag a task here")}</p>}
         </div>
       </div>
+      {card && <BlockCard key={card.block.id} target={card} anchor={card.anchor} modes={modes} modeFolders={modeFolders} tasks={tasks} plans={plans}
+        persistBlocksForDate={persistBlocksForDate} onClose={() => setCard(null)} />}
       {held?.away && heldBlock && createPortal(
         <div className="day-column-away" style={{ left: held.away.x, top: held.away.y }} aria-hidden="true">
           <b>{stripDateSuffix(heldBlock.modeName)}</b> {tr("Take off the day")}

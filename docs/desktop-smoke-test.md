@@ -16,7 +16,9 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] Changing a task's time resizes its upcoming Planner blocks, and Focus shows the same time.
 - [ ] Timer controls respond, including after switching workspaces.
 - [ ] A completed session appears in history. One under a minute is not saved, and Control says so.
-- [ ] Deleting a task, note or session offers Undo.
+- [ ] Deleting a task, note, mode, folder, planned item or session offers Undo.
+- [ ] ⌘Z takes back the last changes one by one and ⇧⌘Z repeats them; in a field with text they only affect the text.
+- [ ] A two-finger swipe moves the page with the fingers and springs back when it stops short.
 - [ ] Search opens or adds a task without starting a timer.
 
 ## Integrations and recovery

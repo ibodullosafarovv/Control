@@ -1,6 +1,6 @@
 import { language, tr } from './language';
 import { movePriorityTask } from './services/taskPriorityQueue';
-import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useEffectEvent, useCallback, useRef } from 'react';
 import {
   ControlAppData,
   StudyMode,
@@ -37,8 +37,10 @@ import { obsidianService } from './services/obsidian';
 import { useObsidianTasks } from './features/obsidian/useObsidianTasks';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { plannerMd } from './services/plannerMarkdown';
-import { isWorthSaving, recordSession, removeSessions, restoreSession as restoreDeletedSession, trackProgress, unfinishedSession } from './services/sessionRecord';
-import { restoreNote, restoreTask } from './services/undoDelete';
+import { isWorthSaving, recordSession, removeSessions, trackProgress, unfinishedSession } from './services/sessionRecord';
+import { changedItem } from './services/undo';
+import { useUndo } from './hooks/useUndo';
+import { PageStage, type Enter } from './components/PageStage';
 import { prepareBackup, restoreQuestion } from './services/backup';
 import { isRecentRequest, noteLinkQuestion, sessionLinkQuestion } from './services/linkRequests';
 import { blockingLocked, DEFAULT_STRICTNESS, hasBlockingRules, modeFor, startRules } from './services/sessionRules';
@@ -50,7 +52,7 @@ import { taskTiming } from './services/taskTiming';
 import { stripDateSuffix } from './services/taskTitles';
 import { formatDayTime } from './services/formatDate';
 import { deleteMode, modeUsage } from './services/modeDeletion';
-import { clampCycles, resolveSessionCycles, sessionWallMinutes, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES, LONG_SESSION_CONFIRM_WALL_MINS } from './services/sessionFlow';
+import { clampCycles, resolveSessionCycles, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES } from './services/sessionFlow';
 import { computeOccurrences, dueActions, getAutoExecSettings } from './services/autoExecPolicy';
 import { blockKindOf } from './services/scheduleBlockKind';
 import { googleSync } from './services/googleSync';
@@ -100,15 +102,26 @@ export const App: React.FC = () => {
   const telemetrySentRef = useRef(false);
   /** Discards a stale opt-in if the user toggles again while the ID is generated. */
   const telemetryToggleRef = useRef(0);
-  const [activeTab, setActiveTab] = useState<NavTab>('timer');
+  const [{ tab: activeTab, enter }, setView] = useState<{ tab: NavTab; enter?: Enter }>({ tab: 'timer' });
+  const setActiveTab = useCallback((tab: NavTab, enter?: Enter) => setView({ tab, enter }), []);
   // Keep the current view visible while React loads the next tab's module.
-  const selectTab = useCallback((tab: NavTab) => {
-    React.startTransition(() => setActiveTab(tab));
+  const selectTab = useCallback((tab: NavTab, enter?: Enter) => {
+    React.startTransition(() => setActiveTab(tab, enter));
+  }, [setActiveTab]);
+  // What was pressed last, so a timer can grow out of the task that started it.
+  const pressed = useRef<{ box: DOMRect; at: number } | null>(null);
+  useEffect(() => {
+    const remember = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const element = target?.closest('[data-glide]') ?? target?.closest('button');
+      if (element) pressed.current = { box: element.getBoundingClientRect(), at: performance.now() };
+    };
+    window.addEventListener('click', remember, true);
+    return () => window.removeEventListener('click', remember, true);
   }, []);
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [plannerDate, setPlannerDate] = useState<string | null>(null);
-  const [plannerBlockId, setPlannerBlockId] = useState<string | null>(null);
   const [planningDay, setPlanningDay] = useState(false);
   const [preferencesSection, setPreferencesSection] = useState<'settings' | 'obsidian' | 'calendar' | null>(null);
   useEffect(() => {
@@ -130,7 +143,7 @@ export const App: React.FC = () => {
     activeSessionRef.current = session;
     setActiveSession(session);
     setActiveTab('timer');
-  }, []);
+  }, [setActiveTab]);
   const workspace = useWorkspaceData(restoreSession);
   const { data, dataRef, isLoaded, loadFailure, reloadWorkspace, updateAndPersistData, commitWorkspaceUpdate, restoreWorkspace, commitSpazioData, googleStatus } = workspace;
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -143,6 +156,24 @@ export const App: React.FC = () => {
     })), []);
   const { handleObsidianSynced, syncToObsidianIfEnabled } = useObsidianTasks(workspace, showNotice);
   const theme = data.settings.theme;
+  const { change, undo, redo, undoStep, forget } = useUndo({
+    dataRef, update: updateAndPersistData, calendarAccountId: googleStatus.calendarAccountId,
+    onApplied: ({ before, after }, renames) => {
+      const active = activeSessionRef.current;
+      if (active && active.taskIds.some(id => renames.has(id))) {
+        const swap = (id: string) => renames.get(id) ?? id;
+        handleUpdateSessionState({
+          ...active, taskIds: active.taskIds.map(swap), completedTaskIds: active.completedTaskIds.map(swap),
+          activeTaskId: active.activeTaskId && swap(active.activeTaskId),
+        });
+      }
+      if (before.modes !== after.modes) refreshActiveModeRestrictions(after.modes);
+      syncToObsidianIfEnabled();
+    },
+  });
+  type Step = ReturnType<typeof change>;
+  /** Say what is gone, with a way back. */
+  const showDeleted = (message: string, step: Step) => step && showNotice(message, () => undoStep(step));
   const startInFlightRef = useRef(false);
   const closeNotice = useCallback(() => setNotice(null), []);
   // The timer saves its progress every 30 seconds; this holds the exact figure.
@@ -378,7 +409,7 @@ export const App: React.FC = () => {
       ...(breakMinutes !== undefined ? { breakMinutes } : {}),
       createdAt: new Date().toISOString(),
     };
-    updateAndPersistData((prev) => {
+    change((prev) => {
       const updatedTasks = [...prev.tasks, newTask];
       syncToObsidianIfEnabled();
       return { ...prev, tasks: updatedTasks };
@@ -459,7 +490,7 @@ export const App: React.FC = () => {
       // Reopened during the session that finished it, so that session no longer did.
       task = { ...task, sessionId: undefined };
     }
-    updateAndPersistData(prev => saveTaskWithPlannerLink(prev, task, googleStatus.calendarAccountId));
+    change(prev => saveTaskWithPlannerLink(prev, task, googleStatus.calendarAccountId));
     syncToObsidianIfEnabled();
     return true;
   };
@@ -477,25 +508,13 @@ export const App: React.FC = () => {
       google.push(tr("any older copies Control created in Google Calendar"));
     }
     if (google.length && !confirm(language === 'ru' ? `Удалить «${task.title}» и ${google.join(' и ')}?` : `Delete “${task.title}” and ${google.join(tr(" and "))}?`)) return;
-    updateAndPersistData(next);
+    const step = change(next);
     syncToObsidianIfEnabled();
-    showNotice(language === 'ru' ? `Задача «${stripDateSuffix(task.title)}» удалена` : `Deleted “${stripDateSuffix(task.title)}”${next.plans !== current.plans ? tr(" and its Planner blocks") : ''}`, () => {
-      const restored = restoreTask(dataRef.current, current, next, taskId);
-      updateAndPersistData(restored.data);
-      const active = activeSessionRef.current;
-      if (active && restored.taskId !== taskId && active.taskIds.includes(taskId)) {
-        const swap = (id: string) => id === taskId ? restored.taskId : id;
-        handleUpdateSessionState({
-          ...active, taskIds: active.taskIds.map(swap), completedTaskIds: active.completedTaskIds.map(swap),
-          activeTaskId: active.activeTaskId && swap(active.activeTaskId),
-        });
-      }
-      syncToObsidianIfEnabled();
-    });
+    showDeleted(language === 'ru' ? `Задача «${stripDateSuffix(task.title)}» удалена` : `Deleted “${stripDateSuffix(task.title)}”${next.plans !== current.plans ? tr(" and its Planner blocks") : ''}`, step);
   };
 
   const handleReorderTasks = (sourceId: string, priority: 'high' | 'medium' | 'low', targetId?: string, after = false) => {
-    updateAndPersistData(prev => {
+    change(prev => {
       const tasks = movePriorityTask(prev.tasks, sourceId, priority, targetId, after);
       if (tasks === prev.tasks) return prev;
       syncToObsidianIfEnabled();
@@ -510,9 +529,11 @@ export const App: React.FC = () => {
       [completed.filter(task => task.googleTask).length, 'Google Tasks'],
       [completed.filter(task => task.spazioProjectId).length, 'Spazio'],
     ].filter(([count]) => count).map(([count, name]) => `${count} linked to ${name}`);
-    if (!confirm(language === 'ru' ? `Удалить выполненные задачи (${completed.length})${linked.length ? ', включая связанные данные Google и плана' : ''}? Это действие необратимо. Время концентрации останется в статистике.` : `Delete ${completed.length} completed task${completed.length === 1 ? '' : 's'}${linked.length ? `, including ${linked.join(tr(" and "))}` : ''}?\n\nThis can’t be undone. Your focus time stays in Stats.`)) return;
-    updateAndPersistData((prev) => deleteTasksFromData(prev, task => task.completed, { keepPlannerBlocks: true }));
+    // Undo covers everything in Control. Only ask first when another app changes too.
+    if (linked.length && !confirm(language === 'ru' ? `Удалить выполненные задачи (${completed.length}), включая связанные данные Google и Spazio?` : `Delete ${completed.length} completed task${completed.length === 1 ? '' : 's'}, including ${linked.join(tr(" and "))}?`)) return;
+    const step = change((prev) => deleteTasksFromData(prev, task => task.completed, { keepPlannerBlocks: true }));
     syncToObsidianIfEnabled();
+    showDeleted(language === 'ru' ? `Удалено выполненных задач: ${completed.length}` : `Deleted ${completed.length} completed task${completed.length === 1 ? '' : 's'}`, step);
   };
 
   // Start Control Session
@@ -530,8 +551,6 @@ export const App: React.FC = () => {
       /** Refuse to start without blocking, as Focus does. */
       mustBlock?: boolean;
       spazio?: { validate: () => string | undefined; report: (error: string) => void };
-      /** Auto-run/plan starts are pre-approved — skip the long-session confirm. */
-      silent?: boolean;
       /** Planner block that launched this run; marked done when its cycle ends. */
       sourceBlock?: { id: string; date: string };
       scheduledEndAt?: number;
@@ -543,6 +562,8 @@ export const App: React.FC = () => {
     if (activeSessionRef.current || startInFlightRef.current) return false;
     startInFlightRef.current = true;
     setIsStartingSession(true);
+    const origin = !overrides?.automatic && !overrides?.spazio && pressed.current && performance.now() - pressed.current.at < 1000
+      ? pressed.current.box : null;
 
     try {
     const spazio = overrides?.spazio;
@@ -592,19 +613,6 @@ export const App: React.FC = () => {
         totalCycles = Math.min(12, Math.max(1, countable.length));
       }
     }
-    // S-03/S-08: unified long-session consent on ALL start paths (was only
-    // one-click task starts). Uses long-break-aware wall time.
-    const wallPreview = sessionWallMinutes(workMins, breakMins, totalCycles);
-    if (!overrides?.silent && wallPreview > LONG_SESSION_CONFIRM_WALL_MINS) {
-      const hours = Math.floor(wallPreview / 60);
-      const mins = wallPreview % 60;
-      const wallStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-      const titles = taskIds.map((id) => dataRef.current.tasks.find((t) => t.id === id)?.title).filter(Boolean).slice(0, 3).join(', ');
-      if (!confirm(language === 'ru' ? `Запустить блоки (${totalCycles}) в режиме «${mode.name}»?\nРабота: ${workMins} мин, перерыв: ${breakMins} мин. Всего около ${wallPreview} мин.\n${titles}` : `Start ${totalCycles} block${totalCycles === 1 ? '' : 's'} in ${mode.name}?\n${workMins}m work / ${breakMins}m break · ~${wallStr} total${titles ? `\n${titles}` : ''}`)) {
-        return false;
-      }
-    }
-
     // Snapshot how far along each attached task already is (it may have been
     // paused/quit after earlier cycles). The timer shows "cycle x of z" by
     // adding these offsets to this session's own cycle counter.
@@ -750,7 +758,7 @@ export const App: React.FC = () => {
     activeSessionRef.current = startedSession;
     setActiveSession(startedSession);
     setCompletedSessionSummary(null);
-    setActiveTab('timer');
+    setActiveTab('timer', origin ? { kind: 'grow', from: origin } : undefined);
     if (newTask) syncToObsidianIfEnabled();
     return true;
     } finally {
@@ -834,7 +842,7 @@ export const App: React.FC = () => {
     });
     void api.spazioReady().catch(() => undefined);
     return unsubscribe;
-  }, [commitSpazioData, dataRef, isLoaded, syncToObsidianIfEnabled]);
+  }, [commitSpazioData, dataRef, isLoaded, setActiveTab, syncToObsidianIfEnabled]);
 
   // Purpose hands Control an exact Mode ID. No duration, blocklist, or mode
   // profile crosses the app boundary, so Modes stay the single source of truth.
@@ -918,12 +926,11 @@ export const App: React.FC = () => {
         if (activeSessionRef.current) return { success: true, started: false, reason: 'session-active' };
         const mode = data.modes.find((m) => m.id === block.modeId);
         if (!mode) return { success: true, started: false, reason: 'mode-missing' };
-        // Pre-approved by the schedule → silent start (no long-session prompt),
-        // linked to the block's task so cycles credit it and "cycle x of z"
+        // Linked to the block's task so cycles credit it and "cycle x of z"
         // keeps counting across sittings. Blocking arms via the normal path.
         const task = taskForPlannerBlock(data.tasks, block);
         const started = await startSessionRef.current(mode, task ? [task.id] : [], {
-          ...scheduleOverrides(block), automatic: true, silent: true, scheduledEndAt: req.endAtMs, validateScheduledStart,
+          ...scheduleOverrides(block), automatic: true, scheduledEndAt: req.endAtMs, validateScheduledStart,
         });
         if (!started) return { success: true, started: false, reason: validateScheduledStart() ? 'session-active' : 'schedule-changed' };
         const blocking = lastBlockingOutcome.current;
@@ -996,7 +1003,7 @@ export const App: React.FC = () => {
         const task = taskForPlannerBlock(data.tasks, block);
         if (task?.completed || (block.taskId && !task)) continue;
         await startSessionRef.current(mode, task ? [task.id] : [], {
-          ...scheduleOverrides(block), automatic: true, silent: true, scheduledEndAt: occ.endAtMs,
+          ...scheduleOverrides(block), automatic: true, scheduledEndAt: occ.endAtMs,
         });
         break; // one start per tick, same as the main-process policy
       }
@@ -1096,7 +1103,7 @@ export const App: React.FC = () => {
     });
     setCompletedSessionSummary(null);
     setActiveTab('tasks');
-  }, [updateAndPersistData, showNotice]);
+  }, [setActiveTab, updateAndPersistData, showNotice]);
 
   // Immediate exit app (no time restriction)
   const handleConfirmLeave = async () => {
@@ -1146,7 +1153,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveModes = (updatedModes: StudyMode[]) => {
-    updateAndPersistData((prev) => ({ ...prev, modes: updatedModes }));
+    change((prev) => ({ ...prev, modes: updatedModes }));
     refreshActiveModeRestrictions(updatedModes);
   };
 
@@ -1155,7 +1162,7 @@ export const App: React.FC = () => {
     const modes = currentModes.some((item) => item.id === mode.id)
       ? currentModes.map((item) => item.id === mode.id ? { ...mode, folderId: item.folderId } : item)
       : [...currentModes, mode];
-    updateAndPersistData((prev) => ({
+    change((prev) => ({
       ...prev,
       modes,
       settings: { ...prev.settings, defaultModeId: mode.id },
@@ -1164,29 +1171,55 @@ export const App: React.FC = () => {
   };
 
   const handleSaveModeFolders = (modeFolders: ModeFolder[]) => {
-    updateAndPersistData((prev) => ({ ...prev, modeFolders }));
+    change((prev) => ({ ...prev, modeFolders }));
+  };
+
+  const showDeletedFolder = (step: Step) => {
+    if (!step) return;
+    const kept = new Set([...step.after.modeFolders ?? [], ...step.after.noteFolders ?? []].map(folder => folder.id));
+    const gone = [...step.before.modeFolders ?? [], ...step.before.noteFolders ?? []].find(folder => !kept.has(folder.id));
+    if (gone) showDeleted(language === 'ru' ? `Папка «${gone.name}» удалена` : `Deleted the folder “${gone.name}”`, step);
+  };
+
+  const handleDeleteMode = (id: string) => {
+    const mode = dataRef.current.modes.find(item => item.id === id);
+    const used = modeUsage(dataRef.current, id);
+    const step = change((prev) => deleteMode(prev, id));
+    if (!mode || !step) return;
+    const fallback = dataRef.current.modes.find(item => item.id === dataRef.current.settings.defaultModeId)?.name;
+    showDeleted(language === 'ru' ? `Режим «${mode.name}» удалён${used.length ? `. Его задачи теперь в режиме «${fallback}»` : ''}`
+      : `Deleted “${mode.name}”${used.length ? `. ${used.join(' and ')} now use “${fallback}”` : ''}`, step);
   };
 
   const handleSaveModesAndFolders = (updatedModes: StudyMode[], modeFolders: ModeFolder[]) => {
-    updateAndPersistData((prev) => ({ ...prev, modes: updatedModes, modeFolders }));
+    const step = change((prev) => ({ ...prev, modes: updatedModes, modeFolders }));
     refreshActiveModeRestrictions(updatedModes);
+    showDeletedFolder(step);
   };
 
   const handleSaveNotes = (notes: Note[]) => {
-    updateAndPersistData((prev) => ({ ...prev, notes }));
+    const before = dataRef.current.notes ?? [];
+    const typed = notes.length === before.length ? notes.find((note, index) => note !== before[index]) : undefined;
+    change((prev) => ({ ...prev, notes }), typed && `note-${typed.id}`);
   };
 
   const handleSaveNoteFolders = (noteFolders: NoteFolder[]) => {
-    updateAndPersistData((prev) => ({ ...prev, noteFolders }));
+    change((prev) => ({ ...prev, noteFolders }));
   };
 
   const handleSaveNotesAndFolders = (notes: Note[], noteFolders: NoteFolder[]) => {
-    updateAndPersistData((prev) => ({ ...prev, notes, noteFolders }));
+    showDeletedFolder(change((prev) => ({ ...prev, notes, noteFolders })));
   };
 
   const handleSavePlan = (date: string, plan: DayPlan, options?: PlannerSaveOptions) => {
-    updateAndPersistData((prev) => savePlan(prev, date, plan, options, googleStatus));
+    const step = change((prev) => savePlan(prev, date, plan, options, googleStatus));
     syncToObsidianIfEnabled();
+    const kept = new Set(plan.blocks.map(block => block.id));
+    const gone = options?.baseBlocks?.filter(block => !kept.has(block.id)) ?? [];
+    // A block moved to another day leaves the first one too, but it is not gone.
+    if (gone.length === 1 && !Object.values(dataRef.current.plans).some(item => item.blocks.some(block => block.id === gone[0].id))) {
+      showDeleted(language === 'ru' ? `Удалено из плана: «${stripDateSuffix(gone[0].modeName)}»` : `Took “${stripDateSuffix(gone[0].modeName)}” off the plan`, step);
+    }
   };
 
   const handleSaveSettings = (settings: UserSettings) => {
@@ -1226,13 +1259,14 @@ export const App: React.FC = () => {
   const handleDeleteSession = (sessionId: string) => {
     const session = dataRef.current.sessions.find(item => item.id === sessionId);
     if (!session) return;
-    updateAndPersistData(prev => removeSessions(prev, item => item.id === sessionId));
-    showNotice(language === 'ru' ? `Сеанс удалён: ${formatDayTime(session.startTime)}` : `Deleted the ${formatDayTime(session.startTime)} session`,
-      () => updateAndPersistData(prev => restoreDeletedSession(prev, session)));
+    const step = change(prev => removeSessions(prev, item => item.id === sessionId));
+    showDeleted(language === 'ru' ? `Сеанс удалён: ${formatDayTime(session.startTime)}` : `Deleted the ${formatDayTime(session.startTime)} session`, step);
   };
 
   const handleClearAllSessions = () => {
-    updateAndPersistData(prev => removeSessions(prev, () => true));
+    const count = dataRef.current.sessions.length;
+    const step = change(prev => removeSessions(prev, () => true));
+    showDeleted(language === 'ru' ? `Удалено сеансов: ${count}` : `Deleted ${count} session${count === 1 ? '' : 's'}`, step);
   };
 
   const handleExportBackup = () => {
@@ -1267,24 +1301,42 @@ export const App: React.FC = () => {
     if (result === 'invalid') alert(tr("This is not a valid Control backup. Nothing was changed."));
     if (result === 'failed') alert(tr("Control could not restore this backup, so your current data was kept. If Google is syncing, try again in a moment."));
     if (result !== 'done') return;
+    forget();
     setCompletedSessionSummary(null);
     showNotice(tr("Backup restored. Your previous data is in the safety copies folder."));
   };
 
   const handleDeleteNote = (noteId: string) => {
-    const before = dataRef.current.notes ?? [];
-    if (!before.some(note => note.id === noteId)) return;
-    updateAndPersistData(prev => ({ ...prev, notes: (prev.notes ?? []).filter(note => note.id !== noteId) }));
-    showNotice(tr("Note deleted"), () => updateAndPersistData(prev => restoreNote(prev, before, noteId)));
+    if (!dataRef.current.notes?.some(note => note.id === noteId)) return;
+    showDeleted(tr("Note deleted"), change(prev => ({ ...prev, notes: (prev.notes ?? []).filter(note => note.id !== noteId) })));
   };
 
-  // Global Keyboard Shortcuts (Cmd+K for Command Palette & Cmd+1-6 for Sections)
+  const handleUndoKey = useEffectEvent((event: KeyboardEvent) => {
+    // In a field with text in it, the keys take back typing. A dialog keeps its own changes.
+    const target = event.target as HTMLElement;
+    const typing = target.isContentEditable || target.tagName === 'TEXTAREA' ||
+      (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range'].includes((target as HTMLInputElement).type));
+    if ((typing && (target.isContentEditable || (target as HTMLInputElement).value)) || document.querySelector('[role="dialog"]')) return;
+    event.preventDefault();
+    const step = event.shiftKey ? redo() : undo();
+    if (!step) return;
+    const name = stripDateSuffix(changedItem(step.before, step.after));
+    showNotice(`${event.shiftKey ? tr("Redone") : tr("Undone")}${name ? `: ${name}` : ''}`);
+  });
+
+  // Global Keyboard Shortcuts (Cmd+Z, Cmd+K for Command Palette & Cmd+1-6 for Sections)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Toggle Command Palette with Cmd+K / Ctrl+K
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      // By key position too, because a Russian layout sends another letter.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === 'z' || (e.code === 'KeyZ' && !/^[a-z]$/i.test(e.key)))) {
+        handleUndoKey(e);
         return;
       }
 
@@ -1303,10 +1355,10 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectTab]);
 
-  useSectionSwipe(activeTab, (tab) => {
+  useSectionSwipe(activeTab, (tab, direction) => {
     setPreferencesSection(null);
     setIsCommandPaletteOpen(false);
-    selectTab(tab);
+    selectTab(tab, { kind: 'slide', direction });
   }, isLoaded && !feedbackOpen && !isLeaveModalOpen);
 
   if (loadFailure && !isLoaded) return <RecoveryScreen health={loadFailure} onReload={reloadWorkspace} />;
@@ -1339,6 +1391,7 @@ export const App: React.FC = () => {
       style={{
         backgroundColor: currentTheme.bgPrimary,
         color: currentTheme.textPrimary,
+        '--control-canvas': currentTheme.bgPrimary,
         '--control-surface': currentTheme.bgCard,
         '--control-border': currentTheme.border,
         '--control-secondary': currentTheme.textSecondary,
@@ -1351,7 +1404,7 @@ export const App: React.FC = () => {
     >
       <Header
         activeTab={activeTab}
-        onSelectTab={selectTab}
+        onSelectTab={(tab) => selectTab(tab)}
         activeSession={activeSession}
         onOpenPreferences={setPreferencesSection}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
@@ -1375,8 +1428,10 @@ export const App: React.FC = () => {
       {/* Main Content Workspace */}
       <main data-section={activeTab === 'launcher' ? 'tasks' : activeTab} className="control-workspace flex-1 flex flex-col overflow-hidden relative z-10 min-w-0 min-h-0">
         <Suspense fallback={<WorkspaceLoading />}>
+        <PageStage page={activeTab === 'launcher' ? 'tasks' : activeTab === 'timer' && activeSession ? 'session' : activeTab}
+          enter={enter} alive={activeSession ? 'session' : undefined} sectionOf={page => page === 'session' ? 'timer' : page}>{(page, showing) => <>
         {/* Tab 1: Tasks & Control Studio (The Main View!) */}
-        {(activeTab === 'tasks' || activeTab === 'launcher') && (
+        {page === 'tasks' && (
           <TasksView
             tasks={data.tasks}
             taskNavigation={taskNavigation}
@@ -1396,7 +1451,6 @@ export const App: React.FC = () => {
             onPlanDay={() => setPlanningDay(true)}
             plans={data.plans}
             onSavePlan={handleSavePlan}
-            onOpenBlock={(block) => { setPlannerTaskId(null); setPlannerDate(block.date); setPlannerBlockId(block.id); selectTab('planner'); }}
             theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
@@ -1406,21 +1460,15 @@ export const App: React.FC = () => {
         {/* Tab 2: Control Timer (Active Session View / Session Completion Summary) */}
         {/* The timer stays mounted while other tabs are visible. A hidden
             unmount used to stop the blocker and freeze phase transitions. */}
-        {activeSession && (
-          <div
-            className={
-              activeTab === 'timer'
-                ? 'control-scroll-under-toolbar flex-1 flex flex-col overflow-hidden min-h-0'
-                : 'hidden'
-            }
-          >
+        {page === 'session' && activeSession && (
+          <div className="control-scroll-under-toolbar flex-1 flex flex-col overflow-hidden min-h-0">
             <ActiveSessionView
               sessionState={activeSession}
               allTasks={data.tasks}
               modes={data.modes}
               blockingActive={sessionBlockingActive}
               blockingError={sessionBlockingError}
-              isVisible={activeTab === 'timer'}
+              isVisible={showing}
               onSwitchModeForRemaining={(modeId) => {
                 const m = data.modes.find((x) => x.id === modeId);
                 if (!m || !activeSessionRef.current) return;
@@ -1463,8 +1511,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'timer' &&
-          !activeSession &&
+        {page === 'timer' &&
           (completedSessionSummary ? (
             <SessionCompletionView
               session={completedSessionSummary}
@@ -1499,20 +1546,18 @@ export const App: React.FC = () => {
               strictness={data.settings.sessionStrictness ?? DEFAULT_STRICTNESS}
               onStrictness={(sessionStrictness) => handleSaveSettings({ ...dataRef.current.settings, sessionStrictness })}
               onStart={(minutes, taskId, mode) => void handleStartSession(mode, taskId ? [taskId] : [], {
-                ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: (data.settings.sessionStrictness ?? DEFAULT_STRICTNESS) === 'open' ? focusBlocking : undefined, mustBlock: true, silent: true,
+                ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: (data.settings.sessionStrictness ?? DEFAULT_STRICTNESS) === 'open' ? focusBlocking : undefined, mustBlock: true,
               })}
               onOpenModes={() => selectTab('modes')}
             />
           ))}
 
         {/* Tab 4: Day Planner & Smart Calendar */}
-        {activeTab === 'planner' && (
+        {page === 'planner' && (
           <PlannerView
             autoStartEnabled={data.settings.autoExecute?.enabled ?? true}
             initialDate={plannerDate}
             onInitialDateHandled={() => setPlannerDate(null)}
-            initialBlockId={plannerBlockId}
-            onInitialBlockHandled={() => setPlannerBlockId(null)}
             initialTaskId={plannerTaskId}
             onInitialTaskHandled={() => setPlannerTaskId(null)}
             modes={data.modes}
@@ -1536,7 +1581,7 @@ export const App: React.FC = () => {
         )}
 
         {/* Tab 5: Custom Study Modes Manager */}
-        {activeTab === 'modes' && (
+        {page === 'modes' && (
           <ModesManager
             modes={data.modes}
             modeFolders={data.modeFolders || []}
@@ -1544,8 +1589,7 @@ export const App: React.FC = () => {
             onSaveFolders={handleSaveModeFolders}
             onSaveModesAndFolders={handleSaveModesAndFolders}
             defaultModeId={focusMode.id}
-            modeUsage={(id) => modeUsage(data, id)}
-            onDeleteMode={(id) => updateAndPersistData((prev) => deleteMode(prev, id))}
+            onDeleteMode={handleDeleteMode}
             onSelectMode={(id) => {
               handleSaveSettings({ ...dataRef.current.settings, defaultModeId: id });
               setActiveTab('timer');
@@ -1556,7 +1600,7 @@ export const App: React.FC = () => {
         )}
 
         {/* Tab 6: Control History & Analytics */}
-        {activeTab === 'history' && (
+        {page === 'history' && (
           <HistoryView
             sessions={data.sessions}
             tasks={data.tasks}
@@ -1573,7 +1617,7 @@ export const App: React.FC = () => {
         )}
 
         {/* Settings */}
-        {activeTab === 'settings' && (
+        {page === 'settings' && (
           <SettingsView
             settings={data.settings}
             modes={data.modes}
@@ -1591,7 +1635,8 @@ export const App: React.FC = () => {
         )}
 
         {/* Notes */}
-        {activeTab === 'notes' && <NotesView {...notesViewProps} />}
+        {page === 'notes' && <NotesView {...notesViewProps} />}
+        </>}</PageStage>
         </Suspense>
       </main>
 
@@ -1616,7 +1661,7 @@ export const App: React.FC = () => {
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
-        onSelectTab={selectTab}
+        onSelectTab={(tab) => selectTab(tab)}
         modes={data.modes}
         tasks={data.tasks}
         theme={theme}

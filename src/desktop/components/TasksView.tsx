@@ -5,7 +5,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { Calendar, CheckCircle2, Flag, FolderSync, Play, RotateCcw, Trash2 } from 'lucide-react';
-import type { TaskItem, ObsidianConfig, ControlSession, DayPlan, ScheduleBlock } from '../types';
+import type { TaskItem, ObsidianConfig, ControlSession, DayPlan } from '../types';
 import { THEMES } from '../styles/themes';
 import { obsidianService } from '../services/obsidian';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -17,6 +17,7 @@ import { carry } from '../features/planner/carry';
 import type { PlannerSaveOptions } from '../features/planner/usePlannerBlocks';
 import { dueReviews, gradeReview } from '../services/reviews';
 import { UnsentGoogleTasks } from './UnsentGoogleTasks';
+import type { CardAnchor } from './Card';
 import { TaskEditor } from './TaskEditor';
 import { TaskComposer, type TaskComposerProps } from './TaskComposer';
 
@@ -37,7 +38,6 @@ interface TasksViewProps extends TaskComposerProps {
   /** Shows today beside the list. */
   plans?: Record<string, DayPlan>;
   onSavePlan?: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
-  onOpenBlock?: (block: ScheduleBlock) => void;
   onObsidianSynced?: (at: string) => void;
 }
 
@@ -60,7 +60,6 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onPlanDay,
   plans,
   onSavePlan,
-  onOpenBlock,
   theme,
   obsidianConfig,
   onObsidianSynced,
@@ -93,8 +92,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
     }
   };
 
-  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
-  const editingTaskId = editingTask?.id;
+  const [editing, setEditing] = useState<{ task: TaskItem; anchor: CardAnchor } | null>(null);
+  const editingTaskId = editing?.task.id;
+  const setEditingTask = (task: TaskItem, x?: number) => setEditing({ task, anchor: { selector: `#control-task-${CSS.escape(task.id)}`, x } });
   useEffect(() => {
     if (!taskNavigation) return;
     const row = document.getElementById(`control-task-${taskNavigation.taskId}`);
@@ -455,10 +455,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
       </div>
       {plans && onSavePlan && <DayColumn ref={day} tasks={tasks} modes={modes} plans={plans} onSavePlan={onSavePlan}
-        onOpenTask={setEditingTask} onOpenBlock={block => onOpenBlock?.(block)} />}
+        modeFolders={modeFolders} onOpenTask={(task, anchor) => setEditing({ task, anchor })} />}
 
-      {editingTask && <TaskEditor key={editingTask.id} task={editingTask} tasks={tasks} modes={modes} googleTasks={googleTasks}
-        theme={theme} onSave={onUpdateTask} onClose={() => setEditingTask(null)} />}
+      {editing && <TaskEditor key={editing.task.id} task={editing.task} tasks={tasks} modes={modes} modeFolders={modeFolders} googleTasks={googleTasks}
+        anchor={editing.anchor} onSave={onUpdateTask} onClose={() => setEditing(null)} />}
     </div>
   );
 };

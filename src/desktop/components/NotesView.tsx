@@ -204,10 +204,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const handleDeleteFolder = (folderId: string) => {
     const folder = folders.find((f) => f.id === folderId);
     if (!folder) return;
-    const contained = notes.filter((n) => n.folderId === folderId).length;
-    if (!confirm(language === 'ru' ? `Удалить папку «${folder.name}»? Содержимое (${contained}) останется без папки.` : `Delete folder "${folder.name}"?${contained > 0 ? ` Its ${contained} ${contained === 1 ? 'note' : 'notes'} will move to Ungrouped.` : ''}`)) {
-      return;
-    }
     const nextNotes = dropOrphanNoteFolderIds(
       notes.map((n) => (n.folderId === folderId ? { ...n, folderId: undefined } : n)),
       folders.filter((f) => f.id !== folderId)

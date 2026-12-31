@@ -89,19 +89,36 @@
   padding-block-start: var(--control-toolbar-height);
 }
 
+/* Pages lie on top of each other, so one can leave while the next arrives. */
+.control-pages { position: absolute; inset: 0; overflow: clip; }
+.control-page {
+  position: absolute; inset: 0; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden;
+  padding-block-start: var(--control-toolbar-height);
+}
+.control-page[hidden] { display: none; }
+.control-page[data-page-active] { z-index: 1; }
+/* A page growing over another needs the window's own background. */
+.control-page[data-cover] { background: var(--ambient-image), var(--control-canvas); }
+
+/* Days and weeks slide sideways. Only what moves is clipped, and only while it moves. */
+.control-turn[data-turning] { overflow-x: clip; }
+.control-sheet { position: absolute; inset: 0; pointer-events: none; }
+.planner-now { position: absolute; z-index: 30; left: 0; right: 0; height: 1.5px; translate: 0 -50%; background: #ff3b30; pointer-events: none; }
+.planner-now > span { position: absolute; left: -5px; top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; }
+
 /* Keep focused controls clear of the floating toolbar when scrolling them into view. */
 .control-workspace :is(.control-scroll-under-toolbar, .control-scroll-inset) {
   scroll-padding-block-start: calc(var(--control-toolbar-height) + var(--control-space-3));
 }
 
 /* Keep the initial content clear of the toolbar while letting it scroll underneath. */
-.control-workspace > .control-scroll-under-toolbar {
+:is(.control-workspace, .control-page) > .control-scroll-under-toolbar {
   margin-block-start: calc(-1 * var(--control-toolbar-height));
 }
 
-.control-workspace > .control-scroll-inset,
-.control-workspace > .control-scroll-under-toolbar > .control-scroll-inset,
-.control-workspace > .control-scroll-under-toolbar > .session-workspace {
+:is(.control-workspace, .control-page) > .control-scroll-inset,
+:is(.control-workspace, .control-page) > .control-scroll-under-toolbar > .control-scroll-inset,
+:is(.control-workspace, .control-page) > .control-scroll-under-toolbar > .session-workspace {
   padding-block-start: calc(var(--control-toolbar-height) + var(--control-page-inset));
 }
 
@@ -263,7 +280,15 @@
   pointer-events: none;
 }
 
-.planner-toolbar > * { pointer-events: auto; }
+
+.planner-toolbar > *, .planner-toolbar-start > * { pointer-events: auto; }
+.planner-toolbar > .planner-toolbar-start { display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.planner-dates { display: flex; align-items: center; padding: var(--control-pill-inset); font-size: var(--control-text-caption); font-weight: var(--control-weight-semibold); }
+.planner-dates > span { width: 116px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.planner-dates > button { display: grid; width: var(--control-control-height); height: var(--control-control-height); place-items: center; border-radius: var(--control-radius-pill); color: var(--control-secondary); cursor: pointer; }
+.planner-dates > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+@media (max-width: 1079px) { .planner-tools-label { display: none; } }
+@media (max-width: 899px) { .planner-dates > span { width: 98px; } }
 
 .planner-action {
   display: flex;

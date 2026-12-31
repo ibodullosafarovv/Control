@@ -14,7 +14,7 @@ import { splitTaskText } from '../services/electron/taskNote';
 import { applyImport } from '../src/desktop/features/obsidian/applyImport';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { obsidianService } from '../src/desktop/services/obsidian';
-import { restoreTask } from '../src/desktop/services/undoDelete';
+import { undoChange } from '../src/desktop/services/undo';
 import type { ControlAppData, ObsidianConfig, ScheduleBlock, StudyMode, TaskItem } from '../src/desktop/types';
 
 const task = (id: string, title: string, extra: Partial<TaskItem> = {}): TaskItem =>
@@ -93,7 +93,7 @@ describe('tasks are only deleted when their note was', () => {
     expect(removed.map(item => item.id)).toEqual(['a']);
     expect(data.tasks.map(item => item.id)).toEqual(['b']);
     expect(data.plans['2099-01-05'].blocks).toEqual([]);
-    const undone = restoreTask(data, before, data, 'a').data;
+    const undone = undoChange(data, before, data).data;
     expect(undone.tasks).toEqual(both);
     expect(undone.plans['2099-01-05'].blocks).toHaveLength(1);
   });

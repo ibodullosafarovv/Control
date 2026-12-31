@@ -31,7 +31,6 @@ interface ModesManagerProps {
   onSaveModesAndFolders?: (modes: StudyMode[], folders: ModeFolder[]) => void;
   defaultModeId: string;
   /** What still uses a mode, in words. */
-  modeUsage: (modeId: string) => string[];
   onDeleteMode: (modeId: string) => void;
   onSelectMode: (modeId: string) => void;
   onBackToLauncher: () => void;
@@ -48,7 +47,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   onSaveFolders,
   onSaveModesAndFolders,
   defaultModeId,
-  modeUsage,
   onDeleteMode,
   onSelectMode,
   onBackToLauncher,
@@ -112,16 +110,8 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
       alert(tr("You must have at least one study mode."));
       return;
     }
-    // Say what still uses this mode and where it goes, before anything changes.
-    const refs = modeUsage(modeId);
-    const fallback = modes.find((m) => m.id === defaultModeId && m.id !== modeId) ?? modes.find((m) => m.id !== modeId);
-    const suffix = refs.length ? `\n\nStill used by ${refs.join(tr(" and "))}. They will switch to “${fallback?.name}”.` : '';
-    if (confirm(`${tr("Delete")} “${modes.find((m) => m.id === modeId)?.name}”?${suffix}`)) {
-      onDeleteMode(modeId);
-      if (editingMode?.id === modeId) {
-        setEditingMode(null);
-      }
-    }
+    onDeleteMode(modeId);
+    if (editingMode?.id === modeId) setEditingMode(null);
   };
 
   const handleCreateFolder = () => {
@@ -153,10 +143,6 @@ export const ModesManager: React.FC<ModesManagerProps> = ({
   const handleDeleteFolder = (folderId: string): boolean => {
     const folder = folders.find((f) => f.id === folderId);
     if (!folder) return false;
-    const contained = modes.filter((m) => m.folderId === folderId).length;
-    if (!confirm(language === 'ru' ? `Удалить папку «${folder.name}»? Содержимое (${contained}) останется без папки.` : `Delete folder "${folder.name}"?${contained > 0 ? ` Its ${contained} ${contained === 1 ? 'mode' : 'modes'} will move to Ungrouped.` : ''}`)) {
-      return false;
-    }
     const nextModes = modes.map((m) => (m.folderId === folderId ? { ...m, folderId: undefined } : m));
     const nextFolders = folders.filter((f) => f.id !== folderId);
     if (onSaveModesAndFolders) {
