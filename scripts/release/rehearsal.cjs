@@ -13,7 +13,7 @@ const { load } = createRequire(require.resolve('electron-updater'))('js-yaml');
 const TEAM = '4BV47RN242';
 const BASELINE = '1.0.1';
 // 1.0.1 or later: 1.0.0 had no updater.
-const UPDATABLE = /^1\.(?:0\.[1-9]\d*|[1-9]\d*\.\d+)$/;
+const UPDATABLE = /^(?:1\.(?:0\.[1-9]\d*|[1-9]\d*\.\d+)|(?:[2-9]|[1-9]\d+)\.\d+\.\d+)$/;
 // 1.0.1 was built when releases had their own repository.
 const RELEASE_REPOS = ['Control', 'Control-Releases'];
 const FEED = Object.freeze({

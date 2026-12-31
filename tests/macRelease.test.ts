@@ -15,7 +15,7 @@ describe('Mac release scripts', () => {
   it('can rehearse an update to the version being released', () => {
     const { UPDATABLE } = require('../scripts/release/rehearsal.cjs') as { UPDATABLE: RegExp };
     const { version } = require('../package.json') as { version: string };
-    for (const accepted of [version, '1.0.1', '1.0.12', '1.1.0', '1.12.3']) expect(UPDATABLE.test(accepted)).toBe(true);
-    for (const refused of ['1.0.0', '2.0.0', '1.1.0-beta', '1.1']) expect(UPDATABLE.test(refused)).toBe(false);
+    for (const accepted of [version, '1.0.1', '1.0.12', '1.1.0', '1.12.3', '2.0.0', '2.1.3', '10.0.1']) expect(UPDATABLE.test(accepted)).toBe(true);
+    for (const refused of ['1.0.0', '0.9.0', '2.0.0-beta', '2.0']) expect(UPDATABLE.test(refused)).toBe(false);
   });
 });
