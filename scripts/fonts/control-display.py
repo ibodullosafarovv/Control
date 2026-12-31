@@ -224,9 +224,22 @@ def draw(char, stroke):
     elif letter == 'Х':
         for flip in [False, True]:
             path((0, 0), (w-1.28*t, h), (w, h), (1.28*t, 0), mirror=flip)
-    elif letter == 'У':
-        y = -180 if small else 0
-        join = 0 if small else h*.23
+    elif char == 'у':
+        # Continue the right diagonal through the join into a rounded tail.
+        stem = t*1.08 - heavy*.29
+        join = (w-stem)/2
+        slope = join/h
+        depth = 185
+        tail = min(b, 128)
+        end = w*.22
+        path((0, h), (stem, h), (w/2, stem/(2*slope)), (w-stem, h), (w, h),
+             (join+stem-slope*36, -36),
+             (join+stem-slope*depth, -depth, end, -depth),
+             (w*.075, -depth), (w*.075, tail-depth), (end, tail-depth),
+             (join-slope*(depth-tail), tail-depth, join, 0))
+    elif char == 'У':
+        y = 0
+        join = h*.23
         path((0, h), (t*1.14, h), (w*.5, join+b), (w-t*1.12, h), (w, h),
              (w*.52, join-31), (w*.41, y, w*.19, y), (w*.08, y),
              (w*.08, y+b), (w*.2, y+b), (w*.31, y+b, w*.39, join))
