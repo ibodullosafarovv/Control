@@ -9,8 +9,30 @@
 
 @font-face {
   font-family: "Clash Display";
-  src: local("ClashDisplay-Variable"), local("ClashDisplayVariable-Bold");
-  font-weight: 200 700;
+  src: url("../../website/v1/public/assets/fonts/ClashDisplay-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("../../website/v1/public/assets/fonts/ClashDisplay-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("../../website/v1/public/assets/fonts/ClashDisplay-Semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("../../website/v1/public/assets/fonts/ClashDisplay-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
 }
 
 :root:not([data-typography="dyslexic"]) {
