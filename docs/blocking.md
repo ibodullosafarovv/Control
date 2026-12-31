@@ -289,6 +289,11 @@ their Utilities directory, and the user Applications locations) with a
 Spotlight `mdfind` application-bundle search. `Info.plist` provides the display
 name, bundle identifier, and executable when available.
 
+The Modes page offers this list when an app is added, on both systems, read again
+when it is over a minute old. Control itself and parts of the system are left out.
+Icons are read one at a time as they come into view, and only for apps on the
+list. If the list cannot be read, a name can still be typed.
+
 For enforcement, Control favors bundle identity. It detects a target with an
 exact process-name search and with a process-command match for
 `<bundle>/Contents/MacOS/`. It sends `SIGTERM`, waits up to 1.6 seconds,
@@ -397,7 +402,7 @@ exception: its block cannot be removed early.
 3. Check that the desired domain is the actual hostname used by the service;
    add alternate domains not covered by `www`/`m`/`mobile` expansion.
 4. Restart the browser when it has cached DNS or an existing connection.
-5. For app blocking, choose an app returned by Control's installed-app search;
+5. For app blocking, choose an app from the list under **Add an app** on the mode's page;
    stale/manual names that do not resolve to an installed target are skipped.
 6. For browser allowlisting, use the macOS Safari/Chrome special case only
    with its Automation permission available; do not expect it to filter all

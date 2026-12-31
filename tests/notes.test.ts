@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildNoteMarkdown,
   dropOrphanNoteFolderIds,
-  groupNotesByFolder,
+  findNotes,
+  joinNote,
   noteFileName,
-  notePreview,
+  noteSummary,
   sanitizeNoteFoldersInput,
+  splitNote,
 } from '../src/desktop/services/notes';
 import type { Note, NoteFolder } from '../src/desktop/types';
 
@@ -37,20 +39,37 @@ describe('sanitizeNoteFoldersInput', () => {
   });
 });
 
-describe('groupNotesByFolder', () => {
-  it('groups in folder order, newest first, ungrouped trailing', () => {
-    const folders = [folder('f1', 'Math'), folder('f2', 'English')];
-    const notes = [
-      note('n1', { folderId: 'f1', updatedAt: '2026-10-14T09:00:00.000Z' }),
-      note('n2', { folderId: 'f1', updatedAt: '2026-10-14T11:00:00.000Z' }),
-      note('n3'),
-      note('n4', { folderId: 'gone' }),
-    ];
-    const groups = groupNotesByFolder(notes, folders);
-    expect(groups.map((g) => g.folder?.id ?? null)).toEqual(['f1', 'f2', null]);
-    expect(groups[0].notes.map((n) => n.id)).toEqual(['n2', 'n1']);
-    expect(groups[1].notes).toEqual([]);
-    expect(groups[2].notes.map((n) => n.id)).toEqual(['n3', 'n4']);
+describe('findNotes', () => {
+  const notes = [
+    note('old', { content: 'Chain rule\nPractice integrals', folderId: 'f1', updatedAt: '2026-10-14T09:00:00.000Z' }),
+    note('new', { content: 'Essay\nThe chain of events', updatedAt: '2026-10-14T11:00:00.000Z' }),
+    note('pinned', { content: 'Books', folderId: 'f1', pinned: true, updatedAt: '2026-10-14T08:00:00.000Z' }),
+  ];
+  const ids = (folderId: string, query: string) => findNotes(notes, folderId, query).map(item => item.id);
+
+  it('puts pinned notes first, then the newest', () => {
+    expect(ids('', '')).toEqual(['pinned', 'new', 'old']);
+    expect(ids('f1', '')).toEqual(['pinned', 'old']);
+  });
+
+  it('looks for every word in titles and text', () => {
+    expect(ids('', ' CHAIN ')).toEqual(['new', 'old']);
+    expect(ids('', 'integrals chain')).toEqual(['old']);
+    expect(ids('f1', 'essay')).toEqual([]);
+  });
+});
+
+describe('the title and the text of a note', () => {
+  it('goes back together without changing anything', () => {
+    for (const content of ['', 'Title', 'Title\nText', '\nText', 'Title\n\n  Text\n', '\n\n']) {
+      const { title, body } = splitNote(content);
+      expect(joinNote(title, body)).toBe(content);
+    }
+  });
+
+  it('shows a short row for a long note', () => {
+    expect(noteSummary(note('n', { content: '\n Title \na\nb  c' }))).toEqual({ title: 'Title', snippet: 'a b c' });
+    expect(noteSummary(note('n', { content: `T\n${'x'.repeat(500_000)}` })).snippet).toHaveLength(160);
   });
 });
 
@@ -103,12 +122,5 @@ describe('noteFileName', () => {
       'Chain rule-abc123.md'
     );
     expect(noteFileName(note('note-xyz', { content: '' }))).toBe('note-te-xyz.md');
-  });
-});
-
-describe('notePreview', () => {
-  it('flattens and truncates', () => {
-    expect(notePreview(note('n', { content: 'a\nb  c' }))).toBe('a b c');
-    expect(notePreview(note('n', { content: 'x'.repeat(200) }), 20)).toHaveLength(20);
   });
 });

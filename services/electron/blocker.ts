@@ -75,67 +75,49 @@ function runCommandWithInput(command: string, args: string[], input: string): Pr
 }
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+/** Sharp in a list at twice the pixels, without carrying a full-size icon around. */
+const ICON_PIXELS = 64;
 
-// macOS Finder uses .icns containers that embed PNGs of several sizes. Rather
-// than app.getFileIcon (which can wedge on some Electron/macOS combos), we
-// parse the container and return the largest embedded PNG as a data URL.
-function pngFromBundle(bundlePath: string): string | null {
-  try {
-    const resourcesDir = path.join(bundlePath, 'Contents', 'Resources');
-    let iconFiles: string[];
-    try {
-      iconFiles = fs.readdirSync(resourcesDir).filter((f) => /\.icns$/i.test(f));
-    } catch {
-      iconFiles = [];
+/** The embedded PNG closest to list size: the smallest that is big enough, or else the biggest. */
+export function pngFromIcns(buf: Buffer): Buffer | null {
+  let best: { png: Buffer; size: number } | null = null;
+  let idx = -1;
+  while ((idx = buf.indexOf(PNG_SIGNATURE, idx + 1)) !== -1) {
+    const first = idx + 8;
+    if (first + 16 > buf.length || buf.toString('ascii', first + 4, first + 8) !== 'IHDR') continue;
+    const size = buf.readUInt32BE(first + 8);
+    if (!size || size > 4096) continue;
+    let end = 0;
+    for (let at = first; at + 12 <= buf.length;) {
+      const next = at + 12 + buf.readUInt32BE(at);
+      if (buf.toString('ascii', at + 4, at + 8) === 'IEND') { end = next; break; }
+      at = next;
     }
-    // { buf, start, end } of the largest valid embedded PNG found across all
-    // .icns files in the bundle.
-    let best: { buf: Buffer; start: number; end: number; w: number; h: number } | null = null;
-
-    for (const file of iconFiles) {
-      let buf: Buffer;
-      try {
-        buf = fs.readFileSync(path.join(resourcesDir, file));
-      } catch {
-        continue;
-      }
-
-      // Walk the .icns container chunk-by-chunk. Each embedded PNG begins with
-      // its signature inside one of these chunks; some icns formats store the
-      // PNG raw, but we simply scan for PNG signatures and validate by walking
-      // the PNG's own chunks forwards from the IHDR.
-      let idx = -1;
-      while ((idx = buf.indexOf(PNG_SIGNATURE, idx + 1)) !== -1) {
-        let pos = idx + 8; // start of the PNG's first chunk (length field)
-        if (buf.toString('ascii', pos + 4, pos + 8) !== 'IHDR') continue;
-        const firstLen = buf.readUInt32BE(pos);
-        const w = buf.readUInt32BE(pos + 8);
-        const h = buf.readUInt32BE(pos + 12);
-        if (!w || !h || w > 4096 || h > 4096) continue;
-        let cursor = pos + 8 + firstLen + 4; // skip IHDR data + CRC
-        let end = 0;
-        while (cursor + 8 <= buf.length) {
-          const len = buf.readUInt32BE(cursor);
-          const type = buf.toString('ascii', cursor + 4, cursor + 8);
-          if (type === 'IEND') {
-            end = cursor + 8 + len;
-            break;
-          }
-          cursor += 8 + len + 4; // data + CRC
-        }
-        if (end <= idx) continue;
-        if (!best || w * h > best.w * best.h) {
-          best = { buf, start: idx, end, w, h };
-        }
-      }
-    }
-
-    if (!best || best.end - best.start <= 8) return null;
-    const png = best.buf.subarray(best.start, best.end);
-    return `data:image/png;base64,${png.toString('base64')}`;
-  } catch {
-    return null;
+    if (!end || end > buf.length) continue;
+    const enough = size >= ICON_PIXELS;
+    const better = !best || (best.size >= ICON_PIXELS ? enough && size < best.size : size > best.size);
+    if (better) best = { png: buf.subarray(idx, end), size };
   }
+  return best?.png ?? null;
+}
+
+// app.getFileIcon can wedge on some Electron/macOS combinations, so the icon
+// comes straight from the bundle.
+async function iconFromBundle(bundlePath: string): Promise<string> {
+  const contents = path.join(bundlePath, 'Contents');
+  const files = (await fs.promises.readdir(path.join(contents, 'Resources'))).filter(file => /\.icns$/i.test(file));
+  // Bundles also hold icons for their documents. The app's own one is named in Info.plist.
+  const plist = await fs.promises.readFile(path.join(contents, 'Info.plist'), 'utf8').catch(() => '');
+  const named = plistString(plist, 'CFBundleIconFile')?.replace(/\.icns$/i, '').toLowerCase();
+  const rank = (file: string) => {
+    const name = file.replace(/\.icns$/i, '').toLowerCase();
+    return name === named ? 0 : /^(appicon|app|icon)$/.test(name) ? 1 : 2;
+  };
+  for (const file of files.sort((a, b) => rank(a) - rank(b)).slice(0, 4)) {
+    const png = pngFromIcns(await fs.promises.readFile(path.join(contents, 'Resources', file)));
+    if (png) return `data:image/png;base64,${png.toString('base64')}`;
+  }
+  return '';
 }
 
 const SELFCONTROL_CLI_PATH = '/Applications/SelfControl.app/Contents/MacOS/selfcontrol-cli';
@@ -1610,47 +1592,26 @@ end tell`],
       .sort((a, b) => a.name.localeCompare(b.name));
 
     this.cachedApps = apps;
+    this.cachedAppsAt = Date.now();
     return apps;
   }
 
-  async searchInstalledApps(query: string): Promise<InstalledAppInfo[]> {
-    if (typeof query !== 'string') query = '';
-    const apps = (await this.listInstalledApps()).filter((app) => !IS_MAC || isMacAllowlistEligible(app.path));
-    const q = query.trim().toLowerCase();
-    const results = q ? apps
-      .map(app => ({
-        app,
-        names: [app.name, path.basename(app.path).replace(/\.(app|exe)$/i, '')].map(name => name.toLowerCase()),
-      }))
-      .filter(({ names }) => names.some(name => name.includes(q)))
-      .sort((a, b) => Number(b.names.includes(q)) - Number(a.names.includes(q)))
-      .slice(0, 10)
-      .map(({ app }) => app) : apps.slice(0, 10);
+  /** The apps a person can choose from. Control and parts of the system are never offered. */
+  async installedApps(): Promise<InstalledAppInfo[]> {
+    // An app installed a minute ago should be there without a restart.
+    if (this.cachedApps && Date.now() - this.cachedAppsAt > this.APP_LIST_MAX_AGE_MS) this.cachedApps = null;
+    return (await this.listInstalledApps()).filter(app =>
+      (!IS_MAC || isMacAllowlistEligible(app.path)) && app.bundleId !== 'com.control.studyapp' && app.name.toLowerCase() !== 'control');
+  }
 
-    // Attach real app icons (data URLs): on macOS from the bundle's .icns,
-    // on Windows via the native icon reader supplied by the main process.
-    await Promise.all(
-      results.map(async (result) => {
-        try {
-          const cached = this.cachedAppsIcons.get(result.path);
-          if (cached !== undefined) {
-            result.icon = cached;
-            return;
-          }
-          const icon = IS_WINDOWS
-            ? this.iconProvider
-              ? await this.iconProvider(result.path)
-              : ''
-            : pngFromBundle(result.path);
-          result.icon = icon || '';
-          this.cachedAppsIcons.set(result.path, result.icon);
-        } catch {
-          this.cachedAppsIcons.set(result.path, '');
-        }
-      })
-    );
-
-    return results;
+  /** One icon as a data URL, only for an app from the list above. Empty when there is none. */
+  async installedAppIcon(appPath: string): Promise<string> {
+    const known = this.cachedAppsIcons.get(appPath);
+    if (known !== undefined) return known;
+    if (!(await this.installedApps()).some(app => app.path === appPath)) return '';
+    const icon = await (IS_WINDOWS ? this.iconProvider?.(appPath) : iconFromBundle(appPath))?.catch(() => '') ?? '';
+    this.cachedAppsIcons.set(appPath, icon);
+    return icon;
   }
 
   getStatus(): AppBlockerStatus {

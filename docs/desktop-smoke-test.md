@@ -19,6 +19,8 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] Deleting a task, note, mode, folder, planned item or session offers Undo.
 - [ ] ⌘Z takes back the last changes one by one and ⇧⌘Z repeats them; in a field with text they only affect the text.
 - [ ] A two-finger swipe moves the page and its neighbour with the fingers the whole way, can be caught while it settles, and springs back when it stops short.
+- [ ] Text typed in a note is still there after switching note, switching page and quitting right away.
+- [ ] Changes on a mode's page save by themselves, and **Add an app** lists the installed apps with their icons.
 - [ ] Search opens or adds a task without starting a timer.
 
 ## Integrations and recovery

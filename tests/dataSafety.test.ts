@@ -347,6 +347,29 @@ describe('the window reading its data', () => {
     expect(getStoreHealth().problem).toBeUndefined();
   });
 
+  it('writes at once while the window closes, also what is saved after that', async () => {
+    const saveData = vi.fn(async () => ({ status: 'queued' }));
+    const commitWorkspace = vi.fn(() => true);
+    page({ saveData, commitWorkspace });
+    const service = new StorageService();
+    service.saveBeforeClosing(workspace());
+    expect(commitWorkspace).not.toHaveBeenCalled();
+    // A text field hands over its last words after the workspace was told to close.
+    const last = workspace();
+    expect(await service.saveData(last)).toBe(true);
+    expect(commitWorkspace).toHaveBeenCalledExactlyOnceWith(last);
+    expect(saveData).not.toHaveBeenCalled();
+  });
+
+  it('does not leave a waiting save behind when the window closes', () => {
+    const commitWorkspace = vi.fn(() => true);
+    page({ saveData: () => new Promise(() => undefined), commitWorkspace });
+    const service = new StorageService();
+    void service.saveData(workspace());
+    service.saveBeforeClosing(workspace());
+    expect(commitWorkspace).toHaveBeenCalledOnce();
+  });
+
   it('names the item in plain words', () => {
     expect(nameRecords([{ kind: 'mode', label: 'Deep work' }])).toBe('the mode “Deep work”');
     expect(nameRecords([{ kind: 'task' }], 3)).toBe('one task and 2 more items');

@@ -82,8 +82,8 @@ contextBridge.exposeInMainWorld('controlAPI', {
     invoke('control:installBlockerHelper'),
   removeBlockerHelper: (): Promise<{ success: boolean; error?: string }> =>
     invoke('control:removeBlockerHelper'),
-  searchInstalledApps: (query: string): Promise<InstalledAppInfo[]> =>
-    invoke('control:searchInstalledApps', query),
+  installedApps: (): Promise<InstalledAppInfo[]> => invoke('control:installedApps'),
+  installedAppIcon: (appPath: string): Promise<string> => invoke('control:installedAppIcon', appPath),
   updateTraySession: (info: TraySessionInfo): Promise<IpcActionResult> =>
     invoke('control:updateTraySession', info),
   sendNotification: (title: string, body: string): Promise<IpcActionResult> =>

@@ -123,6 +123,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('click', remember, true);
   }, []);
   const [taskNavigation, setTaskNavigation] = useState<{ taskId: string } | null>(null);
+  const [openModeId, setOpenModeId] = useState<string>();
   const [plannerTaskId, setPlannerTaskId] = useState<string | null>(null);
   const [plannerDate, setPlannerDate] = useState<string | null>(null);
   const [planningDay, setPlanningDay] = useState(false);
@@ -1192,21 +1193,13 @@ export const App: React.FC = () => {
     refreshActiveModeRestrictions(updatedModes);
   };
 
-  const handleSaveDefaultMode = (mode: StudyMode) => {
-    const currentModes = dataRef.current.modes;
-    const modes = currentModes.some((item) => item.id === mode.id)
-      ? currentModes.map((item) => item.id === mode.id ? { ...mode, folderId: item.folderId } : item)
-      : [...currentModes, mode];
-    change((prev) => ({
-      ...prev,
-      modes,
-      settings: { ...prev.settings, defaultModeId: mode.id },
-    }));
-    refreshActiveModeRestrictions(modes);
+  const handleEditMode = (id: string, patch: Partial<StudyMode>, key?: string) => {
+    if (!change(prev => ({ ...prev, modes: prev.modes.map(mode => mode.id === id ? { ...mode, ...patch } : mode) }), key)) return;
+    refreshActiveModeRestrictions(dataRef.current.modes);
   };
 
-  const handleSaveModeFolders = (modeFolders: ModeFolder[]) => {
-    change((prev) => ({ ...prev, modeFolders }));
+  const handleSaveModeFolders = (modeFolders: ModeFolder[], key?: string) => {
+    change((prev) => ({ ...prev, modeFolders }), key);
   };
 
   const showDeletedFolder = (step: Step) => {
@@ -1226,24 +1219,28 @@ export const App: React.FC = () => {
       : `Deleted “${mode.name}”${used.length ? `. ${used.join(' and ')} now use “${fallback}”` : ''}`, step);
   };
 
-  const handleSaveModesAndFolders = (updatedModes: StudyMode[], modeFolders: ModeFolder[]) => {
-    const step = change((prev) => ({ ...prev, modes: updatedModes, modeFolders }));
-    refreshActiveModeRestrictions(updatedModes);
-    showDeletedFolder(step);
+  /** What was in the folder stays, without one. */
+  const outOf = <T extends { folderId?: string }>(items: T[], id: string) => items.map(item => item.folderId === id ? { ...item, folderId: undefined } : item);
+  const handleDeleteModeFolder = (id: string) => showDeletedFolder(change(prev => ({
+    ...prev, modes: outOf(prev.modes, id), modeFolders: prev.modeFolders?.filter(folder => folder.id !== id),
+  })));
+  const handleDeleteNoteFolder = (id: string) => showDeletedFolder(change(prev => ({
+    ...prev, notes: outOf(prev.notes ?? [], id), noteFolders: prev.noteFolders?.filter(folder => folder.id !== id),
+  })));
+
+  /** Also makes the note when it is new, or was deleted from outside while somebody wrote in it. */
+  const handleSaveNote = (id: string, patch: Partial<Note>) => {
+    const now = new Date().toISOString();
+    change(prev => {
+      const notes = prev.notes ?? [];
+      return { ...prev, notes: notes.some(note => note.id === id)
+        ? notes.map(note => note.id === id ? { ...note, ...patch, ...(patch.content === undefined ? {} : { updatedAt: now }) } : note)
+        : [...notes, { content: '', createdAt: now, ...patch, id, updatedAt: now }] };
+    }, patch.content === undefined ? undefined : `note-${id}`);
   };
 
-  const handleSaveNotes = (notes: Note[]) => {
-    const before = dataRef.current.notes ?? [];
-    const typed = notes.length === before.length ? notes.find((note, index) => note !== before[index]) : undefined;
-    change((prev) => ({ ...prev, notes }), typed && `note-${typed.id}`);
-  };
-
-  const handleSaveNoteFolders = (noteFolders: NoteFolder[]) => {
-    change((prev) => ({ ...prev, noteFolders }));
-  };
-
-  const handleSaveNotesAndFolders = (notes: Note[], noteFolders: NoteFolder[]) => {
-    showDeletedFolder(change((prev) => ({ ...prev, notes, noteFolders })));
+  const handleSaveNoteFolders = (noteFolders: NoteFolder[], key?: string) => {
+    change((prev) => ({ ...prev, noteFolders }), key);
   };
 
   const handleSavePlan = (date: string, plan: DayPlan, options?: PlannerSaveOptions) => {
@@ -1424,10 +1421,10 @@ export const App: React.FC = () => {
     noteFolders: data.noteFolders || [],
     modes: data.modes,
     obsidianConfig: data.settings.obsidian,
-    onSaveNotes: handleSaveNotes,
+    onSaveNote: handleSaveNote,
     onDeleteNote: handleDeleteNote,
     onSaveFolders: handleSaveNoteFolders,
-    onSaveNotesAndFolders: handleSaveNotesAndFolders,
+    onDeleteFolder: handleDeleteNoteFolder,
     theme,
   };
 
@@ -1468,7 +1465,7 @@ export const App: React.FC = () => {
         massDeletion={googleStatus.lastErrorCode === 'mass_deletion' ? googleStatus.lastError : undefined}
         onRetry={() => void storage.retrySave(dataRef.current)}
         onSaveCopy={handleExportBackup}
-        onOpenModes={() => { setPreferencesSection(null); selectTab('modes'); }}
+        onOpenModes={() => { setPreferencesSection(null); setOpenModeId(undefined); selectTab('modes'); }}
         onReload={reloadWorkspace}
       />
 
@@ -1587,8 +1584,7 @@ export const App: React.FC = () => {
               tasks={data.tasks}
               modes={data.modes}
               theme={theme}
-              onSaveMode={(mode) => mode.id === focusMode.id ? handleSaveDefaultMode(mode)
-                : handleSaveModes(dataRef.current.modes.map((item) => item.id === mode.id ? mode : item))}
+              onChooseMode={(id) => handleSaveSettings({ ...dataRef.current.settings, defaultModeId: id })}
               starting={isStartingSession}
               onMinutes={(minutes) => handleSaveSettings({ ...dataRef.current.settings, quickFocusMinutes: minutes })}
               onBlocking={(blocking) => handleSaveSettings({ ...dataRef.current.settings, quickFocusBlocking: blocking })}
@@ -1597,7 +1593,7 @@ export const App: React.FC = () => {
               onStart={(minutes, taskId, mode) => void handleStartSession(mode, taskId ? [taskId] : [], {
                 ...(taskId ? {} : { workMins: minutes, cycles: 1 }), blockingOverride: (data.settings.sessionStrictness ?? DEFAULT_STRICTNESS) === 'open' ? focusBlocking : undefined, mustBlock: true,
               })}
-              onOpenModes={() => selectTab('modes')}
+              onOpenModes={(id) => { setOpenModeId(id); selectTab('modes'); }}
             />
           ))}
 
@@ -1634,17 +1630,19 @@ export const App: React.FC = () => {
           <ModesManager
             modes={data.modes}
             modeFolders={data.modeFolders || []}
-            onSaveModes={handleSaveModes}
-            onSaveFolders={handleSaveModeFolders}
-            onSaveModesAndFolders={handleSaveModesAndFolders}
+            openId={openModeId}
             defaultModeId={focusMode.id}
+            activeModeId={activeSession?.modeId}
+            onEditMode={handleEditMode}
+            onAddMode={(mode) => { change(prev => ({ ...prev, modes: [...prev.modes, mode] })); }}
             onDeleteMode={handleDeleteMode}
+            onSaveFolders={handleSaveModeFolders}
+            onDeleteFolder={handleDeleteModeFolder}
             onSelectMode={(id) => {
               handleSaveSettings({ ...dataRef.current.settings, defaultModeId: id });
               setActiveTab('timer');
             }}
             onBackToLauncher={() => setActiveTab('timer')}
-            theme={theme}
           />
         )}
 

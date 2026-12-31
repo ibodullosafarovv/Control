@@ -28,6 +28,8 @@ export interface Note {
   modeId?: string;
   modeName?: string;
   folderId?: string;
+  /** Kept at the top of the list. */
+  pinned?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -944,7 +946,6 @@ export interface InstalledAppInfo {
   bundleId?: string;
   /** CFBundleExecutable — used to match processes when the display name differs. */
   executable?: string;
-  icon?: string;
 }
 
 // ── Markdown Day Planner (Obsidian is the source of truth) ──────────────────
@@ -1058,7 +1059,8 @@ declare global {
       getBlockerHelperStatus: () => Promise<BlockerHelperStatus>;
       installBlockerHelper: () => Promise<{ success: boolean; error?: string }>;
       removeBlockerHelper: () => Promise<{ success: boolean; error?: string }>;
-      searchInstalledApps: (query: string) => Promise<InstalledAppInfo[]>;
+      installedApps: () => Promise<InstalledAppInfo[]>;
+      installedAppIcon: (appPath: string) => Promise<string>;
       updateTraySession: (info: TraySessionInfo) => Promise<IpcActionResult>;
       sendNotification: (title: string, body: string) => Promise<IpcActionResult>;
       setDockIconAppearance: (isDark: boolean) => Promise<IpcActionResult>;

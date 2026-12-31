@@ -1,7 +1,8 @@
 import { language, tr } from '../language';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { CalendarClock, Check, Play, RotateCcw, Trash2, X } from 'lucide-react';
 import type { GoogleTaskSyncStatus, ModeFolder, StudyMode, TaskItem, TaskPriority } from '../types';
+import { useAutosave } from '../hooks/useAutosave';
 import { defaultGoogleTaskDestination } from '../services/googleTaskData';
 import { formatTime12h, hhmmToMinutes, minutesToHHMM } from '../services/calendarGrid';
 import { startReviewing } from '../services/reviews';
@@ -35,26 +36,6 @@ interface TaskDetailsProps extends TaskActions {
   starting?: boolean;
   onToggle: (task: TaskItem, button: HTMLButtonElement) => void;
   onClose: () => void;
-}
-
-/** Typing is saved once it rests this long, and always when the field is left. */
-const REST_MS = 450;
-
-/** Text that saves itself. Shows what is saved unless something is being typed. */
-function useAutosave(saved: string, save: (text: string) => void) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const flush = useEffectEvent(() => {
-    if (draft === null) return;
-    if (draft !== saved) save(draft);
-    setDraft(null);
-  });
-  useEffect(() => {
-    if (draft === null) return;
-    const timer = window.setTimeout(() => flush(), REST_MS);
-    return () => window.clearTimeout(timer);
-  }, [draft]);
-  useEffect(() => () => flush(), []);
-  return { value: draft ?? saved, onChange: setDraft, drop: () => setDraft(null) };
 }
 
 function TaskFields({ task, tasks, modes, modeFolders, googleTasks, today, starting, onToggle, onClose, ...actions }: TaskDetailsProps) {

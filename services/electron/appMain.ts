@@ -974,9 +974,8 @@ function setupIpc() {
     return await blocker.removeHelper();
   });
 
-  validatedHandle('control:searchInstalledApps', async (query: string) => {
-    return await appBlocker.searchInstalledApps(query);
-  });
+  validatedHandle('control:installedApps', () => appBlocker.installedApps());
+  validatedHandle('control:installedAppIcon', (appPath: string) => appBlocker.installedAppIcon(appPath));
 
   validatedHandle('control:updateTraySession', async (info: TraySessionInfo) => {
     updateTrayMenu(info);
