@@ -66,6 +66,12 @@ export function useWorkspaceData(restoreSession: (session: ActiveSessionState) =
     [publishData]
   );
 
+  useEffect(() => {
+    const save = () => storage.saveBeforeClosing(dataRef.current);
+    window.addEventListener('beforeunload', save);
+    return () => window.removeEventListener('beforeunload', save);
+  }, []);
+
   const commitWorkspaceUpdate = useCallback((update: (previous: ControlAppData) => ControlAppData) => {
     const next = update(dataRef.current);
     if (!storage.commitWorkspace(next)) return false;

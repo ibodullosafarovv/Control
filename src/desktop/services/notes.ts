@@ -1,11 +1,5 @@
 import type { Note, NoteFolder } from '../types';
 
-/** A note group paired with its notes. `folder` is null for ungrouped notes. */
-export interface NoteGroup {
-  folder: NoteFolder | null;
-  notes: Note[];
-}
-
 /**
  * Keep only well-formed note folders from unknown input (old backups, hand
  * edits). Dedupes by id, preserving first-seen order.
@@ -30,34 +24,34 @@ export function sanitizeNoteFoldersInput(raw: unknown): NoteFolder[] {
   return out;
 }
 
-/**
- * Group notes under their folders (folder order first), ungrouped trailing.
- * Empty folders are kept so they stay manageable; the ungrouped group only
- * appears when it has notes. Notes pointing at missing folders fall back to
- * ungrouped. Newest first within each group.
- */
-export function groupNotesByFolder(notes: Note[], folders: NoteFolder[]): NoteGroup[] {
-  const byFolder = new Map<string, Note[]>();
-  const ungrouped: Note[] = [];
-  const folderIds = new Set(folders.map((f) => f.id));
-  const sorted = [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  for (const n of sorted) {
-    if (n.folderId && folderIds.has(n.folderId)) {
-      const list = byFolder.get(n.folderId) || [];
-      list.push(n);
-      byFolder.set(n.folderId, list);
-    } else {
-      ungrouped.push(n);
-    }
-  }
-  const groups: NoteGroup[] = folders.map((folder) => ({
-    folder,
-    notes: byFolder.get(folder.id) || [],
-  }));
-  if (ungrouped.length > 0) {
-    groups.push({ folder: null, notes: ungrouped });
-  }
-  return groups;
+/** Notes in a folder that say every word looked for, pinned ones first, then the newest. */
+export function findNotes(notes: Note[], folderId: string, query: string): Note[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return notes
+    .filter(note => {
+      if (folderId && note.folderId !== folderId) return false;
+      const text = words.length ? note.content.toLowerCase() : '';
+      return words.every(word => text.includes(word));
+    })
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** The first line is the title. Putting the two back together gives exactly the same text. */
+export function splitNote(content: string): { title: string; body: string } {
+  const end = content.indexOf('\n');
+  return end < 0 ? { title: content, body: '' } : { title: content.slice(0, end), body: content.slice(end + 1) };
+}
+
+export function joinNote(title: string, body: string): string {
+  return body ? `${title}\n${body}` : title;
+}
+
+/** A name and a glimpse of the rest, for the list. */
+export function noteSummary(note: Note): { title: string; snippet: string } {
+  // A note can be a megabyte long; its row never shows more than the start.
+  const text = note.content.slice(0, 2000).trimStart();
+  const { title, body } = splitNote(text);
+  return { title: title.trim().slice(0, 200), snippet: body.replace(/\s+/g, ' ').trim().slice(0, 160) };
 }
 
 /** Drop folder assignments that point at folders which no longer exist. */
@@ -105,16 +99,4 @@ export function noteFileName(note: Note): string {
     .trim()
     .slice(0, 60) || 'note';
   return `${base}-${note.id.slice(-6).replace(/[^a-z0-9_-]/gi, '-')}.md`;
-}
-
-/** One-line preview of a note body for cards and rows. */
-export function notePreview(note: Note, max = 120): string {
-  const flat = note.content.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1).trim()}…` : flat;
-}
-
-/** Whether a closed editor holds changes worth saving. An emptied note is left as it was. */
-export function noteDraftToKeep(draft: { content: string; folderId: string }, saved?: Pick<Note, 'content' | 'folderId'>): boolean {
-  if (!draft.content.trim()) return false;
-  return draft.content !== (saved?.content ?? '') || draft.folderId !== (saved?.folderId ?? '');
 }

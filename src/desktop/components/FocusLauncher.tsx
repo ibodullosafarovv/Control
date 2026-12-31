@@ -1,11 +1,11 @@
 import { language, modeLabel, tr } from '../language';
 import { useState } from 'react';
-import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Play, Shield, ShieldOff, LockKeyhole, LockOpen, ShieldCheck } from 'lucide-react';
 import './FocusStrictness.css';
 import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
 import { FocusBlockingRules } from './FocusBlockingRules';
-import { ModeEditor } from './ModeEditor';
+import { ModeShelf } from './ModeShelf';
 import { remainingTaskCycles } from '../services/sessionFlow';
 import { taskTiming } from '../services/taskTiming';
 import { modeFor, NO_MODE } from '../services/sessionRules';
@@ -25,21 +25,20 @@ interface FocusLauncherProps {
   tasks: TaskItem[];
   modes: StudyMode[];
   theme: ThemeId;
-  onSaveMode: (mode: StudyMode) => void;
+  onChooseMode: (modeId: string) => void;
   starting: boolean;
   onMinutes: (minutes: number) => void;
   onBlocking: (blocking: boolean) => void;
   onStart: (minutes: number, taskId: string | null, mode: StudyMode) => void;
   strictness: FocusStrictness;
   onStrictness: (strictness: FocusStrictness) => void;
-  onOpenModes: () => void;
+  onOpenModes: (modeId?: string) => void;
 }
 
 export function FocusLauncher({
-  minutes, blocking, blockingEnabled, mode: defaultMode, tasks, modes, theme, onSaveMode, starting,
+  minutes, blocking, blockingEnabled, mode: defaultMode, tasks, modes, onChooseMode, starting,
   onMinutes, onBlocking, onStart, strictness, onStrictness, onOpenModes,
 }: FocusLauncherProps) {
-  const [editing, setEditing] = useState(false);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [taskId, setTaskId] = useState('');
   const openTasks = tasks.filter((task) => !task.completed);
@@ -71,9 +70,7 @@ export function FocusLauncher({
       <div className="focus-launcher-content control-scroll-inset control-page-flow">
         <header className="control-page-header">
           <h1 id="focus-heading" className="control-page-title">{tr("Focus")}</h1>
-          <button type="button" className="control-quiet-button" onClick={onOpenModes}>
-            <Sliders size={15} aria-hidden="true" /> {tr("Modes")}
-          </button>
+          <ModeShelf modes={modes} value={mode.id} fixed={!!selectedTask} onChoose={onChooseMode} onOpen={onOpenModes} />
         </header>
         <div className="focus-launcher-card">
           <div className="focus-timer-panel task-session-panel">
@@ -158,11 +155,9 @@ export function FocusLauncher({
           {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? tr("Enable blocking in Settings to start.") : tr("Choose a mode with blocking to start.")}</p>}
         </section>
         <div className="focus-launcher-card">
-          <FocusBlockingRules mode={modeLabel(mode)} rules={mode} onEdit={noMode ? undefined : () => setEditing(true)}
+          <FocusBlockingRules mode={modeLabel(mode)} rules={mode} onEdit={noMode ? undefined : () => onOpenModes(mode.id)}
             active={protectedSession} />
         </div>
-        {editing && <ModeEditor mode={mode} theme={theme} onClose={() => setEditing(false)}
-          onSave={(updated) => { onSaveMode(updated); setEditing(false); }} />}
       </div>
     </section>
   );

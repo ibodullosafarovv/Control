@@ -76,7 +76,7 @@ describe('service blocking rules', () => {
       { ...discord, path: '/Applications/Discord.app/Contents/Frameworks/Discord.app' },
     ]);
 
-    const preview = serviceRules(discordService, await applications.searchInstalledApps('discord'));
+    const preview = serviceRules(discordService, await applications.installedApps());
     const saved = appendBlockRules({ blocklist: [] }, preview);
     expect(saved.blockedApps).toEqual(['Discord']);
     expect(await websites.startBlocking(saved.blocklist)).toEqual({ success: true });

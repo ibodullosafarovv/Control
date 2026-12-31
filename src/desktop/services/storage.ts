@@ -105,6 +105,7 @@ function sanitizeNotes(raw: unknown): Note[] {
     if (typeof rec.modeId === 'string') note.modeId = rec.modeId;
     if (typeof rec.modeName === 'string') note.modeName = rec.modeName.slice(0, 120);
     if (typeof rec.folderId === 'string') note.folderId = rec.folderId;
+    if (rec.pinned === true) note.pinned = true;
     out.push(note);
   }
   return out;
@@ -334,6 +335,8 @@ const UNREADABLE: StoreHealth = { outcome: 'failed', failure: 'unreadable', earl
 
 export class StorageService {
   private saveQueue: Promise<boolean> = Promise.resolve(true);
+  private waiting = 0;
+  private closing = false;
 
   async loadData(): Promise<ControlAppData> {
     let apiData: ControlAppData | null = null;
@@ -392,6 +395,8 @@ export class StorageService {
   }
 
   async saveData(data: ControlAppData, durable?: boolean): Promise<boolean> {
+    if (this.closing) return this.commitWorkspace(data);
+    this.waiting += 1;
     const task = this.saveQueue.then(async () => {
       // Electron owns the file store. Mirroring every save into localStorage
       // as well duplicated the write (and JSON.stringify) on every timer tick
@@ -419,8 +424,14 @@ export class StorageService {
       reportSave(undefined);
       return true;
     });
-    this.saveQueue = task.then(() => true, () => true);
+    this.saveQueue = task.then(() => true, () => true).finally(() => { this.waiting -= 1; });
     return task;
+  }
+
+  /** The window is closing. A save that waits its turn would be lost, so this one and any later ones go at once. */
+  saveBeforeClosing(data: ControlAppData): void {
+    this.closing = true;
+    if (this.waiting) this.commitWorkspace(data);
   }
 
   /** Send the current workspace again and write it now. */

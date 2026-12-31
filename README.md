@@ -27,7 +27,7 @@ The core tools work offline. Optional integrations connect the tools you already
 | **Planner** | Schedule tasks, events and reminders in day or week views. Export calendars as ICS. |
 | **Focus** | Run configurable work and break cycles with audio cues and a menu-bar or system-tray countdown. |
 | **Shield** | Apply optional website and app restrictions during sessions. |
-| **Notes** | Capture thoughts by task, mode or folder. |
+| **Notes** | Write notes that save themselves, find them, pin them and file them in folders. |
 | **Stats** | Review session history, streaks and daily totals. |
 | **Modes** | Reuse timer durations, colors and blocking configurations. |
 | **Integrations** | Connect Google Calendar, Google Tasks and Obsidian when needed. |

@@ -90,15 +90,33 @@ export function appendBlockRules(existing: BlockRules, candidates: BlockSearchRe
   };
 }
 
-// Query the Electron main process for installed applications.
-export async function searchApps(query: string): Promise<InstalledAppInfo[]> {
-  if (!window.controlAPI?.searchInstalledApps) return [];
+/** The apps on this computer. Empty when they cannot be read, and then a name can still be typed. */
+export async function installedApps(): Promise<InstalledAppInfo[]> {
   try {
-    return await window.controlAPI.searchInstalledApps(query);
-  } catch (err) {
-    console.warn('App search failed:', err);
+    return await window.controlAPI?.installedApps?.() ?? [];
+  } catch (error) {
+    console.warn('Could not list the installed apps:', error);
     return [];
   }
+}
+
+/** The installed app that a saved rule means. A rule is a name, or the location of an allowed app. */
+export function appForRule(rule: string, installed: InstalledAppInfo[]): InstalledAppInfo | undefined {
+  const key = appRuleKey(rule);
+  return installed.find(app => app.path === rule) ??
+    installed.find(app => appRuleKey(app.name) === key || appRuleKey(app.path) === key);
+}
+
+/** What to call a saved app rule on screen. */
+export const appRuleName = (rule: string): string => rule.split(/[\\/]/).at(-1)!.replace(/\.(app|exe)$/i, '') || rule;
+
+/** Apps with every word in their name. Names that start with the text come first. */
+export function matchApps(installed: InstalledAppInfo[], query: string): InstalledAppInfo[] {
+  const text = query.trim().toLowerCase();
+  const words = text.split(/\s+/).filter(Boolean);
+  const names = (app: InstalledAppInfo) => `${app.name} ${appRuleName(app.path)}`.toLowerCase();
+  return installed.filter(app => words.every(word => names(app).includes(word)))
+    .sort((a, b) => Number(names(b).startsWith(text)) - Number(names(a).startsWith(text)) || a.name.localeCompare(b.name));
 }
 
 export function suggestDomains(query: string, limit = 10): string[] {
@@ -109,8 +127,4 @@ export function suggestDomains(query: string, limit = 10): string[] {
     ...(findBlockingService(q)?.domains || []),
     ...DEFAULT_BLOCKLIST.filter(domain => domain.includes(q)),
   ])].slice(0, limit);
-}
-
-export async function searchBlocks(query: string): Promise<BlockSearchResult> {
-  return { apps: await searchApps(query.trim()), domains: suggestDomains(query) };
 }

@@ -23,6 +23,8 @@ Use a test workspace and non-sensitive example tasks. Record the exact commit, o
 - [ ] Settings opens as a page, and the arrow, Escape or a sideways swipe goes back to the page it came from.
 - [ ] Appearance set to Automatic follows the computer while Control is open. The clock and the first day of the week change everywhere.
 - [ ] Each command in the menu bar works, in English and Russian, and ⌘N during a session does not skip a phase.
+- [ ] Text typed in a note is still there after switching note, switching page and quitting right away.
+- [ ] Changes on a mode's page save by themselves, and **Add an app** lists the installed apps with their icons.
 
 ## Integrations and recovery
 

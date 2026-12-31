@@ -82,6 +82,7 @@ export const note = shape<T.Note>({
   modeId: optional(str),
   modeName: optional(str),
   folderId: optional(str),
+  pinned: optional(bool),
   createdAt: str,
   updatedAt: str,
 });
@@ -469,7 +470,6 @@ export const installedAppInfo = shape<T.InstalledAppInfo>({
   path: str,
   bundleId: optional(str),
   executable: optional(str),
-  icon: optional(str),
 });
 
 export const googleSyncPhase = literal('unavailable', 'unconfigured', 'disconnected', 'connecting', 'syncing', 'idle', 'offline', 'auth_required', 'error');

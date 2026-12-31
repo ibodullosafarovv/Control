@@ -304,21 +304,6 @@
   border-radius: var(--control-radius-pill);
 }
 
-.library-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--control-space-2);
-}
-
-.library-actions > button {
-  min-width: var(--control-pill-height);
-  min-height: var(--control-pill-height);
-}
-.library-actions .control-quiet-button {
-  font-size: var(--control-text-caption);
-  font-weight: var(--control-weight-semibold);
-}
-
 @media (max-width: 879px) {
   .control-nav .liquid-segmented__label { display: none; }
 }
@@ -394,13 +379,6 @@
 }
 
 .task-queue { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--control-space-6); }
-.control-notes-panel {
-  border: 0;
-  background: color-mix(in srgb, var(--control-notes-navigation-accent) 22%, var(--control-surface));
-}
-
-.control-notes-panel h2,
-.control-notes-panel .control-quiet-button svg { color: var(--section-accent); }
 
 .task-mode-picker,
 .task-primary-button {
@@ -1094,29 +1072,6 @@ button.focus-rule-tile { color: var(--control-secondary); }
   html:not([data-reduced-motion="true"]) .focus-launcher-card:hover > * {
     translate: 0 -3px;
   }
-}
-
-.mode-editor-dialog {
-  position: fixed;
-  inset: 0;
-  width: min(576px, calc(100% - 32px));
-  max-width: none;
-  max-height: none;
-  margin: auto;
-  padding: 0;
-  overflow: visible;
-  color: inherit;
-  background: transparent;
-}
-
-.mode-editor-dialog::backdrop { background: rgb(0 0 0 / 32%); }
-
-.mode-editor-panel {
-  max-height: min(90dvh, 720px);
-  overflow-y: auto;
-  border-radius: var(--control-radius-panel);
-  box-shadow: 0 24px 60px rgb(var(--control-shadow-rgb) / 30%);
-  animation: focus-panel-enter var(--motion-move) var(--motion-ease) both;
 }
 
 .focus-blocking-error { color: #b7791f; font-size: 12px; }

@@ -240,8 +240,8 @@ export function Workspace() {
           <SessionCompletionView session={completion} onReturnToLauncher={() => setTab('tasks')}
             onViewHistory={() => setTab('history')} onViewTasks={() => setTab('tasks')} theme="dark" />
         ) : null)}
-        {tab === 'notes' && <NotesView notes={notes} modes={modes} noteFolders={folders} onSaveNotes={setNotes}
-          onSaveFolders={ignore} onSaveNotesAndFolders={setNotes} onBackToTasks={() => setTab('tasks')} theme="dark" />}
+        {tab === 'notes' && <NotesView notes={notes} modes={modes} noteFolders={folders} onSaveNote={ignore} onDeleteNote={ignore}
+          onSaveFolders={ignore} onDeleteFolder={ignore} theme="dark" />}
         {tab === 'history' && <HistoryView sessions={sessions} modes={modes} tasks={tasks} dailyGoalMinutes={360}
           onChangeDailyGoal={ignore} onClearAllSessions={ignore} onDeleteSession={ignore} onBackToTasks={() => setTab('tasks')} theme="dark" />}
       </main>

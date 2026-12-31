@@ -1,0 +1,12 @@
+.mini-c { flex: none; fill: none; stroke-width: 44; stroke-linecap: round; }
+/* The chosen one opens up to show its name. */
+.mode-shelf { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 1px; }
+.mode-shelf > button { display: inline-flex; min-width: 0; height: 34px; align-items: center; padding-inline: 7px; border-radius: 10px; font-size: var(--control-text-label); font-weight: var(--control-weight-semibold); }
+.mode-shelf > button > span { display: grid; min-width: 0; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns 240ms cubic-bezier(.16, 1, .3, 1), opacity 160ms ease; }
+.mode-shelf > button > span > span { overflow: hidden; max-width: 170px; text-overflow: ellipsis; white-space: nowrap; }
+.mode-shelf > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 7%, transparent); }
+.mode-shelf > button[aria-pressed="true"] > span { grid-template-columns: 1fr; opacity: 1; }
+.mode-shelf > button[aria-pressed="true"] > span > span { padding-inline: 8px 3px; }
+.mode-shelf > .mode-shelf-all { flex: none; padding-inline: 10px; color: var(--control-secondary); font-weight: var(--control-weight-medium); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .mode-shelf > button > span { transition: none; } }
+[data-reduced-motion="true"] .mode-shelf > button > span { transition: none; }

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_MODES, INITIAL_SETTINGS } from '../src/desktop/services/defaultData';
-import { ModeEditor } from '../src/desktop/components/ModeEditor';
+import { ModePage } from '../src/desktop/components/ModePage';
 import { SettingsView } from '../src/desktop/components/SettingsView';
 import { shortcutLabel, dataFileLabel } from '../src/desktop/services/platform';
 import { resolveTasksFolder } from '../src/desktop/services/obsidian';
@@ -42,12 +42,12 @@ describe('Windows renderer', () => {
   });
 
   it('keeps app allowlists available without offering Safari enforcement', () => {
-    const html = renderToStaticMarkup(createElement(ModeEditor, {
+    const html = renderToStaticMarkup(createElement(ModePage, {
       mode: { ...INITIAL_MODES[0], websiteRestrictionMode: 'allowlist' },
-      theme: 'light', onSave: vi.fn(), onClose: vi.fn(),
+      folders: [], installed: [], inUse: false, chosen: false,
+      onEdit: vi.fn(), onUse: vi.fn(), onCopy: vi.fn(), onMenu: vi.fn(), onBack: vi.fn(),
     }));
     expect(html).not.toContain('Safari');
-    expect(html.match(/Allow only selected<\/option>/g)).toHaveLength(1);
-    expect(html).toContain('Windows can block specific websites');
+    expect(html.match(/>Allow only these</g)).toHaveLength(1);
   });
 });
