@@ -422,9 +422,9 @@ the website “allowlist” label and for claims about apps being “blocked.”
 
 - A task or Planner item with **No mode** runs only the timer. Nothing is blocked. If its mode was deleted, the default mode is used instead.
 - **Session strictness** on Focus is one saved setting for every session you start, on Focus, in Tasks, in the Planner or from search. **Guarded** is the default.
-- Guarded, Strict and Locked need working blocking when the mode has something to block. Focus never starts without it at these levels. Tasks and the Planner still start when blocking is off in Settings or the mode has no rules.
-- A session the Planner starts by itself can always be ended after the 15-second wait, even when the setting is Strict or Locked.
-- A mode's choice to allow websites during breaks applies at Open and Guarded. Strict and Locked keep them blocked.
+- Guarded and Locked need working blocking when the mode has something to block. Focus never starts without it at these levels. Tasks and the Planner still start when blocking is off in Settings or the mode has no rules.
+- A session the Planner starts by itself can always be ended after the 15-second wait, even when the setting is Locked.
+- A mode's choice to allow websites during breaks applies at Open and Guarded. Locked keeps them blocked.
 
 ## Links
 

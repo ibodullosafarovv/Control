@@ -52,7 +52,7 @@ export function startRules({ mode, setting = DEFAULT_STRICTNESS, automatic, bloc
     strictness,
     blockingRequired,
     blockingOverride: mode === NO_MODE ? false : blockingRequired ? true : blockingOverride,
-    allowBreakWebsites: strictness === 'strict' || strictness === 'locked' ? false : mode.allowBreakWebsites !== false,
+    allowBreakWebsites: strictness === 'locked' ? false : mode.allowBreakWebsites !== false,
   };
 }
 

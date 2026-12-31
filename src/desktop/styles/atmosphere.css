@@ -47,26 +47,24 @@
 .control-section-title { font-size: 1.2rem; }
 .control-metric-value { font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -.045em; }
 
+/* Surfaces are told apart by their fill. No outline, no shadow, no sheen. */
 .control-shell :is(.liquid-glass, .liquid-glass-card, .liquid-glass-elevated) {
-  background: linear-gradient(145deg, color-mix(in srgb, var(--control-surface) 88%, white 12%), color-mix(in srgb, var(--control-surface) 91%, transparent));
-  border-color: color-mix(in srgb, var(--control-border) 80%, white 20%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 12px 32px rgb(var(--control-shadow-rgb) / 5%);
-  backdrop-filter: blur(22px) saturate(130%);
-  -webkit-backdrop-filter: blur(22px) saturate(130%);
+  border-width: 0;
+  background: color-mix(in srgb, var(--control-surface) 82%, transparent);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.control-shell[data-theme-mode="dark"] :is(.liquid-glass, .liquid-glass-card, .liquid-glass-elevated) {
-  background: linear-gradient(145deg, color-mix(in srgb, var(--control-surface) 82%, white 6%), color-mix(in srgb, var(--control-surface) 88%, transparent));
-  border-color: rgb(255 255 255 / 12%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 14px 36px rgb(var(--control-shadow-rgb) / 12%);
+.control-shell .liquid-glass-card:hover { transform: none; }
+/* Inside a surface, or as a button, only a faint tint of the text color. */
+.control-shell :is(.liquid-glass, .liquid-glass-card, .liquid-glass-elevated) :is(.liquid-glass, .liquid-glass-card),
+.control-shell :is(button, kbd, span, label).liquid-glass { background: color-mix(in srgb, currentColor 6%, transparent); }
+/* What floats over the page still needs an edge. */
+.control-shell .liquid-glass-elevated {
+  background: var(--control-surface);
+  box-shadow: 0 0 0 1px rgb(var(--control-shadow-rgb) / 7%), 0 16px 40px rgb(var(--control-shadow-rgb) / 18%);
 }
-.control-shell .liquid-glass-card:hover {
-  border-color: color-mix(in srgb, var(--control-accent) 36%, var(--control-border));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 16px 38px rgb(var(--control-shadow-rgb) / 12%);
-}
-.control-shell :is(.task-composer, .task-queue-row, .task-session-panel) {
-  background: color-mix(in srgb, var(--control-surface) 88%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
-}
+.control-shell :is(.ui-radius-panel.border, .control-preferences-dialog, .feedback-dialog) { border-width: 0; }
 /* Keep the moving navigation tint in sync with each workspace wash. */
 .control-header {
   --control-timer-accent: #e77d83;
@@ -75,12 +73,12 @@
   --control-notes-accent: #dba358;
   --control-history-accent: #9a82e6;
 }
-/* One glass edge for floating actions and segmented controls. */
+/* One surface for floating actions and segmented controls. */
 .control-shell :is(.control-pill, .liquid-segmented__surface) {
   min-block-size: var(--control-pill-height);
   border-radius: var(--control-radius-pill);
   background: color-mix(in srgb, var(--control-surface) 76%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-border) 80%, white 20%), inset 0 1px 0 rgb(255 255 255 / 14%), 0 4px 16px rgb(var(--control-shadow-rgb) / 7%);
+  box-shadow: none;
   backdrop-filter: blur(18px) saturate(145%);
 }
 
@@ -93,12 +91,10 @@
 
 @media (forced-colors: none) {
   .control-shell .liquid-segmented__blob {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--liquid-accent) 45%, transparent), color-mix(in srgb, var(--liquid-accent) 20%, transparent));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 4px 16px color-mix(in srgb, var(--liquid-accent) 20%, transparent);
+    border: 0;
+    background: color-mix(in srgb, var(--liquid-accent) 24%, transparent);
+    box-shadow: none;
   }
-}
-.control-shell :is(.task-primary-button, .control-progress::-webkit-progress-value) {
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--control-accent) 25%, transparent);
 }
 
 /* Planner keeps the same atmospheric canvas as the rest of the workspace. */
@@ -108,15 +104,12 @@
 }
 [data-section="planner"] aside {
   border-radius: var(--control-radius-panel);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 18px 40px rgb(var(--control-shadow-rgb) / 18%);
+  box-shadow: 0 18px 40px rgb(var(--control-shadow-rgb) / 18%);
 }
 [data-section="planner"] aside h2 {
   font-size: 1rem;
   letter-spacing: -.02em;
 }
-[data-section="planner"] .cursor-grab.ui-radius-control {
-  background-image: linear-gradient(145deg, rgb(255 255 255 / 9%), transparent 65%);
-}
-[data-section="planner"] .cursor-grab.ui-radius-control:hover {
-  filter: brightness(1.12);
-}
+
+/* On a dialog's own surface a panel needs a tint to be seen. */
+.control-shell :is(.control-preferences-dialog, .feedback-dialog) .liquid-glass { background: color-mix(in srgb, var(--control-secondary) 9%, transparent); }

@@ -41,8 +41,8 @@
   left: 0;
   inline-size: var(--liquid-width, 0px);
   box-sizing: border-box;
-  border-radius: var(--control-radius-pill, 999px);
-  border: 1px solid color-mix(in srgb, var(--liquid-accent) 42%, transparent);
+  border-radius: var(--control-radius-control, 999px);
+  border: 0;
   background:
     linear-gradient(
       light-dark(#fff5, #ffffff20),
@@ -67,7 +67,7 @@
   min-block-size: 1.75rem;
   padding: 0.15em 1.15em;
   border: 0;
-  border-radius: var(--control-radius-pill, 999px);
+  border-radius: var(--control-radius-control, 999px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -128,7 +128,7 @@
 
 .liquid-segmented {
   --liquid-toolbar-surface: color-mix(in srgb, var(--control-surface) 76%, transparent);
-  --liquid-toolbar-edge: inset 0 0 0 1px var(--control-border), inset 0 1px 0 #ffffff18, 0 1px 4px #0001;
+  --liquid-toolbar-edge: none;
 }
 
 .control-header {

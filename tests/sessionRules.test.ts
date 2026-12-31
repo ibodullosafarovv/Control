@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { migrateLegacyFieldNames } from '../src/desktop/services/legacyFields';
 import { controlAppData } from '../services/electron/ipcModels';
 import { INITIAL_APP_DATA } from '../src/desktop/services/defaultData';
 import { isRecentRequest, noteLinkQuestion, sessionLinkQuestion } from '../src/desktop/services/linkRequests';
@@ -21,7 +22,7 @@ describe('a task without a mode', () => {
     expect(modeFor(['deleted'], [study, fallback], fallback)).toBe(fallback);
   });
 
-  it.each(['open', 'guarded', 'strict', 'locked'] as const)('blocks nothing at %s, but keeps that rule for ending', setting => {
+  it.each(['open', 'guarded', 'locked'] as const)('blocks nothing at %s, but keeps that rule for ending', setting => {
     const rules = start({ mode: NO_MODE, setting, mustBlock: true });
     expect(rules).toMatchObject({ strictness: setting, blockingRequired: false, blockingOverride: false });
     const session = { id: 's', phase: 'work', blocklist: ['x.com'], blockedApps: [], blockingStrategy: 'hosts', ...rules } as unknown as ActiveSessionState;
@@ -32,27 +33,27 @@ describe('a task without a mode', () => {
 describe('one strictness setting', () => {
   it('applies the same everywhere and defaults to guarded', () => {
     expect(start({}).strictness).toBe('guarded');
-    for (const setting of ['open', 'guarded', 'strict', 'locked'] as FocusStrictness[]) expect(start({ setting }).strictness).toBe(setting);
+    for (const setting of ['open', 'guarded', 'locked'] as FocusStrictness[]) expect(start({ setting }).strictness).toBe(setting);
   });
 
   it('never locks a session the Planner started on its own', () => {
-    for (const setting of ['guarded', 'strict', 'locked'] as FocusStrictness[]) {
+    for (const setting of ['guarded', 'locked'] as FocusStrictness[]) {
       expect(start({ setting, automatic: true })).toMatchObject({ strictness: undefined, blockingRequired: false });
     }
     expect(start({ setting: 'open', automatic: true }).strictness).toBe('open');
   });
 
   it('demands blocking only when there is something to block, except on Focus', () => {
-    expect(start({ setting: 'strict' })).toMatchObject({ blockingRequired: true, blockingOverride: true });
+    expect(start({ setting: 'locked' })).toMatchObject({ blockingRequired: true, blockingOverride: true });
     expect(start({ setting: 'open' })).toMatchObject({ blockingRequired: false, blockingOverride: undefined });
     for (const nothing of [{ blockingEnabled: false }, { mode: mode('empty', { blocklist: [] }) }, { mode: mode('off', { blockingStrategy: 'none' }) }, { blockingOverride: false }]) {
-      expect(start({ setting: 'strict', ...nothing }).blockingRequired).toBe(false);
-      expect(start({ setting: 'strict', mustBlock: true, ...nothing }).blockingRequired).toBe(true);
+      expect(start({ setting: 'locked', ...nothing }).blockingRequired).toBe(false);
+      expect(start({ setting: 'locked', mustBlock: true, ...nothing }).blockingRequired).toBe(true);
     }
   });
 
-  it('keeps sites blocked in breaks only when strict or locked', () => {
-    expect(['open', 'guarded', 'strict', 'locked'].map(setting => start({ setting: setting as FocusStrictness }).allowBreakWebsites)).toEqual([true, true, false, false]);
+  it('keeps sites blocked in breaks only when locked', () => {
+    expect(['open', 'guarded', 'locked'].map(setting => start({ setting: setting as FocusStrictness }).allowBreakWebsites)).toEqual([true, true, false]);
     expect(start({ mode: mode('m', { allowBreakWebsites: false }) }).allowBreakWebsites).toBe(false);
   });
 
@@ -64,9 +65,20 @@ describe('one strictness setting', () => {
     expect(blockingLocked(null)).toBe(false);
   });
 
+  it('turns the old Strict level into Locked, which ended sessions the same way', () => {
+    const data = structuredClone(INITIAL_APP_DATA) as unknown as { settings: { sessionStrictness?: string }; activeSession: unknown };
+    data.settings.sessionStrictness = 'strict';
+    data.activeSession = { strictness: 'strict' };
+    expect(controlAppData({ ...data, activeSession: null })).toBe(false);
+    migrateLegacyFieldNames(data);
+    expect(data.settings.sessionStrictness).toBe('locked');
+    expect(data.activeSession).toEqual({ strictness: 'locked' });
+    expect(controlAppData({ ...data, activeSession: null })).toBe(true);
+  });
+
   it('is saved with the settings', () => {
     const data = structuredClone(INITIAL_APP_DATA);
-    data.settings.sessionStrictness = 'strict';
+    data.settings.sessionStrictness = 'locked';
     expect(controlAppData(data)).toBe(true);
     data.settings.sessionStrictness = 'extreme' as never;
     expect(controlAppData(data)).toBe(false);

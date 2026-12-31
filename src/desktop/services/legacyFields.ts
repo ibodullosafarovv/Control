@@ -50,5 +50,10 @@ export function migrateLegacyFieldNames(data: unknown): void {
       rec.minimalModeOnControl = rec.minimalModeOnFocus;
     }
     delete rec.minimalModeOnFocus;
+    // Strict ended sessions exactly like Locked, so it was folded into it.
+    if (rec.sessionStrictness === 'strict') rec.sessionStrictness = 'locked';
   }
+
+  const session = root.activeSession as { strictness?: unknown } | null | undefined;
+  if (session && typeof session === 'object' && session.strictness === 'strict') session.strictness = 'locked';
 }

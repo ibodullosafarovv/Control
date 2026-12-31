@@ -16,16 +16,23 @@ Press on an event card, move more than a few pixels, release:
 
 Drag a task from **Planner tools** onto the grid. It lands where its preview is, even over an event, without asking anything. A task with a mode gets one block per remaining cycle: the first where you drop it, the next ones in free time after their breaks. Use the **+** button to choose the mode, cycles or start time first.
 
-The **Tasks** page shows today beside the list in windows at least 900 px wide:
+The **Tasks** page shows today beside the list. In windows under 900 px wide it folds into a strip of colours that opens when you point at it, tab into it or carry a task to it:
 
-- Drag a task onto it to give it a time. Dragging a task that already has one block moves that block.
-- Drag a block up or down to move it, or drag a task's block back over the list to take it off the day. Its linked Google event goes with it; the task stays.
-- Click a task's block to edit the task. Clicking an event opens it in the Planner.
+- Drag a task onto it to give it a time. A small label with the task's name follows the pointer. Dragging a task that already has one block moves that block.
+- **Plan** on a task gives it the first free time today. A late task shows its old day there instead; clicking that finds it a time today.
+- Click an empty hour, or drag across a stretch, to add an event.
+- Drag a block up or down to move it. To take a task off the calendar, drag its block off the day, right-click it, or use **Take off the calendar** in its details. Its linked Google event goes with it; the task stays.
+- Click a task's block to open the task, or an event to edit it.
+- Pinch to make the hours taller or shorter.
+
+## Write a task on one line
+
+The field above the list understands a length (`30m`, `1h30`, `2x25`), a day (`tomorrow`, `friday`), a time (`16:00`, `4pm`), a priority (`!high`) and a mode (`#homework`), in English and Russian. What it understood appears beside the text; click a part to keep it as words. Enter adds the task, Command/Ctrl+Enter also starts it.
 
 ## Resize an event
 
 Only events and reminders stretch. A task block's length comes from the task: change
-the time in **Tasks → Edit task** and its upcoming Planner blocks follow.
+the time in the task's details in **Tasks** and its upcoming Planner blocks follow.
 
 A task also owns its name and mode. Editing either one in Tasks or on a Planner block
 updates the task and its upcoming blocks. Finished blocks keep what they ran with, and

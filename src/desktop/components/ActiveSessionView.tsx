@@ -28,7 +28,7 @@ interface ActiveSessionViewProps {
    * done — progress survives pauses, cancels and restarts.
    */
   onCycleCompleted?: (taskId: string | null) => void;
-  onAddTask: (title: string, modeId?: string) => TaskItem;
+  onAddTask: (title: string) => TaskItem;
   onAddQueueTask?: (title: string) => TaskItem;
   onAddExistingTaskToQueue?: (taskId: string) => void;
   /** Authoritative enforcement state from the main-process coordinator. */
@@ -260,7 +260,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   // of session). Skipping the phase [N] ends the cycle early, so it also
   // unlocks leaving. Scheduled auto-run ends bypass this on purpose.
   const strictness = sessionState.strictness;
-  const noEarlyEnd = strictness === 'locked' || strictness === 'strict';
+  const noEarlyEnd = strictness === 'locked';
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
   useEffect(() => {
@@ -1000,7 +1000,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
           )}
         </div>
 
-        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? language === 'ru' ? ({ open: 'Свободный режим', guarded: 'С защитой', strict: 'Строгий режим', locked: 'Без выхода' })[strictness] : `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : sessionState.isPaused ? tr("Cycle paused") : tr("Cycle running")}{cooldownUntil ? cooldownRemaining > 0 ? language === 'ru' ? ` · Доступно через ${cooldownRemaining} с` : ` · Early action available in ${cooldownRemaining}s` : tr(" · You can now skip or finish") : ''}</p>}
+        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? language === 'ru' ? ({ open: 'Свободный режим', guarded: 'С защитой', locked: 'Без выхода' })[strictness] : `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : sessionState.isPaused ? tr("Cycle paused") : tr("Cycle running")}{cooldownUntil ? cooldownRemaining > 0 ? language === 'ru' ? ` · Доступно через ${cooldownRemaining} с` : ` · Early action available in ${cooldownRemaining}s` : tr(" · You can now skip or finish") : ''}</p>}
         {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
         {onRetryCompletion && (
           <div role="alert" className="focus-blocking-error">

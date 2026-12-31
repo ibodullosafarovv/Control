@@ -69,8 +69,8 @@
   font: inherit;
   font-size: 13px;
   color: inherit;
-  background: transparent;
-  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border: 0;
   border-radius: 8px;
   padding: 5px 8px;
 }

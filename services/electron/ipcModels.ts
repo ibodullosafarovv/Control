@@ -182,7 +182,7 @@ export const taskItem = shape<T.TaskItem>({
 
 export const sessionPhase = literal('work', 'short_break', 'long_break', 'chill', 'idle', 'completed');
 
-const focusStrictness = literal('locked', 'strict', 'guarded', 'open');
+const focusStrictness = literal('locked', 'guarded', 'open');
 export const activeSessionState = shape<T.ActiveSessionState>({
   strictness: optional(focusStrictness),
   id,

@@ -3,12 +3,13 @@ import { DRAG_THRESHOLD_PX } from '../../services/calendarGrid';
 import { edgeScroll } from './edgeScroll';
 
 interface CarryOptions {
-  /** The card under the pointer. A copy of it follows the hand. */
-  card: HTMLElement;
+  /** What is being carried. A small label with its name follows the hand. */
+  label: string;
+  color?: string;
   onStart: () => void;
-  /** True while the pointer is over a place that draws its own preview. The copy fades there. */
+  /** True while the pointer is over a place that draws its own preview. The label fades there. */
   onMove: (x: number, y: number) => boolean;
-  /** Where it was let go, or null when cancelled, and where the copy was at that moment. */
+  /** Where it was let go, or null when cancelled, and where the label was at that moment. */
   onEnd: (point: { x: number; y: number } | null, box: DOMRect) => void;
 }
 
@@ -29,16 +30,16 @@ export function floatingCopy(element: HTMLElement, box: DOMRect, className: stri
  * Carry a task from a list to anywhere else. Starts once the pointer really
  * moves, so clicks stay clicks. Returns a function that cancels it.
  */
-export function carry(event: ReactPointerEvent, { card, onStart, onMove, onEnd }: CarryOptions): () => void {
+export function carry(event: ReactPointerEvent, { label, color, onStart, onMove, onEnd }: CarryOptions): () => void {
   const { clientX: startX, clientY: startY, pointerId } = event;
-  let copy: HTMLElement | null = null;
+  let tag: HTMLElement | null = null;
   let x = startX;
   let y = startY;
   let frame = 0;
 
   const show = () => {
-    copy!.style.translate = `${x - startX}px ${y - startY}px`;
-    copy!.classList.toggle('is-placed', onMove(x, y));
+    tag!.style.translate = `${x + 12}px ${y - 14}px`;
+    tag!.classList.toggle('is-placed', onMove(x, y));
   };
   const scroll = () => {
     if (edgeScroll(document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drag-scroll]'), x, y)) show();
@@ -51,10 +52,10 @@ export function carry(event: ReactPointerEvent, { card, onStart, onMove, onEnd }
     window.removeEventListener('blur', cancel);
     window.removeEventListener('keydown', key, true);
     cancelAnimationFrame(frame);
-    if (!copy) return;
-    const box = copy.getBoundingClientRect();
-    copy.remove();
-    copy = null;
+    if (!tag) return;
+    const box = tag.getBoundingClientRect();
+    tag.remove();
+    tag = null;
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
     onEnd(point, box);
@@ -63,9 +64,14 @@ export function carry(event: ReactPointerEvent, { card, onStart, onMove, onEnd }
     if (next.pointerId !== pointerId) return;
     x = next.clientX;
     y = next.clientY;
-    if (!copy) {
+    if (!tag) {
       if (Math.hypot(x - startX, y - startY) < DRAG_THRESHOLD_PX) return;
-      copy = floatingCopy(card, card.getBoundingClientRect(), 'is-carried');
+      tag = document.createElement('div');
+      tag.className = 'carry-label';
+      tag.appendChild(document.createElement('span')).textContent = label;
+      tag.setAttribute('aria-hidden', 'true');
+      if (color) tag.style.setProperty('--c', color);
+      (document.querySelector('.control-shell') ?? document.body).appendChild(tag);
       document.body.style.cursor = 'grabbing';
       document.body.style.userSelect = 'none';
       onStart();
@@ -77,7 +83,7 @@ export function carry(event: ReactPointerEvent, { card, onStart, onMove, onEnd }
   const up = (next: PointerEvent) => { if (next.pointerId === pointerId) finish({ x: next.clientX, y: next.clientY }); };
   const cancel = () => finish(null);
   const key = (next: KeyboardEvent) => {
-    if (next.key !== 'Escape' || !copy) return;
+    if (next.key !== 'Escape' || !tag) return;
     next.stopPropagation();
     cancel();
   };

@@ -32,7 +32,7 @@ export function timingWall({ work, rest, cycles }: TaskTiming): number {
 }
 
 export function formatTiming({ work, cycles }: TaskTiming): string {
-  return `${cycles > 1 ? `${cycles} × ` : ''}${work}${language === 'ru' ? ' мин' : 'm'}`;
+  return `${cycles > 1 ? `${cycles} × ` : ''}${work}${language === 'ru' ? ' мин' : ' min'}`;
 }
 
 /** A task block carries its task's name, plus which cycle it is. */

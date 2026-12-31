@@ -1,6 +1,7 @@
 import { tr } from '../language';
-import { useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
+import { CalendarX2, PanelRight, Play, Trash2 } from 'lucide-react';
 import { dropTask, blockSpan } from '../features/planner/placeTask';
 import { taskForPlannerBlock } from '../features/planner/savePlan';
 import { useCalendarDrag } from '../features/planner/useCalendarDrag';
@@ -11,14 +12,19 @@ import { formatTime12h, layoutTimedBlocks, minutesToHHMM, minutesToY, snapDropMi
 import { blockMirrorsTask } from '../services/scheduleBlockKind';
 import { stripDateSuffix } from '../services/taskTitles';
 import type { DayPlan, ModeFolder, ScheduleBlock, StudyMode, TaskItem } from '../types';
-import { BlockCard } from './BlockCard';
+import { BlockCard, type BlockDraft, type CardTarget } from './BlockCard';
 import type { CardAnchor } from './Card';
 import { Glide, type Landing } from './Glide';
+import { Menu, type MenuGroup } from './Menu';
+import { removeBlock } from '../features/planner/removeBlock';
+import { motionOff } from '../hooks/motionOff';
 import './DayColumn.css';
 
 export interface DayColumnHandle {
   /** Preview a carried task under the pointer. False when it is somewhere else. */
   aim: (task: TaskItem, x: number, y: number) => boolean;
+  /** Scroll to a task's place once it has one. */
+  reveal: (taskId: string) => void;
   /** Save what the preview shows. */
   drop: (task: TaskItem) => void;
   clear: () => void;
@@ -32,6 +38,12 @@ interface DayColumnProps {
   onSavePlan: (date: string, plan: DayPlan, options?: PlannerSaveOptions) => void;
   modeFolders?: ModeFolder[];
   onOpenTask: (task: TaskItem, anchor: CardAnchor) => void;
+  onTakeOffCalendar: (taskId: string) => void;
+  onStartControlWithTask: (task: TaskItem) => void;
+  /** A task is being carried, so the day has to be reachable. */
+  held: boolean;
+  /** Details of a task, shown in place of the day. */
+  panel: ReactNode;
 }
 
 const GAP = 2;
@@ -41,23 +53,34 @@ const HOLD = 8;
 const noDays: { dateStr: string }[] = [];
 const noBlocks: ScheduleBlock[] = [];
 
-export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, onOpenTask }: DayColumnProps) {
+export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, onOpenTask, onTakeOffCalendar, onStartControlWithTask, held: carrying, panel }: DayColumnProps) {
   const { date: today, minutes: now } = usePlannerClock();
   const { persistBlocksForDate } = usePlannerBlocks({ plans, selectedDate: today, onSavePlan });
   const blocks = plans[today]?.blocks ?? noBlocks;
   const { gridScrollRef, hourHeight, hourHeightRef } = useCalendarViewport('day');
   const landing = useRef<Landing>(new Map());
-  const [card, setCard] = useState<{ block: ScheduleBlock; anchor: CardAnchor } | null>(null);
+  const [card, setCard] = useState<{ target: CardTarget; anchor: CardAnchor } | null>(null);
+  const [draft, setDraft] = useState<BlockDraft | null>(null);
+  const [menu, setMenu] = useState<{ block: ScheduleBlock; at: { x: number; y: number } } | null>(null);
   const [aimed, setAimed] = useState<{ blocks: ScheduleBlock[]; moved?: ScheduleBlock } | null>(null);
   const aimedRef = useRef(aimed);
 
-  const { dragPreview, dayEventsRef, minutesFromClientY, isClickSuppressed, startCardDrag, moveBlock } = useCalendarDrag({
+  const addEvent = (_date: string, start: number, end: number) =>
+    setCard({ target: { date: today, start, end, kind: 'event' }, anchor: { selector: '.day-column [data-calendar-ghost]' } });
+  const takeOff = (block: ScheduleBlock) => {
+    const task = taskForPlannerBlock(tasks, block);
+    // Its own block made this task, so removing that block would delete the task as well.
+    if (task && !block.taskId) onTakeOffCalendar(task.id);
+    else removeBlock(block, plans, persistBlocksForDate);
+  };
+
+  const { dragPreview, dayEventsRef, minutesFromClientY, isClickSuppressed, startCardDrag, startCreateDrag, moveBlock } = useCalendarDrag({
     calendarView: 'day', weekDaysInfo: noDays, hourHeightRef, selectedDate: today, plans, blocks, persistBlocksForDate,
-    scrollRef: gridScrollRef, landing,
+    scrollRef: gridScrollRef, landing, openRangeModal: addEvent,
     // Only a task still exists once its block is gone, so only its blocks can be taken off by hand.
-    isAway: (block, x) => !!block.taskId && blockMirrorsTask(block) && block.status !== 'completed' &&
+    isAway: (block, x) => blockMirrorsTask(block) && block.status !== 'completed' &&
       x < (gridScrollRef.current?.getBoundingClientRect().left ?? 0) - 12,
-    onTakeOff: block => persistBlocksForDate(today, blocks.filter(item => item.id !== block.id), { deletedTaskBlock: block }),
+    onTakeOff: takeOff,
   });
 
   const show = (next: typeof aimed) => {
@@ -66,7 +89,18 @@ export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, o
     aimedRef.current = next;
     setAimed(next);
   };
+  const revealing = useRef<string | null>(null);
+  useEffect(() => {
+    const block = revealing.current && blocks.find(item => taskForPlannerBlock(tasks, item)?.id === revealing.current && !item.allDay);
+    const scroller = gridScrollRef.current;
+    if (!block || !scroller) return;
+    revealing.current = null;
+    const top = minutesToY(blockSpan(block).start, 0, hourHeightRef.current);
+    if (top >= scroller.scrollTop + 20 && top <= scroller.scrollTop + scroller.clientHeight - 60) return;
+    scroller.scrollTo({ top: top - scroller.clientHeight / 3, behavior: motionOff() ? 'auto' : 'smooth' });
+  }, [blocks, tasks, gridScrollRef, hourHeightRef]);
   useImperativeHandle(ref, () => ({
+    reveal: taskId => { revealing.current = taskId; },
     aim: (task, x, y) => {
       const box = gridScrollRef.current?.getBoundingClientRect();
       const minutes = minutesFromClientY(y);
@@ -104,24 +138,52 @@ export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, o
     if (event.detail && isClickSuppressed()) return;
     const task = taskForPlannerBlock(tasks, block);
     const anchor = { selector: `.day-column [data-block="${CSS.escape(block.id)}"]`, x: event.detail ? event.clientX : undefined };
-    if (task && !task.completed) onOpenTask(task, anchor); else setCard({ block, anchor });
+    if (task && !task.completed) onOpenTask(task, anchor); else setCard({ target: { block }, anchor });
   };
   const held = dragPreview && dragPreview.mode !== 'create' ? dragPreview : null;
   const heldBlock = held && blocks.find(block => block.id === held.blockId);
   const ghosts = aimed?.blocks ?? (held && heldBlock && !held.away
     ? [{ ...heldBlock, startTime: minutesToHHMM(held.start), endTime: minutesToHHMM(held.end) }] : []);
+  // A new event, while it is being drawn and while its card is open.
+  const fresh = dragPreview?.mode === 'create' ? { ...dragPreview, title: tr("New event"), color: '' } : draft?.date === today ? draft : null;
   const heldId = aimed?.moved?.id ?? (held?.altCopy ? undefined : held?.blockId);
 
+  const menuGroups = (block: ScheduleBlock): MenuGroup[] => {
+    const task = taskForPlannerBlock(tasks, block);
+    const anchor = { selector: `.day-column [data-block="${CSS.escape(block.id)}"]` };
+    const openTask = task && !task.completed ? task : undefined;
+    return [
+      { items: [
+        { label: tr("Open"), icon: <PanelRight size={14} />, onSelect: () => openTask ? onOpenTask(openTask, anchor) : setCard({ target: { block }, anchor }) },
+        ...(openTask ? [{ label: tr("Start focus"), icon: <Play size={14} />, onSelect: () => onStartControlWithTask(openTask) }] : []),
+      ] },
+      { items: [openTask ? { label: tr("Take off the calendar"), icon: <CalendarX2 size={14} />, onSelect: () => takeOff(block) }
+        : { label: tr("Delete"), icon: <Trash2 size={14} />, danger: true, onSelect: () => { removeBlock(block, plans, persistBlocksForDate); } }] },
+    ];
+  };
+  const blockProps = (block: ScheduleBlock) => ({
+    onClick: (event: MouseEvent) => open(block, event),
+    onContextMenu: (event: MouseEvent) => { event.preventDefault(); setMenu({ block, at: { x: event.clientX, y: event.clientY } }); },
+  });
+
   return (
-    <aside className="day-column" aria-label={tr("Today’s plan")}>
+    <aside className="day-side" data-open={carrying || !!dragPreview || !!card || !!menu || !!panel || undefined}>
+      <div className="day-column" inert={!!panel} data-hidden={!!panel && !carrying || undefined} role="region" aria-label={tr("Today’s plan")}>
       <h2 className="control-section-title">{tr("Today")}</h2>
       {allDay.length > 0 && <ul className="day-column-all-day" aria-label={tr("All day")}>
         {allDay.map(block => <li key={block.id}>
-          <button type="button" data-block={block.id} style={{ '--block': colorOf(block) } as CSSProperties} onClick={event => open(block, event)}>{stripDateSuffix(block.modeName)}</button>
+          <button type="button" data-block={block.id} style={{ '--block': colorOf(block) } as CSSProperties} {...blockProps(block)}>{stripDateSuffix(block.modeName)}</button>
         </li>)}
       </ul>}
       <div ref={gridScrollRef} className="day-column-scroll" data-drag-scroll>
-        <div className="day-column-hours" style={{ height: 24 * hourHeight, '--hour': `${hourHeight}px` } as CSSProperties}>
+        <div className="day-column-hours" style={{ height: 24 * hourHeight, '--hour': `${hourHeight}px` } as CSSProperties}
+          onPointerDown={event => { if (!(event.target as HTMLElement).closest('[data-block]')) startCreateDrag(event, today); }}
+          onClick={event => {
+            const minutes = minutesFromClientY(event.clientY);
+            if (minutes === null || isClickSuppressed() || (event.target as HTMLElement).closest('[data-block]')) return;
+            const start = Math.max(0, Math.min(23 * 60, Math.floor(minutes / 30) * 30));
+            addEvent(today, start, start + 60);
+          }}>
           {Array.from({ length: 23 }, (_, index) => (
             <span key={index} aria-hidden="true" data-near={Math.abs(now - (index + 1) * 60) < 14 || undefined} style={{ top: (index + 1) * hourHeight }}>
               {formatTime12h(minutesToHHMM((index + 1) * 60))}
@@ -144,7 +206,7 @@ export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, o
                     '--block': colorOf(block), top: minutesToY(start, 0, hourHeight), height,
                     left: `calc(${left * 100}% + 1px)`, width: `calc(${width * 100}% - 3px)`,
                   } as CSSProperties}
-                  onPointerDown={event => startCardDrag(event, block, 'move')} onClick={event => open(block, event)}
+                  onPointerDown={event => startCardDrag(event, block, 'move')} {...blockProps(block)}
                 >
                   <b>{title}</b>{height >= 40 && <small>{formatTime12h(block.startTime)} – {formatTime12h(block.endTime)}</small>}
                 </button>
@@ -162,17 +224,24 @@ export function DayColumn({ ref, tasks, modes, modeFolders, plans, onSavePlan, o
                 </div>
               );
             })}
+            {fresh && <div className="calendar-ghost" data-calendar-ghost data-small={(fresh.end - fresh.start) / 60 * hourHeight < 42 || undefined}
+              style={{ '--block': fresh.color || 'var(--control-accent)', translate: `0 ${minutesToY(fresh.start, 0, hourHeight)}px`, height: Math.max(MIN_HEIGHT, (fresh.end - fresh.start) / 60 * hourHeight - GAP) } as CSSProperties}>
+              <b>{fresh.title}</b><small>{formatTime12h(minutesToHHMM(fresh.start))} – {formatTime12h(minutesToHHMM(fresh.end))}</small>
+            </div>}
           </Glide>
           <div className="day-column-now" data-current-time={today} style={{ top: minutesToY(now, 0, hourHeight) }} aria-hidden="true" />
-          {!blocks.length && !ghosts.length && tasks.some(task => !task.completed) &&
+          {!blocks.length && !ghosts.length && !fresh && tasks.some(task => !task.completed) &&
             <p style={{ top: minutesToY(Math.min(now + 40, 22 * 60), 0, hourHeight) }}>{tr("Drag a task here")}</p>}
         </div>
       </div>
-      {card && <BlockCard key={card.block.id} target={card} anchor={card.anchor} modes={modes} modeFolders={modeFolders} tasks={tasks} plans={plans}
-        persistBlocksForDate={persistBlocksForDate} onClose={() => setCard(null)} />}
+      </div>
+      {panel}
+      {card && <BlockCard key={card.target.block?.id ?? 'new'} target={card.target} anchor={card.anchor} modes={modes} modeFolders={modeFolders} tasks={tasks} plans={plans}
+        persistBlocksForDate={persistBlocksForDate} onDraft={setDraft} onClose={() => setCard(null)} />}
+      {menu && <Menu label={stripDateSuffix(menu.block.modeName)} at={menu.at} groups={menuGroups(menu.block)} onClose={() => setMenu(null)} />}
       {held?.away && heldBlock && createPortal(
-        <div className="day-column-away" style={{ left: held.away.x, top: held.away.y }} aria-hidden="true">
-          <b>{stripDateSuffix(heldBlock.modeName)}</b> {tr("Take off the day")}
+        <div className="carry-label" style={{ translate: `${held.away.x + 12}px ${held.away.y - 14}px`, '--c': colorOf(heldBlock) } as CSSProperties} aria-hidden="true">
+          <span>{stripDateSuffix(heldBlock.modeName)}</span><small>{tr("Take off the calendar")}</small>
         </div>, document.body)}
     </aside>
   );

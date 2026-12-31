@@ -349,8 +349,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
     <div className="control-scroll-under-toolbar control-scroll-inset control-page-flow flex-1 flex flex-col max-w-5xl mx-auto w-full select-none overflow-y-auto">
       <TemporaryNotification feedback={syncFeedback} isDark={isDark} onDismiss={() => setSyncFeedback(null)} />
       <div
-        className="window-drag-region flex items-center justify-between pb-6 border-b"
-        style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
+        className="window-drag-region flex items-center justify-between pb-2"
       >
         <div className="flex items-center space-x-3">
           <div>

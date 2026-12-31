@@ -17,7 +17,7 @@ import { TaskTimeFields } from './TaskTimeFields';
 import { TimePicker } from './TimePicker';
 
 /** An existing block, or the empty time a new one starts from. */
-export type CardTarget = { block: ScheduleBlock } | { block?: undefined; date: string; start: number; end: number; allDay?: boolean };
+export type CardTarget = { block: ScheduleBlock } | { block?: undefined; date: string; start: number; end: number; allDay?: boolean; kind?: ScheduleBlockKind };
 export interface BlockDraft { date: string; start: number; end: number; title: string; color: string }
 
 const eventColors = () => [
@@ -49,7 +49,7 @@ export function BlockCard({ target, anchor, modes, modeFolders, tasks, plans, pe
   const task = editing?.task;
   const firstDate = target.block ? target.block.date : target.date;
   const [title, setTitle] = useState(task ? stripDateSuffix(task.title) : block?.modeName ?? '');
-  const [kind, setKind] = useState<ScheduleBlockKind>(block ? blockKindOf(block) : 'task');
+  const [kind, setKind] = useState<ScheduleBlockKind>(target.block ? blockKindOf(target.block) : target.kind ?? 'task');
   const [date, setDate] = useState(firstDate);
   const [allDay, setAllDay] = useState(!!(target.block ? target.block.allDay : target.allDay));
   const [start, setStart] = useState(target.block ? target.block.allDay ? '09:00' : target.block.startTime : minutesToHHMM(target.start));

@@ -80,6 +80,8 @@ function formatTimeRange12h(startTime: string, endTime: string): string {
   return `${formatTime12h(startTime)} – ${formatTime12h(endTime)}`;
 }
 
+const EMPTY_DAY = { dateStr: '', dayNum: 0, isCurrentMonth: false, isToday: false, isSelected: false, hasBlocks: false };
+
 export const PlannerView: React.FC<PlannerViewProps> = ({
   autoStartEnabled = true,
   initialDate,
@@ -330,7 +332,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     };
     cancelCarry.current?.();
     cancelCarry.current = carry(event, {
-      card: event.currentTarget,
+      label: stripDateSuffix(task.title),
+      color: modes.find(mode => mode.id === task.modeId)?.color,
       onStart: () => {},
       onMove: aim,
       onEnd: point => {
@@ -381,14 +384,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     // Empty lead cells
     for (let i = 0; i < firstDayIndex; i++) {
-      cells.push({
-        dateStr: '',
-        dayNum: 0,
-        isCurrentMonth: false,
-        isToday: false,
-        isSelected: false,
-        hasBlocks: false,
-      });
+      cells.push(EMPTY_DAY);
     }
 
     // Days in current month
@@ -405,6 +401,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         hasBlocks: hasPlanBlocks,
       });
     }
+
+    // Always six weeks, so nothing below moves between a short month and a long one.
+    while (cells.length < 42) cells.push(EMPTY_DAY);
 
     return cells;
   }, [miniCalendarMonth, plans, todayStr, selectedDate]);
@@ -942,15 +941,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       aria-label={stripDateSuffix(block.modeName)}
                       onClick={(e) => handleEditBlock(block, e)}
                       onPointerDown={(e) => startCardDrag(e, block, 'move')}
-                      className={`absolute ui-radius-control border ${compact ? 'px-1.5 py-0.5' : narrow ? 'p-1.5' : 'p-2.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing shadow-lg group flex flex-col justify-between overflow-hidden`}
+                      className={`absolute ui-radius-control ${compact ? 'px-1.5 py-0.5' : narrow ? 'p-1.5' : 'p-2.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing group flex flex-col justify-between overflow-hidden`}
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
                         left: cardLeft,
                         width: cardWidth,
                         backgroundColor: isDark ? `${blockColor}22` : `${blockColor}15`,
-                        borderColor: `${blockColor}45`,
-                        boxShadow: `0 4px 16px -2px rgb(var(--control-shadow-rgb) / 25%), inset 3px 0 0 0 ${blockColor}`,
+                        boxShadow: `inset 3px 0 0 0 ${blockColor}`,
                         opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
                       }}
                       title={cycleDone ? tr("Done — click to edit") : tr("Drag to move · Alt-drag to copy · edit on click")}
@@ -1036,7 +1034,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             className="text-[10px] font-mono block truncate font-semibold mt-0.5"
                             style={{ color: currentTheme.textSecondary }}
                           >
-                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}{tr("m)")}{!labelRow && !narrow && ` · ${statusLabel}`}
+                            {formatTimeRange12h(block.startTime, block.endTime)} ({durationMins}{tr("m)")}{kind !== 'event' && !labelRow && !narrow && ` · ${statusLabel}`}
                           </span>
                         </div>
 
@@ -1076,7 +1074,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       )}
 
                       {/* Bottom Metadata: Cycles (hidden on narrow overlap columns) */}
-                      {labelRow && !narrow && (
+                      {kind !== 'event' && labelRow && !narrow && (
                         <div className="flex items-center justify-between text-[10px] font-mono pt-1">
                           <span
                             className="px-2 py-0.5 ui-radius-control font-semibold"
@@ -1258,14 +1256,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               data-glide-width
                               onClick={(e) => handleEditBlock(block, e)}
                               onPointerDown={(e) => startCardDrag(e, block, 'move')}
-                              className={`absolute ui-radius-control border ${compactWeek ? 'px-1 py-0.5' : 'p-1.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing shadow-md overflow-hidden group flex flex-col justify-between`}
+                              className={`absolute ui-radius-control ${compactWeek ? 'px-1 py-0.5' : 'p-1.5'} pointer-events-auto hover:z-20 cursor-grab active:cursor-grabbing overflow-hidden group flex flex-col justify-between`}
                               style={{
                                 top: `${top}px`,
                                 height: `${height}px`,
                                 left: weekLeft,
                                 width: weekWidth,
                                 backgroundColor: isDark ? `${blockColor}22` : `${blockColor}18`,
-                                borderColor: `${blockColor}45`,
                                 boxShadow: `inset 2px 0 0 0 ${blockColor}`,
                                 opacity: dragPreview?.blockId === block.id && dragPreview.mode !== 'create' ? 0.35 : cycleDone ? 0.6 : 1,
                               }}

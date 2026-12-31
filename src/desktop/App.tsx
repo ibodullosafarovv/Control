@@ -50,6 +50,9 @@ import { NoticeToast, type Notice } from './components/NoticeToast';
 import { completePlannerBlock, creditTaskCycle, finishScheduledPlannerSession, savePlan, taskForPlannerBlock } from './features/planner/savePlan';
 import { taskTiming } from './services/taskTiming';
 import { stripDateSuffix } from './services/taskTitles';
+import { findTime, openBlocksOf, placeAt, planFrom, scheduleTask, takeOffCalendar } from './features/planner/findTime';
+import type { NewTask } from './components/TaskComposer';
+import { hhmmToMinutes, toLocalDateStr } from './services/calendarGrid';
 import { formatDayTime } from './services/formatDate';
 import { deleteMode, modeUsage } from './services/modeDeletion';
 import { clampCycles, resolveSessionCycles, resolveTaskWorkMinutes, resolveTaskBreakMinutes, DEFAULT_CYCLES } from './services/sessionFlow';
@@ -57,7 +60,7 @@ import { computeOccurrences, dueActions, getAutoExecSettings } from './services/
 import { blockKindOf } from './services/scheduleBlockKind';
 import { googleSync } from './services/googleSync';
 import { googleTaskFilter } from './services/googleDataScope';
-import { defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskDestinationForList, taskPlannerScheduleError } from './services/googleTaskData';
+import { defaultGoogleTaskDestination, deleteTasksFromData, saveTaskWithPlannerLink, taskPlannerScheduleError } from './services/googleTaskData';
 import type { PlannerSaveOptions } from './features/planner/usePlannerBlocks';
 import { FocusLauncher } from './components/FocusLauncher';
 import { FeedbackComposer } from './components/FeedbackComposer';
@@ -395,25 +398,25 @@ export const App: React.FC = () => {
   }, [activeSession]);
 
   // Task Handlers
-  const handleAddTask = (title: string, modeId?: string, cycles?: number, workMinutes?: number, breakMinutes?: number, destination?: TaskItem['googleTask']): TaskItem => {
-    const googleTask = taskDestinationForList(googleStatus.tasks, destination);
+  const handleAddTask = (title: string, { modeId, timing, priority, date, time }: NewTask = {}): TaskItem => {
+    const googleTask = defaultGoogleTaskDestination(googleStatus.tasks);
     const newTask: TaskItem = {
       id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       title: title.trim(),
       completed: false,
       order: dataRef.current.tasks.length,
-      modeId: modeId,
+      modeId,
+      ...(priority ? { priority } : {}),
       ...(googleTask ? { googleTask } : {}),
-      ...(cycles !== undefined ? { cycles: clampCycles(cycles, 1) } : {}),
-      ...(workMinutes !== undefined ? { workMinutes } : {}),
-      ...(breakMinutes !== undefined ? { breakMinutes } : {}),
+      ...(timing ? { cycles: clampCycles(timing.cycles, 1), workMinutes: timing.work, breakMinutes: timing.rest } : {}),
+      ...(date ? { scheduledDate: date } : {}),
       createdAt: new Date().toISOString(),
     };
     change((prev) => {
-      const updatedTasks = [...prev.tasks, newTask];
-      syncToObsidianIfEnabled();
-      return { ...prev, tasks: updatedTasks };
+      const next = { ...prev, tasks: [...prev.tasks, newTask] };
+      return date && time ? placeAt(next, newTask.id, date, hhmmToMinutes(time), googleStatus) : next;
     });
+    syncToObsidianIfEnabled();
     return newTask;
   };
 
@@ -476,7 +479,7 @@ export const App: React.FC = () => {
     });
   }, [updateAndPersistData]);
 
-  const handleUpdateTask = (task: TaskItem, expected: TaskItem): boolean => {
+  const handleUpdateTask = (task: TaskItem, expected: TaskItem, key?: string): boolean => {
     if (dataRef.current.tasks.find(item => item.id === task.id) !== expected) {
       window.alert(tr("This task changed. Review its current values before editing it again."));
       return false;
@@ -490,9 +493,40 @@ export const App: React.FC = () => {
       // Reopened during the session that finished it, so that session no longer did.
       task = { ...task, sessionId: undefined };
     }
-    change(prev => saveTaskWithPlannerLink(prev, task, googleStatus.calendarAccountId));
+    change(prev => saveTaskWithPlannerLink(prev, task, googleStatus.calendarAccountId), key);
     syncToObsidianIfEnabled();
     return true;
+  };
+
+  /** Change some fields of a task as it is now, so typing never fights a sync. */
+  const handleEditTask = (taskId: string, patch: Partial<TaskItem>, key?: string): boolean => {
+    const current = dataRef.current.tasks.find(item => item.id === taskId);
+    return !!current && handleUpdateTask({ ...current, ...patch }, current, key);
+  };
+
+  const handleScheduleTask = (taskId: string, date: string, time?: string) => {
+    change(prev => scheduleTask(prev, taskId, date, time, googleStatus), `${taskId}:schedule`);
+    syncToObsidianIfEnabled();
+  };
+
+  const handleFindTime = (taskId: string, date: string): boolean => {
+    const now = new Date();
+    const next = findTime(dataRef.current, taskId, date, planFrom(date === toLocalDateStr(now) ? now.getHours() * 60 + now.getMinutes() : undefined), googleStatus);
+    if (!next) return false;
+    change(next);
+    syncToObsidianIfEnabled();
+    return true;
+  };
+
+  const handleTakeOffCalendar = (taskId: string) => {
+    const task = dataRef.current.tasks.find(item => item.id === taskId);
+    if (!task) return;
+    // Undo covers everything in Control. Only ask first when Google changes too.
+    if (openBlocksOf(dataRef.current, task).some(block => block.googleCalendarEventId) && !confirm(language === 'ru'
+      ? `Убрать «${stripDateSuffix(task.title)}» из плана и из Google Календаря?` : `Take “${stripDateSuffix(task.title)}” off the plan and off Google Calendar?`)) return;
+    const step = change(prev => takeOffCalendar(prev, taskId, googleStatus));
+    syncToObsidianIfEnabled();
+    showDeleted(language === 'ru' ? `Удалено из плана: «${stripDateSuffix(task.title)}»` : `Took “${stripDateSuffix(task.title)}” off the calendar`, step);
   };
 
   const handleDeleteTask = (taskId: string) => {
@@ -522,8 +556,9 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleClearCompletedTasks = () => {
-    const completed = dataRef.current.tasks.filter(task => task.completed);
+  const handleClearCompletedTasks = (ids: string[]) => {
+    const chosen = new Set(ids);
+    const completed = dataRef.current.tasks.filter(task => task.completed && chosen.has(task.id));
     if (!completed.length) return;
     const linked = [
       [completed.filter(task => task.googleTask).length, 'Google Tasks'],
@@ -531,7 +566,7 @@ export const App: React.FC = () => {
     ].filter(([count]) => count).map(([count, name]) => `${count} linked to ${name}`);
     // Undo covers everything in Control. Only ask first when another app changes too.
     if (linked.length && !confirm(language === 'ru' ? `Удалить выполненные задачи (${completed.length}), включая связанные данные Google и Spazio?` : `Delete ${completed.length} completed task${completed.length === 1 ? '' : 's'}, including ${linked.join(tr(" and "))}?`)) return;
-    const step = change((prev) => deleteTasksFromData(prev, task => task.completed, { keepPlannerBlocks: true }));
+    const step = change((prev) => deleteTasksFromData(prev, task => task.completed && chosen.has(task.id), { keepPlannerBlocks: true }));
     syncToObsidianIfEnabled();
     showDeleted(language === 'ru' ? `Удалено выполненных задач: ${completed.length}` : `Deleted ${completed.length} completed task${completed.length === 1 ? '' : 's'}`, step);
   };
@@ -1218,7 +1253,7 @@ export const App: React.FC = () => {
     const gone = options?.baseBlocks?.filter(block => !kept.has(block.id)) ?? [];
     // A block moved to another day leaves the first one too, but it is not gone.
     if (gone.length === 1 && !Object.values(dataRef.current.plans).some(item => item.blocks.some(block => block.id === gone[0].id))) {
-      showDeleted(language === 'ru' ? `Удалено из плана: «${stripDateSuffix(gone[0].modeName)}»` : `Took “${stripDateSuffix(gone[0].modeName)}” off the plan`, step);
+      showDeleted(language === 'ru' ? `Удалено из плана: «${stripDateSuffix(gone[0].modeName)}»` : `Took “${stripDateSuffix(gone[0].modeName)}” off the calendar`, step);
     }
   };
 
@@ -1450,10 +1485,13 @@ export const App: React.FC = () => {
             modes={data.modes}
             modeFolders={data.modeFolders}
             sessions={data.sessions}
-            dailyGoalMinutes={data.settings.dailyGoalMinutes}
             googleTasks={googleStatus.tasks}
             onAddTask={handleAddTask}
-            onUpdateTask={handleUpdateTask}
+            onEditTask={handleEditTask}
+            onScheduleTask={handleScheduleTask}
+            onFindTime={handleFindTime}
+            onNoRoom={() => showNotice(tr("No free time left that day."))}
+            onTakeOffCalendar={handleTakeOffCalendar}
             onDeleteTask={handleDeleteTask}
             onReorderTasks={handleReorderTasks}
             onClearCompletedTasks={handleClearCompletedTasks}
@@ -1463,7 +1501,6 @@ export const App: React.FC = () => {
             onPlanDay={() => setPlanningDay(true)}
             plans={data.plans}
             onSavePlan={handleSavePlan}
-            theme={theme}
             obsidianConfig={data.settings.obsidian}
             onObsidianSynced={handleObsidianSynced}
           />

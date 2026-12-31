@@ -1,4 +1,4 @@
-import { locale } from '../language';
+import { locale, tr } from '../language';
 import { formatTime12h } from './calendarGrid';
 
 /** One date style for the whole app: "Tue, Dec 29", with the year only when it is not this year. */
@@ -20,4 +20,10 @@ export function formatClock(value: string | number | Date): string {
 export function formatDayTime(value: string | number | Date): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : `${formatDay(date)}, ${formatClock(date)}`;
+}
+
+/** "Today", "Tomorrow", "Yesterday", otherwise the date. */
+export function nearDay(day: string, now = new Date()): string {
+  const offset = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  return offset === 0 ? tr("Today") : offset === 1 ? tr("Tomorrow") : offset === -1 ? tr("Yesterday") : formatDay(day, now);
 }

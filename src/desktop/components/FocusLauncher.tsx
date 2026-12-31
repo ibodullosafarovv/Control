@@ -1,6 +1,6 @@
 import { language, modeLabel, tr } from '../language';
 import { useState } from 'react';
-import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { ChevronDown, Play, Shield, ShieldOff, Sliders, LockKeyhole, LockOpen, ShieldCheck } from 'lucide-react';
 import './FocusStrictness.css';
 import type { StudyMode, TaskItem, ThemeId, FocusStrictness } from '../types';
 import { stripDateSuffix } from '../services/taskTitles';
@@ -14,7 +14,6 @@ import { LiquidSegmentedControl } from './LiquidSegmentedControl';
 const strictnessLevels = () => [
   { value: 'open', label: language === 'ru' ? 'Свободный' : 'Open', color: '#3a9d80', icon: <LockOpen size={15} /> },
   { value: 'guarded', label: tr("Guarded"), color: '#4a92de', icon: <ShieldCheck size={15} /> },
-  { value: 'strict', label: tr("Strict"), color: '#d99238', icon: <ShieldAlert size={15} /> },
   { value: 'locked', label: tr("Locked"), color: '#d56573', icon: <LockKeyhole size={15} /> },
 ] as const;
 
@@ -144,7 +143,6 @@ export function FocusLauncher({
             <span className="focus-shield-icon"><LockKeyhole size={17} aria-hidden="true" /></span>
             <div className="focus-blocking-title">
               <h2 id="focus-strictness-title" className="control-section-title">{tr("Session strictness")}</h2>
-              <div className="focus-blocking-mode">{tr("Applies to every session you start, here, in Tasks or in the Planner")}</div>
             </div>
           </header>
           <div className="focus-strictness-control" inert={starting} aria-disabled={starting || undefined}>
@@ -152,10 +150,9 @@ export function FocusLauncher({
               aria-label={tr("Session strictness")} className="focus-strictness-segmented" />
           </div>
           <p id="focus-strictness-description" className="focus-strictness-description" aria-live="polite">
-            {strictness === 'locked' ? tr("Blocking is required and skipping is disabled. Force quitting or restarting may interrupt protection.") :
-              strictness === 'strict' ? tr("Blocking is required; skipping and ending early are disabled.") :
-              strictness === 'guarded' ? tr("Blocking is required. Skip or finish after a 15-second cooldown.") :
-              tr("Blocking is optional. You can skip a phase or finish early.")}
+            {strictness === 'locked' ? tr("No skipping or ending early.") :
+              strictness === 'guarded' ? tr("Skip or finish after 15 seconds.") :
+              tr("Skip or finish any time.")}
           </p>
           {noMode && <p className="focus-strictness-description" role="status">{tr("This task has no mode, so nothing will be blocked.")}</p>}
           {needsBlocking && !blockingAvailable && <p className="focus-strictness-warning" role="status">{!blockingEnabled ? tr("Enable blocking in Settings → General to start.") : tr("Choose a mode with blocking to start.")}</p>}

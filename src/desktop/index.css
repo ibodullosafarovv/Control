@@ -34,10 +34,10 @@
   --control-control-height: 34px;
   --control-pill-inset: 3px;
   --control-pill-height: calc(var(--control-control-height) + 2 * var(--control-pill-inset));
-  /* Match the navigation pill. CSS caps the radius on smaller controls. */
-  --control-radius-pill: calc(var(--control-pill-height) / 2);
-  --control-radius-control: var(--control-radius-pill);
-  --control-radius-panel: var(--control-radius-pill);
+  /* Slightly rounded. What sits inside a pill is rounder by the pill's inset, so the corners run parallel. */
+  --control-radius-pill: 13px;
+  --control-radius-control: 10px;
+  --control-radius-panel: 16px;
   --control-tasks-navigation-accent: oklch(68.5% 0.169 237.323);
   --control-notes-navigation-accent: oklch(76.9% 0.188 70.08);
 }
@@ -364,7 +364,7 @@
   color: var(--control-on-accent);
 }
 
-.control-quiet-button { border-color: var(--control-border); }
+.control-quiet-button { background: color-mix(in srgb, currentColor 8%, transparent); }
 .control-icon-button { width: 34px; padding-inline: 0; }
 .control-quiet-button:disabled { opacity: .55; cursor: default; }
 .control-quiet-button:disabled[aria-busy="true"] { cursor: wait; }
@@ -404,8 +404,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--control-space-4);
-  padding-block-end: var(--control-space-5);
-  border-block-end: 1px solid var(--control-border);
 }
 
 .task-hero-copy {
@@ -430,48 +428,16 @@
 }
 
 .task-queue { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--control-space-6); }
-.task-queue-section { display: grid; gap: var(--control-space-3); }
-.task-queue-list { display: grid; gap: var(--control-space-2); }
-
 .control-notes-panel {
-  border-color: color-mix(in srgb, var(--section-accent) 28%, var(--control-border));
+  border: 0;
   background: color-mix(in srgb, var(--control-notes-navigation-accent) 22%, var(--control-surface));
 }
 
 .control-notes-panel h2,
 .control-notes-panel .control-quiet-button svg { color: var(--section-accent); }
 
-.task-composer,
-.task-queue-row {
-  display: flex;
-  align-items: center;
-  gap: var(--control-space-3);
-  min-width: 0;
-  background: var(--control-surface);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius-control);
-  padding: var(--control-space-3);
-}
-
-.task-composer { padding-inline-start: var(--control-space-4); }
-.control-shell .task-composer:focus-within { background: color-mix(in srgb, var(--control-accent) 8%, var(--control-surface)); }
-.control-shell .task-composer:has(.task-composer-input:focus-visible) { border-color: var(--control-accent); }
-
-.task-composer-input {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--control-control-height);
-  padding-inline: 4px;
-  font-size: var(--control-text-body);
-  line-height: var(--control-leading-body);
-}
-
-.task-composer-input:focus-visible { outline: none; }
-.task-composer-input::placeholder { color: var(--control-secondary); opacity: 1; }
-
 .task-mode-picker,
-.task-primary-button,
-.task-row-options summary {
+.task-primary-button {
   min-height: var(--control-control-height);
   border-radius: var(--control-radius-control);
   font-size: var(--control-text-label);
@@ -479,20 +445,6 @@
   line-height: var(--control-leading-label);
   cursor: pointer;
 }
-
-.task-mode-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(38%, 172px);
-  padding-inline: var(--control-space-2);
-  border: 1px solid color-mix(in srgb, var(--task-mode-color) 45%, var(--control-border));
-  background: color-mix(in srgb, var(--task-mode-color) 14%, var(--control-surface));
-  color: color-mix(in srgb, var(--task-mode-color) 36%, currentColor);
-}
-
-.task-mode-picker svg:first-child { color: var(--task-mode-color); }
-.task-mode-picker:disabled { opacity: .5; cursor: default; }
 
 .task-primary-button {
   display: inline-flex;
@@ -507,86 +459,6 @@
 .task-primary-button { background: var(--control-accent); color: var(--control-on-accent); }
 .task-primary-button:disabled { opacity: .5; cursor: default; }
 
-.task-section-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--control-space-2);
-}
-
-.task-section-heading span {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--control-surface);
-  color: var(--control-secondary);
-  font-size: var(--control-text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.task-queue-row { padding-inline: var(--control-space-4); }
-.task-row-title {
-  font-size: var(--control-text-body);
-  font-weight: var(--control-weight-medium);
-  line-height: var(--control-leading-label);
-}
-.task-queue-row:has(.task-row-options[open]) { position: relative; z-index: 1; }
-.control-shell .task-queue-row:focus { background: color-mix(in srgb, var(--control-accent) 12%, var(--control-surface)); }
-.task-row-actions { display: flex; align-items: center; gap: var(--control-space-1); flex: none; }
-.task-row-actions .control-quiet-button { border-color: transparent; }
-
-.task-row-options[open] summary {
-  background: color-mix(in srgb, var(--section-accent) 23%, transparent);
-}
-
-.task-check {
-  display: grid;
-  place-items: center;
-  position: relative;
-  flex: none;
-  width: 30px;
-  height: 34px;
-  border-radius: var(--control-radius-control);
-  color: var(--control-secondary);
-  cursor: pointer;
-}
-
-.task-check::before {
-  content: "";
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-
-.task-check svg { opacity: 0; }
-.task-check:is(:hover, :focus-visible) svg { opacity: 1; }
-
-.task-queue-empty {
-  display: grid;
-  gap: 4px;
-  padding: var(--control-space-6);
-  border: 1px dashed var(--control-border);
-  border-radius: var(--control-radius-control);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.task-queue-empty p + p {
-  color: var(--control-secondary);
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.control-task-disclosure {
-  width: fit-content;
-  padding-block: var(--control-space-2);
-  border-radius: var(--control-radius-control);
-  color: var(--control-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .control-eyebrow { color: var(--section-accent, var(--control-accent)); }
 
 .control-eyebrow {
@@ -600,7 +472,6 @@
 .task-stat,
 .task-target,
 .control-dial {
-  border: 1px solid var(--control-border);
   background: var(--control-surface);
 }
 
@@ -611,7 +482,7 @@
 .task-stat-value small { color: var(--control-secondary); font-size: 12px; font-weight: 600; }
 .task-goal-progress { display: block; width: 100%; height: 4px; margin-top: 6px; }
 .task-target { border-radius: var(--control-radius-control); border-inline-start: 3px solid var(--control-accent); }
-.task-session-panel { background: var(--control-surface); border-color: var(--control-border); }
+.task-session-panel { background: var(--control-surface); }
 
 .task-mode-option {
   display: flex;
@@ -620,7 +491,6 @@
   width: 100%;
   min-height: var(--control-pill-height);
   padding: 8px 14px;
-  border: 1px solid var(--control-border);
   border-radius: var(--control-radius-control);
   font-size: var(--control-text-caption);
   font-weight: var(--control-weight-semibold);
@@ -632,7 +502,6 @@
   background: color-mix(in srgb, var(--control-accent) 8%, var(--control-surface));
 }
 
-.task-mode-option[aria-pressed="true"] { border-color: var(--control-accent); }
 .task-mode-option:focus-visible { outline: 2px solid var(--control-accent); outline-offset: -2px; }
 
 .control-dial { border: 0; background: transparent; }
@@ -867,9 +736,8 @@
   display: grid;
   gap: 14px;
   padding: clamp(14px, 2vw, 22px);
-  border: 1px solid color-mix(in srgb, var(--section-accent) 20%, var(--control-border));
   border-radius: var(--control-radius-panel);
-  background: color-mix(in srgb, var(--section-accent) 4%, var(--control-surface));
+  background: color-mix(in srgb, var(--section-accent) 7%, var(--control-surface));
   min-width: 0;
 }
 
@@ -878,9 +746,8 @@
 
 .focus-heatmap-range {
   padding: 4px 8px;
-  border: 1px solid var(--control-border);
   border-radius: var(--control-radius-control);
-  background: var(--control-surface);
+  background: color-mix(in srgb, currentColor 8%, transparent);
   font-size: var(--control-text-caption);
   cursor: pointer;
 }
@@ -1063,17 +930,9 @@
       @starting-style { scale: .75; opacity: 0; }
     }
 
-    .task-row-menu {
-      transform-origin: top right;
-      transition: scale 150ms cubic-bezier(.16, 1, .3, 1), opacity 120ms ease;
-      @starting-style { scale: .97; opacity: 0; }
-    }
-
     @media (hover: hover) and (pointer: fine) {
       .task-check:not(:hover, :focus-visible) > svg { scale: .75; }
       .task-start-button:enabled:hover > svg { translate: 2px; }
-      .task-composer .task-primary-button:enabled:hover > svg { rotate: 90deg; }
-      .task-row-actions button.control-quiet-button:enabled:hover > svg { translate: 0 -1px; }
     }
   }
 }
@@ -1152,34 +1011,6 @@
   font-family: 'JetBrains Mono', 'Courier New', monospace;
 }
 
-.task-row-options summary {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  color: var(--control-secondary);
-  font-size: 18px;
-  line-height: 1;
-  list-style: none;
-}
-.task-row-options summary::-webkit-details-marker { display: none; }
-.task-row-menu {
-  position: absolute;
-  z-index: 20;
-  right: 0;
-  top: calc(100% + 6px);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: max-content;
-  max-width: min(320px, 80vw);
-  padding: 12px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius-control);
-  background: var(--control-surface);
-  box-shadow: 0 12px 32px rgb(var(--control-shadow-rgb) / 20%);
-}
-
 /* Profile menu and focused preferences */
 .control-account { position: relative; -webkit-app-region: no-drag; }
 .control-account-trigger { display:flex; align-items:center; gap:3px; padding:3px; border:1px solid var(--control-border); border-radius:999px; cursor:pointer; color:var(--control-secondary); }
@@ -1193,7 +1024,7 @@
 .control-account-item { display:flex; width:100%; align-items:center; gap:12px; padding:11px 10px; border-radius:var(--control-radius-control); text-align:left; font-size:13px; cursor:pointer; }
 .control-account-item svg { color:var(--control-secondary); }
 .control-preferences-backdrop { position:absolute; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.35); }
-.control-preferences-dialog { display:flex; width:min(860px, 100%); height:min(85vh, 900px, 100%); overflow:hidden; border:1px solid var(--control-border); border-radius:var(--control-radius-panel); background:var(--control-surface); box-shadow:0 24px 70px rgb(var(--control-shadow-rgb) / 25%); }
+.control-preferences-dialog { display:flex; width:min(860px, 100%); height:min(85vh, 900px, 100%); overflow:hidden; border-radius:var(--control-radius-panel); background:var(--control-surface); box-shadow:0 24px 70px rgb(var(--control-shadow-rgb) / 25%); }
 @media (max-width: 760px) {
   .control-wordmark { display: none; }
 }
@@ -1204,7 +1035,7 @@
 .control-account-menu { transform-origin:top left; animation:control-menu-enter 180ms ease-out both; }
 .control-preferences-backdrop { animation:control-fade-in 160ms ease-out both; }
 .control-preferences-dialog { animation:control-dialog-enter 220ms cubic-bezier(.2,.8,.2,1) both; }
-.control-preferences-tabs { display:flex; gap:4px; padding:4px; border:1px solid var(--control-border); border-radius:var(--control-radius-control); background:color-mix(in srgb, var(--control-secondary) 7%, var(--control-surface)); }
+.control-preferences-tabs { display:flex; gap:4px; padding:4px; border-radius:var(--control-radius-control); background:color-mix(in srgb, var(--control-secondary) 7%, var(--control-surface)); }
 .control-preferences-tabs button { flex:1; padding:9px 12px; border-radius:var(--control-radius-control); color:var(--control-secondary); font-size:13px; cursor:pointer; transition:background 180ms ease, color 180ms ease; }
 .control-preferences-tabs button[aria-current] { background:var(--control-accent); color:var(--control-on-accent); }
 @media (prefers-reduced-motion:reduce) { .control-account-menu,.control-preferences-backdrop,.control-preferences-dialog,.control-preferences-content { animation:none; } .control-preferences-tabs button { transition:none; } }
@@ -1224,7 +1055,7 @@
 }
 
 .control-integration-tabs { display:flex; gap:8px; flex-wrap:wrap; }
-.control-integration-tabs button { padding:8px 12px; border:1px solid var(--control-border); border-radius:var(--control-radius-control); color:var(--control-secondary); font-size:13px; cursor:pointer; }
+.control-integration-tabs button { padding:8px 12px; border-radius:var(--control-radius-control); color:var(--control-secondary); font-size:13px; cursor:pointer; }
 .control-integration-tabs button:is([aria-current], [aria-pressed="true"]) { background:var(--control-accent); color:var(--control-on-accent); }
 
 .focus-launcher {
@@ -1241,7 +1072,6 @@
 
 .focus-timer-panel,
 .focus-blocking-rules {
-  border: 1px solid var(--control-border);
   border-radius: var(--control-radius-panel);
 }
 
@@ -1250,11 +1080,6 @@
   justify-items: center;
   gap: clamp(var(--control-space-6), 4vh, var(--control-space-8));
   padding: clamp(var(--control-space-8), 6.5vh, 52px) var(--control-space-4);
-  background:
-    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--section-accent) 10%, transparent), transparent 68%),
-    var(--control-surface);
-  box-shadow: 0 10px 24px rgb(var(--control-shadow-rgb) / 12%),
-              inset 0 1px 0 color-mix(in srgb, var(--control-secondary) 10%, transparent);
 }
 
 .focus-timer-panel .task-primary-button,
@@ -1366,8 +1191,6 @@
   max-width: 1024px;
   gap: var(--control-space-4);
   padding: var(--control-space-4) var(--control-space-5);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--control-secondary) 4%, var(--control-surface)), var(--control-surface) 65%);
-  box-shadow: 0 4px 16px rgb(var(--control-shadow-rgb) / 8%);
   text-align: left;
   font-size: var(--control-text-label);
   line-height: var(--control-leading-label);
@@ -1402,8 +1225,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: var(--control-space-3) var(--control-space-5);
-  padding-top: var(--control-space-4);
-  border-top: 1px solid var(--control-border);
 }
 .focus-rule-group h3 { margin-bottom: 6px; font-size: 12px; font-weight: 600; }
 .focus-rule-group p, .focus-rules-note {
@@ -1418,7 +1239,6 @@
   min-width: 30px;
   height: 30px;
   padding-inline: 4px;
-  border: 1px solid var(--control-border);
   border-radius: var(--control-radius-control);
   background: color-mix(in srgb, var(--control-secondary) 7%, var(--control-surface));
   font-size: 10px;
@@ -1496,7 +1316,6 @@ button.focus-rule-tile { cursor: pointer; color: var(--control-secondary); }
 .mode-editor-panel {
   max-height: min(90dvh, 720px);
   overflow-y: auto;
-  border: 1px solid;
   border-radius: var(--control-radius-panel);
   box-shadow: 0 24px 60px rgb(var(--control-shadow-rgb) / 30%);
   animation: focus-panel-enter 200ms ease-out both;
@@ -1521,57 +1340,6 @@ button.focus-rule-tile { cursor: pointer; color: var(--control-secondary); }
 
 /* Prevent horizontal scroll chaining from starting browser history navigation. */
 html, body { overscroll-behavior-x: none; }
-
-/* The task queue retains a light visual structure, with emphasis reserved for now. */
-.task-priority-group { min-width: 0; }
-.task-priority-group > summary { display: flex; align-items: center; width: fit-content; gap: 7px; padding: 10px 2px; cursor: pointer; list-style: none; color: var(--task-priority-color); }
-.task-priority-group > summary::-webkit-details-marker { display: none; }
-.task-priority-high { --task-priority-color: #b83232; }
-.task-priority-medium { --task-priority-color: #875407; }
-.task-priority-low { --task-priority-color: #2b64a3; }
-[data-theme-mode="dark"] .task-priority-high { --task-priority-color: #f28b8b; }
-[data-theme-mode="dark"] .task-priority-medium { --task-priority-color: #dda03f; }
-[data-theme-mode="dark"] .task-priority-low { --task-priority-color: #82b5ec; }
-.task-priority-flag { transform-origin: 3px 13px; transform: rotate(-18deg); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
-.task-priority-group[open] > summary .task-priority-flag { transform: rotate(0deg); }
-.task-priority-group > summary:focus-visible .task-priority-flag { transition: none; }
-@media (prefers-reduced-motion: reduce) { .task-priority-flag { transition: none; } }
-.task-priority-list { min-height: 42px; padding-bottom: 6px; }
-/* Keep every row reachable by keyboard and direct links. Let Chromium skip
-   offscreen layout, except when a menu needs to paint outside its row. */
-/* A skipped row only gets its real height one frame late, so the first ones are always drawn. */
-.task-priority-list > .task-queue-row:not(:has(.task-row-options[open]), :nth-child(-n + 12)) {
-  content-visibility: auto;
-  /* What a real row measures without its padding, so nothing moves once it is drawn. */
-  contain-intrinsic-block-size: auto 41px;
-}
-.task-list-pane { container-type: inline-size; }
-.task-list-pane:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
-@container (max-width: 700px) { .task-schedule-label { display: none; } }
-
-/* Rows stay put under the pointer; the border and shadow answer it instead. */
-.control-shell .task-queue-row.liquid-glass-card:hover { transform: none; }
-/* A line between the rows shows where the held one will go. */
-.task-queue-row[data-drop] { position: relative; content-visibility: visible; }
-.task-queue-row[data-drop]::after { content: ""; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--control-accent); pointer-events: none; }
-.task-queue-row[data-drop="before"]::after { top: -7px; }
-.task-queue-row[data-drop="after"]::after { bottom: -7px; }
-
-/* The copy of a card that follows the hand. It fades where the calendar draws the real thing. */
-.is-carried, .is-leaving { position: fixed !important; z-index: 9999; margin: 0 !important; pointer-events: none; }
-.control-shell .is-carried { background: var(--control-surface) !important; }
-.is-carried { transition: opacity 120ms ease, scale 160ms cubic-bezier(.16, 1, .3, 1) !important; scale: 1.012; box-shadow: 0 18px 44px rgb(var(--control-shadow-rgb) / 26%) !important; }
-.is-carried.is-placed { opacity: 0 !important; scale: .94; }
-.is-leaving .task-check svg { opacity: 1; }
-.task-priority-empty { padding: 12px 16px; color: var(--control-secondary); font-size: 12px; }
-.task-priority-high .task-queue-row { padding-block: 15px; }
-.task-priority-low .task-queue-row { padding-block: 5px; }
-.task-queue-row.task-main-priority { padding-block: 22px; background: color-mix(in srgb, var(--control-accent) 12%, var(--control-surface)); }
-.task-main-priority .task-row-title { font-size: 1.15rem; font-weight: 700; }
-.task-queue-row { transition: background-color 160ms ease, opacity 160ms ease, box-shadow 120ms ease, padding 160ms ease; }
-@media (prefers-reduced-motion: reduce) { .task-queue-row { transition: none; } }
-.task-priority-drop > summary, .task-priority-drop .task-priority-empty { color: var(--control-accent); }
-.task-priority-drop .task-priority-list { background: color-mix(in srgb, var(--control-accent) 8%, transparent); border-radius: var(--control-radius-control); }
 
 /* Slashed zeros keep IDs and shortcuts unambiguous. */
 code, kbd, pre { font-variant-numeric: tabular-nums slashed-zero; }
@@ -1642,5 +1410,3 @@ input:is([type="checkbox"], [type="radio"], [type="color"]):enabled:active,
   --button-tint-inset: -4px -8px;
   --button-tint-radius: var(--control-radius-control);
 }
-/* These already have height of their own. */
-.control-task-disclosure { --button-tint-inset: 4px -8px; --button-tint-radius: var(--control-radius-control); }
