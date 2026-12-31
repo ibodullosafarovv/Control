@@ -14,6 +14,7 @@ import { BackToList, FolderSelect, FolderTabs, Library, LookCard } from './Libra
 import { folderMenu, freshId, moveMenu, nextColor, under, walkRows } from './libraryParts';
 import { Menu, type MenuGroup } from './Menu';
 import { ModeSelect } from './ModeSelect';
+import { NoteBody, type NoteBodyHandle } from './NoteBody';
 import { TemporaryNotification } from './TemporaryNotification';
 import './Notes.css';
 
@@ -47,17 +48,24 @@ function shortDate(iso: string): string {
 function NoteText({ note, isNew, modes, onSave }: { note: Note; isNew: boolean; modes: StudyMode[]; onSave: (content: string) => void }) {
   const text = useAutosave(note.content, content => onSave(content.slice(0, MAX_NOTE_LENGTH)));
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<NoteBodyHandle>(null);
   /** Where the caret goes once a line has moved between the title and the text. */
   const caret = useRef<{ field: 'title' | 'body'; at: number } | null>(isNew ? { field: 'title', at: 0 } : null);
-  const { title, body } = splitNote(text.value);
+  const { title: line, body } = splitNote(text.value);
+  // The title already looks like a heading, so the sign for one stays out of sight.
+  const sign = /^#{1,6} /.exec(line)?.[0] ?? '';
+  const title = line.slice(sign.length);
 
+  const focusTitle = (at: number) => {
+    titleRef.current?.focus({ preventScroll: true });
+    titleRef.current?.setSelectionRange(at, at);
+  };
   useLayoutEffect(() => {
     if (!caret.current) return;
-    const field = (caret.current.field === 'title' ? titleRef : bodyRef).current!;
-    field.focus({ preventScroll: true });
-    field.setSelectionRange(caret.current.at, caret.current.at);
+    const { field, at } = caret.current;
     caret.current = null;
+    if (field === 'title') focusTitle(at);
+    else bodyRef.current?.focus(at);
   });
 
   const mode = modes.find(item => item.id === note.modeId);
@@ -68,17 +76,19 @@ function NoteText({ note, isNew, modes, onSave }: { note: Note; isNew: boolean; 
         onBlur={text.onBlur}
         onChange={event => {
           const next = event.target.value;
-          const line = next.indexOf('\n');
+          const at = event.target.selectionStart;
+          const end = next.indexOf('\n');
+          const typed = sign ? '' : /^#{1,6} /.exec(next)?.[0] ?? '';
           // Enter, or a paste of several lines, carries the rest over into the text.
-          if (line >= 0) caret.current = { field: 'body', at: Math.max(0, event.target.selectionStart - line - 1) };
-          text.onChange(joinNote(next, body));
+          if (end >= 0) caret.current = { field: 'body', at: Math.max(0, at - end - 1) };
+          else if (typed) caret.current = { field: 'title', at: Math.max(0, at - typed.length) };
+          text.onChange(joinNote(sign + next, body));
         }}
         onKeyDown={event => {
           const field = event.currentTarget;
           if (event.key === 'ArrowDown' && field.selectionStart === title.length) {
             event.preventDefault();
-            bodyRef.current?.focus();
-            bodyRef.current?.setSelectionRange(0, 0);
+            bodyRef.current?.focus(0);
           }
         }} />
       <p className="note-from">
@@ -86,21 +96,13 @@ function NoteText({ note, isNew, modes, onSave }: { note: Note; isNew: boolean; 
         {note.taskTitle && <span>{note.taskTitle}</span>}
         {note.modeName && <span><i style={{ background: mode?.color || 'var(--section-accent)' }} />{note.modeName}</span>}
       </p>
-      <textarea ref={bodyRef} className="note-body" aria-label={tr("Note content")} placeholder={tr("Write")} value={body}
-        onBlur={text.onBlur}
-        onChange={event => text.onChange(joinNote(title, event.target.value))}
-        onKeyDown={event => {
-          const field = event.currentTarget;
-          if (field.selectionStart || field.selectionEnd) return;
-          if (event.key === 'Backspace') {
-            event.preventDefault();
-            if (body) caret.current = { field: 'title', at: title.length };
-            else titleRef.current?.focus();
-            text.onChange(title + body);
-          } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            titleRef.current?.focus();
-          }
+      <NoteBody ref={bodyRef} value={body} onBlur={text.onBlur}
+        onChange={next => text.onChange(joinNote(line, next))}
+        onLeave={() => focusTitle(title.length)}
+        onJoin={() => {
+          if (body) caret.current = { field: 'title', at: title.length };
+          else focusTitle(title.length);
+          text.onChange(line + body);
         }} />
     </div>
   );

@@ -23,6 +23,7 @@ import { registerVaultIpc } from './vaultIpc';
 import { GoogleSyncService } from './google/service';
 import { cancelAccountSignIn, registerAccountIpc } from './account';
 import { registerLegalIpc } from './legal';
+import { registerLinkIpc } from './links';
 import { makeSafeStorageCipher } from './secureStorage';
 import { AutoExecService } from './autoexec';
 import { activityTracker } from './activity';
@@ -862,6 +863,7 @@ function setupIpc() {
   const refreshVaultWatchers = registerVaultIpc(() => mainWindow, sendToRenderer, () => localStore.paused);
   registerAccountIpc();
   registerLegalIpc();
+  registerLinkIpc();
   // Google Calendar sync (status, OAuth, sync-now, renderer apply round-trip)
   googleSync.registerIpc();
   // Feedback and opt-in telemetry (no credentials are exposed to the renderer)

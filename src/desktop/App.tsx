@@ -1417,7 +1417,11 @@ export const App: React.FC = () => {
 
   const handleMenuCommand = useEffectEvent((command: MenuCommand) => {
     if (command === 'undo' || command === 'redo') {
-      if (!handleUndo(command === 'redo', (document.activeElement ?? document.body) as HTMLElement)) document.execCommand(command);
+      if (!handleUndo(command === 'redo', (document.activeElement ?? document.body) as HTMLElement)) {
+        // A note keeps its own history and answers this itself.
+        const asked = new InputEvent('beforeinput', { inputType: command === 'redo' ? 'historyRedo' : 'historyUndo', bubbles: true, cancelable: true });
+        if (document.activeElement?.dispatchEvent(asked)) document.execCommand(command);
+      }
       return;
     }
     if (!isLoaded || feedbackOpen || isLeaveModalOpen) return;

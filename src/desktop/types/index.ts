@@ -1183,6 +1183,7 @@ declare global {
         cancelSignIn: () => Promise<boolean>;
         signOut: () => Promise<ControlAccountStatus>;
       };
+      openLink?: (url: string) => Promise<boolean>;
       legal?: {
         open: (doc: 'privacy' | 'terms') => Promise<boolean>;
       };

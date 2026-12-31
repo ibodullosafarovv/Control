@@ -324,6 +324,7 @@ contextBridge.exposeInMainWorld('controlAPI', {
     cancelSignIn: () => invoke('control:account:cancelSignIn'),
     signOut: () => invoke('control:account:signOut'),
   },
+  openLink: (url: string) => invoke('control:openLink', url),
   legal: {
     open: (doc: 'privacy' | 'terms') => invoke('control:legal:open', doc),
   },

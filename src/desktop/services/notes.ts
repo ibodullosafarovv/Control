@@ -1,4 +1,5 @@
 import type { Note, NoteFolder } from '../types';
+import { plainLine } from './noteMarkdown';
 
 /**
  * Keep only well-formed note folders from unknown input (old backups, hand
@@ -51,7 +52,7 @@ export function noteSummary(note: Note): { title: string; snippet: string } {
   // A note can be a megabyte long; its row never shows more than the start.
   const text = note.content.slice(0, 2000).trimStart();
   const { title, body } = splitNote(text);
-  return { title: title.trim().slice(0, 200), snippet: body.replace(/\s+/g, ' ').trim().slice(0, 160) };
+  return { title: plainLine(title).trim().slice(0, 200), snippet: body.split('\n').map(plainLine).join(' ').replace(/\s+/g, ' ').trim().slice(0, 160) };
 }
 
 /** Drop folder assignments that point at folders which no longer exist. */

@@ -14,7 +14,37 @@
 .note-page > textarea { border: 0; background: none; color: inherit; outline: none; resize: none; field-sizing: content; overflow-wrap: anywhere; }
 .note-page > textarea::placeholder { color: var(--control-secondary); opacity: .75; }
 .note-title { flex: none; font-size: 1.75rem; font-weight: var(--control-weight-semibold); letter-spacing: var(--control-tracking-heading); line-height: var(--control-leading-heading); }
-.note-body { flex: 1 0 auto; min-height: 160px; margin-block-start: 10px; font-size: var(--control-text-body); line-height: 1.65; }
+.note-body { display: flex; flex: 1 0 auto; min-height: 160px; flex-direction: column; margin-block-start: 10px; cursor: text; }
 .note-from { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; margin-block-start: 6px; color: var(--control-secondary); font-size: 12px; }
 .note-from > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .note-from i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+
+/* The text of a note, styled while it is written. */
+.note-page .note-body .cm-editor { flex: 1 0 auto; outline: none; }
+.note-page .note-body .cm-scroller { overflow: visible; font: inherit; font-size: var(--control-text-body); line-height: 1.65; }
+.note-page .note-body .cm-content { min-width: 0; padding: 0; caret-color: currentColor; }
+.note-page .note-body .cm-line { padding: 0; }
+.note-page .note-body .cm-placeholder { color: var(--control-secondary); opacity: .75; }
+.note-body .md-h { font-weight: var(--control-weight-semibold); letter-spacing: var(--control-tracking-heading); line-height: 1.35; }
+.note-page .note-body .md-h1 { padding-block: 14px 4px; font-size: 1.45rem; }
+.note-page .note-body .md-h2 { padding-block: 12px 3px; font-size: 1.22rem; }
+.note-page .note-body .md-h3 { padding-block: 8px 2px; font-size: 1.06rem; }
+.note-page .note-body .md-list { padding-inline-start: calc(1.6em * (var(--depth) + 1)); text-indent: -1.6em; }
+.note-body .md-marker { display: inline-block; min-width: 1.6em; padding-inline-end: .45em; color: var(--control-secondary); font-variant-numeric: tabular-nums; text-indent: 0; white-space: pre; }
+.note-body .md-bullet { font-family: var(--font-sans); }
+.note-body .md-marker > input { width: 15px; height: 15px; margin: 0; accent-color: var(--section-accent); vertical-align: -2px; cursor: default; }
+.note-body .md-done { color: var(--control-secondary); text-decoration: line-through; }
+.note-page .note-body .md-quote { padding-inline-start: 14px; box-shadow: inset 3px 0 color-mix(in srgb, var(--section-accent) 55%, transparent); color: var(--control-secondary); }
+.note-page .note-body .md-quote.md-list { padding-inline-start: calc(14px + 1.6em * (var(--depth) + 1)); }
+.note-body .md-strong { font-weight: var(--control-weight-semibold); }
+.note-body .md-em { font-style: italic; }
+.note-body .md-strike { text-decoration: line-through; }
+.note-body :is(.md-code, .md-pre, .md-table) { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .92em; font-feature-settings: 'zero'; }
+.note-body .md-code { padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.note-page .note-body .md-pre { padding-inline: 12px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.note-page .note-body .md-pre-first { padding-block-start: 6px; border-start-start-radius: 9px; border-start-end-radius: 9px; }
+.note-page .note-body .md-pre-last { padding-block-end: 6px; border-end-start-radius: 9px; border-end-end-radius: 9px; }
+.note-body .md-sign { color: var(--control-secondary); }
+.note-body .md-link { color: color-mix(in srgb, var(--section-accent) 72%, currentColor); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.note-body .md-link[data-url] { cursor: pointer; }
+.note-body .md-rule { display: inline-block; width: 100%; height: 1px; background: color-mix(in srgb, currentColor 18%, transparent); vertical-align: middle; }
