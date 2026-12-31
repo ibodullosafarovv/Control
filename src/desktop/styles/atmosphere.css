@@ -96,19 +96,5 @@
   }
 }
 
-/* Planner keeps the same atmospheric canvas as the rest of the workspace. */
-[data-section="planner"] > div > .relative > .overflow-y-auto.scroll-smooth {
-  background-color: transparent !important;
-  background-image: none;
-}
-[data-section="planner"] aside {
-  border-radius: var(--control-radius-panel);
-  box-shadow: 0 18px 40px rgb(var(--control-shadow-rgb) / 18%);
-}
-[data-section="planner"] aside h2 {
-  font-size: 1rem;
-  letter-spacing: -.02em;
-}
-
 /* On a dialog's own surface a panel needs a tint to be seen. */
 .control-shell .feedback-dialog .liquid-glass { background: color-mix(in srgb, var(--control-secondary) 9%, transparent); }

@@ -37,9 +37,9 @@
   .control-card-times { display: flex; align-items: center; gap: 2px; }
   @media (hover: hover) { .control-card-row :is(select, input:not([type="checkbox"]), .time-picker-trigger):hover { background: color-mix(in srgb, currentColor 6%, transparent); } }
 
-  .control-card-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-block-end: 8px; padding: 3px; border-radius: 13px; background: color-mix(in srgb, currentColor 6%, transparent); }
-  .control-card-kind button { height: 28px; border-radius: 10px; color: var(--control-secondary); font-weight: var(--control-weight-medium); }
-  .control-card-kind button[aria-pressed="true"] { background: var(--control-surface); color: inherit; box-shadow: 0 1px 4px rgb(var(--control-shadow-rgb) / 16%); }
+  .control-card-kind { display: flex; gap: 2px; margin: 2px 0 8px -8px; }
+  .control-card-kind button { height: 26px; padding-inline: 8px; border-radius: 8px; color: var(--control-secondary); font-size: 12px; font-weight: var(--control-weight-medium); }
+  .control-card-kind button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; }
 
   .control-card-colors { display: flex; min-height: 44px; align-items: center; justify-content: space-between; border-block-start: 1px solid color-mix(in srgb, var(--control-border) 70%, transparent); }
   .control-card-colors button { width: 20px; height: 20px; border-radius: 50%; }

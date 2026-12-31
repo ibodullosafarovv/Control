@@ -11,6 +11,8 @@ export interface PlannerSaveOptions {
   /** Length chosen for a task being created in the Planner. */
   newTaskTiming?: { blockId: string; timing: TaskTiming };
   movedFrom?: { date: string; blockId: string };
+  /** Saves with the same key that follow each other quickly are one step for Undo. */
+  undoKey?: string;
   googleTask?: { blockId: string; destination: TaskDestination };
 }
 

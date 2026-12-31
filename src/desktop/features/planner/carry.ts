@@ -38,7 +38,8 @@ export function carry(event: ReactPointerEvent, { label, color, onStart, onMove,
   let frame = 0;
 
   const show = () => {
-    tag!.style.translate = `${x + 12}px ${y - 14}px`;
+    // Beside the pointer, and never past the window's edge.
+    tag!.style.translate = `min(${x + 12}px, calc(100vw - 100% - 8px)) ${y - 14}px`;
     tag!.classList.toggle('is-placed', onMove(x, y));
   };
   const scroll = () => {
