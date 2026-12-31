@@ -18,13 +18,22 @@ export interface QuickTask {
 const HOURS = '(?:h|hr|hrs|hours?|ч|час|часа|часов)';
 const MINUTES = '(?:m|min|mins|minutes?|м|мин|минут|минуты|минута)';
 const DAYS: Record<string, number> = {
-  today: 0, tomorrow: 1, сегодня: 0, завтра: 1, послезавтра: 2,
+  today: 0, tonight: 0, tomorrow: 1, сегодня: 0, завтра: 1, послезавтра: 2,
 };
-/** Full names only: "sat" and "sun" are words too. Russian days take their "on Monday" form. */
+/** Full names here: "sat" and "sun" are words too. Russian days come in the forms that follow "on", "by" and "until". */
 const WEEKDAYS = [
-  ['sunday', 'воскресенье'], ['monday', 'понедельник'], ['tuesday', 'вторник'], ['wednesday', 'среда', 'среду'],
-  ['thursday', 'четверг'], ['friday', 'пятница', 'пятницу'], ['saturday', 'суббота', 'субботу'],
+  ['sunday', 'воскресенье', 'воскресенью', 'воскресенья'], ['monday', 'понедельник', 'понедельнику', 'понедельника'],
+  ['tuesday', 'вторник', 'вторнику', 'вторника'], ['wednesday', 'среда', 'среду', 'среде', 'среды'], ['thursday', 'четверг', 'четвергу', 'четверга'],
+  ['friday', 'пятница', 'пятницу', 'пятнице', 'пятницы'], ['saturday', 'суббота', 'субботу', 'субботе', 'субботы'],
 ];
+/** After "due", "by" or "next" the short ones can only be days. */
+const SHORT_DAYS = [['sun'], ['mon'], ['tue', 'tues'], ['wed'], ['thu', 'thur', 'thurs'], ['fri'], ['sat']];
+const MONTHS = [
+  ['january', 'jan', 'января'], ['february', 'feb', 'февраля'], ['march', 'mar', 'марта'], ['april', 'apr', 'апреля'], ['may', 'мая'], ['june', 'jun', 'июня'],
+  ['july', 'jul', 'июля'], ['august', 'aug', 'августа'], ['september', 'sept', 'sep', 'сентября'], ['october', 'oct', 'октября'], ['november', 'nov', 'ноября'], ['december', 'dec', 'декабря'],
+];
+/** "History essay due by Friday": the words in front belong to the day, not to the title. */
+const DUE = '(?:(?:due|by|on|for|next|this|сдать|во?|на|к|до) )*';
 const PRIORITIES: Record<string, TaskPriority> = {
   '': 'high', high: 'high', medium: 'medium', low: 'low', высокий: 'high', средний: 'medium', низкий: 'low',
 };
@@ -67,25 +76,40 @@ export function parseQuickTask(text: string, modes: readonly Pick<StudyMode, 'id
       task.minutes = Number(match[1]);
     });
   }
-  take('time', '(?:at |в )?(\\d{1,2})(?::(\\d{2}))? ?(am|pm)', match => {
+  take('time', '(?:due )?(?:(?:at|by|в|к|до) )?(\\d{1,2})(?::(\\d{2}))? ?(am|pm)', match => {
     const [hour, minute] = [Number(match[1]), Number(match[2] ?? 0)];
     if (hour < 1 || hour > 12 || minute > 59) return false;
     task.time = minutesToHHMM((hour % 12 + (match[3].toLowerCase() === 'pm' ? 12 : 0)) * 60 + minute);
   });
   if (!task.time) {
-    take('time', '(?:at |в )?(\\d{1,2}):(\\d{2})', match => {
+    take('time', '(?:due )?(?:(?:at|by|в|к|до) )?(\\d{1,2}):(\\d{2})', match => {
       if (Number(match[1]) > 23 || Number(match[2]) > 59) return false;
       task.time = minutesToHHMM(Number(match[1]) * 60 + Number(match[2]));
     });
   }
-  take('date', `(${Object.keys(DAYS).join('|')})`, match => { task.date = day(DAYS[match[1].toLowerCase()]); });
+  take('date', `${DUE}(${Object.keys(DAYS).join('|')})`, match => { task.date = day(DAYS[match[1].toLowerCase()]); });
   if (!task.date) {
-    take('date', `(?:on |во? )?(${WEEKDAYS.flat().join('|')})`, match => {
-      const weekday = WEEKDAYS.findIndex(names => names.includes(match[1].toLowerCase()));
-      task.date = day((weekday - now.getDay() + 6) % 7 + 1);
-    });
+    const weekday = (names: string[][]) => (match: RegExpExecArray) => {
+      const index = names.findIndex(item => item.includes(match[1].toLowerCase()));
+      task.date = day((index - now.getDay() + 6) % 7 + 1);
+    };
+    take('date', `${DUE}(${WEEKDAYS.flat().join('|')})`, weekday(WEEKDAYS));
+    if (!task.date) take('date', `(?:due |by |next )+(${SHORT_DAYS.flat().join('|')})`, weekday(SHORT_DAYS));
   }
-  take('priority', '!([\\p{L}]*)', match => {
+  if (!task.date) {
+    const months = `(${MONTHS.flat().join('|')})`;
+    const monthDay = (name: string, number: string) => {
+      const month = MONTHS.findIndex(names => names.includes(name.toLowerCase()));
+      const date = new Date(now.getFullYear(), month, Number(number), 12);
+      // A day that has gone by means next year.
+      if (toLocalDateStr(date) < day(0)) date.setFullYear(date.getFullYear() + 1);
+      if (date.getMonth() !== month || date.getDate() !== Number(number)) return false;
+      task.date = toLocalDateStr(date);
+    };
+    take('date', `${DUE}${months} (\\d{1,2})(?:st|nd|rd|th)?`, match => monthDay(match[1], match[2]));
+    if (!task.date) take('date', `${DUE}(\\d{1,2})(?:st|nd|rd|th)? (?:of )?${months}`, match => monthDay(match[2], match[1]));
+  }
+  take('priority', '!{1,3}([\\p{L}]*)', match => {
     const priority = PRIORITIES[match[1].toLowerCase()];
     if (!priority) return false;
     task.priority = priority;

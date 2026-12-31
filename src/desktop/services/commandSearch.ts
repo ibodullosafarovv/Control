@@ -1,3 +1,4 @@
+import { plainLine } from './noteMarkdown';
 import type { DayPlan, Note, ScheduleBlock } from '../types';
 import { blockIsCalendarOnly } from './scheduleBlockKind';
 
@@ -35,7 +36,7 @@ export function findNotes(notes: Note[], query: string, limit = 6): { note: Note
   if (!wanted) return [];
   return notes.map(note => {
     const [first, ...rest] = note.content.trim().split('\n');
-    return { note, title: first.replace(/^#+\s*/, '').trim(), text: rest.join(' ').replace(/\s+/g, ' ').trim() };
+    return { note, title: plainLine(first).trim(), text: rest.map(plainLine).join(' ').replace(/\s+/g, ' ').trim() };
   }).filter(({ title, text }) => title.toLowerCase().includes(wanted) || text.toLowerCase().includes(wanted))
     .sort((a, b) => b.note.updatedAt.localeCompare(a.note.updatedAt))
     .slice(0, limit)

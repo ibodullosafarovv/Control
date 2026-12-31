@@ -37,6 +37,8 @@ interface Candidate {
   /** The break between its cycles. */
   rest: number;
   quick: boolean;
+  /** Meant for today, and nothing of it has a time yet. */
+  due: boolean;
   /** Not before the blocks it already has that day. */
   from: number;
 }
@@ -59,6 +61,8 @@ export interface DayPlanResult {
   partly: TaskItem[];
   /** No room for these. */
   left: TaskItem[];
+  /** Planning went no later than this minute. */
+  until: number;
 }
 
 const roundUp = (minutes: number) => Math.ceil(minutes / 5) * 5;
@@ -220,8 +224,10 @@ export function planDay(data: ControlAppData, date: string, now: { date: string;
     const priority = taskQueuePriority(task);
     candidates.push({
       task, pieces, rest: timing.rest,
-      rank: (priority === 'high' || late ? 0 : priority === 'medium' ? 2 : 4) + (late && priority !== 'low' ? 0 : 1),
+      // What was meant for this very day comes before the same kind of task without one.
+      rank: (priority === 'high' || late ? 0 : priority === 'medium' ? 2 : 4) + (late && priority !== 'low' ? 0 : day === date ? .5 : 1),
       quick: pieces.length === 1 && pieces[0].length <= QUICK,
+      due: isToday && day === date && !ahead.length,
       from: Math.max(0, ...ahead.filter(block => !block.allDay).map(block => blockSpan(block).end + timing.rest)),
     });
   }
@@ -241,6 +247,18 @@ export function planDay(data: ControlAppData, date: string, now: { date: string;
   // Pressing the button twice would do the same, so the second press finds nothing to change.
   const chosen: { task: TaskItem; piece: Piece; start: number }[] = [];
   let waiting = candidates;
+  // Something for today that has no room before nine may take the late evening. The rest is planned around it.
+  const stayUp = () => {
+    for (const candidate of waiting.filter(({ due, task }) => due && !chosen.some(item => item.task === task))) {
+      if (!choose([candidate], events, fixed, within).rest.length) continue;
+      const { starts, rest } = choose([candidate], events, fixed, { ...within, end: Math.max(within.end, LATEST) });
+      if (rest.length) continue;
+      chosen.push(...starts);
+      fixed.push(...starts.map(({ start, piece }) => ({ start, end: start + piece.length, rest: REST })));
+      waiting = waiting.filter(item => item !== candidate);
+    }
+  };
+  stayUp();
   for (;;) {
     const { starts, rest } = choose(waiting, events, fixed, within);
     waiting = rest;
@@ -248,6 +266,7 @@ export function planDay(data: ControlAppData, date: string, now: { date: string;
     chosen.push(...starts);
     fixed.push(...starts.map(({ start, piece }) => ({ start, end: start + piece.length, rest: REST })));
   }
+  stayUp();
   const placed = new Set(chosen.map(item => item.task));
   const partly = waiting.map(item => item.task).filter(task => placed.has(task));
   const left = waiting.map(item => item.task).filter(task => !placed.has(task));
@@ -266,19 +285,20 @@ export function planDay(data: ControlAppData, date: string, now: { date: string;
   }
   if (added.length) next = save(next, date, [...(next.plans[date]?.blocks ?? []), ...added], google, { placingCycles: true });
   for (const task of placed) next = notLate(next, task.id, date);
-  return { data: next, partly, left, planned: planned.sort((a, b) => a.start - b.start).map(({ taskId, blockId }) => ({ taskId, blockId })) };
+  return { data: next, partly, left, until: within.end, planned: planned.sort((a, b) => a.start - b.start).map(({ taskId, blockId }) => ({ taskId, blockId })) };
 }
 
 /** What happened, in one short line. */
-export function planMessage({ data, planned, partly, left }: DayPlanResult, isToday: boolean, only?: string): string {
+export function planMessage({ data, planned, partly, left, until }: DayPlanResult, isToday: boolean, only?: string): string {
   const ru = language === 'ru';
   const name = (task: TaskItem) => {
     const title = stripDateSuffix(task.title);
     const short = title.length > 28 ? `${title.slice(0, 27).trimEnd()}…` : title;
     return ru ? `«${short}»` : `“${short}”`;
   };
+  const end = formatTime12h(minutesToHHMM(until));
   if (!planned.length) {
-    if (left.length) return isToday ? tr("Nothing more fits today.") : tr("Nothing more fits tomorrow.");
+    if (left.length) return ru ? `${isToday ? 'Сегодня' : 'Завтра'} до ${end} больше ничего не помещается.` : `Nothing more fits before ${end}${isToday ? '' : ' tomorrow'}.`;
     return data.tasks.some(task => !task.completed) ? tr("Everything already has a time.") : tr("No tasks to plan.");
   }
   const task = only && !partly.length && data.tasks.find(item => item.id === only);
@@ -292,7 +312,7 @@ export function planMessage({ data, planned, partly, left }: DayPlanResult, isTo
       : `Planned ${count} task${count === 1 ? '' : 's'} for ${isToday ? 'today' : 'tomorrow'}.`,
     partly.length && (partly.length === 1 ? ru ? `${name(partly[0])}: только часть.` : `Only part of ${name(partly[0])} fits.`
       : ru ? `Частично: ${partly.length}.` : `${partly.length} fit only in part.`),
-    left.length && (left.length === 1 ? ru ? `Не хватило места: ${name(left[0])}.` : `No room for ${name(left[0])}.`
-      : ru ? `Не хватило места: ${left.length}.` : `No room for ${left.length} more.`),
+    left.length && (left.length === 1 ? ru ? `До ${end} не помещается ${name(left[0])}.` : `${name(left[0])} doesn’t fit before ${end}.`
+      : ru ? `До ${end} не помещается ещё ${left.length}.` : `${left.length} more don’t fit before ${end}.`),
   ].filter(Boolean).join(' ');
 }

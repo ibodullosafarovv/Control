@@ -74,7 +74,7 @@ export const TaskQueueRow = memo(function TaskQueueRow({
               aria-label={language === 'ru' ? `${title}: ${nearDay(day)}. Найти время сегодня` : `${title} was for ${nearDay(day)}. Find a time today`}>{shortDay(day)}</button>
             : day && day > todayKey ? <span>{shortDay(day)}</span>
             : task.scheduledTime ? <span>{formatTime12h(task.scheduledTime)}</span>
-            : <button type="button" data-quiet onClick={() => actions.current.findTime(task)} title={tr("Find a time today")} aria-label={`${tr("Find a time today")}: ${title}`}>{tr("Plan")}</button>}
+            : <button type="button" data-quiet={day ? undefined : true} onClick={() => actions.current.findTime(task)} title={tr("Find a time today")} aria-label={`${tr("Find a time today")}: ${title}`}>{day ? tr("Today") : tr("Plan")}</button>}
         </span>
       </>}
       {!main && <span className="task-row-length">{length}</span>}

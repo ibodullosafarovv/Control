@@ -31,6 +31,20 @@ describe('writing a task on one line', () => {
     expect(read('Call 6pm')).toMatchObject({ title: 'Call', time: '18:00', date: '2026-07-15' });
   });
 
+  it.each([
+    ['History essay due friday 2h', 'History essay', '2026-07-17'], ['Essay due by next monday', 'Essay', '2026-07-20'], ['Essay due fri', 'Essay', '2026-07-17'],
+    ['Pack bag for tomorrow', 'Pack bag', '2026-07-16'], ['Chem quiz jul 28', 'Chem quiz', '2026-07-28'], ['Chem quiz 8th of January', 'Chem quiz', '2027-01-08'],
+    ['Реферат к пятнице', 'Реферат', '2026-07-17'], ['Уроки на завтра', 'Уроки', '2026-07-16'], ['Контрольная 8 января', 'Контрольная', '2027-01-08'],
+  ])('knows when it is due: %s', (text, title, date) => expect(read(text)).toMatchObject({ title, date }));
+
+  it('leaves words that only look like a day', () => {
+    for (const text of ['Report on the sun', 'I may go', 'Library fees due', 'Party feb 31']) expect(read(text)).toEqual({ title: text });
+  });
+
+  it('takes exclamation marks as important', () => {
+    expect(read('!! call dentist')).toEqual({ title: 'call dentist', priority: 'high' });
+  });
+
   it('keeps a part as words when told to', () => {
     expect(read('Read 30m tomorrow', new Set(['length']))).toEqual({ title: 'Read 30m', date: '2026-07-16' });
   });

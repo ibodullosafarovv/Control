@@ -141,3 +141,6 @@
 [data-theme-mode="dark"] .task-panel-priority button[aria-pressed="true"] { background: color-mix(in srgb, var(--control-surface) 82%, white); }
 .task-panel-link { align-self: flex-end; width: fit-content; padding: 5px 8px; border-radius: var(--control-radius-control); color: var(--control-secondary); font-size: 12px; font-weight: var(--control-weight-medium); }
 .task-priority-done > .task-panel-link { margin-inline-start: 32px; }
+
+/* The list keeps its width when it grows long enough to scroll. */
+.task-list-pane { scrollbar-gutter: stable; }

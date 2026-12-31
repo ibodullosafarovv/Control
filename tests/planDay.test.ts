@@ -126,7 +126,7 @@ describe('a day without much room', () => {
     const tasks = [task('Tidy', 90, { priority: 'low' }), task('Essay', 60, { priority: 'high' })];
     const result = plan(workspace(tasks, [event('A', '15:30', '20:50')]));
     expect(day(result.data)).toEqual(['14:05-15:05 Essay']);
-    expect(planMessage(result, true)).toBe('Planned 1 task for today. No room for “Tidy”.');
+    expect(planMessage(result, true)).toBe('Planned 1 task for today. “Tidy” doesn’t fit before 9 PM.');
     expect(result.data.tasks.find(item => item.id === 'Tidy')).toEqual(tasks[0]);
   });
 
@@ -140,7 +140,7 @@ describe('a day without much room', () => {
     const data = workspace([task('A', 30), task('B', 30)], [event('Trip', '08:00', '23:30')]);
     const result = plan(data);
     expect(result.data).toBe(data);
-    expect(planMessage(result, true)).toBe('Nothing more fits today.');
+    expect(planMessage(result, true)).toBe('Nothing more fits before 9 PM.');
   });
 
   it('counts many that do not fit, and never overlaps or passes nine', () => {
@@ -150,7 +150,7 @@ describe('a day without much room', () => {
     expect(new Set(result.planned.map(item => item.taskId)).size + result.left.length).toBe(60);
     expect(planned.every((item, index) => !index || planned[index - 1].slice(6, 11) < item.slice(0, 5))).toBe(true);
     expect(planned.at(-1)!.slice(6, 11) <= '21:00').toBe(true);
-    expect(planMessage(result, true)).toContain(`No room for ${result.left.length} more.`);
+    expect(planMessage(result, true)).toContain(`${result.left.length} more don’t fit before 9 PM.`);
   });
 
   it('late in the evening only fills the next hour and a half, never past eleven', () => {
@@ -158,6 +158,21 @@ describe('a day without much room', () => {
     expect(day(plan(workspace(tasks), at(20, 58)).data).map(item => item.slice(0, 11))).toEqual(['21:00-21:30', '21:45-22:15']);
     expect(day(plan(workspace(tasks), at(22, 20)).data)).toHaveLength(1);
     expect(plan(workspace(tasks), at(23, 58)).left).toHaveLength(6);
+  });
+});
+
+describe('a task for this very day', () => {
+  it('goes before one without a day', () => {
+    const result = plan(workspace([task('Quiz', 25), task('Essay', 60, { scheduledDate: TODAY })]), at(19, 20));
+    expect(day(result.data)[0]).toContain('Essay');
+  });
+
+  it('may take the late evening when it has no room before nine', () => {
+    const tasks = [task('Quiz', 25), task('Essay', 120, { scheduledDate: TODAY })];
+    const result = plan(workspace(tasks), at(17, 5));
+    expect(names(result.left)).toEqual([]);
+    expect(plan(workspace([tasks[0], task('Essay', 120)]), at(17, 5)).left).toHaveLength(1);
+    expect(plan(result.data, at(17, 5)).planned).toEqual([]);
   });
 });
 

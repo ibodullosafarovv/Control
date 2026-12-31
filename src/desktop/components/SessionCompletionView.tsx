@@ -96,7 +96,7 @@ export function SessionCompletionView({ session, color, share = 0, openTask, blo
         </div>
         <div className="timer-controls">
           {openTask && onFinishTask && <button type="button" onClick={() => onFinishTask(openTask)}><Check size={16} aria-hidden="true" />{tr("Finished it")}</button>}
-          <button type="button" className="is-main" onClick={close}>{tr("Done")}</button>
+          <button type="button" className="is-main" onClick={close}>{openTask ? tr("Not yet") : tr("Done")}</button>
           <button type="button" onClick={onViewHistory}>{tr("Stats")}</button>
         </div>
         <p className="timer-note" role="status">{details}</p>
