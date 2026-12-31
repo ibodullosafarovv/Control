@@ -16,7 +16,7 @@ const mount = (s, el) => flushSync(() => createRoot(document.querySelector(s)).r
 const LEVELS = [
   { name: 'Open', bg: '#8fe3b4', gap: 100, say: 'Quit whenever you want.', out: 'You’re out. That was easy.' },
   { name: 'Guarded', bg: '#ffd84a', gap: 34, wait: 15, say: 'Quitting makes you wait 15 seconds first.', waiting: 'Still want to quit?', out: 'You’re out, but you had time to think.' },
-  { name: 'Strict', bg: '#ff7a3c', gap: 0, say: 'No way out until the timer ends.', out: 'Nope. Finish first.' },
+  { name: 'Locked', bg: '#ff7a3c', gap: 0, say: 'No way out until the timer ends.', out: 'Nope. Finish first.' },
 ];
 const R = 34, ALL = 2 * Math.PI * R;
 function Level({ it, on }) {
@@ -44,6 +44,7 @@ const FAQ = [
   ['Is it free?', 'Yes.'],
   ['Which computers does it work on?', 'Macs with Apple silicon (M1 or newer) and macOS 13 or newer. The Windows version isn’t out yet.'],
   ['Do I need an account or the internet?', 'No account. Your tasks, planner and timer work offline. You only need the internet for things like Google Calendar.'],
+  ['Can I take notes?', 'Yes, even while the timer runs. Lists, headings and bold text take shape as you type.'],
   ['Where do my tasks and notes go?', 'They stay on your own computer.'],
   ['Does it work with what I already use?', 'You can connect Google Calendar, Google Tasks and Obsidian.'],
 ];

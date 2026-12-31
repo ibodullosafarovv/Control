@@ -114,7 +114,7 @@ const hour = h => (h - 7) / 16 * 60;
 const DAY = [
   { a: 8, b: 14, c: '#2f6bff', t: 'School', n: '8:00', o: 0 },
   { a: 18, b: 20, c: '#ff5a1f', t: 'Essay', n: '18:00', o: 1.2, up: 1, task: 1 },
-  { a: 15, b: 17, c: '#ffd52e', t: 'Football', n: '15:00', o: .35, up: 1 },
+  { a: 15, b: 17, c: '#ffd52e', t: 'Football', n: '15:00', o: .35, up: 1, side: -.9 },
   { a: 17, b: 18, c: '#ff4f9a', t: 'Dinner', n: '17:00', o: .65, up: 1 },
 ];
 for (const d of DAY) { d.arc = new Arc(.128, .1, new T.MeshPhysicalMaterial({ color: d.c, roughness: .35, clearcoat: .8, clearcoatRoughness: .2 }), 60, 16); d.arc.mesh.castShadow = true; rig.add(d.arc.mesh); }
@@ -145,6 +145,9 @@ const job = $('.job'), dialEl = $('.dial'), range = $('#minutes'), tagBox = $('.
 const tag = (html, cls = '') => { const e = document.createElement('div'); e.className = 'tag ' + cls; e.innerHTML = html; tagBox.append(e); return e; };
 for (const d of DAY) d.el = tag(`<b>${d.n}</b>${d.t}`);
 const firstName = 'Essay';
+/* the homework: typed on one line, then Plan my day drops it into the gap. Pressing the button does it again. */
+const LINE = 'Essay 2h', line = $('.plan .line'), ask = $('.plan button'); let planAt = Infinity;
+ask.addEventListener('click', () => { if (dayAt === Infinity) return; const now = performance.now(); dayAt = Math.min(dayAt, now - 9999); planAt = now + 420; });
 /* the week panel: the pane lies under the C, its words over it */
 const weekEl = $('#week'), pane = $('.wk-pane'), card = $('.wk'), wk = { to: -10, m: -10, v: 0, in: false };
 addEventListener('day', e => { wk.to = e.detail || -10; });
@@ -272,11 +275,12 @@ function frame(now) {
   ticks.instanceColor.needsUpdate = true; ticks.material.opacity = Math.max(open, clamp(week * 4 - 3, 0, 1)); ticks.visible = ticks.material.opacity > .01;
 
   // the day: once the C lies down, the blocks drop into it one after another, the essay last
-  const flat1 = stage > .66 && stage < 1.36; if (!flat1) dayAt = Infinity; else if (dayAt === Infinity) dayAt = now;
+  const flat1 = stage > .66 && stage < 1.36; if (!flat1) dayAt = planAt = Infinity; else if (dayAt === Infinity) { dayAt = now; planAt = now + 3300; }
+  { const words = LINE.slice(0, still ? LINE.length : clamp(Math.floor((now - dayAt - 2000) / 85), 0, LINE.length)); if (line.textContent !== words) line.textContent = words; ask.classList.toggle('down', !still && now > planAt - 260 && now < planAt - 80); }
   for (const d of DAY) {
-    const want = still ? (flat1 ? 1 : 0) : now - dayAt > 1100 + d.o * 900 ? 1 : 0; d.v += ((want ? 95 : 160) * (want - d.q) - (want ? 13 : 26) * d.v) * dt; d.q += d.v * dt; if (still) d.q = want;
+    const want = still ? (flat1 ? 1 : 0) : (d.task ? now > planAt : now - dayAt > 1100 + d.o * 900) ? 1 : 0; d.v += ((want ? 95 : 160) * (want - d.q) - (want ? 13 : 26) * d.v) * dt; d.q += d.v * dt; if (still) d.q = want;
     const q = d.q, a = hour(d.a), b = hour(d.b); d.arc.set(a + 1.75, mix(a + 1.8, Math.max(b - 1.75, a + 1.9), clamp(q, 0, 1))); d.arc.mesh.visible = q > .02; d.arc.mesh.position.z = Math.max(0, 1 - q) * 1.5;
-    place(d.el, spot((a + b) / 2, d.up ? 1.3 : 1.44), d.up ? .4 : 0, clamp((q - .6) / .35, 0, 1) * day);
+    place(d.el, spot((a + b) / 2, d.up ? 1.3 : 1.44), d.up ? .4 : 0, clamp((q - .6) / .35, 0, 1) * day, d.side);
   }
   { // the panel comes up from below as the C turns to face you
     const o = clamp((week - .45) / .45, 0, 1), y = (1 - o) * 60 * Math.sign(2.0001 - stage); pane.style.opacity = card.style.opacity = o.toFixed(3); pane.style.transform = card.style.transform = still ? `translateY(${-lift}px)` : `translateY(${(y - lift).toFixed(1)}px)`; pane.style.visibility = card.style.visibility = o < .02 ? 'hidden' : 'visible';
@@ -308,10 +312,10 @@ function frame(now) {
 let nextPing = 0;
 
 /* a label that follows a point on the C */
-function place(el, [x, y], z, o) {
+function place(el, [x, y], z, o, lean) {
   if (o < .01) { if (el.style.opacity !== '0') el.style.opacity = 0; return; }
   v3.set(x, y, z).applyMatrix4(rig.matrixWorld).project(cam); const X = (v3.x + 1) / 2 * W, Y = (1 - v3.y) / 2 * H;
-  const mid = el.classList.contains("c"), side = mid || z > .1 ? -.5 : x < -.2 ? -1 : 0, up = (mid || z > .1) && !el.classList.contains("tick") ? -100 : -50;
+  const mid = el.classList.contains("c"), side = lean ?? (mid || z > .1 ? -.5 : x < -.2 ? -1 : 0), up = (mid || z > .1) && !el.classList.contains("tick") ? -100 : -50;
   el.style.opacity = o.toFixed(3); el.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(${side * 100}%,${up}%)`;
 }
 /* how far down the page, as 0..3 */
