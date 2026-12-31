@@ -1,16 +1,21 @@
-import { language, tr } from '../language';
-import { FocusTimerDisplay } from './FocusTimerDisplay';
+import { language, modeLabel, tr } from '../language';
 import { blockingLocked } from '../services/sessionRules';
 import { countExtraCycle, workByDay, workedTime } from '../services/sessionRecord';
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff, 
-  Maximize2, Minimize2, Check, ChevronDown, ChevronUp
+import {
+  Play, Pause, SkipForward, CheckCircle2, Volume2, VolumeX, Shield, ShieldOff,
+  Maximize2, Minimize2, Check, ListTodo, Minus, MoreHorizontal, Plus, Square
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { SessionPhase, ThemeId, ControlSession, UserSettings, TaskItem, ActiveSessionState, StudyMode } from '../types';
 import { THEMES } from '../styles/themes';
+import { Card, CardRow } from './Card';
 import { FocusBlockingRules } from './FocusBlockingRules';
+import { Menu, type MenuGroup } from './Menu';
+import { TimerBar } from './TimerBar';
+import { Rolling, TimerDial } from './TimerDial';
+import { TimerStage, type TimerOrigin } from './TimerStage';
+import { cycleDashes, shareLeft, timerColor } from '../services/timerView';
+import { stripDateSuffix } from '../services/taskTitles';
 import { sound } from '../services/sound';
 import { cycleTaskId, scheduledCyclesAtEnd, sleepGapMs, resolveWorkCompletion, isLongBreakCycle, resolveTaskWorkMinutes, resolveTaskBreakMinutes, breakEndMessage, breakStartMessage, cycleLabel, isExtraCycle, leaveLockMessage } from '../services/sessionFlow';
 
@@ -34,8 +39,11 @@ interface ActiveSessionViewProps {
   /** Authoritative enforcement state from the main-process coordinator. */
   blockingActive?: boolean;
   blockingError?: string | null;
-  /** False while another tab is showing; global shortcuts must not fire. */
-  isVisible?: boolean;
+  /** Fills the window. Otherwise it is the bar under another page, and its shortcuts must not fire. */
+  open?: boolean;
+  /** What it grows out of when it starts. */
+  origin?: TimerOrigin;
+  onOpenChange?: (open: boolean) => void;
   onFinishSession: (sessionSummary: ControlSession) => Promise<boolean>;
   onRetryCompletion?: () => void;
   onCancelSession: () => void;
@@ -66,7 +74,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
   onAddExistingTaskToQueue,
   blockingActive = false,
   blockingError,
-  isVisible = true,
+  open = true,
+  origin = null,
+  onOpenChange,
   onFinishSession,
   onRetryCompletion,
   onCancelSession,
@@ -80,12 +90,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 }) => {
   const { scheduledEndAt } = sessionState;
   const currentTheme = THEMES[theme];
-  const isDark = currentTheme.isDark;
 
   const isMuted = settings.soundEnabled === false;
-  const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
-  const [showTaskList, setShowTaskList] = useState<boolean>(false);
-  const [showExistingSelector, setShowExistingSelector] = useState<boolean>(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const [quickTaskInput, setQuickTaskInput] = useState<string>('');
 
   // Derive current seconds left accurately from timestamps
@@ -125,7 +133,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     .map((id) => allTasks.find((t) => t.id === id))
     .filter((t): t is TaskItem => !!t);
 
-  const completedSessionTasks = sessionTasks.filter((t) => t.completed);
   const remainingSessionTasks = sessionTasks.filter((t) => !t.completed);
 
   // Current active task: prefer explicit activeTaskId if still remaining, otherwise first remaining
@@ -178,11 +185,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         remainingTasksCount: remainingSessionTasks.length,
         isPaused: sessionState.isPaused,
         modeName: sessionState.modeName,
+        progress: 1 - shareLeft(secondsLeft, sessionState.phaseDurationSeconds),
       });
     }
 
     document.title = `${sessionState.isPaused ? '⏸ ' : ''}${timeStr} — ${currentTask ? currentTask.title : sessionState.modeName}`;
-  }, [secondsLeft, currentTask, remainingSessionTasks.length, sessionState.isPaused, sessionState.modeName]);
+  }, [secondsLeft, currentTask, remainingSessionTasks.length, sessionState.isPaused, sessionState.modeName, sessionState.phaseDurationSeconds]);
 
   // Complete session summary
   // D1 fix: caller passes the final completed-cycle count so a full run
@@ -191,8 +199,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     (
       status: 'completed' | 'cancelled',
       completedCyclesOverride?: number,
-      skippedPhases = sessionState.skippedPhases ?? 0
+      skippedPhases = sessionState.skippedPhases ?? 0,
+      /** Finished in this same moment, so not among the finished ones yet. */
+      justDone?: TaskItem
     ) => {
+      const doneTasks = sessionTasks.filter((t) => t.completed || t.id === justDone?.id);
       // App owns the single declarative stop path.
 
       const plannedMins = sessionState.isChillMode
@@ -226,9 +237,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         status,
         countTowardStats: sessionState.countTowardStats,
         tasksTotal: sessionTasks.length,
-        tasksCompleted: completedSessionTasks.length,
+        tasksCompleted: doneTasks.length,
         taskTitles: sessionTasks.map((t) => t.title),
-        completedTaskTitles: completedSessionTasks.map((t) => t.title),
+        completedTaskTitles: doneTasks.map((t) => t.title),
         // B-19: carry attached task ids so minute attribution also
         // credits session tasks completed outside the timer UI.
         taskIds: sessionTasks.map((t) => t.id),
@@ -240,7 +251,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
       return onFinishSession(summary);
     },
-    [sessionState, sessionTasks, completedSessionTasks, onFinishSession, allTasks]
+    [sessionState, sessionTasks, onFinishSession, allTasks]
   );
 
   // ── Overall task progress: "cycle x of z" across sittings ──────────────
@@ -305,14 +316,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     else showLeaveBlocked();
   }, [needsPermission, allowEarlyAction, onRequestLeave, showLeaveBlocked]);
   // Finish-early guard shared by the button, the [F] key and the tray.
-  const attemptFinish = useCallback(() => {
+  const attemptFinish = useCallback((justDone?: TaskItem) => {
     if (needsPermission && !allowEarlyAction()) {
       showLeaveBlocked();
       return;
     }
     if (onRetryCompletion) onRetryCompletion();
-    else void completeSession('completed');
+    else void completeSession('completed', undefined, undefined, justDone);
   }, [needsPermission, allowEarlyAction, completeSession, onRetryCompletion, showLeaveBlocked]);
+
+  const attemptStop = () => {
+    if (needsPermission && !allowEarlyAction()) showLeaveBlocked();
+    else onCancelSession();
+  };
 
   const lastTickRef = React.useRef<number>(Date.now());
   const finishScheduledSession = useCallback(() => {
@@ -341,14 +357,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
 
   // Complete current task without stopping the timer!
   const handleCompleteCurrentTask = useCallback(() => {
-    if (!currentTask) return;
+    if (!currentTask) return false;
     const updatedTask: TaskItem = {
       ...currentTask,
       completed: true,
       completedAt: new Date().toISOString(),
       sessionId: sessionState.id,
     };
-    if (!onUpdateTask(updatedTask, currentTask)) return;
+    if (!onUpdateTask(updatedTask, currentTask)) return false;
 
     const updatedCompletedIds = Array.from(new Set([...sessionState.completedTaskIds, currentTask.id]));
     const nextRemaining = sessionTasks.filter((t) => t.id !== currentTask.id && !updatedCompletedIds.includes(t.id));
@@ -362,7 +378,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     });
 
     playSound('tick');
+    return true;
   }, [currentTask, sessionState, sessionTasks, onUpdateTask, onUpdateSessionState, playSound]);
+
+  // Finishing the last task ends the session, under the same rules as Finish.
+  const finishTask = () => {
+    if (!currentTask) attemptFinish();
+    else if (handleCompleteCurrentTask() && remainingSessionTasks.length === 1 && !noEarlyEnd) attemptFinish(currentTask);
+  };
 
   // Persist the phase and skip count together.
   const transitioningRef = React.useRef(false);
@@ -373,7 +396,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     try {
     if (sessionState.isChillMode) {
       playSound('complete');
-      confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
       void completeSession('completed', sessionState.totalCycles, skippedPhases);
       return;
     }
@@ -391,7 +413,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         void completeSession('completed', nextCompletedCycles, skippedPhases).then(saved => {
           if (!saved || skipped) return;
           playSound('complete');
-          confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
           void window.controlAPI?.sendNotification(
             tr("🎯 Control Session Completed!"),
             onExtraCycle ? language === 'ru' ? `Дополнительный цикл завершён: ${sessionState.modeName}.` : `Great job! You ran an extra cycle of ${sessionState.modeName}.`
@@ -615,11 +636,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     return cleanup;
   }, [togglePause, handleCompleteCurrentTask, attemptFinish]);
 
-  // Keyboard Shortcuts (only while the timer tab is visible; the view stays
-  // mounted on other tabs so timer/phase transitions keep running).
+  // Keyboard shortcuts work only while the timer fills the window. The view stays
+  // mounted as a bar on other pages, so phases keep changing there.
   useEffect(() => {
-    if (!isVisible) return;
+    if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A menu or window on top has its own keys. ⌘ and Ctrl belong to the app.
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"], [role="menu"]')) return;
       const target = e.target as HTMLElement | null;
       if (['INPUT', 'TEXTAREA'].includes(target?.tagName || '') || target?.isContentEditable) return;
 
@@ -634,19 +657,21 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
         attemptFinish();
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        // The question it opens closes on Escape too, so this press ends here.
+        e.stopPropagation();
         attemptLeave();
       } else if (e.key.toLowerCase() === 'm') {
         onToggleSound();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePause, handleSkipPhase, attemptFinish, attemptLeave, isVisible, onToggleSound]);
+    // Seen first, while whatever Escape is about to close is still there.
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [togglePause, handleSkipPhase, attemptFinish, attemptLeave, open, onToggleSound]);
 
   // Add quick task mid-session
-  const handleAddQuickTask = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddQuickTask = () => {
     const title = quickTaskInput.trim();
     if (!title) return;
     if (onAddQueueTask) {
@@ -683,28 +708,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
       taskIds: sessionState.taskIds.includes(taskId) ? sessionState.taskIds : [...sessionState.taskIds, taskId],
       activeTaskId: sessionState.activeTaskId || taskId,
     });
-    setShowExistingSelector(false);
   };
 
-  const progressRatio =
-    sessionState.phaseDurationSeconds > 0
-      ? (sessionState.phaseDurationSeconds - secondsLeft) / sessionState.phaseDurationSeconds
-      : 0;
-
-  const phaseColor = sessionState.phase === 'work'
-    ? currentTheme.accent
-    : sessionState.phase === 'chill'
-    ? currentTheme.danger
-    : currentTheme.success;
-
   const toggleFullScreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-      setIsFullScreen(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setIsFullScreen(false);
-    }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
   };
 
   const blockingRequested = settings.blockingEnabled && sessionState.blockingOverride !== false &&
@@ -720,363 +728,115 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({
     onUpdateSessionState({ ...sessionState, phaseDurationSeconds: duration });
   };
 
-  return (
-    <div className="session-workspace relative flex-1 flex flex-col justify-between items-center max-w-5xl mx-auto w-full select-none overflow-y-auto">
-      <div className="window-drag-region w-full flex items-center justify-between z-10">
-        <div>
-          {leaveBlockedFlash && (
-            <span
-              className="px-3 py-1.5 rounded-full text-[11px] font-bold border animate-pulse"
-              role="status"
-              style={{
-                backgroundColor: 'rgba(244, 63, 94, 0.15)',
-                borderColor: 'rgba(244, 63, 94, 0.45)',
-                color: '#f43f5e',
-              }}
-            >
-              {cycleLockReason}
-            </span>
-          )}
-        </div>
+  const onBreak = sessionState.phase === 'short_break' || sessionState.phase === 'long_break';
+  const color = onBreak ? currentTheme.success : timerColor(sessionState);
+  const share = shareLeft(secondsLeft, sessionState.phaseDurationSeconds);
+  const time = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
+  const phaseName = onBreak ? tr("Break") : sessionState.isChillMode ? tr("Chill mode") : undefined;
+  const title = phaseName ?? (currentTask ? stripDateSuffix(currentTask.title) : sessionState.modeId ? modeLabel({ id: sessionState.modeId, name: sessionState.modeName }) : tr("Focus"));
+  const dashes = cycleDashes(progressOffset + sessionState.currentCycle, plannedCycles ?? sessionState.totalCycles, onBreak);
 
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={toggleFullScreen}
-            className="p-2 rounded-full liquid-glass cursor-pointer"
-            style={{ color: currentTheme.textSecondary }}
-            title={tr("Toggle Fullscreen")}
-            aria-label={isFullScreen ? tr("Exit fullscreen") : tr("Enter fullscreen")}
-          >
-            {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+  // One line says why something is held back, and when it opens up.
+  const waiting = !!cooldownUntil && needsPermission;
+  const note = leaveBlockedFlash && cycleLockReason && !(waiting && cooldownRemaining < 12) ? cycleLockReason
+    : waiting ? cooldownRemaining > 0
+      ? language === 'ru' ? `Доступно через ${cooldownRemaining} с` : `Available in ${cooldownRemaining} s`
+      : tr("You can end it now")
+    : noEarlyEnd ? tr("Locked until the timer ends") : undefined;
+
+  const menuGroups: MenuGroup[] = [
+    { items: [
+      ...(sessionState.isChillMode || noEarlyEnd ? [] : [{ label: onBreak ? tr("Skip the break") : tr("Skip this cycle"), hint: 'N', icon: <SkipForward size={14} />, onSelect: handleSkipPhase }]),
+      ...(currentTask ? [{ label: tr("Task done, keep going"), icon: <Check size={14} />, onSelect: handleCompleteCurrentTask }] : []),
+      ...(currentTask && !noEarlyEnd ? [{ label: tr("Finish early"), hint: 'F', icon: <CheckCircle2 size={14} />, onSelect: () => attemptFinish() }] : []),
+    ] },
+    { items: canAdjustDuration ? [
+      ...(sessionState.phaseDurationSeconds + 300 <= 1440 * 60 ? [{ label: tr("+5 min"), icon: <Plus size={14} />, onSelect: () => adjustPhase(300) }] : []),
+      ...(secondsLeft > 300 ? [{ label: tr("−5 min"), icon: <Minus size={14} />, onSelect: () => adjustPhase(-300) }] : []),
+    ] : [] },
+    { items: [
+      { label: isMuted ? tr("Turn sounds on") : tr("Turn sounds off"), hint: 'M', icon: isMuted ? <Volume2 size={14} /> : <VolumeX size={14} />, onSelect: onToggleSound },
+      { label: document.fullscreenElement ? tr("Exit fullscreen") : tr("Enter fullscreen"), icon: document.fullscreenElement ? <Minimize2 size={14} /> : <Maximize2 size={14} />, onSelect: toggleFullScreen },
+      ...(canAdjustBlocking ? [{ label: blockingRequested ? tr("Turn blocking off") : tr("Turn blocking on"), icon: blockingRequested ? <ShieldOff size={14} /> : <Shield size={14} />,
+        onSelect: () => onUpdateSessionState({ ...sessionState, blockingOverride: !blockingRequested }) }] : []),
+    ] },
+    { items: [{ label: tr("Tasks and blocking…"), icon: <ListTodo size={14} />, onSelect: () => setShowDetails(true) }] },
+  ];
+
+  return <>
+    <TimerStage label={tr("Timer")} color={color} open={open} origin={origin} onLeave={() => onOpenChange?.(false)}
+      corner={<button type="button" className="control-icon-button timer-more" aria-haspopup="menu" aria-expanded={!!menuAt} aria-label={tr("More")} title={tr("More")}
+        onClick={event => { const box = event.currentTarget.getBoundingClientRect(); setMenuAt({ x: box.right - 230, y: box.bottom + 6 }); }}><MoreHorizontal size={20} aria-hidden="true" /></button>}
+      bar={<TimerBar share={share} title={title} time={time} paused={sessionState.isPaused} onTogglePause={togglePause} onOpen={() => onOpenChange?.(true)}
+        note={onRetryCompletion ? tr("Control couldn’t save this session.") : leaveBlockedFlash || waiting ? note : sessionState.isPaused ? tr("Paused") : undefined} />}>
+      <div className="timer-main">
+        <TimerDial share={share} paused={sessionState.isPaused}>
+          {sessionState.isPaused && <small>{tr("Paused")}</small>}
+          <b className="control-display" role="timer" aria-label={time} data-long={time.length > 5 || undefined}><Rolling>{time}</Rolling></b>
+          <span title={title}>{title}</span>
+          {!sessionState.isChillMode && dashes.length > 1 && <div className="timer-dashes" role="img" aria-label={currentCycleLabel} title={currentCycleLabel}>
+            {dashes.map((dash, index) => <i key={index} data-is={dash} />)}
+          </div>}
+        </TimerDial>
+        <div className="timer-controls">
+          <button type="button" className="is-main" onClick={togglePause}>
+            {sessionState.isPaused ? <Play size={15} fill="currentColor" aria-hidden="true" /> : <Pause size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
+            {sessionState.isPaused ? tr("Resume") : tr("Pause")}
           </button>
+          <button type="button" onClick={finishTask} disabled={noEarlyEnd && !currentTask}>
+            <Check size={16} aria-hidden="true" />{currentTask ? tr("Finished it") : tr("Finish")}
+          </button>
+          <button type="button" onClick={attemptStop} disabled={noEarlyEnd}><Square size={13} fill="currentColor" aria-hidden="true" />{tr("Stop")}</button>
+        </div>
+        <div className="timer-note">
+          {onRetryCompletion ? <p role="alert">{tr("Control couldn’t save this session.")}{' '}
+            <button type="button" className="control-quiet-button" onClick={onRetryCompletion}>{tr("Retry save")}</button></p>
+            : <p role="status">{note ?? blockingError}</p>}
         </div>
       </div>
-
-      <div className="session-hero flex flex-col items-center my-auto w-full max-w-2xl text-center z-10">
-        {!sessionState.isPaused && sessionState.phase === 'work' && (
-          <div className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: currentTheme.border, color: currentTheme.textSecondary, backgroundColor: currentTheme.bgCard }}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: phaseColor }} aria-hidden="true" />
-            <span>{tr("Focus session")}</span>
-          </div>
-        )}
-        {(sessionState.isPaused || sessionState.phase !== 'work') && <div
-          className="control-eyebrow inline-flex items-center gap-2"
-          style={{ color: sessionState.isPaused ? currentTheme.textSecondary : phaseColor }}
-        >
-          <span className="control-session-dot" data-paused={sessionState.isPaused} aria-hidden="true" />
-          {sessionState.isPaused
-            ? tr("Paused")
-            : sessionState.phase === 'chill' || sessionState.isChillMode
-            ? tr("Chill mode")
-            : tr("Rest break")}
+    </TimerStage>
+    {menuAt && <Menu label={tr("Timer")} at={menuAt} groups={menuGroups} onClose={() => setMenuAt(null)} />}
+    {showDetails && <Card label={tr("This session")} anchor={{ selector: '.timer-more' }} onCancel={() => setShowDetails(false)}
+      onLeave={() => { setShowDetails(false); return true; }} onSubmit={handleAddQuickTask}>
+      <div className="timer-card">
+        <h2>{tr("This session")}</h2>
+        {sessionTasks.length > 0 && <div className="timer-card-tasks">
+          {sessionTasks.map(task => (
+            <button key={task.id} type="button" disabled={task.completed} aria-pressed={task.id === currentTask?.id}
+              title={task.completed ? undefined : tr("Click to make this the active target")}
+              onClick={() => { if (task.id !== sessionState.activeTaskId) onUpdateSessionState({ ...sessionState, activeTaskId: task.id }); }}>
+              <span>{stripDateSuffix(task.title)}</span>{(task.completed || task.id === currentTask?.id) && <Check size={14} aria-hidden="true" />}
+            </button>
+          ))}
         </div>}
-
-        <div className="control-dial flex w-full flex-col items-center">
-          <FocusTimerDisplay
-            secondsLeft={secondsLeft}
-            progress={progressRatio}
-            accent={phaseColor}
-            color={sessionState.isPaused ? currentTheme.textSecondary : currentTheme.textPrimary}
-          />
-          <button
-            onClick={onToggleSound}
-            className="p-2 rounded-full liquid-glass cursor-pointer"
-            style={{ color: currentTheme.textSecondary }}
-            title={isMuted ? tr("Unmute Cues [M]") : tr("Mute Cues [M]")}
-            aria-label={isMuted ? tr("Unmute timer cues") : tr("Mute timer cues")}
-          >
-            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+        <div className="control-card-row">
+          <input type="text" className="timer-card-new" value={quickTaskInput} aria-label={tr("Add a task")} placeholder={tr("Add a task")}
+            onChange={event => setQuickTaskInput(event.target.value)} />
         </div>
-
-        <div className={sessionTasks.length === 0 && !showTaskList ? 'w-full max-w-sm' : 'task-target w-full p-5 space-y-3'}>
-          {sessionTasks.length > 0 && <>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
-              {sessionState.isChillMode || currentCycleLabel === tr("Cycle 1 of 1") ? tr("Current task") : currentCycleLabel}
-            </span>
-            <span 
-              className="text-[11px] font-mono"
-              style={{ color: currentTheme.textMuted }}
-            >
-              {remainingSessionTasks.length} remaining
-            </span>
-          </div>
-
-          {currentTask ? (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <span
-                className="text-xl font-bold text-left tracking-tight flex-1"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                {currentTask.title}
-              </span>
-
-              {/* Complete Task Button */}
-              <button
-                onClick={handleCompleteCurrentTask}
-                className="flex items-center space-x-2 px-4 py-2 ui-radius-control bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 text-xs font-bold cursor-pointer shrink-0 shadow-[0_0_15px_rgba(52,211,153,0.2)]"
-                title={tr("Mark task done (Timer continues smoothly)")}
-              >
-                <Check className="w-4 h-4" />
-                <span>{tr("Mark Done")}</span>
-              </button>
-            </div>
-          ) : (
-            <div className="text-emerald-500 text-sm font-semibold flex items-center justify-center space-x-2 py-1">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{tr("All queue tasks done")}</span>
-            </div>
-          )}
-          {currentTask?.targetCount != null && (
-            <div className="text-[11px] font-mono" style={{ color: currentTheme.textSecondary }}>
-              {tr("Progress:")} {currentTask.doneCount || 0}/{currentTask.targetCount} {currentTask.targetCountLabel || 'items'}
-              <button
-                className="ml-2 text-sky-500 cursor-pointer control-bare-button"
-                onClick={() => {
-                  const raw = prompt(`How many ${currentTask.targetCountLabel || 'items'} done? (0–${currentTask.targetCount})`, String(currentTask.doneCount || 0));
-                  if (raw !== null) {
-                    const n = Math.max(0, Math.min(currentTask.targetCount || 0, parseInt(raw, 10) || 0));
-                    onUpdateTask({ ...currentTask, doneCount: n }, currentTask);
-                  }
-                }}
-              >
-                {tr("Log progress")}
-              </button>
-            </div>
-          )}
-          </>}
-          {showTaskList && modes && modes.length > 0 && (
-            <div className="text-[11px] font-mono flex items-center gap-2" style={{ color: currentTheme.textSecondary }}>
-              <span>{tr("Next cycles")}</span>
-              <select
-                className="px-2 py-1 ui-radius-control text-xs cursor-pointer"
-                value={sessionState.modeId}
-                onChange={(e) => onSwitchModeForRemaining?.(e.target.value)}
-                title={tr("Switch mode for remaining cycles (current cycle keeps its timer)")}
-              >
-                {modes.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Expandable Tasks Queue Toggle */}
-          <div 
-            className="pt-2 border-t flex items-center justify-between text-xs"
-            style={{ 
-              borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
-              color: currentTheme.textSecondary 
-            }}
-          >
-            <span>{sessionTasks.length > 0 && `${completedSessionTasks.length} of ${sessionTasks.length} completed`}</span>
-            <button
-              onClick={() => setShowTaskList(!showTaskList)}
-              className="text-sky-500 flex items-center space-x-1 cursor-pointer control-bare-button"
-            >
-              <span>{showTaskList ? tr("Hide queue") : sessionTasks.length === 0 ? tr("Add a task") : tr("Queue")}</span>
-              {showTaskList ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          {/* Expandable Task List */}
-          {showTaskList && (
-            <div className="pt-2 space-y-2 text-left">
-              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                {sessionTasks.map((t) => {
-                  const isDone = t.completed;
-                  const isCurrent = t.id === currentTask?.id;
-                  const cycleIdx = sessionState.taskIds.indexOf(t.id);
-                  const cycleTag = cycleIdx !== -1 && cycleIdx < sessionState.totalCycles ? language === 'ru' ? `Цикл ${cycleIdx + 1}` : `Cycle ${cycleIdx + 1}` : tr("Queue");
-
-                  return (
-                    <div
-                      key={t.id}
-                      role="button"
-                      tabIndex={isDone ? -1 : 0}
-                      aria-disabled={isDone || undefined}
-                      aria-pressed={isCurrent}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Enter' && event.key !== ' ') return;
-                        event.preventDefault();
-                        event.currentTarget.click();
-                      }}
-                      onClick={() => {
-                        if (!isDone && t.id !== sessionState.activeTaskId) {
-                          onUpdateSessionState({ ...sessionState, activeTaskId: t.id });
-                        }
-                      }}
-                      className={`flex items-center justify-between py-1.5 px-3 ui-radius-control text-xs transition-all cursor-pointer ${
-                        isDone
-                          ? 'line-through opacity-50'
-                          : isCurrent
-                          ? 'bg-sky-500/15 text-sky-500 font-bold border border-sky-500/30'
-                          : 'liquid-glass hover:border-white/20'
-                      }`}
-                      style={{ color: isDone ? currentTheme.textMuted : currentTheme.textPrimary }}
-                      title={!isDone ? tr("Click to make this the active target") : undefined}
-                    >
-                      <div className="flex items-center space-x-2 flex-1 min-w-0 mr-2">
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 ui-radius-control bg-current/10 shrink-0 font-semibold">
-                          {cycleTag}
-                        </span>
-                        <span className="truncate flex-1">{t.title}</span>
-                      </div>
-                      {isDone && <Check className="w-3.5 h-3.5 text-emerald-500 ml-2 shrink-0" />}
-                      {isCurrent && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-500 uppercase ml-2 shrink-0 font-bold">
-                          {tr("ACTIVE")}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Quick Add Form */}
-              <form onSubmit={handleAddQuickTask} className="flex items-center space-x-2 pt-2">
-                <input
-                  type="text"
-                  value={quickTaskInput}
-                  onChange={(e) => setQuickTaskInput(e.target.value)}
-                  placeholder={tr("+ Add extra task to this session...")}
-                  className="flex-1 px-3 py-1.5 ui-radius-control liquid-glass-input text-xs outline-none"
-                  style={{ color: currentTheme.textPrimary }}
-                />
-                <button
-                  type="submit"
-                  disabled={!quickTaskInput.trim()}
-                  className="px-3 py-1.5 ui-radius-control text-xs font-semibold disabled:opacity-30 cursor-pointer control-filled-button"
-                  style={{
-                    backgroundColor: currentTheme.accent,
-                    color: currentTheme.accentText,
-                  }}
-                >
-                  {tr("Add")}
-                </button>
-              </form>
-
-              {/* Add from backlog */}
-              {backlogTasks.length > 0 && (
-                <div className="pt-2">
-                  {!showExistingSelector ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowExistingSelector(true)}
-                      className="text-[11px] font-mono text-sky-400 flex items-center space-x-1 cursor-pointer control-bare-button"
-                    >
-                      <span>{tr("+ Add from backlog (")}{backlogTasks.length} {tr("available)")}</span>
-                    </button>
-                  ) : (
-                    <div className="space-y-1.5 p-2.5 ui-radius-control border border-white/10 bg-black/40">
-                      <div className="flex items-center justify-between text-[10px] font-mono mb-1" style={{ color: currentTheme.textMuted }}>
-                        <span>{tr("SELECT BACKLOG TASK")}</span>
-                        <button
-                          type="button"
-                          onClick={() => setShowExistingSelector(false)}
-                          className="cursor-pointer control-bare-button"
-                        >
-                          {tr("Cancel")}
-                        </button>
-                      </div>
-                      <div className="max-h-28 overflow-y-auto space-y-1">
-                        {backlogTasks.map((bt) => (
-                          <button
-                            key={bt.id}
-                            type="button"
-                            onClick={() => handleAddExistingTask(bt.id)}
-                            className="w-full text-left px-2 py-1 ui-radius-control text-xs truncate block cursor-pointer"
-                          >
-                            + {bt.title}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {(strictness || (cooldownUntil && needsPermission)) && <p role="status">{strictness ? language === 'ru' ? ({ open: 'Свободный режим', guarded: 'С защитой', locked: 'Без выхода' })[strictness] : `${strictness[0].toUpperCase()}${strictness.slice(1)} session` : sessionState.isPaused ? tr("Cycle paused") : tr("Cycle running")}{cooldownUntil ? cooldownRemaining > 0 ? language === 'ru' ? ` · Доступно через ${cooldownRemaining} с` : ` · Early action available in ${cooldownRemaining}s` : tr(" · You can now skip or finish") : ''}</p>}
-        {blockingError && <p className="focus-blocking-error" role="status">{blockingError}</p>}
-        {onRetryCompletion && (
-          <div role="alert" className="focus-blocking-error">
-            {tr("Control couldn’t save this session.")}{' '}
-            <button type="button" className="control-quiet-button" onClick={onRetryCompletion}>{tr("Retry save")}</button>
-          </div>
-        )}
-
-      </div>
-
-      {/* 3. Bottom Controls */}
-      <div className="session-controls w-full flex flex-col items-center z-10">
-        <div className="session-main-controls flex items-center">
-          <button
-            onClick={togglePause}
-            className="flex items-center space-x-2 px-8 py-3 ui-radius-control font-bold text-sm shadow-xl cursor-pointer control-filled-button"
-            style={{
-              backgroundColor: currentTheme.accent,
-              color: currentTheme.accentText,
-            }}
-          >
-            {sessionState.isPaused ? (
-              <>
-                <Play className="w-4 h-4 fill-current" />
-                <span>{tr("Resume")}</span>
-              </>
-            ) : (
-              <>
-                <Pause className="w-4 h-4 fill-current" />
-                <span>{tr("Pause")}</span>
-              </>
-            )}
-          </button>
-
-          {!sessionState.isChillMode && (
-            <button
-              onClick={handleSkipPhase}
-              disabled={noEarlyEnd}
-              className="p-3 ui-radius-control liquid-glass cursor-pointer"
-              style={{ color: currentTheme.textSecondary }}
-              title={tr("Next Phase [N]")}
-            >
-              <SkipForward className="w-4 h-4" />
-            </button>
-          )}
-
-          <button
-            onClick={attemptFinish}
-            disabled={noEarlyEnd}
-            className={`flex items-center space-x-2 px-5 py-3 ui-radius-control liquid-glass border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold ${noEarlyEnd ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-            title={cycleLockReason || tr("Finish Session Early [F]")}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{tr("Finish")}</span>
-          </button>
-        </div>
-
-        <div className="focus-options control-metrics" title={scheduledEndAt ? tr("This session follows the planner’s end time") : undefined}>
-          <button type="button" aria-label={tr("Remove 5 minutes from this phase")}
-            disabled={!canAdjustDuration || secondsLeft <= 300}
-            onClick={() => adjustPhase(-300)}>{tr("−5 min")}</button>
-          <button type="button" aria-label={tr("Add 5 minutes to this phase")}
-            disabled={!canAdjustDuration || sessionState.phaseDurationSeconds + 300 > 1440 * 60}
-            onClick={() => adjustPhase(300)}>{tr("+5 min")}</button>
-          <button type="button" disabled={!canAdjustBlocking} aria-pressed={blockingRequested}
-            title={selfControl ? tr("SelfControl restrictions run until expiry") : undefined}
-            onClick={() => onUpdateSessionState({ ...sessionState, blockingOverride: !blockingRequested })}>
-            {blockingActive ? <Shield size={15} /> : <ShieldOff size={15} />}
-            {blockingActive ? tr("Blocking active") : blockingRequested ? tr("Blocking inactive") : tr("Blocking off")}
-          </button>
-        </div>
-
+        {backlogTasks.length > 0 && <CardRow label={tr("Add from the list")}>
+          <select value="" onChange={event => handleAddExistingTask(event.target.value)}>
+            <option value="" disabled>{tr("Choose a task")}</option>
+            {backlogTasks.map(task => <option key={task.id} value={task.id}>{stripDateSuffix(task.title)}</option>)}
+          </select>
+        </CardRow>}
+        {currentTask?.targetCount != null && <CardRow label={`${currentTask.targetCountLabel || tr("Progress")}, ${language === 'ru' ? 'из' : 'of'} ${currentTask.targetCount}`}>
+          <input type="number" min={0} max={currentTask.targetCount} value={currentTask.doneCount || 0}
+            onChange={event => onUpdateTask({ ...currentTask, doneCount: Math.max(0, Math.min(currentTask.targetCount || 0, parseInt(event.target.value, 10) || 0)) }, currentTask)} />
+        </CardRow>}
+        {!!modes?.length && <CardRow label={tr("Next cycles")}>
+          <select value={sessionState.modeId} title={tr("Switch mode for remaining cycles (current cycle keeps its timer)")}
+            onChange={event => onSwitchModeForRemaining?.(event.target.value)}>
+            {!modes.some(mode => mode.id === sessionState.modeId) && <option value={sessionState.modeId} disabled>{sessionState.modeId ? sessionState.modeName : tr("No mode")}</option>}
+            {modes.map(mode => <option key={mode.id} value={mode.id}>{modeLabel(mode)}</option>)}
+          </select>
+        </CardRow>}
+        {strictness && <div className="control-card-row"><span>{tr("Session strictness")}</span>
+          <b>{{ open: language === 'ru' ? 'Свободный' : 'Open', guarded: tr("Guarded"), locked: tr("Locked") }[strictness]}</b></div>}
         <FocusBlockingRules rules={sessionState} active={blockingActive}
           status={blockingError ? tr("Needs attention") : blockingActive ? tr("Active") : blockingRequested ? tr("Inactive") : tr("Off")} />
-
+        {selfControl && <p className="control-card-note">{tr("SelfControl restrictions run until expiry")}</p>}
+        {scheduledEndAt && <p className="control-card-note">{tr("This session follows the planner’s end time")}</p>}
       </div>
-    </div>
-  );
+    </Card>}
+  </>;
 };

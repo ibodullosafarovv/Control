@@ -33,11 +33,13 @@ interface FocusLauncherProps {
   strictness: FocusStrictness;
   onStrictness: (strictness: FocusStrictness) => void;
   onOpenModes: () => void;
+  /** Set while a session runs. Only one can. */
+  onOpenTimer?: () => void;
 }
 
 export function FocusLauncher({
   minutes, blocking, blockingEnabled, mode: defaultMode, tasks, modes, theme, onSaveMode, starting,
-  onMinutes, onBlocking, onStart, strictness, onStrictness, onOpenModes,
+  onMinutes, onBlocking, onStart, strictness, onStrictness, onOpenModes, onOpenTimer,
 }: FocusLauncherProps) {
   const [editing, setEditing] = useState(false);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
@@ -125,10 +127,11 @@ export function FocusLauncher({
                   <ChevronDown size={13} aria-hidden="true" />
                 </div>
               )}
-              <button type="button" className="task-primary-button task-start-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, mode)} disabled={starting || (needsBlocking && !blockingAvailable)}>
+              {onOpenTimer ? <button type="button" className="task-primary-button" onClick={onOpenTimer}>{tr("Open the timer")}</button>
+              : <button type="button" className="task-primary-button task-start-button" onClick={() => onStart(timing ? timing.work : commitDuration(), selectedTaskId || null, mode)} disabled={starting || (needsBlocking && !blockingAvailable)}>
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {starting ? tr("Starting…") : tr("Start Focus")}
-              </button>
+              </button>}
               <button type="button" className="control-quiet-button focus-shield-toggle" aria-label={tr("Blocking for quick focus")}
                 aria-pressed={protectedSession}
                 title={blockingAvailable ? (protectedSession ? tr("Blocking on") : tr("Blocking off")) : tr("Blocking is disabled in Settings or in this mode")}

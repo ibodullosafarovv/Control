@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 1000;
   left: 50%;
-  bottom: 24px;
+  bottom: calc(24px + var(--timer-bar-room, 0px));
   transform: translateX(-50%);
   display: flex;
   align-items: center;

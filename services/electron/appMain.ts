@@ -12,6 +12,7 @@ import * as os from 'os';
 import { createSoftwareUpdates, supportsSoftwareUpdates } from './softwareUpdates';
 import { localStore } from './store';
 import type { SaveReply } from '../../src/desktop/types/storeHealth';
+import { calmProgress, fillLogo } from './dockProgress';
 import { confirmUnsaved } from './unsavedQuit';
 import { blocker, appBlocker } from './blocker';
 import { sessionBlocking } from './sessionBlocking';
@@ -330,11 +331,32 @@ function loadAppIcon() {
   return iconPath ? nativeImage.createFromPath(iconPath) : undefined;
 }
 
+/** Enough for the largest Dock on a Retina screen. */
+const DOCK_ICON_PX = 512;
+let dockProgress: number | null = null;
+
+const fillDockIcon = calmProgress(progress => {
+  dockProgress = progress;
+  applyAppDockIcon();
+});
+
+/** The logo in the Dock fills up with the timer. Windows has its own bar on the taskbar button. */
+function showTimerProgress(progress: number | null) {
+  if (IS_MAC) fillDockIcon(progress);
+  else if (IS_WINDOWS && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setProgressBar(progress ?? -1, { mode: currentTrayInfo?.isPaused ? 'paused' : 'normal' });
+  }
+}
+
 function applyAppDockIcon(windowIcon?: Electron.NativeImage) {
   if (!IS_MAC || !app.dock) return;
   try {
     const icon = windowIcon ?? loadAppIcon();
-    if (icon && !icon.isEmpty()) app.dock.setIcon(icon);
+    if (!icon || icon.isEmpty()) return;
+    if (dockProgress === null) return app.dock.setIcon(icon);
+    const size = { width: DOCK_ICON_PX, height: DOCK_ICON_PX };
+    const small = icon.resize({ ...size, quality: 'best' });
+    app.dock.setIcon(nativeImage.createFromBitmap(fillLogo({ data: small.toBitmap(), ...size }, dockProgress), size));
   } catch (err) {
     console.warn('Unable to set dock icon:', err);
   }
@@ -428,6 +450,7 @@ function createMainWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
     mainWindowState = null;
+    showTimerProgress(null);
   });
 
   mainWindow.on('focus', () => {
@@ -980,6 +1003,7 @@ function setupIpc() {
 
   validatedHandle('control:updateTraySession', async (info: TraySessionInfo) => {
     updateTrayMenu(info);
+    showTimerProgress(info.isActive ? info.progress ?? null : null);
     // Session ticks are the freshest signal for the live-timer widget.
     publishWidgetState();
     return { success: true } as const;
@@ -1243,6 +1267,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', (e) => {
   if (quitCleanupComplete) {
+    showTimerProgress(null);
     spazioBridge.stop();
     cancelAccountSignIn();
     try { googleSync?.stop(); } catch { /* ignore */ }

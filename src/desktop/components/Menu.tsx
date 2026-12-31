@@ -9,6 +9,8 @@ export interface MenuItem {
   color?: string;
   checked?: boolean;
   danger?: boolean;
+  /** The key that does the same. */
+  hint?: string;
   onSelect: () => void;
 }
 /** Groups are separated by a thin line. A group can have a name. */
@@ -78,11 +80,12 @@ export function Menu({ label, at, groups, onClose }: MenuProps) {
           {group.name && <p aria-hidden="true">{group.name}</p>}
           {group.items.map((item, position) => (
             <button key={position} type="button" tabIndex={-1} data-danger={item.danger || undefined}
-              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked}
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} aria-keyshortcuts={item.hint}
               onPointerEnter={event => event.currentTarget.focus({ preventScroll: true })}
               onClick={() => { onClose(); item.onSelect(); }}>
               {item.color ? <i style={{ background: item.color }} aria-hidden="true" /> : item.icon}
               <span>{item.label}</span>
+              {item.hint && <kbd>{item.hint}</kbd>}
             </button>
           ))}
         </div>

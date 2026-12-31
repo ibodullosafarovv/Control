@@ -1,215 +1,106 @@
-import { language, tr } from '../language';
-import React, { useEffect } from 'react';
-import confetti from 'canvas-confetti';
-import { CheckCircle2, ArrowRight, BarChart3, ListTodo, Sparkles } from 'lucide-react';
-import { ControlSession, ThemeId } from '../types';
-import { THEMES } from '../styles/themes';
+import { language, modeLabel, tr } from '../language';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
+import { floatingCopy } from '../features/planner/carry';
+import { motionOff } from '../hooks/motionOff';
+import { stripDateSuffix } from '../services/taskTitles';
+import type { ControlSession, TaskItem } from '../types';
+import { TimerBar } from './TimerBar';
+import { Rolling, TimerDial } from './TimerDial';
+import { TimerStage } from './TimerStage';
 
 interface SessionCompletionViewProps {
   session: ControlSession;
-  onReturnToLauncher: () => void;
+  color: string;
+  /** How full the C was when the session ended. It fills up from there. */
+  share?: number;
+  /** The first task of the session that is still open. */
+  openTask?: TaskItem;
+  /** The session's block in the day beside Tasks. The C flies back to it. */
+  blockId?: string | null;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onFinishTask?: (task: TaskItem) => void;
   onViewHistory: () => void;
-  onViewTasks: () => void;
-  theme?: ThemeId;
+  onClose: () => void;
 }
 
-export const SessionCompletionView: React.FC<SessionCompletionViewProps> = ({
-  session,
-  onReturnToLauncher,
-  onViewHistory,
-  onViewTasks,
-  theme = 'dark',
-}) => {
-  const currentTheme = THEMES[theme];
-  const isDark = currentTheme.isDark;
+/** Send the C to its block. It shrinks on the way and is gone when it lands. */
+function flyBack(dial: HTMLElement, blockId: string) {
+  const block = document.querySelector<HTMLElement>(`.day-column [data-block="${CSS.escape(blockId)}"]`);
+  const scroller = block?.closest('.day-column-scroll')?.getBoundingClientRect();
+  if (!block || !scroller?.width || motionOff()) return;
+  let to = block.getBoundingClientRect();
+  if (to.top < scroller.top || to.bottom > scroller.bottom) {
+    block.scrollIntoView({ block: 'center' });
+    to = block.getBoundingClientRect();
+  }
+  const from = dial.getBoundingClientRect();
+  const copy = floatingCopy(dial, from, 'timer-flying');
+  copy.style.setProperty('--timer-color', getComputedStyle(dial).getPropertyValue('--timer-color'));
+  dial.style.visibility = 'hidden';
+  const move = `translate(${to.left + to.width / 2 - from.left - from.width / 2}px, ${to.top + to.height / 2 - from.top - from.height / 2}px)`;
+  const flight = copy.animate([
+    { transform: 'none', opacity: 1 },
+    { opacity: 1, offset: .55 },
+    { transform: `${move} scale(${Math.max(20, Math.min(to.height, 44)) / from.height})`, opacity: 0 },
+  ], { duration: 520, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+  flight.onfinish = flight.oncancel = () => copy.remove();
+}
 
-  const totalTasks = session.tasksTotal || 0;
-  const completedTasks = session.tasksCompleted || 0;
-  const extraCycles = Object.values(session.extraCycles ?? {}).reduce((sum, count) => sum + count, 0);
-  const remainingTasks = Math.max(0, totalTasks - completedTasks);
+/** A finished session: the C fills up around the minutes. */
+export function SessionCompletionView({ session, color, share = 0, openTask, blockId, open = true, onOpenChange, onFinishTask, onViewHistory, onClose }: SessionCompletionViewProps) {
+  const dialRef = useRef<HTMLDivElement>(null);
+  // It fills up when it is first looked at.
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
 
-  // Mount celebration confetti cascade
-  const endedEarly = !!session.finishedEarly;
+  const minutes = String(session.actualWorkMinutes || (session.actualWorkSeconds ? '<1' : 0));
+  const count = Number(minutes.replace('<', ''));
+  const title = stripDateSuffix(session.taskTitles?.[0] ?? '') || (session.modeId ? modeLabel({ id: session.modeId, name: session.modeName }) : tr("Focus"));
+  const unit = language === 'ru' ? 'мин' : count === 1 ? 'minute' : 'minutes';
+  const extra = Object.values(session.extraCycles ?? {}).reduce((sum, cycles) => sum + cycles, 0);
+  const details = [
+    session.finishedEarly && tr("Ended early"),
+    (session.tasksTotal ?? 0) > 1 && (language === 'ru' ? `Выполнено задач: ${session.tasksCompleted ?? 0} из ${session.tasksTotal}` : `${session.tasksCompleted ?? 0} of ${session.tasksTotal} tasks done`),
+    extra > 0 && (language === 'ru' ? `Дополнительных циклов: ${extra}` : `${extra} extra cycle${extra === 1 ? '' : 's'}`),
+  ].filter(Boolean).join(' · ');
+
+  const close = () => {
+    if (open && blockId && dialRef.current) flyBack(dialRef.current, blockId);
+    onClose();
+  };
+  const handleKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!['Enter', 'Escape', ' '].includes(event.key) || document.querySelector('[role="dialog"], [role="menu"]')) return;
+    // A focused button does its own thing.
+    if (event.key !== 'Escape' && event.target instanceof Element && event.target.closest('button')) return;
+    event.preventDefault();
+    close();
+  });
   useEffect(() => {
-    if (endedEarly) return;
-    confetti({
-      particleCount: 65,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ['#38bdf8', '#34d399', '#facc15', '#a855f7', '#f43f5e'],
-    });
-    const t = setTimeout(() => {
-      confetti({
-        particleCount: 45,
-        angle: 60,
-        spread: 55,
-        origin: { x: 0.1, y: 0.7 },
-      });
-      confetti({
-        particleCount: 45,
-        angle: 120,
-        spread: 55,
-        origin: { x: 0.9, y: 0.7 },
-      });
-    }, 280);
-    return () => clearTimeout(t);
-  }, [endedEarly]);
-
-  // Keyboard shortcut listener
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === 'Escape' || e.code === 'Space') {
-        e.preventDefault();
-        onReturnToLauncher();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onReturnToLauncher]);
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => handleKey(event);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open]);
 
   return (
-    <div className="flex-1 flex flex-col justify-center items-center p-8 sm:p-12 max-w-2xl mx-auto w-full select-none text-center">
-      {/* Icon Badge */}
-      <div className="w-16 h-16 ui-radius-panel liquid-glass-elevated border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-6 shadow-[0_0_30px_rgba(52,211,153,0.3)]">
-        <CheckCircle2 className="w-8 h-8" />
-      </div>
-
-      {/* Main Title */}
-      <h1 
-        className="text-3xl sm:text-4xl font-bold tracking-tight uppercase mb-1"
-        style={{ color: currentTheme.textPrimary }}
-      >
-        {endedEarly ? tr("SESSION ENDED EARLY") : tr("SESSION COMPLETE")}
-      </h1>
-
-      <p 
-        className="text-xs font-mono mb-8 uppercase tracking-widest"
-        style={{ color: currentTheme.textSecondary }}
-      >
-        {session.modeName}
-      </p>
-
-      {/* Clean Liquid Glass Stat Card */}
-      <div className="w-full max-w-md liquid-glass-elevated border ui-radius-panel p-6 space-y-4 mb-8 text-left shadow-2xl">
-        {/* Minutes Controlled */}
-        <div 
-          className="flex items-center justify-between border-b pb-3"
-          style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-        >
-          <span 
-            className="text-xs uppercase font-mono"
-            style={{ color: currentTheme.textSecondary }}
-          >
-            {tr("Control Time")}
-          </span>
-          <span className="text-lg font-bold text-sky-500">
-            {session.actualWorkMinutes || (session.actualWorkSeconds ? '<1' : 0)} {language === 'ru' ? 'мин' : 'min'}
-          </span>
+    <TimerStage label={tr("Session finished")} color={color} open={open} origin={null} onLeave={close}
+      bar={<TimerBar share={1} title={title} note={`${minutes} ${unit}`} onOpen={() => onOpenChange?.(true)} onDismiss={onClose} />}>
+      <div className="timer-main">
+        <div ref={dialRef} className="timer-finished">
+          <TimerDial key={String(seen)} share={seen ? 1 : share} from={share}>
+            <b className="control-display"><Rolling>{minutes}</Rolling><span className="sr-only">{minutes}</span></b>
+            <span title={title}>{unit}<br />{title}</span>
+          </TimerDial>
         </div>
-
-        {extraCycles > 0 && (
-          <div className="flex items-center justify-between border-b pb-3"
-            style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
-            <span className="text-xs uppercase font-mono" style={{ color: currentTheme.textSecondary }}>{tr("Extra Cycles")}</span>
-            <span className="text-sm font-bold" style={{ color: currentTheme.textPrimary }}>{extraCycles}</span>
-          </div>
-        )}
-
-        {/* Tasks Completed */}
-        {totalTasks > 0 && (
-          <>
-            <div 
-              className="flex items-center justify-between border-b pb-3"
-              style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}
-            >
-              <span 
-                className="text-xs uppercase font-mono"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                {tr("Task Completion")}
-              </span>
-              <span className="text-sm font-bold text-emerald-500">
-                {completedTasks} / {totalTasks}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span 
-                className="text-xs uppercase font-mono"
-                style={{ color: currentTheme.textSecondary }}
-              >
-                {tr("Remaining In Queue")}
-              </span>
-              <span 
-                className="text-xs font-semibold"
-                style={{ color: currentTheme.textPrimary }}
-              >
-                {remainingTasks}
-              </span>
-            </div>
-          </>
-        )}
-
-        {/* Completed Task Titles list */}
-        {session.completedTaskTitles && session.completedTaskTitles.length > 0 && (
-          <div className="pt-2">
-            <span 
-              className="text-[11px] font-mono uppercase block mb-1.5 font-semibold"
-              style={{ color: currentTheme.textSecondary }}
-            >
-              {tr("Completed")}
-            </span>
-            <div className="space-y-1">
-              {session.completedTaskTitles.map((t, idx) => (
-                <div key={idx} className="flex items-center space-x-2 text-xs font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span 
-                    className="truncate"
-                    style={{ color: currentTheme.textPrimary }}
-                  >
-                    {t}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <div className="timer-controls">
+          {openTask && onFinishTask && <button type="button" onClick={() => onFinishTask(openTask)}><Check size={16} aria-hidden="true" />{tr("Finished it")}</button>}
+          <button type="button" className="is-main" onClick={close}>{tr("Done")}</button>
+          <button type="button" onClick={onViewHistory}>{tr("Stats")}</button>
+        </div>
+        <p className="timer-note" role="status">{details}</p>
       </div>
-
-      {/* Primary and Secondary Action Buttons */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-md">
-        <button
-          onClick={onReturnToLauncher}
-          className="w-full flex items-center justify-center space-x-2 py-3.5 px-6 ui-radius-control text-xs font-bold shadow-xl cursor-pointer group control-filled-button"
-          style={{
-            backgroundColor: currentTheme.accent,
-            color: currentTheme.accentText,
-          }}
-        >
-          <Sparkles className="w-3.5 h-3.5 group-hover:scale-125 transition-transform" />
-          <span>{tr("Back to Focus")}</span>
-          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-        </button>
-
-        <button
-          onClick={onViewTasks}
-          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border cursor-pointer"
-          style={{ color: currentTheme.textPrimary }}
-        >
-          <ListTodo className="w-3.5 h-3.5" />
-          <span>{tr("Tasks")}</span>
-        </button>
-
-        <button
-          onClick={onViewHistory}
-          className="w-full flex items-center justify-center space-x-2 py-3 px-4 ui-radius-control text-xs font-bold liquid-glass border cursor-pointer"
-          style={{ color: currentTheme.textPrimary }}
-        >
-          <BarChart3 className="w-3.5 h-3.5" />
-          <span>{tr("History")}</span>
-        </button>
-      </div>
-    </div>
+    </TimerStage>
   );
-};
+}

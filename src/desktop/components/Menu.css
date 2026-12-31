@@ -16,3 +16,4 @@
 .control-menu button:focus { background: color-mix(in srgb, currentColor 10%, transparent); }
 .control-menu button[aria-checked="true"]::before { content: "✓"; order: 1; margin-inline-start: auto; }
 .control-menu button[data-danger], .control-menu button[data-danger] > svg { color: var(--control-danger); }
+.control-menu kbd { margin-inline-start: auto; padding-inline-start: 12px; color: var(--control-secondary); font: inherit; font-size: 11px; }

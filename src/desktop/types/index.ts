@@ -315,6 +315,8 @@ export interface TraySessionInfo {
   remainingTasksCount?: number;
   isPaused: boolean;
   modeName?: string;
+  /** How far this phase is, from 0 to 1. The Dock icon and the taskbar show it. */
+  progress?: number;
 }
 
 export interface ControlSession {

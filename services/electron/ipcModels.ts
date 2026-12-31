@@ -398,6 +398,7 @@ export const traySessionInfo = shape<T.TraySessionInfo>({
   remainingTasksCount: optional(num),
   isPaused: bool,
   modeName: optional(str),
+  progress: optional(num),
 });
 
 export const autoExecStartResult = shape<T.AutoExecStartResult>({
