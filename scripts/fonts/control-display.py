@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
+from fontTools.otlLib.builder import buildStatTable
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.varLib import build
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -24,6 +25,10 @@ def draw(char, stroke):
     h = 492 if small else 670
     t = stroke * (.96 if small else 1)
     b = t * (.79 if small else .84)
+    # Make room for counters as stems grow, especially in stacked bowls.
+    heavy = max(0, t - 135)
+    if small and letter in 'АВЗЕЁЭ':
+        b -= heavy * .32
     mid = h * .51
     widths = {
         'А': (526, 710), 'Б': (532, 610), 'В': (490, 605), 'Г': (405, 540),
@@ -42,6 +47,13 @@ def draw(char, stroke):
         side = 29
     if letter in 'ТХУДЛЖ' or char == 'А':
         side = 12
+    if letter in 'МШЩДЫЖ':
+        w += heavy * .67
+    if letter == 'Ф':
+        w += heavy * .58
+    if char == 'ы':
+        w += heavy * .52
+    side -= min(side*.28, heavy*.16)
     pen = TTGlyphPen(None)
 
     # Each segment is an endpoint, optionally preceded by a quadratic control.
@@ -78,12 +90,13 @@ def draw(char, stroke):
 
     def bowl(x, bottom, right, top, reverse=False):
         cy = (top+bottom)/2
+        bar = min(b, (top-bottom-60)*.5)
         for inset in [False, True]:
             l = x + (t if inset else 0)
             r = right - (t if inset else 0)
-            low = bottom + (b if inset else 0)
-            high = top - (b if inset else 0)
-            edge = x + (right-x)*.59
+            low = bottom + (bar if inset else 0)
+            high = top - (bar if inset else 0)
+            edge = x + (right-x)*(.53 if inset else .59)
             path((l, low), (l, high), (edge, high), (r, high, r, cy),
                  (r, low, edge, low), hole=inset, mirror=reverse)
 
@@ -125,7 +138,8 @@ def draw(char, stroke):
             box(0, h-b, start+t, h)
         if letter == 'Ы':
             box(w-t, 0, w, h)
-        bowl(start, 0, w*.7 if letter == 'Ы' else w, h*.62)
+        right = min(w*.7, w-t-46) if letter == 'Ы' else w
+        bowl(start, 0, right, h*.62)
     elif letter == 'В':
         bowl(0, mid-b*.48, w*.96, h)
         bowl(0, 0, w, mid+b*.48)
@@ -141,7 +155,7 @@ def draw(char, stroke):
             box(w-t*.87, -126, w, b)
     elif letter in 'ОЮФ':
         if letter == 'Ф':
-            ring(0, 24 if small else 59, w, h-24 if small else h-59)
+            ring(0, 24 if small else 59, w, h-24 if small else h-59, t-heavy*.23)
             box((w-t)/2, -172 if small else -25, (w+t)/2, 683 if small else h+25)
         elif letter == 'Ю':
             box(0, 0, t, h)
@@ -179,8 +193,8 @@ def draw(char, stroke):
         if letter == 'Й':
             x, y = w/2, h+164
             path((x-155, y), (x-155, h+41, x, h+41), (x+155, h+41, x+155, y),
-                 (x+155-t*.65, y), (x+155-t*.65, h+41+b*.65, x, h+41+b*.65),
-                 (x-155+t*.65, h+41+b*.65, x-155+t*.65, y))
+                 (x+155-t*.52, y), (x+155-t*.52, h+41+b*.53, x, h+41+b*.53),
+                 (x-155+t*.52, h+41+b*.53, x-155+t*.52, y))
     elif letter in 'КЖ':
         x = 0 if letter == 'К' else (w-t)/2
         box(x, 0, x+t, h)
@@ -272,18 +286,26 @@ def master(style, weight, stroke, directory):
 
 def generate(directory):
     doc = DesignSpaceDocument()
-    doc.addAxisDescriptor(name='Weight', tag='wght', minimum=200, default=400, maximum=700)
-    for style, weight, stroke in [('ExtraLight', 200, 31), ('Regular', 400, 71),
-                                   ('Medium', 500, 99), ('SemiBold', 600, 133),
-                                   ('Bold', 700, 172)]:
+    doc.addAxisDescriptor(name='Weight', tag='wght', minimum=200, default=400, maximum=800)
+    masters = [
+        ('ExtraLight', 200, 31), ('Light', 300, 51), ('Regular', 400, 76),
+        ('Medium', 500, 118), ('SemiBold', 600, 165), ('Bold', 700, 210),
+        ('ExtraBold', 800, 224),
+    ]
+    for style, weight, stroke in masters:
         location = {'Weight': weight}
         doc.addSourceDescriptor(path=master(style, weight, stroke, directory),
                                 name=style, location=location)
         doc.addInstanceDescriptor(familyName=FAMILY, styleName=style, location=location)
     variable, _, _ = build(doc)
-    for weight in range(200, 701, 50):
+    buildStatTable(variable, [dict(tag='wght', name='Weight', values=[
+        dict(value=weight, name=style, flags=2 if weight == 400 else 0)
+        for style, weight, _ in masters
+    ])])
+    for weight in range(200, 801, 50):
         instance = instantiateVariableFont(variable, {'wght': weight})
-        assert len(instance.getBestCmap()) == 66
+        assert set(instance.getBestCmap()) == set(map(ord, ALPHABET+ALPHABET.lower()))
+        assert instance['OS/2'].usWeightClass == weight
     # Trim diagonal and overhanging pairs without tightening straight stems.
     pairs = {'АУ': -42, 'АТ': -52, 'ТА': -52, 'ТЛ': -35, 'То': -44,
              'Та': -42, 'Те': -44, 'Тя': -30, 'Ту': -26, 'Тс': -44,
